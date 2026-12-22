@@ -33,27 +33,29 @@ except ImportError:
     jsonschema = None
 
 # 21 Dec 2026: a test here reached a real os.killpg(1, SIGKILL) (kill -9 -1: every process the owner had), and another
-# ran a real host whose "stop what's in my cgroup" stopped the owner's terminal. While this module runs, a real signal
-# reaches only a process this test process started itself (its own child); anything else fails the test loudly.
+# ran a real host whose "stop everything in my cgroup" stopped the owner's terminal. While this module runs, a real
+# signal (os.kill, os.killpg, signal.pidfd_send_signal; signal 0 too) reaches only a process this test process started:
+# a descendant of it. Anything else fails the test loudly and is never sent.
 _REAL = {}
 
 
-def _own_child(pid):
+def _parent_of(pid):
     try:
         with open(f"/proc/{int(pid)}/stat", encoding="utf-8") as f:
-            return int(f.read().rsplit(")", 1)[1].split()[1]) == os.getpid()
+            return int(f.read().rsplit(")", 1)[1].split()[1])
     except (OSError, ValueError, IndexError):
-        return False
+        return None
 
 
-def _guarded(name):
-    real = _REAL[name]
-
-    def send(pid, sig):
-        if not isinstance(pid, int) or pid <= 1 or not _own_child(pid):
-            raise AssertionError(f"a test sent a real {name}({pid!r}, {sig!r}) to a process it didn't start")
-        return real(pid, sig)
-    return send
+def _descendant(pid, me=None):
+    me = me or os.getpid()
+    for _ in range(64):
+        pid = _parent_of(pid)
+        if pid == me:
+            return True
+        if pid is None or pid <= 1:
+            return False
+    return False
 
 
 def _pidfd_pid(fd):
@@ -64,25 +66,25 @@ def _pidfd_pid(fd):
         return None
 
 
-def _guarded_pidfd(fd, sig, *rest):
-    pid = _pidfd_pid(fd)
-    if sig != 0 and (pid is None or pid <= 1 or not _own_child(pid)):
-        raise AssertionError(f"a test sent a real pidfd_send_signal(pid {pid!r}, {sig!r}) to a process it didn't start")
-    return _REAL["pidfd_send_signal"](fd, sig, *rest)
+def _guard(name, real, target=lambda pid: pid, descendant=_descendant):
+    """`real`, sent only to a descendant of this test process; anything else raises AssertionError, never sent."""
+    def send(first, sig, *rest):
+        pid = target(first)
+        if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 1 or not descendant(pid):
+            raise AssertionError(f"a test sent a real {name} (pid {pid!r}, signal {sig!r}) to a process it didn't start")
+        return real(first, sig, *rest)
+    return send
 
 
 def setUpModule():
-    for name in ("kill", "killpg"):
-        _REAL[name] = getattr(os, name)
-        setattr(os, name, _guarded(name))
-    _REAL["pidfd_send_signal"] = B.signal.pidfd_send_signal
-    B.signal.pidfd_send_signal = _guarded_pidfd
+    _REAL.update(kill=os.kill, killpg=os.killpg, pidfd_send_signal=B.signal.pidfd_send_signal)
+    os.kill = _guard("os.kill", _REAL["kill"])
+    os.killpg = _guard("os.killpg", _REAL["killpg"])
+    B.signal.pidfd_send_signal = _guard("pidfd_send_signal", _REAL["pidfd_send_signal"], target=_pidfd_pid)
 
 
 def tearDownModule():
-    for name in ("kill", "killpg"):
-        setattr(os, name, _REAL[name])
-    B.signal.pidfd_send_signal = _REAL["pidfd_send_signal"]
+    os.kill, os.killpg, B.signal.pidfd_send_signal = _REAL["kill"], _REAL["killpg"], _REAL["pidfd_send_signal"]
 
 
 def needs_user_manager(test):
@@ -1370,6 +1372,42 @@ class HostRestartsWithItsPackage(unittest.TestCase):
             with self.assertRaises(OSError, msg="every pidfd closed"):
                 os.fstat(fd)
 
+    def test_a_builder_gone_mid_scan_ends_the_scan(self):
+        """After each member's group is read, the builder must still be there before that member is signalled: once it
+        is gone, its group's number may be another's."""
+        procs = {500: 500, 501: 500, 502: 500}
+        held, sent, looks = {}, [], []
+
+        def pidfd_open(p):
+            fd = os.open(os.devnull, os.O_RDONLY)
+            held[fd] = p
+            return fd
+
+        def pidfd_signal(fd, sig):
+            p = held[fd]
+            if p == 500 and sig == 0:
+                looks.append(p)
+                if len(looks) >= 3:             # gone while 502 was being read
+                    raise ProcessLookupError
+            elif sig:
+                sent.append(p)
+        got = B.signal_group(500, 55, 15, pidfd_open=pidfd_open, pidfd_signal=pidfd_signal, pgid_of=procs.get,
+                             proc_start=lambda p: 55, all_pids=lambda: [500, 501, 502], own_group=900)
+        self.assertFalse(got)
+        self.assertEqual(sent, [501], "502 never: the builder was gone by then")
+
+    def test_a_record_from_another_boot_names_no_process(self):
+        self.assertTrue(B.same_boot({"pid_boot": "b-1"}, boot_id="b-1"))
+        self.assertFalse(B.same_boot({"pid_boot": "b-0"}, boot_id="b-1"), "after a reboot its pid and start ticks are another's")
+        self.assertTrue(B.same_boot({"started_at": "2026-12-21T12:00:00Z"}, boot_time=1797800000 - 86400 * 365))
+        self.assertFalse(B.same_boot({"started_at": "2026-12-21T12:00:00Z"}, boot_time=1797800000 + 86400 * 365))
+        self.assertFalse(B.same_boot({}, boot_time=0), "unknown: no")
+        runner = B.ShellRunner()
+        me = {"pid": os.getpid(), "pid_start": B._proc_start(os.getpid())}
+        self.assertTrue(runner._alive(dict(me, pid_boot=B._boot_id())))
+        self.assertFalse(runner._alive(dict(me, pid_boot="another-boot")))
+        self.assertFalse(runner._alive({"pid": os.getpid(), "pid_start": None, "pid_boot": B._boot_id()}))
+
     def test_no_signal_in_the_module_goes_by_number(self):
         source = pathlib.Path(B.__file__).read_text()
         code = [row for row in source.splitlines() if not row.strip().startswith("#")]
@@ -1386,16 +1424,26 @@ class HostRestartsWithItsPackage(unittest.TestCase):
                 self.assertIn("wasn't signalled", str(e))
 
     def test_the_test_guard_is_loud(self):
-        with self.assertRaises(AssertionError):
-            os.killpg(1, 0)
-        with self.assertRaises(AssertionError):
-            os.kill(os.getppid(), 0)
-        fd = os.pidfd_open(os.getppid())
-        try:
+        """Over a stand-in backend: nothing real is sent, whatever the guard decides."""
+        sent = []
+        backend = lambda first, sig: sent.append((first, sig))  # noqa: E731
+        guard = B.signal.pidfd_send_signal
+        self.assertIsNot(guard, _REAL["pidfd_send_signal"], "the module's guard is in place")
+        mine = {4242}
+        fake = _guard("kill", backend, descendant=lambda pid: pid in mine)
+        for pid, sig in [(1, 9), (0, 9), (-1, 9), (os.getppid(), 0), (7, 15), (True, 9)]:
             with self.assertRaises(AssertionError):
-                B.signal.pidfd_send_signal(fd, B.signal.SIGCONT)
+                fake(pid, sig)
+        fake(4242, 15)
+        self.assertEqual(sent, [(4242, 15)])
+        self.assertFalse(_descendant(os.getppid()))
+        self.assertFalse(_descendant(1))
+        child = subprocess.Popen(["sleep", "5"])
+        try:
+            self.assertTrue(_descendant(child.pid))
         finally:
-            os.close(fd)
+            child.kill()
+            child.wait()
 
     def test_a_stop_ends_a_pause_at_once(self):
         class Signals:
@@ -1428,7 +1476,7 @@ class HostRestartsWithItsPackage(unittest.TestCase):
         working. Every unit here has a name no other run has; cleanup stops those units by name, nothing else."""
         with tempfile.TemporaryDirectory() as tmp:
             ids = {"scoped": B.new_id("bld_"), "older": B.new_id("bld_")}
-            stand_in = "sh -c 'printf \"%s\\n\" \"$@\" > args-$PPID.txt; sleep 30' stand-in"     # $PPID: the registered launcher
+            stand_in = "sh -c 'printf \"%s\\n\" \"$@\" > args-$PPID.txt; sleep 20' stand-in"     # $PPID: the registered launcher
             registry = os.path.join(tmp, "builders.json")
             host = pathlib.Path(tmp, "host.py")
             host.write_text("\n".join([
@@ -1472,11 +1520,10 @@ class HostRestartsWithItsPackage(unittest.TestCase):
                     time.sleep(0.05)
                 self.assertIn("keep ${HOME} as written", args.read_text().splitlines(), "the brief as written, after systemd")
             finally:
-                # Only the units this test made, by their own names: the stand-in host (with the older builder left in
-                # its cgroup) and the scoped builder's scope.
-                for name in [unit, f"bromigos-builder-{ids['scoped']}.scope"]:
-                    subprocess.run(["systemctl", "--user", "kill", "--signal=KILL", name], capture_output=True)
-                    subprocess.run(["systemctl", "--user", "stop", name], capture_output=True)
+                # Only units this test made, under names no other run has: the scoped builder's scope is stopped by
+                # name; the stand-in host is stopped already, and the older builder left in its cgroup ends by itself
+                # (its sleep).
+                subprocess.run(["systemctl", "--user", "stop", unit, f"bromigos-builder-{ids['scoped']}.scope"], capture_output=True)
 
     def test_a_stop_lets_the_pass_under_way_finish_then_ends(self):
         class Signals:

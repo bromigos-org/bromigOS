@@ -547,6 +547,35 @@ def _pidfd_signal(fd, sig):
     signal.pidfd_send_signal(fd, sig)
 
 
+def _boot_id():
+    try:
+        with open("/proc/sys/kernel/random/boot_id", encoding="utf-8") as f:
+            return f.read().strip() or None
+    except OSError:
+        return None
+
+
+def _boot_time():
+    try:
+        with open("/proc/stat", encoding="utf-8") as f:
+            return next(int(row.split()[1]) for row in f if row.startswith("btime "))
+    except (OSError, ValueError, StopIteration, IndexError):
+        return None
+
+
+def same_boot(rec, boot_id=None, boot_time=None):
+    """Whether a builder's record is from this boot, so its pid and start time (ticks since boot) can name a process at
+    all: its boot id, or for a record from before boot ids, its start after this boot began. Unknown: no."""
+    if rec.get("pid_boot"):
+        return rec["pid_boot"] == (boot_id or _boot_id())
+    boot_time = boot_time if boot_time is not None else _boot_time()
+    try:
+        started = dt.datetime.strptime(str(rec.get("started_at")), "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=dt.timezone.utc).timestamp()
+    except ValueError:
+        return False
+    return boot_time is not None and started > boot_time
+
+
 def _pgid_of(pid):
     """A process's group (/proc/<pid>/stat field 5), or None when it is gone."""
     try:
@@ -594,11 +623,20 @@ def signal_group(pid, pid_start, sig, *, pidfd_open=None, pidfd_signal=None, pro
             except OSError:
                 continue
             try:
-                if pgid_of(other) == pid:       # read while held ...
-                    pidfd_signal(fd, 0)         # ... and still that process: a member of the builder's group
-                    pidfd_signal(fd, sig)
-            except OSError:
-                pass
+                try:
+                    member = pgid_of(other) == pid      # read while held ...
+                    if member:
+                        pidfd_signal(fd, 0)             # ... and still that process
+                except OSError:
+                    member = False
+                if member:
+                    # The builder still there (a zombie included) after that read: its group was the builder's then, not
+                    # a reused number. If it is gone, stop here (OSError).
+                    pidfd_signal(leader, 0)
+                    try:
+                        pidfd_signal(fd, sig)
+                    except OSError:
+                        pass
             finally:
                 os.close(fd)
         pidfd_signal(leader, sig)
@@ -697,7 +735,7 @@ class ShellRunner:
         started = _proc_start(proc.pid)
         if scoped:
             self._into_scope(proc.pid, unit, started)
-        return {"runner": "shell", "pid": proc.pid, "pid_start": started, "log": log, "exit_file": done}
+        return {"runner": "shell", "pid": proc.pid, "pid_start": started, "pid_boot": _boot_id(), "log": log, "exit_file": done}
 
     def _into_scope(self, pid, unit, pid_start, within=SCOPE_WAIT_S, signal_=None):
         """Until the job is in its own scope (systemd-run moves itself there, then execs the job), so it is never in
@@ -719,8 +757,10 @@ class ShellRunner:
         raise BuilderError(f"the builder's scope {unit} didn't come within {within} s; its launcher had ended")
 
     def _alive(self, rec):
-        start = _proc_start(rec.get("pid"))
-        return start is not None and (rec.get("pid_start") is None or start == rec["pid_start"])
+        """The process this host started is still there: this boot's (same_boot), and its pid's start time the one recorded."""
+        if rec.get("pid_start") is None or not same_boot(rec):
+            return False
+        return _proc_start(rec.get("pid")) == rec["pid_start"]
 
     def poll(self, rec):
         if self._alive(rec):
