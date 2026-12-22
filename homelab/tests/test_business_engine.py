@@ -307,13 +307,20 @@ class FirstTake(unittest.TestCase):
         def short(argv, *a, **kw):
             answer = real(gh, argv, *a, **kw)
             if argv[1] == "api" and argv[2].endswith("&page=2"):
-                total, names = json.loads(answer.stdout)
-                return subprocess.CompletedProcess(argv, 0, json.dumps([total, names[:-3]]), "")
+                page = json.loads(answer.stdout)
+                return subprocess.CompletedProcess(argv, 0, json.dumps(dict(page, environments=page["environments"][:-3])), "")
             return answer
         out = E.take("example-org/agents", "example-org/engine", "main", run=short, settings=self.SETTINGS, variables=self.VARIABLES)
-        self.assertIn("could not be read", out["first"]["environment"])
+        self.assertIn("listed 147 of 150 environments", out["first"]["environment"])
         self.assertEqual((self.gh.variables, out["first"]["pushed"], out["checks_ok"]), ({}, None, False))
         self.assertFalse([c for c in self.gh.calls if c[:3] in (["api", "-X", "PUT"], ["api", "-X", "POST"])])
+
+    def test_no_default_branch_from_github_changes_nothing(self):
+        self.gh.base = None
+        with self.assertRaises(E.A.ReadError):
+            self.take()
+        self.assertEqual((self.gh.variables, self.gh.policies), ({}, {}))
+        self.assertFalse([c for c in self.gh.calls if c[:3] in (["api", "-X", "PUT"], ["api", "-X", "POST"]) or "push" in c])
 
     def test_a_rule_github_counts_and_does_not_list_refuses(self):
         self.gh.policies = {"agents-write": ["main"]}

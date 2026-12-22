@@ -79,8 +79,12 @@ def who(run=subprocess.run):
 
 
 def may_push(repo, run=subprocess.run):
-    doc = json.loads(_run(["gh", "api", f"repos/{repo}"], run=run))
-    return bool((doc.get("permissions") or {}).get("push")), doc.get("default_branch") or "main"
+    doc = _json(_run(["gh", "api", f"repos/{repo}"], run=run))
+    base = doc.get("default_branch") if isinstance(doc, dict) else None
+    # GitHub's own default branch, or nothing is taken: never one this command supposes.
+    if not isinstance(base, str) or not base:
+        raise A.ReadError("failed", f"GitHub did not say {repo}'s default branch; nothing was changed")
+    return bool((doc.get("permissions") or {}).get("push")), base
 
 
 def is_empty(repo, run=subprocess.run):
