@@ -387,11 +387,14 @@ To go on with what is left, type: bromigos owner-steps first
         self.assertIn("Make the door (the Vault sign-in didn't finish)", screen)
 
     def test_google_calls_are_made_as_the_account_that_signed_in(self):
-        self.step("roof", needs=["google"], apply='[ "$CLOUDSDK_CORE_ACCOUNT" = owner@example.com ] || exit 1')
+        self.step("roof", needs=["google"], apply='[ "$CLOUDSDK_CORE_ACCOUNT" = owner@example.com ] && '
+                                               '[ -z "$CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT" ] || exit 1')
         self.merge()
         self.write("home/google", "")   # signed in already, maybe not as the active account
-        status, screen = self.run_it("y\n")
+        self.write("home/.local", "")        # and nowhere to write the log
+        status, screen = self.run_it("y\n", CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT="robot@example.com")
         self.assertEqual((status, self.logins()), (0, []), screen)
+        self.assertNotIn("The details are in", screen)
 
     def test_an_expired_token_in_the_environment_gives_way_to_the_new_sign_in(self):
         self.step("door", needs=["vault"], apply='[ -z "$VAULT_TOKEN" ] && [ -n "$VAULT_ADDR" ] || exit 1')

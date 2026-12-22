@@ -69,13 +69,14 @@ def log_path():
 
 
 def log(words):
-    """One line in the log, for whoever looks into it later. A log that can't be written stops nothing."""
+    """One line in the log, for whoever looks into it later. False when it can't be written, which stops nothing."""
     try:
         os.makedirs(os.path.dirname(log_path()), exist_ok=True)
         with open(log_path(), "a", encoding="utf-8") as handle:
             handle.write(f"{time.strftime('%Y-%m-%dT%H:%M:%S%z')} {words}\n")
+        return True
     except OSError:
-        pass
+        return False
 
 
 # ------------------------------------------------------------------ fresh copies
@@ -209,6 +210,9 @@ def sign_in(need, account, tty):
             os.environ["VAULT_CACERT"] = ca
         there, login = vault_signed_in, vault_login
     else:
+        # one set for something else would make every call as another account
+        for other in ("IMPERSONATE_SERVICE_ACCOUNT", "CREDENTIAL_FILE_OVERRIDE", "ACCESS_TOKEN_FILE"):
+            os.environ.pop(f"CLOUDSDK_AUTH_{other}", None)
         there, login = (lambda: labidentity.gcloud_signed_in(account)), (lambda: labidentity.gcloud_login(account))
     if there():
         return use(need, account)
@@ -392,7 +396,7 @@ def run(name, fetch=managedrepos.get, tty=None):
                 refused[need], stopped = f"you stopped the {SIGN_INS[need]} sign-in", True
                 break
 
-    results = []
+    results, logged = [], False
     for number, step in enumerate(steps, 1):
         if stopped:
             results.append(("not", "not started"))
@@ -414,7 +418,7 @@ def run(name, fetch=managedrepos.get, tty=None):
         if state == "not":
             say(f"Not done. {why[:1].upper()}{why[1:]}.", 2)
         results.append((state, why))
-        log(f"{step['title']}: {STATES[state]}{f' ({why})' if why else ''}")
+        logged = log(f"{step['title']}: {STATES[state]}{f' ({why})' if why else ''}")
 
     print()
     say("The result")
@@ -426,7 +430,8 @@ def run(name, fetch=managedrepos.get, tty=None):
         for number, step, why in those:
             say(f"{number}. {step['title']}" + (f" ({why})" if why else ""), 4, 3)
     print()
-    say(f"The details are in {log_path().replace(os.path.expanduser('~'), '~', 1)}")
+    if logged:
+        say(f"The details are in {log_path().replace(os.path.expanduser('~'), '~', 1)}")
     if any(state == "not" for state, _ in results):
         say(f"To go on with what is left, type: bromigos owner-steps {shlex.quote(name)}")
         return FAILED
