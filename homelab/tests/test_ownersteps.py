@@ -160,6 +160,11 @@ To go on with what is left, type: bromigos owner-steps first
         # both sign-ins, once, before the first step; Google as the account the list names
         self.assertEqual(self.logins(), ["vault login -no-print", "gcloud auth login owner@example.com"])
         self.assertLess(screen.index("Google: signed in"), screen.index("Step 1 of 4"))
+        # gcloud waits on after its browser page is closed, so the way out is said, for Google alone
+        words = " ".join(screen.split())
+        self.assertIn("Google: please sign in as owner@example.com. If you closed the window, press Ctrl+C and type "
+                      "the command again. Nothing has changed yet. ", words)
+        self.assertEqual(words.count("closed the window"), 1)
         # the second run asks only for what is left, and signs in no more
         self.write("home/fixed", "")
         status, screen = self.run_it("y\ny\n")

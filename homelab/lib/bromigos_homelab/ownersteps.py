@@ -225,6 +225,8 @@ def sign_in(need, account, tty):
     if not tty:
         raise Stop(f"you aren't signed in to {SIGN_INS[need]}, and this isn't a terminal to do it on")
     say(f"{SIGN_INS[need]}: please sign in" + (f" as {account}." if need == "google" and account else "."), 2)
+    if need == "google":   # its page opens in a browser, and gcloud waits on after that is closed
+        say("If you closed the window, press Ctrl+C and type the command again. Nothing has changed yet.", 2)
     with terminal_kept():
         done = login()
     if not done or not there():
