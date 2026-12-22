@@ -41,6 +41,7 @@ shows *unreachable*, and nothing crashes.
 | `bromigos lab identity client CLIENT_ID [--apply]` | Get one of the platform's sign-in clients whose secret lives in the lab's Vault ready in one step, such as `homelab-forgejo` for the lab forge. It puts a random secret in Vault where the client's `secret_in_vault` says (only when there is none, never shown), then creates or replaces the client in the account system with it, by the platform's own script. Without `--apply` it changes nothing ([below](#a-sign-in-client)). |
 | `bromigos lab egress-ca COMPANY [--recertify] [--apply] [--homelab PATH]` | Make a company's lane egress CA and proxy token in Vault (`secret/homelab/arc/egress/COMPANY`), or recertify it with new names. It uses the lab repository's own `scripts/egress-ca.sh` and your own Vault login. It never shows a key, a token or a certificate's body. Without `--apply` it changes nothing: it says what it would write ([below](#a-companys-egress-ca)). |
 | `bromigos lab nas shares [--apply] [--homelab PATH]` | Make the NAS shares the lab declares (the lab repository's `helm/nas-volumes/values.yaml`, `shares:`) and the NAS doesn't have yet: the lab repository's own playbook `ansible/playbooks/maintenance/nas-shares.yml`, with your own Vault login (it reads the NAS's admin login from Vault). It runs the playbook's `--check` first, which names the shares it would make; with `--apply` it makes each one with its snapshot schedule, exports it over NFS to the cluster's nodes, and checks again. It never changes or removes a share that exists. Without `--apply` it changes nothing. |
+| `bromigos lab rollback APP [--to N \| --resume] [--apply] [--deployment NAME] [--kubeconfig PATH]` | The last resort when an app's newest version is broken and its repair can't come through the lab repository. Argo CD leaves that one app alone, and an earlier version of it runs again. It uses your own cluster login, and no git. `--resume` hands the app back to Argo CD. Without `--apply` it lists the versions the cluster still has and says what it would do ([below](#an-apps-earlier-version-by-hand)). |
 | `bromigos lab recovery-key [--second] [--replace] [--homelab PATH]` | Make the key that opens the lab's encrypted backups on the day the lab and its Vault are gone. The key is made in memory and shown once, on a screen that leaves nothing in the terminal's history. It's never written to a disk or a log. You type its last characters back from where you saved it, and only then does the command print the public key, which goes into the lab repository (`helm/k3s-datastore-backup/files/recipients.txt`; with `--homelab`, the command writes it into your checkout). It stops when there is a key already; `--replace` asks twice. `--second` makes another key that opens the same backups, so one lost key isn't every backup lost. In a terminal that an AI session or a recorder started, it warns and asks first. |
 | `bromigos lab vault apply TAG [--apply] [--homelab PATH]` | Apply one part of the lab's Vault policies and roles: the lab repository's own playbook `ansible/playbooks/services/vault.yml --tags TAG`, with your own Vault login. TAG must be one of that playbook's tags. It runs the playbook's `--check` first; with `--apply` it runs the playbook, then the check again. Without `--apply` it changes nothing ([below](#the-labs-vault-policies)). |
 | `bromigos lab sandbox setup [--apply] [--homelab PATH] [--gcloud-account NAME]` | The owner's steps for the sandbox VECTOR, the lab's test VECTOR whose one owner is the sandbox tester, in one command: the Vault tags `builders`, `vector-delegation` and `sandbox-vector-proof`, the gateway's keys, the sandbox VECTOR's Matrix account and the tester's BRODEC record, each with your own login. Without `--apply` it only checks and says. Again, it says what is already in place and changes nothing there ([below](#the-sandbox-vector)). |
@@ -1471,6 +1472,43 @@ bromigos lab router --apply    # the check, the playbook, the check again, then 
 - **What it never shows.** A key, a token or a certificate's body. The playbook hides the tasks that write the keys, and a line that looks like a key or a certificate is never shown.
 
 Exit status: 0 done (or, without `--apply`, the check passed), 1 the playbook failed or a name isn't on the gateway after it, 2 a bad option, 3 something it needs is missing (`ansible-playbook`, a Vault login, the lab's kubeconfig, the lab repository or its playbook).
+
+## An app's earlier version, by hand
+
+Argo CD keeps every app as the lab repository says. A broken version is normally repaired
+there. Sometimes that can't work: the broken app may be the very thing that merges changes, or
+the repository may be out of reach. `bromigos lab rollback` needs only the cluster and your own
+login to it:
+
+```bash
+bromigos lab rollback APP                    # the versions the cluster still has, and what it would do
+bromigos lab rollback APP --apply            # an earlier version runs again
+bromigos lab rollback APP --resume --apply   # the repair is in the repository: Argo CD looks after it again
+```
+
+With `--apply` it does three things, in this order:
+
+1. It tells Argo CD to leave this one app alone (the annotation
+   `argocd.argoproj.io/skip-reconcile` on its Application).
+2. It puts the earlier version's settings and pod template back.
+3. It waits up to five minutes until that version runs.
+
+It picks the newest version whose program or settings differ from today's. `--to N` picks
+another from the list. The list is the Deployment's own ReplicaSets, normally the last ten.
+
+**Settings.** A ConfigMap isn't part of a version in Kubernetes, so only the program goes back
+unless the app keeps its settings with each version. An app does that with an annotation on
+its pod template: `bromigos.org/config`, holding
+`{"CONFIGMAP": {"KEY": "TEXT"}}` as JSON. It must hold every key of that ConfigMap, because the
+command puts the ConfigMap back whole. If a key would be lost that neither today's version nor
+the earlier one carries, the command names it and changes nothing. Never put a secret there.
+
+**Hand it back.** Until `--resume --apply`, no update reaches the app. `bromigos lab doctor`
+lists every app that Argo CD leaves alone. Database changes that a newer version made aren't
+undone.
+
+The kubeconfig is `--kubeconfig PATH`, else `$BROMIGOS_LAB_KUBECONFIG`, else
+`ansible/kubeconfig.yml` in your checkout of the lab repository, else kubectl's own.
 
 ## A provider's key
 
