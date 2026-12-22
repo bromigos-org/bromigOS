@@ -1084,6 +1084,9 @@ mark, such as `▣ Builder · Max`, and you still call it by its job: `@builder`
   read call (3 times in a row)"). Reading different parts of one file is not a loop.
 - A key ghost holds that a program prints is blanked (`[key held by ghost]`) before the model
   or ghost's records see it (ghost 0.1.25).
+- Where your lab runs VECTOR's rounds, the Company block's top line is the newest line of
+  VECTOR's record: what it did, and why. Click it, or type `/vector`, for the whole record,
+  newest first; Enter opens the ticket a line is about (ghost 0.1.26).
 
 ghost has its own colours for dark and light terminals. To use another theme, pick one in
 the session, and ghost keeps your choice. To turn colour off in ghost's own messages, set
