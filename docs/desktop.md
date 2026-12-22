@@ -114,10 +114,10 @@ pkgconf and gcc. The step "the lock screen's config on the real hyprlang" runs t
 with `--no-skips`. The job's main unit test step finds the file too.
 
 **A workflow edit is still needed.** That step starts with a check written before this
-file existed. When the file is missing, it prints that the file is "not on this branch
-yet" and passes. Now that the file is here, a maintainer should delete that `if` block and
-the comment's sentence about #243. Then a renamed or deleted test file fails the job
-instead of passing it. Agents can't change workflow files, so a person makes this edit.
+file existed. When the file is missing, the step says so in a notice and passes. The
+notice says the file is "not on this branch yet". Now that the file is here, a
+maintainer should delete that `if` block and the comment's sentence about #243. Then a
+renamed or deleted test file fails the job instead of passing it. Agents can't change workflow files, so a person makes this edit.
 
 ### Where a new user's files come from
 
