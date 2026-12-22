@@ -52,17 +52,31 @@ elif args[:2] == ["pr", "view"]:
 elif args[:2] == ["repo", "view"]:
     print("main")
 elif args[:3] == ["api", "-X", "POST"] and args[3].endswith("/issues/35/labels"):
-    # as GitHub's API does: a label the repository doesn't have is made, and the answer is the labels it has now
+    # GitHub's page for this call (https://docs.github.com/en/rest/issues/labels, version 2022-11-28, read
+    # 2026-12-22) doesn't say what a label the repository doesn't have becomes. Recorded 2026-12-22 on a
+    # repository without `builder-review`: this call answered 200 with the label on the pull request, and
+    # GET repos/{owner}/{repo}/labels/builder-review then gave
+    #   {"name": "builder-review", "color": "ededed", "default": false, "description": null}
     with open(os.environ["FAKE_GH_PR"]) as f:
         pr = json.load(f)
+    with open(os.environ["FAKE_GH_REPO_LABELS"]) as f:
+        repo_labels = json.load(f)
     if not os.environ.get("FAKE_GH_DROPS_LABELS"):
-        pr["labels"] += [{"name": a[len("labels[]="):]} for a in args if a.startswith("labels[]=")]
+        for name in [a[len("labels[]="):] for a in args if a.startswith("labels[]=")]:
+            if name not in [x["name"] for x in repo_labels]:
+                repo_labels.append({"name": name, "color": "ededed", "default": False, "description": None})
+            pr["labels"].append({"name": name})
         with open(os.environ["FAKE_GH_PR"], "w") as f:
             json.dump(pr, f)
+        with open(os.environ["FAKE_GH_REPO_LABELS"], "w") as f:
+            json.dump(repo_labels, f)
     print("\n".join(x["name"] for x in pr["labels"]))
 elif args[:2] == ["pr", "edit"] and "--add-label" in args:
-    # as gh does for a label the repository doesn't have
-    sys.exit("failed to update 1 pull request: '%s' not found" % args[args.index("--add-label") + 1])
+    # gh 2.x looks the name up among the repository's labels first, and never makes one
+    name = args[args.index("--add-label") + 1]
+    with open(os.environ["FAKE_GH_REPO_LABELS"]) as f:
+        if name not in [x["name"] for x in json.load(f)]:
+            sys.exit("failed to update 1 pull request: '%s' not found" % name)
 '''
 
 
@@ -172,10 +186,14 @@ class Base(unittest.TestCase):
         self.gh_log = self.root / "gh.log"
         self.pr_file = self.root / "pr.json"
         self.set_pr(state="OPEN", author="builder-bot", base="main")
+        # the repository's own labels, apart from the pull request's: `builder-review` is not one of them
+        self.repo_labels = self.root / "repo-labels.json"
+        self.repo_labels.write_text(json.dumps([{"name": "bug", "color": "d73a4a", "default": True, "description": "Something isn't working"}]))
         wrapper = self.root / "as-builders.sh"
         wrapper.write_text(f'#!/bin/sh\nif [ "$1" = gh ]; then shift; exec {sys.executable} {self.root}/fake_gh.py "$@"; fi\nexec "$@"\n')
         wrapper.chmod(0o755)
         self.environ = {**os.environ, **GIT_ENV, "FAKE_GH_LOG": str(self.gh_log), "FAKE_GH_PR": str(self.pr_file),
+                        "FAKE_GH_REPO_LABELS": str(self.repo_labels),
                         "XDG_STATE_HOME": str(self.root / "state"), "XDG_RUNTIME_DIR": str(self.root / "run"),
                         "XDG_CONFIG_HOME": str(self.root / "config")}
         self.environ.pop("DISPLAY", None)
@@ -779,10 +797,19 @@ class QueueChecks(Base):
         self.assertFalse([c for c in self.gh_calls() if c == LABELLED or c[:2] == ["pr", "edit"]])
 
     def test_a_repository_that_never_had_the_label_gets_it(self):
+        self.assertNotIn("builder-review", [x["name"] for x in json.loads(self.repo_labels.read_text())])
         state, said, _ = self.queue(author="builder-bot")
         self.assertEqual(state, "done", said)
         self.assertEqual(self.gh_calls().count(LABELLED), 1)
         self.assertEqual(json.loads(self.pr_file.read_text())["labels"], [{"name": "builder-review"}])
+        self.assertEqual([x["name"] for x in json.loads(self.repo_labels.read_text())], ["bug", "builder-review"])
+
+    def test_a_repository_that_has_the_label_keeps_its_own(self):
+        own = [{"name": "builder-review", "color": "5319e7", "default": False, "description": "A builder's, for review"}]
+        self.repo_labels.write_text(json.dumps(own))
+        state, said, _ = self.queue(author="builder-bot")
+        self.assertEqual(state, "done", said)
+        self.assertEqual(json.loads(self.repo_labels.read_text()), own)
 
     def test_a_label_github_did_not_put_on_is_never_said_to_be_queued(self):
         self.environ["FAKE_GH_DROPS_LABELS"] = "1"
