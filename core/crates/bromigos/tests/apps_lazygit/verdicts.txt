@@ -1,0 +1,18 @@
+# What real lazygit did with each file beside this one when it was the user's config.yml.
+# Run with no terminal, HOME a throwaway directory and that file as
+# ~/.config/lazygit/config.yml (see ../apps_lazygit.rs, `lazygit_says`).
+# migrated: it printed "must be migrated" and rewrote the file.
+# kept: it printed neither and left the file byte for byte as it was.
+# Recorded with lazygit v0.68.0, the version Arch Linux's extra repository ships
+# (go install github.com/jesseduffield/lazygit@v0.68.0), on 2026-12-22.
+# shipped-before.yml is apps/lazygit/config.yml as it was before git.paging was taken out.
+# name verdict
+shipped-before migrated
+paging migrated
+pagers migrated
+skiphook migrated
+windowsize migrated
+authorcolors migrated
+nullkey migrated
+renderers kept
+clean kept
