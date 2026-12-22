@@ -214,6 +214,8 @@ def stable_decision(now, event, rc):
         return False, "open release blockers: " + "; ".join(rc["blockers"])
     if rc.get("commit_red"):
         return False, f"{tag}'s own commit has red CI: " + "; ".join(rc["commit_red"])
+    if rc.get("iso_red"):
+        return False, rc["iso_red"]
     if rc.get("red"):
         return False, "main isn't green: " + "; ".join(rc["red"])
     return True, f"{tag} has been out {out:.0f} hours with no rollback, no red CI and no open blocker"
@@ -319,6 +321,26 @@ def runs_red(runs, sha):
     return out
 
 
+# The ISO workflow's runs that publish: the weekly edge ISO and one started by hand. A stable tag's ISO
+# is built by the same job after the stable channel publishes, so a red one here means a stable release
+# without its installer (2026-12-21: iso.yml had failed on every publishing run since 12-17, while its
+# push and pull request runs, which publish nothing, stayed green).
+ISO_PUBLISHING_EVENTS = ("schedule", "workflow_dispatch")
+
+
+def iso_red(runs):
+    """Words when the newest finished ISO run that publishes, on main, didn't succeed (or none ran), else ''."""
+    done = [r for r in runs if r.get("event") in ISO_PUBLISHING_EVENTS and r.get("status") == "completed"
+            and r.get("head_branch") == "main" and r.get("conclusion") not in ("cancelled", "skipped")]
+    if not done:
+        return "no ISO build that publishes has run on main lately: a stable release would come out without a tested installer"
+    last = max(done, key=lambda r: (r.get("created_at") or "", r.get("run_attempt") or 1))
+    if last.get("conclusion") == "success":
+        return ""
+    return (f"the newest ISO build that publishes ({last.get('event')}, {last.get('created_at')}) ended {last.get('conclusion')} "
+            f"({last.get('html_url')}): a stable release would come out without its ISO")
+
+
 def commit_red(repo, sha, token=None):
     try:
         got = gh_json(f"repos/{repo}/actions/runs?head_sha={sha}&per_page=100", token) or {}
@@ -382,6 +404,13 @@ def candidate(now, vector_dir=None, vector_token=None, deep=True):
             rc["first_published"] = min(rc["published"], vpublished)  # rollbacks count from the earlier
             rc["published"] = max(rc["published"], vpublished)
     if deep and rc["published"]:
+        try:
+            iso_runs = [r for event in ISO_PUBLISHING_EVENTS  # by event: its many skipped runs after each package build fill any page
+                        for r in (gh_json(f"repos/{REPO}/actions/workflows/iso.yml/runs?branch=main&event={event}&status=completed&per_page=10") or {})
+                        .get("workflow_runs", [])]
+            rc["iso_red"] = iso_red(iso_runs)
+        except RuntimeError as e:
+            rc["iso_red"] = f"the ISO workflow's runs couldn't be read ({str(e)[:160]})"
         rc["rollback"] = rollback(tag, rc.get("first_published") or rc["published"], vector_token,
                                   vector_tags=sorted(set(release.tags(ROOT)) | set(release.tags(vector_dir))) if vector_dir else None)
         rc["commit_red"] = commit_red(REPO, release.git(ROOT, "rev-parse", f"{tag}^{{commit}}"))
@@ -438,7 +467,7 @@ def unreadable(rc):
     """Whether any of the candidate's checks failed to read GitHub, rather than said no."""
     if not rc:
         return False
-    words = [rc.get("rollback") or "", rc.get("withdrawn_why") or "", rc.get("read_error") or ""] + list(rc.get("commit_red") or []) + list(rc.get("blockers") or [])
+    words = [rc.get("rollback") or "", rc.get("withdrawn_why") or "", rc.get("read_error") or "", rc.get("iso_red") or ""] + list(rc.get("commit_red") or []) + list(rc.get("blockers") or [])
     return any(u in w for w in words for u in UNREAD)
 
 

@@ -59,6 +59,9 @@ Releases go out by themselves (`.github/workflows/release-schedule.yml`, decided
   - the rc channel wasn't rolled back since (packages.yml run by hand on an older tag, in
     either repository);
   - its own commit's CI is green, and main is green in both repositories;
+  - the newest ISO build that publishes (the weekly edge ISO, or one started by hand) on
+    main succeeded: the stable ISO is built by the same job, so a red one means a stable
+    release without its installer;
   - no open issue in either repository is labelled `release-blocker`;
   - no release workflow is running. release-promote, started by the schedule, checks all of
     this again just before it tags (its `recheck` input), so a blocker, a withdrawal or a

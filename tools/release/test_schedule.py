@@ -176,6 +176,19 @@ class Stable(unittest.TestCase):
         self.assertFalse(due)
         self.assertIn("has been out 22 hours", reason)
 
+    def test_no_stable_without_a_working_iso(self):
+        def iso(event, conclusion, at="2026-12-21T10:23:00Z", branch="main"):
+            return {"event": event, "conclusion": conclusion, "status": "completed", "created_at": at, "head_branch": branch,
+                    "html_url": "https://example.invalid/iso"}
+        self.assertIn("without its ISO", schedule.iso_red([iso("schedule", "failure"), iso("push", "success", "2026-12-22T00:00:00Z")]),
+                      "a push run publishes nothing: the weekly edge ISO's failure stands")
+        self.assertEqual(schedule.iso_red([iso("schedule", "failure"), iso("workflow_dispatch", "success", "2026-12-22T11:00:00Z")]), "",
+                         "an edge ISO started by hand after the fix clears it")
+        self.assertIn("lately", schedule.iso_red([iso("push", "success")]))
+        due, reason = schedule.stable_decision(FRIDAY_STABLE, "schedule", self.rc(iso_red="the newest ISO build ... without its ISO"))
+        self.assertFalse(due)
+        self.assertIn("without its ISO", reason)
+
     def test_the_48_hour_line(self):
         published = at("2026-12-23T18:30:00")
         self.assertTrue(schedule.stable_decision(FRIDAY_STABLE, "schedule", self.rc(published=published))[0])
