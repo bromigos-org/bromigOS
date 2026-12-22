@@ -164,6 +164,14 @@ What this did not read, and what reading it needs:
   not by job attempt. It is `GET /organizations/{org}/settings/billing/usage`, and it needs a
   token of an organisation owner or billing manager. This run had none, so it wasn't read.
   The run's own record, which needs no token, already gives each job attempt.
+- **The company's agent identity.** The issue asked for the export to be checked with the
+  company's agent identity, the account its agents sign in to GitHub and other services with.
+  That identity wasn't available to this read: it had no GitHub token, no sign-in to the
+  organisation and no sign-in to Blacksmith. So it is still unchecked whether that identity
+  can read GitHub's organisation usage report or Blacksmith's usage records. Until someone
+  checks with that identity, any minutes found only there stay unreported. The two job
+  attempts above need neither: GitHub's run record for a public repository answers without
+  signing in.
 
 ### Read another run
 
