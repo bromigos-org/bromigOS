@@ -201,7 +201,9 @@ class WhatGitHubSays(unittest.TestCase):
     def test_a_rollback_is_a_successful_publish_of_an_older_tag(self):
         tag = "v0.1.10-rc2"
         self.assertEqual(schedule.rolled_back(tag, [run("packages", branch="main"), run("packages", branch=tag),
-                                                    run("packages", "cancelled", branch="v0.1.9"), run("packages", branch="v0.1.11-rc1")]), "")
+                                                    run("packages", "skipped", branch="v0.1.9"), run("packages", branch="v0.1.11-rc1")]), "")
+        self.assertIn("ran on v0.1.9 again", schedule.rolled_back(tag, [run("packages", "cancelled", branch="v0.1.9")]),
+                      "a run cancelled after it published counts")
         self.assertIn("ran on v0.1.9 again", schedule.rolled_back(tag, [run("packages", branch="v0.1.9")]))
         self.assertIn("ran on v0.1.9 again", schedule.rolled_back(tag, [run("packages", "failure", branch="v0.1.9")]),
                       "a run that published, then failed a later job, counts")
@@ -210,7 +212,7 @@ class WhatGitHubSays(unittest.TestCase):
     def test_a_rollback_is_looked_for_on_each_older_release(self):
         from unittest import mock
         tags = ["v0.1.8", "v0.1.9-rc1", "v0.1.9", "v0.1.10-rc1", "v0.1.10-rc2", "v0.1.11-rc1"]
-        self.assertEqual(schedule.older_tags("v0.1.10-rc2", tags), ["v0.1.9-rc1", "v0.1.9", "v0.1.10-rc1"])
+        self.assertEqual(schedule.older_tags("v0.1.10-rc2", tags), ["v0.1.10-rc1", "v0.1.9", "v0.1.9-rc1", "v0.1.8"])
         published = at("2026-12-22T00:00:00")
         rerun = {**run("packages", "failure", branch="v0.1.9", created="2026-12-15T00:00:00Z"), "event": "push", "updated_at": "2026-12-22T03:00:00Z"}
         old = {**run("packages", branch="v0.1.9", created="2026-12-15T00:00:00Z"), "updated_at": "2026-12-15T01:00:00Z"}

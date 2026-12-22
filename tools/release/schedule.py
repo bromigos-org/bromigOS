@@ -246,22 +246,18 @@ def rolled_back(tag, runs):
     mine = release.vtuple(tag)
     for r in runs:
         ref = r.get("head_branch") or ""
-        # whatever its conclusion: a run can publish and still end red in a later job
-        if r.get("conclusion") not in ("cancelled", "skipped") and release.ANY_TAG.match(ref) and ref != tag and release.vtuple(ref) <= mine:
+        # whatever its conclusion: a run can publish and still end red in a later job, or be cancelled after
+        if r.get("conclusion") != "skipped" and release.ANY_TAG.match(ref) and ref != tag and release.vtuple(ref) <= mine:
             return f"packages.yml ran on {ref} again ({say_time(utc(r.get('updated_at') or r['created_at']))}, {r['html_url']})"
     return ""
 
 
 def older_tags(tag, tags):
-    """The releases a rollback would publish again, older than `tag`: the last stable release
-    before it, that version's candidates, and every candidate after it."""
+    """Every release older than `tag`, newest first: any of them published again is a rollback.
+    One read each, in each repository; the deep check runs only for a promotion, or a hold."""
     mine = release.vtuple(tag)
     older = [t for t in tags if release.ANY_TAG.match(t) and t != tag and release.vtuple(t) <= mine]
-    stable = [t for t in older if release.STABLE_TAG.match(t)]
-    last = max(stable, key=release.vtuple) if stable else None
-    floor = release.vtuple(last) if last else (-1, 0, 0)
-    # the last stable's own candidates too: re-running one of them publishes the rc channel back
-    return sorted((t for t in older if release.vtuple(t) >= floor), key=lambda t: (release.vtuple(t), "-rc" not in t, t))
+    return sorted(older, key=lambda t: (release.vtuple(t), "-rc" not in t, t), reverse=True)
 
 
 def rollback(tag, published, vector_token=None, tags=None):
@@ -415,7 +411,10 @@ def rc_cmd(a):
     red = []
     if any(s for _, s in merges.values()):
         red = [w for w in (ci_red(REPO), ci_red(VECTOR, vtoken) if a.vector else "") if w]
-    hold = promotable_by(candidate(now, a.vector, vtoken), now)
+    # the deep checks (rollbacks, the candidate's CI) only when a hold is in question
+    hold = promotable_by(candidate(now, a.vector, vtoken, deep=False), now)
+    if hold:
+        hold = promotable_by(candidate(now, a.vector, vtoken), now)
     due, reason = rc_decision(now, a.event, merges, open_release_prs(), running_releases(), red, hold)
     emit(due="1" if due else "0", version=next_version(ROOT) if due else "", reason=reason)
 
