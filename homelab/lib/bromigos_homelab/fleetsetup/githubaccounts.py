@@ -185,12 +185,16 @@ def import_runner(request: AppKey, expected: str) -> Result:
 def publish_agent(request: AppKey, expected: str) -> Result:
     if os.geteuid() == 0:
         raise SetupError('Publish the agent App secrets as your signed-in desktop user, without administrator privileges.')
+    raw_company = request.company.read_bytes()
     checked, credential = verify(request)
     if request.role != 'agent' or not expected or checked.fingerprint != expected:
         raise SetupError('Agent App inputs changed or were not reviewed; run github-app check --role agent again.')
+    # The manifest's very bytes the verified fingerprint covers (as import_runner holds them): never a second reading.
+    if hashlib.sha256(raw_company + str(credential['github_app_private_key']).encode() + request.role.encode()).hexdigest() != checked.fingerprint:
+        raise SetupError('The company changed during publication; verify it again.')
     from .repositoryapi import ENVIRONMENTS, create_environments, require_environments
     branch = _owner_read('repos/' + checked.control_repo).get('default_branch')
-    expected = manifest.loads(request.company.read_bytes().decode('utf-8'), str(request.company))['github']['control_repo'].get('default_branch')
+    expected = manifest.loads(raw_company.decode('utf-8'), str(request.company))['github']['control_repo'].get('default_branch')
     # The branch the reviewed company manifest names, and GitHub's now, the same: the key goes only where it was reviewed to.
     if not isinstance(branch, str) or not branch or branch != expected:
         raise SetupError('The control repository\'s default branch is not the one the company manifest names; nothing was published.')
