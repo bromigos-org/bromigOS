@@ -274,6 +274,10 @@ class Stable(unittest.TestCase):
         self.assertIn("without its ISO", schedule.iso_red([iso("schedule", "success", "2026-12-22T11:00:00Z"),
                                                             iso("schedule", "success", "2026-12-23T07:00:00Z")], jobs_of, media),
                       "a scheduled run always publishes: one that skipped publishing is a broken path, not a skip")
+        kinds["2026-12-23T08:00:00Z"] = []
+        self.assertIn("without its ISO", schedule.iso_red([iso("schedule", "success", "2026-12-22T11:00:00Z"),
+                                                            iso("schedule", "skipped", "2026-12-23T08:00:00Z")], jobs_of, media),
+                      "a scheduled run skipped whole published nothing either")
         self.assertEqual(schedule.iso_red([iso("schedule", "success", "2026-12-22T11:00:00Z"),
                                            iso("workflow_dispatch", "success", "2026-12-23T07:00:00Z")], jobs_of, media), "",
                          "a by-hand build with publish off is passed over")
