@@ -107,8 +107,8 @@ def gh_json(path, token=None):
     env = dict(os.environ, **({"GH_TOKEN": token} if token else {}))
     r = subprocess.run(["gh", "api", "-H", "Accept: application/vnd.github+json", path],
                        capture_output=True, text=True, env=env)
-    if r.returncode != 0:
-        raise RuntimeError(f"GitHub {path}: {r.stderr.strip()[-300:]}")
+    if r.returncode != 0:  # what gh printed stays out: these words are posted publicly
+        raise RuntimeError(f"GitHub {path.split('?')[0]}: gh exit {r.returncode}")
     return json.loads(r.stdout or "null")
 
 
