@@ -1,7 +1,6 @@
 """`bromigos owner-steps` (ownersteps.py), the command itself on a terminal of its own: real git against
 stand-in repositories in a folder, a stand-in Vault, stand-in `vault` and `gcloud`, and stand-in steps
 that write down what they did. Nothing reaches a real lab, Vault or Google."""
-import http.server
 import json
 import os
 import pty
@@ -13,7 +12,6 @@ import subprocess
 import sys
 import tempfile
 import termios
-import threading
 import time
 import unittest
 import unittest.mock
@@ -30,32 +28,19 @@ touch "$STANDIN/$name"; echo "Made and read back. To undo it: rm $name"
 """
 
 
-class Vault(http.server.BaseHTTPRequestHandler):
-    good = "good-token"
-
-    def do_GET(self):
-        self.send_response(200 if self.headers.get("X-Vault-Token") == self.good else 403)
-        self.end_headers()
-        self.wfile.write(b"{}")
-
-    def log_message(self, *_args):
-        pass
-
-
 class OwnerSteps(unittest.TestCase):
     def setUp(self):
         self.root = self.enterContext(tempfile.TemporaryDirectory())
         self.home, self.did, self.tools = (os.path.join(self.root, name) for name in ("home", "did", "tools"))
         for folder in (self.home, self.did, self.tools):
             os.makedirs(folder)
-        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Vault)
-        threading.Thread(target=server.serve_forever, daemon=True).start()
-        self.addCleanup(server.server_close)
-        self.addCleanup(server.shutdown)
         self.write("overlay.json", json.dumps({"repos": {"default": f"file://{self.root}/origin"},
-                                               "endpoints": {"vault": f"http://127.0.0.1:{server.server_port}"}}))
+                                               "endpoints": {"vault": "https://vault.example.com"}}))
         # each says it was asked, then signs in (unless told not to)
-        self.write("tools/vault", '#!/bin/sh\necho "vault $*" >> "$STANDIN/logins"\n[ -n "$NO_VAULT" ] && exit 1\n'
+        self.write("tools/vault", '#!/bin/sh\n[ "$VAULT_ADDR" = https://vault.example.com ] || exit 9\n'
+                   'if [ "$1" = token ]; then [ "${VAULT_TOKEN:-$(cat "$HOME/.vault-token")}" = good-token ]; exit; fi\n'
+                   'echo "vault $*" >> "$STANDIN/logins"\n[ -n "$NO_VAULT" ] && exit 1\n'
+                   '[ -n "$HIDDEN" ] && { stty -echo; echo hidden; read -r x; }\n'
                    'printf good-token > "$HOME/.vault-token"\n', 0o755)
         self.write("tools/gcloud", '#!/bin/sh\ncase "$*" in *print-access-token*) [ -e "$HOME/google" ];;\n'
                    '*) echo "gcloud $*" >> "$STANDIN/logins"; touch "$HOME/google";; esac\n', 0o755)
@@ -445,18 +430,22 @@ To go on with what is left, type: bromigos owner-steps first
         self.assertEqual((status, self.made()), (1, []), screen)
         self.assertIn("Make the door (not started)", screen)
 
-    def test_a_step_stopped_at_a_hidden_prompt_gives_the_terminal_back(self):
-        self.step("lamp", apply="stty -echo; echo hidden; read -r x")
-        self.merge()
-        echo = []
+    def test_a_hidden_prompt_that_is_stopped_gives_the_terminal_back(self):
+        for step, env in ({"apply": "stty -echo; echo hidden; read -r x"}, {}), ({"needs": ["vault"]}, {"HIDDEN": "1"}):
+            with self.subTest(step=step):
+                self.steps, echo = [], []
+                self.step("lamp", **step)
+                self.merge()
 
-        def stop(process):
-            echo.append(bool(termios.tcgetattr(self.master)[3] & termios.ECHO))
-            self.interrupt(process)
-        with unittest.mock.patch.object(os, "close", lambda fd, close=os.close: (
-                echo.append(bool(termios.tcgetattr(fd)[3] & termios.ECHO)) if fd == self.master else None, close(fd))):
-            self.run_it("y\n", at=("hidden", stop))
-        self.assertEqual(echo, [False, True])
+                def see():
+                    echo.append(bool(termios.tcgetattr(self.master)[3] & termios.ECHO))
+
+                def stop(process):
+                    see()
+                    self.interrupt(process)
+                with unittest.mock.patch.object(os, "close", lambda fd, close=os.close: (see() if fd == self.master else None, close(fd))):
+                    self.run_it("y\n", at=("hidden", stop), **env)
+                self.assertEqual(echo, [False, True])
 
     def test_ctrl_c_after_a_step_is_done_still_says_it_is_done(self):
         self.step("lamp")

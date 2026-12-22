@@ -169,14 +169,25 @@ def read_list(folder, name):
     return found
 
 
+@contextlib.contextmanager
+def terminal_kept():
+    """The terminal as it was, after a program that was stopped at a hidden prompt."""
+    before = termios.tcgetattr(sys.stdin.fileno())
+    try:
+        yield
+    finally:
+        termios.tcsetattr(sys.stdin.fileno(), termios.TCSADRAIN, before)
+
+
 # ------------------------------------------------------------------ sign-ins
 
 def vault_signed_in():
+    """Asked of `vault` itself, as the steps' own calls are. Its answer has the token in it: never shown."""
     try:
-        token = labidentity.vault_token()
-    except Stop:
+        return subprocess.run(["vault", "token", "lookup"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                              stderr=subprocess.DEVNULL, timeout=60).returncode == 0
+    except subprocess.TimeoutExpired:
         return False
-    return labidentity.vault_call(labidentity.vault_addr(), token, "GET", "/v1/auth/token/lookup-self")[0] == 200
 
 
 def vault_login():
@@ -204,7 +215,9 @@ def sign_in(need, account, tty):
     if not tty:
         raise Stop(f"you aren't signed in to {SIGN_INS[need]}, and this isn't a terminal to do it on")
     say(f"{SIGN_INS[need]}: please sign in" + (f" as {account}." if need == "google" and account else "."), 2)
-    if not login() or not there():
+    with terminal_kept():
+        done = login()
+    if not done or not there():
         raise Stop(f"the {SIGN_INS[need]} sign-in didn't finish")
     use(need, account)
 
@@ -257,7 +270,6 @@ def apply(step, script, folder):
     def noted(_signal, _frame):
         nonlocal stopped
         stopped = True
-    before = termios.tcgetattr(sys.stdin.fileno())
     here, its = pty.openpty()
     with contextlib.suppress(OSError, ValueError, termios.error):
         termios.tcsetwinsize(its, termios.tcgetwinsize(sys.stdout.fileno()))
@@ -269,12 +281,12 @@ def apply(step, script, folder):
         try:
             if stopped:
                 return True
-            process = subprocess.Popen([script, "--apply"], cwd=folder, stderr=its)
+            with terminal_kept():
+                process = subprocess.Popen([script, "--apply"], cwd=folder, stderr=its)
+                code = process.wait()
         finally:
             os.close(its)
-        code = process.wait()
         through.join(2)   # not for ever: something it left running may hold its stderr
-        termios.tcsetattr(sys.stdin.fileno(), termios.TCSADRAIN, before)   # a step stopped at a hidden prompt leaves it hidden
         last = reason([line for line in said.decode(errors="replace").splitlines() if line.strip()])
         if not code:
             step["ended"] = ("done", "")
@@ -373,9 +385,9 @@ def run(name, fetch=managedrepos.get, tty=None):
             try:
                 sign_in(need, plan["account"], tty)
                 say(f"{SIGN_INS[need]}: signed in.", 2)
-            except Stop as stop:
-                refused[need] = stop.words
-                say(f"{SIGN_INS[need]}: {stop.words}.", 2)
+            except (Stop, OSError) as error:
+                refused[need] = getattr(error, "words", f"the {SIGN_INS[need]} sign-in couldn't be started")
+                say(f"{SIGN_INS[need]}: {refused[need]}.", 2)
             except KeyboardInterrupt:
                 refused[need], stopped = f"you stopped the {SIGN_INS[need]} sign-in", True
                 break
