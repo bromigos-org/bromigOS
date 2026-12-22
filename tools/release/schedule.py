@@ -475,6 +475,24 @@ def rc_cmd(a):
     emit(due="1" if due else "0", version=next_version(ROOT, a.vector) if due else "", reason=reason)
 
 
+def refresh_last(rc, vector_token=None, with_vector=False):
+    """Read again, after the long reads and main's CI, what can change at any moment: the release
+    blockers and whether either candidate release was withdrawn. The newest word before a tag."""
+    rc["blockers"] = blockers(vector_token)
+    tag = rc["tag"]
+    try:
+        rel = gh_json(f"repos/{REPO}/releases/tags/{tag}")
+        if "withdrawn" in str((rel or {}).get("name") or "").lower():
+            rc.update(withdrawn=True, withdrawn_why="its GitHub Release says so")
+    except RuntimeError:
+        rc.update(withdrawn=True, withdrawn_why=f"bromigOS's {tag} GitHub Release couldn't be read")
+    if with_vector and not rc.get("withdrawn"):
+        why, _ = vector_release(tag, vector_token)
+        if why:
+            rc.update(withdrawn=True, withdrawn_why=why)
+    return rc
+
+
 def stable_cmd(a):
     now = now_of(a)
     vtoken = os.environ.get("VECTOR_GH_TOKEN") or None
@@ -484,7 +502,7 @@ def stable_cmd(a):
     if rc:
         rc["running"] = running_releases()
         if not rc.get("stable"):
-            rc["blockers"] = blockers(vtoken)  # read again after main's CI: the newest word before a tag
+            refresh_last(rc, vtoken, bool(a.vector))
     due, reason = stable_decision(now, a.event, rc)
     emit(due="1" if due else "0", rc=(rc or {}).get("tag", ""), reason=reason)
 

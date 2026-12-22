@@ -280,6 +280,21 @@ class WhatGitHubSays(unittest.TestCase):
         good = schedule.hold_for(THURSDAY, lambda d: {**base, "rollback": "", "commit_red": []})
         self.assertFalse(good.get("unread"))
 
+    def test_the_last_reads_catch_a_late_withdrawal(self):
+        from unittest import mock
+        rc = {"tag": "v0.1.10-rc1", "stable": False, "published": at("2026-12-21T21:45:00"), "withdrawn": False, "blockers": []}
+
+        def gh(path, token=None):
+            if "/issues" in path:
+                return []
+            name = "VECTOR 0.1.10-rc1 (withdrawn)" if "/vector/" in path else "bromigOS 0.1.10-rc1"
+            return {"name": name, "published_at": "2026-12-21T21:45:00Z", "draft": False}
+        with mock.patch.object(schedule, "gh_json", side_effect=gh):
+            out = schedule.refresh_last(dict(rc), "t", True)
+        self.assertTrue(out["withdrawn"])
+        self.assertIn("VECTOR's v0.1.10-rc1 GitHub Release says so", out["withdrawn_why"])
+        self.assertFalse(schedule.stable_decision(FRIDAY_STABLE, "schedule", {**out, "rollback": "", "commit_red": [], "red": []})[0])
+
     def test_vector_tags_and_a_full_page_of_blockers(self):
         from unittest import mock
         published = at("2026-12-22T00:00:00")
