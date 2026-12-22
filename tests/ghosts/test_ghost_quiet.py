@@ -5,13 +5,17 @@ The crew rows are the store's crew answer as clean_crew() keeps it (the store's 
 homelab/tests/fixtures/shift/overview.json, the same fixture the board's tests read)."""
 
 import json
+import sys
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from bromigos_homelab import overview as O
+REPO = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO / "homelab/lib"))
 
-FIXTURE = json.loads((Path(__file__).parent / "fixtures/shift/overview.json").read_text())
+from bromigos_homelab import overview as O  # noqa: E402
+
+FIXTURE = json.loads((REPO / "homelab/tests/fixtures/shift/overview.json").read_text())
 AT = datetime(2026, 11, 30, 18, 0, tzinfo=timezone.utc)      # the fixture's generated_at
 
 
