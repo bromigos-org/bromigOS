@@ -140,7 +140,13 @@ def read_list(folder, name):
     path = os.path.join("owner-steps", f"{name}.json")
     full = inside(folder, path)
     if not full:
-        raise Stop(f"the lab repository has no list called {name} ({path})", BAD)
+        there, lists = [], os.path.join(os.path.realpath(folder), "owner-steps")
+        with contextlib.suppress(OSError):
+            there = sorted(file[:-5] for file in (os.listdir(lists) if os.path.realpath(lists) == lists else []) if file.endswith(".json")
+                           and NAME.fullmatch(file[:-5]) and inside(folder, os.path.join("owner-steps", file)))
+        raise Stop(f"your lab has no list called {name}, so nothing was done. " + (
+            f"The lists it has: {', '.join(there)}." if there else
+            "It has no lists at all yet. A list can be used once it's approved and in place, so try again later."), BAD)
     try:
         with open(full, encoding="utf-8") as handle:
             data = json.load(handle)
@@ -219,6 +225,8 @@ def sign_in(need, account, tty):
     if not tty:
         raise Stop(f"you aren't signed in to {SIGN_INS[need]}, and this isn't a terminal to do it on")
     say(f"{SIGN_INS[need]}: please sign in" + (f" as {account}." if need == "google" and account else "."), 2)
+    if need == "google":   # its page opens in a browser, and gcloud waits on after that is closed
+        say("If you closed the window, press Ctrl+C and type the command again. Nothing has changed yet.", 2)
     with terminal_kept():
         done = login()
     if not done or not there():
@@ -446,7 +454,8 @@ def main(argv):
         print(__doc__.strip())
         return OK if argv else BAD
     if len(argv) != 1 or not NAME.fullmatch(argv[0]):
-        print("bromigos owner-steps: give it one list's name: bromigos owner-steps NAME", file=sys.stderr)
+        print("bromigos owner-steps: that isn't one list's name, so nothing was done. Type only the name, "
+              "in small letters, numbers and dashes, such as: bromigos owner-steps first-setup", file=sys.stderr)
         return BAD
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(errors="replace")   # a letter this terminal doesn't have stops nothing

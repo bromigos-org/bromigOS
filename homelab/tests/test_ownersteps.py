@@ -160,6 +160,11 @@ To go on with what is left, type: bromigos owner-steps first
         # both sign-ins, once, before the first step; Google as the account the list names
         self.assertEqual(self.logins(), ["vault login -no-print", "gcloud auth login owner@example.com"])
         self.assertLess(screen.index("Google: signed in"), screen.index("Step 1 of 4"))
+        # gcloud waits on after its browser page is closed, so the way out is said, for Google alone
+        words = " ".join(screen.split())
+        self.assertIn("Google: please sign in as owner@example.com. If you closed the window, press Ctrl+C and type "
+                      "the command again. Nothing has changed yet. ", words)
+        self.assertEqual(words.count("closed the window"), 1)
         # the second run asks only for what is left, and signs in no more
         self.write("home/fixed", "")
         status, screen = self.run_it("y\ny\n")
@@ -499,11 +504,38 @@ To go on with what is left, type: bromigos owner-steps first
         self.assertEqual((done.returncode, self.made(), self.logins()), (1, [], []), done.stdout)
         self.assertIn("want: a lamp", done.stdout)
 
+    def test_with_no_lists_it_says_to_try_again_later_and_names_nothing_that_is_not_one(self):
+        self.merge()
+        lists = os.path.join(self.root, "origin/homelab.git/owner-steps")
+        os.rename(os.path.join(lists, "first.json"), os.path.join(self.root, "outside.json"))
+        for name in ("a\x1b[2J.json", "Not A Name.json", "folder.json/x"):
+            self.write(f"origin/homelab.git/owner-steps/{name}", "{}")
+        os.symlink(os.path.join(self.root, "outside.json"), os.path.join(lists, "linked.json"))
+        self.git("homelab", "add", "--all")
+        self.git("homelab", "commit", "--quiet", "-m", "no lists")
+        for _ in range(2):
+            status, screen = self.run_it()
+            self.assertEqual(status, 2, screen)
+            self.assertIn("It has no lists at all yet. A list can be used once it's approved and in place, so try again later.", screen)
+            self.git("homelab", "rm", "--quiet", "-r", "--ignore-unmatch", "owner-steps")   # and no folder either
+            self.git("homelab", "commit", "--quiet", "--allow-empty", "-m", "no folder")
+        # nor is one read through a link to a folder elsewhere
+        os.makedirs(os.path.join(self.root, "elsewhere"))
+        self.write("elsewhere/first.json", "{}")
+        os.symlink(os.path.join(self.root, "elsewhere"), lists)
+        self.git("homelab", "add", "--all")
+        self.git("homelab", "commit", "--quiet", "-m", "a link")
+        self.assertIn("It has no lists at all yet.", self.run_it()[1])
+
     def test_a_wrong_name_or_list_is_said_and_runs_nothing(self):
         self.step("lamp")
         self.merge()
         for args in ((), ("../first",), ("first", "--apply"), ("second",)):
-            self.assertEqual(self.run_it("y\n", args=args)[0], 2)
+            status, screen = self.run_it("y\n", args=args)
+            self.assertEqual(status, 2)
+            if args not in ((), ("second",)):
+                self.assertIn("that isn't one list's name, so nothing was done. Type only the name,", screen)
+        self.assertIn("your lab has no list called second, so nothing was done. The lists it has: first.", screen)
         good = dict(self.steps[0])
         for change in ({"script": "../lamp.sh"}, {"script": "/bin/true"}, {"repo": "../x"}, {"needs": ["root"]}, {"needs": [{}]},
                        {"title": ""}, {"why": "a\x1b[2J"}):
