@@ -492,6 +492,32 @@ class UnfinishedFirstTake(unittest.TestCase):
         finally:
             E.take, E.switch_on = real_take, real_switch
 
+    def test_an_environment_github_would_not_finish_never_switches_on_or_closes(self):
+        lab = Path(self.tmp.name, "lab")
+        (lab / "business" / "manifests").mkdir(parents=True)
+        text = (FIX / "own-account-co.yaml").read_text().replace("org: pat-example", "org: example-org").replace("name: own-ghosts", "name: agents")
+        (lab / "business" / "manifests" / "own-space.yaml").write_text(text)
+        real_take, real_switch, gh = E.take, E.switch_on, self.gh
+
+        def failing(argv, *a, **kw):
+            if argv[1:4] == ["api", "-X", "POST"] and "agents-write/deployment-branch-policies" in argv[4]:
+                return subprocess.CompletedProcess(argv, 1, "", "HTTP 500: Server Error")
+            return gh(argv, *a, **kw)
+        E.take = lambda control, engine, ref, check=False, **kw: real_take(control, engine, ref, check=check, run=failing, **kw)
+        E.switch_on = lambda control, base, wait=900: real_switch(control, base, run=failing, wait=wait, sleep=lambda s: None)
+        try:
+            self.with_old_pull_request()
+            self.gh.policies = {"agents": ["master"]}       # agents-write still to be made: its branch rule is what fails
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = cli.main(["engine", "take", "own-space", "--lab-repo", str(lab), "--to", "main", "--switch-on"])
+            self.assertNotEqual(code, 0, out.getvalue())
+            self.assertIn("protected environments: not made", out.getvalue())
+            self.assertNotEqual(self.gh.variables.get("AGENTS_ENABLED"), "true")
+            self.assertFalse([c for c in self.gh.calls if c[:2] in (["workflow", "run"], ["pr", "close"])])
+        finally:
+            E.take, E.switch_on = real_take, real_switch
+
     def test_a_refused_environment_never_switches_on(self):
         lab = Path(self.tmp.name, "lab")
         (lab / "business" / "manifests").mkdir(parents=True)
@@ -506,6 +532,7 @@ class UnfinishedFirstTake(unittest.TestCase):
             with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
                 code = cli.main(["engine", "take", "own-space", "--lab-repo", str(lab), "--to", "main", "--switch-on"])
             self.assertNotEqual(code, 0, out.getvalue())
+            self.assertIn("agents-write environment allows more than the branch", out.getvalue(), "the reason said")
             self.assertNotIn("AGENTS_ENABLED", self.gh.variables)
             self.assertFalse([c for c in self.gh.calls if c[:2] == ["workflow", "run"]])
         finally:

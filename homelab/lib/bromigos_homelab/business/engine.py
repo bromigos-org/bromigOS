@@ -205,8 +205,8 @@ def first_settings(control, base, variables, run=subprocess.run, checked=None):
     with any other rule is refused, and then nothing at all is changed, the variables neither."""
     plans, why, refused = checked if checked is not None else preflight(control, base, run)
     if refused:
-        return {"variables": [], "environment": why}
-    env = why or "made"
+        return {"variables": [], "environment": why, "environment_ok": False}
+    env, ok = why or "made", True
     done = []
     for name in sorted(variables):
         _run(["gh", "variable", "set", name, "--body", str(variables[name]), "--repo", control], run=run)
@@ -220,8 +220,9 @@ def first_settings(control, base, variables, run=subprocess.run, checked=None):
                 _run(["gh", "api", "-X", "POST", f"repos/{control}/environments/{name}/deployment-branch-policies", "-f", f"name={base}",
                       "-f", "type=branch"], run=run)
     except A.ReadError as e:
-        env = f"not made: {e}"
-    return {"variables": done, "environment": env}
+        # Begun and not finished: the protection is incomplete, so the take is not done (never switched on).
+        env, ok = f"not made: {e}", False
+    return {"variables": done, "environment": env, "environment_ok": ok}
 
 
 TICK = ".github/workflows/tick.yml"
@@ -539,9 +540,13 @@ def take(control, engine, ref, check=False, run=subprocess.run, python=sys.execu
             # refusal leaves everything, its pull requests too, as it was.
             checked = preflight(control, base, run)
             if checked[2]:
-                out["first"]["environment"], out["checks_ok"] = checked[1], False
+                out["first"].update(environment=checked[1], environment_ok=False)
+                out["checks_ok"] = False
                 return out
             out["first"].update(first_settings(control, base, variables or {}, run, checked))
+            if not out["first"]["environment_ok"]:
+                out["checks_ok"] = False
+                return out
             head = _run(["git", "-C", ctl, "rev-parse", "HEAD"], run=run).strip()
             out["first"]["pull_requests"] = close_own_prs(control, base, head, run)
             return out
@@ -552,7 +557,8 @@ def take(control, engine, ref, check=False, run=subprocess.run, python=sys.execu
             # of the repository changed.
             checked = preflight(control, base, run)
             if checked[2]:
-                out["first"]["environment"], out["checks_ok"] = checked[1], False     # never "done": nothing switched on
+                out["first"].update(environment=checked[1], environment_ok=False)
+                out["checks_ok"] = False        # never "done": nothing switched on
                 return out
             # Nothing to open a pull request against (empty), or the setup isn't finished: the
             # commit goes to the default branch, on top of the first take's when there is one.
@@ -566,6 +572,9 @@ def take(control, engine, ref, check=False, run=subprocess.run, python=sys.execu
             _run(["git", "-C", ctl, "push", "-q", "origin", f"HEAD:refs/heads/{base}"], run=run, timeout=600)
             head = _run(["git", "-C", ctl, "rev-parse", "HEAD"], run=run).strip()
             out["first"].update(pushed=head, **first_settings(control, base, variables or {}, run, checked))
+            if not out["first"]["environment_ok"]:
+                out["checks_ok"] = False        # the protection did not finish: not done, nothing closed
+                return out
             if resumed:
                 out["first"]["pull_requests"] = close_own_prs(control, base, head, run)
             return out
