@@ -198,7 +198,10 @@ def _environment_plans(control, base, run):
         if name not in names:
             plans[name] = "make"
             continue
-        rule = json.loads(_run(["gh", "api", f"repos/{control}/environments/{name}", "--jq", ".deployment_branch_policy"], run=run) or "null")
+        detail = json.loads(_run(["gh", "api", f"repos/{control}/environments/{name}", "--jq", "[.name, .deployment_branch_policy]"], run=run) or "null")
+        if not (isinstance(detail, list) and len(detail) == 2 and detail[0] == name):
+            raise A.ReadError("failed", f"GitHub answered for another environment than {name}")
+        rule = detail[1]
         answer = json.loads(_run(["gh", "api", f"repos/{control}/environments/{name}/deployment-branch-policies?per_page=100",
                                   "--jq", "[.total_count, [.branch_policies[] | {name, type}]]"], run=run) or "null")
         count, have = answer if isinstance(answer, list) and len(answer) == 2 else (None, None)

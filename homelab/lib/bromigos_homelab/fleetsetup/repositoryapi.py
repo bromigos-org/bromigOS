@@ -130,11 +130,14 @@ def environments(repository: str, default_branch: str, name: str = 'agents') -> 
         environment = document(endpoint)
         if environment.get('name') != name:
             raise SetupError(f'GitHub answered for another environment than {name}; nothing was changed.')
-        if branch_rule(environment.get('deployment_branch_policy')):
-            policies = rows(document(endpoint + '/deployment-branch-policies?per_page=100'), 'branch_policies')
-            if not policies:
-                return 'needs-branch'
-        require_environment(repository, default_branch, name)
+        if not branch_rule(environment.get('deployment_branch_policy')):
+            raise SetupError(f'The {name} environment must allow only the default branch before App secrets are published.')
+        # Judged on this one reading of its rules: never a second reading that could answer otherwise.
+        policies = rows(document(endpoint + '/deployment-branch-policies?per_page=100'), 'branch_policies')
+        if not policies:
+            return 'needs-branch'
+        if len(policies) != 1 or policies[0].get('name') != default_branch or policies[0].get('type') != 'branch':
+            raise SetupError(f'The {name} environment must allow exactly the default branch, with no tag or wildcard policies.')
         return 'ready'
     return 'missing'
 

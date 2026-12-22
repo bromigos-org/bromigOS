@@ -64,6 +64,7 @@ class FakeGh:
         self.other_environments = []                                   # names on the repository besides ours, in list order
         self.missing_pages = set()                                     # list pages that answer 404
         self.hidden_rules = 0                                          # branch rules GitHub counts and does not list
+        self.detail_names = {}                                         # a detail answer naming another environment
         self.open_prs, self.close_fails = [], False
         self.log = "2026-12-15T07:30:00Z The status feed of 2026-12-15T07:29:58Z was left with the account broker, for screens inside the lab.\n"
         self.origin = os.path.join(root, "origin.git")
@@ -99,8 +100,10 @@ class FakeGh:
                 return subprocess.CompletedProcess(argv, 1, "", "HTTP 404: Not Found")
             names = self.other_environments + sorted(set(self.policies) | set(self.rules))
             return ok(json.dumps([len(names), names[(page - 1) * 100: page * 100]]))
-        if argv[1] == "api" and "/environments/" in argv[2] and argv[3:5] == ["--jq", ".deployment_branch_policy"]:
-            return ok(json.dumps(self.rules.get(argv[2].rsplit("/", 1)[1], {"protected_branches": False, "custom_branch_policies": True})))
+        if argv[1] == "api" and "/environments/" in argv[2] and argv[3:5] == ["--jq", "[.name, .deployment_branch_policy]"]:
+            name = argv[2].rsplit("/", 1)[1]
+            return ok(json.dumps([self.detail_names.get(name, name),
+                                  self.rules.get(name, {"protected_branches": False, "custom_branch_policies": True})]))
         if argv[1:4] == ["api", "-X", "PUT"] and not self.no_environments:
             self.rules[argv[4].rsplit("/", 1)[1]] = {"protected_branches": False, "custom_branch_policies": True}
         if argv[1:4] == ["api", "-X", "POST"] and not self.no_environments:
@@ -363,6 +366,13 @@ class FirstTake(unittest.TestCase):
                 out = self.take()
                 self.assertFalse(out["checks_ok"])
                 self.assertEqual((out["first"]["pushed"], self.gh.variables), (None, {}))
+
+    def test_an_answer_for_another_environment_refuses(self):
+        self.gh.policies = {"agents-write": ["main"]}
+        self.gh.detail_names = {"agents-write": "Agents-Write"}
+        out = self.take()
+        self.assertFalse(out["checks_ok"])
+        self.assertEqual((out["first"]["pushed"], self.gh.variables), (None, {}))
 
     def test_an_environment_with_no_name_refuses(self):
         self.gh.other_environments = [""]

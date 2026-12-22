@@ -371,3 +371,24 @@ def test_an_answer_for_another_environment_changes_nothing(prepared, monkeypatch
     with pytest.raises(SetupError, match='another environment'):
         repositoryapi.create_environments('example-org/agents', 'main')
     assert writes == []
+
+
+def test_rules_are_judged_on_one_reading(prepared, monkeypatch):
+    from bromigos_homelab.fleetsetup import repositoryapi
+    writes, reads = [], []
+
+    def document(path, method='GET', payload=None):
+        if method != 'GET':
+            writes.append(path)
+        if path.endswith('/environments/agents-write/deployment-branch-policies?per_page=100'):
+            reads.append(path)
+            first = [{'name': 'main', 'type': 'branch'}, {'name': '*', 'type': 'branch'}]
+            rules = first if len(reads) == 1 else first[:1]
+            return {'total_count': len(rules), 'branch_policies': rules}
+        if path.endswith('/environments/agents-write'):
+            return {'name': 'agents-write', 'deployment_branch_policy': {'protected_branches': False, 'custom_branch_policies': True}}
+        return {'total_count': 1, 'environments': [{'name': 'agents-write'}]}
+    monkeypatch.setattr(repositoryapi, 'document', document)
+    with pytest.raises(SetupError, match='exactly the default branch'):
+        repositoryapi.create_environments('example-org/agents', 'main')
+    assert writes == []
