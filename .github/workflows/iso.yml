@@ -337,7 +337,7 @@ jobs:
       # set, the stored PKGS_PUBLIC_* key below (the fallback; docs/public.md)
       - name: pkgs.bromigos.org credentials
         if: needs.plan.outputs.publish == 'true'
-        uses: ./.github/actions/pkgs-credentials
+        uses: ./ci/.github/actions/pkgs-credentials   # this job's checkout is in ci/
         with:
           exchange_url: ${{ vars.PKGS_OIDC_URL }}
           ttl: "10800"
