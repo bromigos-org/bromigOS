@@ -344,7 +344,13 @@ def published_steps(jobs):
     return out
 
 
-def iso_run_verdict(run, jobs):
+def iso_media(root=None):
+    """The media iso.yml builds, as its jobs are named: `ISO (<dir>)` for each iso/<dir>/profiledef.sh."""
+    import glob
+    return {f"ISO ({os.path.basename(os.path.dirname(p))})" for p in glob.glob(os.path.join(root or ROOT, "iso", "*", "profiledef.sh"))}
+
+
+def iso_run_verdict(run, jobs, media=None):
     """("skip" | "clear" | "red") for one finished ISO run, from every attempt's jobs. skip: it
     published nothing in any attempt (cancelled before publishing, or a build by hand with publish
     off). clear: every medium's newest attempt published. red: anything else, a half-published run too."""
@@ -359,13 +365,15 @@ def iso_run_verdict(run, jobs):
         attempt = int(job.get("run_attempt") or 1)
         if name not in newest or attempt > newest[name][0]:
             newest[name] = (attempt, job)
+    if media is not None and set(newest) != set(media):
+        return "red"  # a medium missing (a build of an older ref by hand), or one main doesn't make
     medium_steps = [published_steps([job])[0] for _, job in newest.values()]
     if run.get("conclusion") == "success" and medium_steps and all(c == "success" for c in medium_steps):
         return "clear"
     return "red"
 
 
-def iso_red(runs, jobs_of):
+def iso_red(runs, jobs_of, media=None):
     """Words when stable can't count on its ISO, else ''. The newest publishing ISO run on main must
     have published every medium, whether "newest" is by when it was made or by when its latest
     attempt ran (a re-run of an older one); one still running holds; jobs_of(run) -> every
@@ -380,7 +388,7 @@ def iso_red(runs, jobs_of):
     def verdict(run):
         if run["id"] not in verdicts:
             jobs = jobs_of(run)
-            verdicts[run["id"]] = "unread" if jobs is None else iso_run_verdict(run, jobs)
+            verdicts[run["id"]] = "unread" if jobs is None else iso_run_verdict(run, jobs, media)
         return verdicts[run["id"]]
 
     for order in (lambda r: (r.get("created_at") or "", r["id"]), lambda r: (r.get("run_started_at") or r.get("created_at") or "", r["id"])):
@@ -465,10 +473,16 @@ def candidate(now, vector_dir=None, vector_token=None, deep=True):
             rc["published"] = max(rc["published"], vpublished)
     if deep and rc["published"]:
         try:
-            iso_runs = []
+            iso_runs, whole = [], True
             for event in ISO_PUBLISHING_EVENTS:  # by event: its many skipped runs after each package build fill any page
-                got = (gh_json(f"repos/{REPO}/actions/workflows/iso.yml/runs?branch=main&event={event}&per_page=100") or {})
-                iso_runs += got.get("workflow_runs", [])
+                got_event = []
+                for page in (1, 2, 3):
+                    got = (gh_json(f"repos/{REPO}/actions/workflows/iso.yml/runs?branch=main&event={event}&per_page=100&page={page}") or {})
+                    got_event += got.get("workflow_runs", [])
+                    if len(got.get("workflow_runs", [])) < 100:
+                        break
+                whole = whole and len(got_event) >= (got.get("total_count") or 0)
+                iso_runs += got_event
             def jobs_of(run):
                 jobs, total = [], None
                 try:
@@ -481,7 +495,7 @@ def candidate(now, vector_dir=None, vector_token=None, deep=True):
                 except RuntimeError:
                     return None
                 return jobs if isinstance(total, int) and len(jobs) == total else None  # every attempt's, or unread
-            rc["iso_red"] = iso_red(iso_runs, jobs_of)
+            rc["iso_red"] = iso_red(iso_runs, jobs_of, iso_media()) if whole else "the ISO workflow's runs couldn't all be read"
         except RuntimeError as e:
             rc["iso_red"] = f"the ISO workflow's runs couldn't be read ({str(e)[:160]})"
         rc["rollback"] = rollback(tag, rc.get("first_published") or rc["published"], vector_token,

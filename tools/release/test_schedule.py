@@ -242,6 +242,13 @@ class Stable(unittest.TestCase):
         self.assertIn("without its ISO", schedule.iso_red([older_rerun, iso("schedule", "failure", "2026-12-22T21:00:00Z")], jobs_of),
                       "a newer run that failed stands, whatever an older run's re-run did since")
         self.assertEqual(schedule.iso_red([older_rerun], jobs_of), "", "a medium re-run counts with the other's earlier success")
+        desktop_only = [{"name": "ISO (profile)", "steps": [{"name": "Sign and publish", "conclusion": "success"}]}]
+        kinds["2026-12-23T00:00:00Z"] = desktop_only
+        media = {"ISO (profile)", "ISO (fieldkit)"}
+        self.assertIn("without its ISO", schedule.iso_red([iso("workflow_dispatch", "success", "2026-12-23T00:00:00Z")], jobs_of, media),
+                      "a build that left out a medium main makes isn't a published ISO")
+        self.assertEqual(schedule.iso_red([iso("schedule", "success", "2026-12-22T11:00:00Z")], jobs_of, media), "")
+        self.assertEqual(schedule.iso_media(schedule.ROOT), media, "the media are iso/'s profiles, as iso.yml names its jobs")
         missing = [{"name": "ISO (profile)", "steps": [{"name": "Sign and publish", "conclusion": "success"}]}, {"name": "ISO (fieldkit)", "steps": []}]
         self.assertIn("without its ISO", schedule.iso_red([iso("schedule", "success", "2026-12-22T13:00:00Z")], lambda run: missing))
         self.assertIn("lately", schedule.iso_red([iso("push", "success")], jobs_of))
