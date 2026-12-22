@@ -567,7 +567,8 @@ def same_boot(rec, boot_id=None, boot_time=None):
     """Whether a builder's record is from this boot, so its pid and start time (ticks since boot) can name a process at
     all: its boot id, or for a record from before boot ids, its start after this boot began. Unknown: no."""
     if rec.get("pid_boot"):
-        return rec["pid_boot"] == (boot_id or _boot_id())
+        now = boot_id or _boot_id()
+        return now is None or rec["pid_boot"] == now        # unreadable now: not taken for another boot
     boot_time = boot_time if boot_time is not None else _boot_time()
     try:
         started = dt.datetime.strptime(str(rec.get("started_at")), "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=dt.timezone.utc).timestamp()
@@ -580,7 +581,7 @@ def _pgid_of(pid):
     """A process's group (/proc/<pid>/stat field 5); None when it is gone or isn't this user's to read. Any other
     failure (out of descriptors, an I/O error) is raised: a member that can't be read must not pass for no member."""
     try:
-        with open(f"/proc/{int(pid)}/stat", encoding="utf-8") as f:
+        with open(f"/proc/{int(pid)}/stat", encoding="latin-1") as f:      # a process's name may be any bytes
             raw = f.read()
     except (FileNotFoundError, ProcessLookupError, PermissionError):
         return None
@@ -609,7 +610,7 @@ def signal_group(pid, pid_start, sig, *, pidfd_open=None, pidfd_signal=None, pro
     ended) makes it False."""
     pidfd_open = pidfd_open or _pidfd_open
     pidfd_signal = pidfd_signal or _pidfd_signal
-    proc_start = proc_start or _proc_start
+    proc_start = proc_start or (lambda p: _proc_start(p, reap=False, zombies=True))
     pgid_of = pgid_of or _pgid_of
     all_pids = all_pids or _all_pids
     own_group = os.getpgrp() if own_group is None else own_group
@@ -631,33 +632,43 @@ def signal_group(pid, pid_start, sig, *, pidfd_open=None, pidfd_signal=None, pro
             pidfd_signal(leader, 0)             # what was read was this process's: it is still there
         except ProcessLookupError:
             return None
-        for other in all_pids():
-            if other in (pid, os.getpid()) or other <= 1 or pgid_of(other) != pid:
-                continue
-            try:
-                fd = pidfd_open(other)
-            except ProcessLookupError:
-                continue                        # ended since: nothing to stop
-            try:
+        # Again until a whole pass finds no member not yet signalled: one forked during a pass is found by the next.
+        signalled = set()
+        for _ in range(SCAN_PASSES):
+            fresh = False
+            for other in all_pids():
+                if other in (pid, os.getpid()) or other <= 1 or other in signalled or pgid_of(other) != pid:
+                    continue
                 try:
-                    group = pgid_of(other)      # read while held ...
-                    if group is None:
-                        pidfd_signal(fd, 0)     # gone (ProcessLookupError: skipped), or there and unreadable:
-                        raise OSError(f"a member of the builder's group (pid {other}) can't be read")
-                    if group != pid:
-                        continue                # it left the group
-                    pidfd_signal(fd, 0)         # ... and still that process
+                    fd = pidfd_open(other)
                 except ProcessLookupError:
-                    continue                    # the member ended while it was read
-                # The builder still there (a zombie included) after that read: its group was the builder's then, not a
-                # reused number. If it is gone, the stop isn't whole (ProcessLookupError, an OSError: False).
-                pidfd_signal(leader, 0)
+                    continue                    # ended since: nothing to stop
                 try:
-                    pidfd_signal(fd, sig)
-                except ProcessLookupError:
-                    pass                        # it ended in between
-            finally:
-                os.close(fd)
+                    try:
+                        group = pgid_of(other)  # read while held ...
+                        if group is None:
+                            pidfd_signal(fd, 0)     # gone (ProcessLookupError: skipped), or there and unreadable:
+                            raise OSError(f"a member of the builder's group (pid {other}) can't be read")
+                        if group != pid:
+                            continue            # it left the group
+                        pidfd_signal(fd, 0)     # ... and still that process
+                    except ProcessLookupError:
+                        continue                # the member ended while it was read
+                    # The builder still there (a zombie included) after that read: its group was the builder's then,
+                    # not a reused number. If it is gone, the stop isn't whole (ProcessLookupError, an OSError: False).
+                    pidfd_signal(leader, 0)
+                    try:
+                        pidfd_signal(fd, sig)
+                    except ProcessLookupError:
+                        pass                    # it ended in between
+                    signalled.add(other)
+                    fresh = True
+                finally:
+                    os.close(fd)
+            if not fresh:
+                break
+        else:
+            raise OSError("the builder's group kept growing while it was stopped")
         pidfd_signal(leader, sig)
     except OSError:
         return False
@@ -666,26 +677,29 @@ def signal_group(pid, pid_start, sig, *, pidfd_open=None, pidfd_signal=None, pro
     return True
 
 
-def _proc_start(pid):
-    """The process's start time in clock ticks (/proc/<pid>/stat field 22), or None when it is gone (or a
-    zombie, which this host reaps when it is its own child)."""
+def _proc_start(pid, reap=True, zombies=False):
+    """The process's start time in clock ticks (/proc/<pid>/stat field 22), or None when it is gone (or a zombie,
+    which this host reaps when it is its own child; `zombies`: a zombie counts, unreaped, since it still holds its
+    pid and its group). Any other failure to read (out of descriptors, an I/O error) is raised, never taken for gone."""
+    if reap:
+        try:
+            os.waitpid(int(pid), os.WNOHANG)
+        except (ChildProcessError, ValueError, TypeError, OSError):
+            pass
     try:
-        os.waitpid(int(pid), os.WNOHANG)
-    except (ChildProcessError, ValueError, TypeError, OSError):
-        pass
-    try:
-        with open(f"/proc/{int(pid)}/stat", encoding="utf-8") as f:
+        with open(f"/proc/{int(pid)}/stat", encoding="latin-1") as f:
             raw = f.read()
-    except (OSError, ValueError, TypeError):
+    except (FileNotFoundError, ProcessLookupError, ValueError, TypeError):
         return None
     try:
         fields = raw.rsplit(")", 1)[1].split()
-        return None if fields[0] == "Z" else int(fields[19])
+        return None if fields[0] == "Z" and not zombies else int(fields[19])
     except (IndexError, ValueError):
         return None
 
 
 SCOPE_WAIT_S = 5
+SCAN_PASSES = 8          # passes over /proc for a group's members, until one finds none new
 
 
 def _cgroup_of(pid):
@@ -751,7 +765,10 @@ class ShellRunner:
         with os.fdopen(fd, "ab") as out:
             proc = self.popen(command, cwd=rec["worktree"], stdin=subprocess.DEVNULL,
                               stdout=out, stderr=subprocess.STDOUT, start_new_session=True, env=env)
-        started = _proc_start(proc.pid)
+        try:
+            started = _proc_start(proc.pid)
+        except OSError:
+            started = None          # unreadable now: never signalled by number later (no start time, no signal)
         if scoped:
             self._into_scope(proc.pid, unit, started)
         return {"runner": "shell", "pid": proc.pid, "pid_start": started, "pid_boot": _boot_id(), "log": log, "exit_file": done}
@@ -771,16 +788,24 @@ class ShellRunner:
         sent = (signal_ or signal_group)(pid, pid_start, signal.SIGKILL)
         if sent is True:
             raise BuilderError(f"the builder's scope {unit} didn't come within {within} s; its launcher was stopped")
-        if sent is False or _proc_start(pid) is not None:      # refused, or something runs with that pid
+        try:
+            there = _proc_start(pid) is not None
+        except OSError:
+            there = True
+        if sent is False or there:      # refused, or something runs with that pid
             raise BuilderError(f"the builder's scope {unit} didn't come within {within} s, and its launcher (pid {pid}) couldn't "
                                "be shown to be the one started, so it wasn't stopped: stop it by hand")
         raise BuilderError(f"the builder's scope {unit} didn't come within {within} s; its launcher had ended")
 
     def _alive(self, rec):
-        """The process this host started is still there: this boot's (same_boot), and its pid's start time the one recorded."""
+        """The process this host started is still there: this boot's (same_boot), and its pid's start time the one
+        recorded. One that can't be read (out of descriptors) counts as there: never said to have ended."""
         if rec.get("pid_start") is None or not same_boot(rec):
             return False
-        return _proc_start(rec.get("pid")) == rec["pid_start"]
+        try:
+            return _proc_start(rec.get("pid")) == rec["pid_start"]
+        except OSError:
+            return True
 
     def poll(self, rec):
         if self._alive(rec):

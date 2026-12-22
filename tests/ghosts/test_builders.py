@@ -1448,10 +1448,12 @@ class HostRestartsWithItsPackage(unittest.TestCase):
 
     def test_a_stop_that_isnt_whole_is_said_even_when_the_builder_is_gone_since(self):
         runner = B.ShellRunner()
-        rec = {"pid": os.getpid(), "pid_start": B._proc_start(os.getpid()), "pid_boot": B._boot_id()}
+        rec = {"pid": 4242, "pid_start": 77, "pid_boot": "b"}
         real = B.signal_group
         try:
             for got, raises in [(False, True), (None, False), (True, False)]:
+                looks = iter([True, False])     # there when the stop begins; gone right after the signals
+                runner._alive = lambda rec: next(looks)
                 B.signal_group = lambda *a, got=got, **k: got
                 if raises:
                     with self.assertRaises(B.BuilderError):
@@ -1460,6 +1462,44 @@ class HostRestartsWithItsPackage(unittest.TestCase):
                     runner.stop(rec)
         finally:
             B.signal_group = real
+
+    def test_a_member_forked_during_the_scan_is_found_by_the_next_pass(self):
+        held, sent = {}, []
+
+        def pidfd_open(p):
+            fd = os.open(os.devnull, os.O_RDONLY)
+            held[fd] = p
+            return fd
+
+        def pidfd_signal(fd, sig):
+            if sig:
+                sent.append(held[fd])
+        passes = iter([[500, 501], [500, 501, 502], [500, 501, 502]])
+        got = B.signal_group(500, 55, 15, pidfd_open=pidfd_open, pidfd_signal=pidfd_signal, pgid_of=lambda p: 500,
+                             proc_start=lambda p: 55, all_pids=lambda: next(passes), own_group=900)
+        self.assertIs(got, True)
+        self.assertEqual(sent, [501, 502, 500], "the one forked meanwhile too, and the builder last")
+        sent.clear()
+        count = iter(range(1000, 2000))
+        got = B.signal_group(500, 55, 15, pidfd_open=pidfd_open, pidfd_signal=pidfd_signal, pgid_of=lambda p: 500,
+                             proc_start=lambda p: 55, all_pids=lambda: [500, next(count)], own_group=900)
+        self.assertIs(got, False, "a group that keeps growing isn't stopped whole: said so")
+        self.assertNotIn(500, sent)
+
+    def test_a_process_that_cant_be_read_is_never_taken_for_gone(self):
+        rec = {"pid": os.getpid(), "pid_start": B._proc_start(os.getpid()), "pid_boot": B._boot_id()}
+
+        def emfile(*a, **k):
+            raise OSError(24, "Too many open files")
+        B.open = emfile         # the module's open, for this test only
+        try:
+            with self.assertRaises(OSError):
+                B._proc_start(os.getpid(), reap=False)
+            with self.assertRaises(OSError):
+                B._pgid_of(os.getpid())
+            self.assertTrue(B.ShellRunner()._alive(rec), "unreadable: counted as there, never as ended")
+        finally:
+            del B.open
 
     def test_a_record_from_another_boot_names_no_process(self):
         self.assertTrue(B.same_boot({"pid_boot": "b-1"}, boot_id="b-1"))
