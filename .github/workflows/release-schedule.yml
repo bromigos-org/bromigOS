@@ -14,8 +14,6 @@
 name: release-schedule
 
 on:
-  push:  # TEMPORARY: registers the workflow so a branch run can be dispatched; removed before merge
-    branches: [ci/release-schedule]
   schedule:
     - cron: "0 15 * * 1-4"    # candidate: Monday to Thursday, 7:00 PST (8:00 PDT)
     - cron: "30 18 * * 5"     # stable: Friday, 10:30 PST (11:30 PDT)
