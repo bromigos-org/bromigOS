@@ -190,8 +190,10 @@ def publish_agent(request: AppKey, expected: str) -> Result:
         raise SetupError('Agent App inputs changed or were not reviewed; run github-app check --role agent again.')
     from .repositoryapi import ENVIRONMENTS, create_environments, require_environments
     branch = _owner_read('repos/' + checked.control_repo).get('default_branch')
-    if not isinstance(branch, str) or not branch:
-        raise SetupError('Cannot verify the current repository default branch before publishing App keys.')
+    expected = manifest.loads(request.company.read_bytes().decode('utf-8'), str(request.company))['github']['control_repo'].get('default_branch')
+    # The branch the reviewed company manifest names, and GitHub's now, the same: the key goes only where it was reviewed to.
+    if not isinstance(branch, str) or not branch or branch != expected:
+        raise SetupError('The control repository\'s default branch is not the one the company manifest names; nothing was published.')
     # Both protected environments first (made, default branch only, where one is missing), then the secrets into each:
     # never into one whose policy was not checked.
     create_environments(checked.control_repo, branch)

@@ -314,9 +314,10 @@ def switch_refusal(control, base, run=subprocess.run):
         return f"the protected environments are not ready ({why})"
     if any(plan != "ok" for plan in plans.values()):
         return f"the protected environments are not ready ({', '.join(f'{k}: {v}' for k, v in plans.items())})"
-    current = _run(["gh", "api", f"repos/{control}", "--jq", ".default_branch"], run=run).strip()
-    if current != base:
-        return f"{control}'s default branch is {current or 'unknown'}, not {base}"
+    doc = _json(_run(["gh", "api", f"repos/{control}"], run=run))
+    current = doc.get("default_branch") if isinstance(doc, dict) else None
+    if not isinstance(current, str) or current != base:        # GitHub's own value: a null is no branch named "null"
+        return f"{control}'s default branch is {current if isinstance(current, str) else 'unknown'}, not {base}"
     try:
         sha = _run(["gh", "api", f"repos/{control}/contents/{TICK}?ref={base}", "--jq", ".sha"], run=run).strip()
     except A.ReadError:

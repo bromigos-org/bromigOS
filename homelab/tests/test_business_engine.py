@@ -91,8 +91,6 @@ class FakeGh:
         if argv[1:3] == ["api", "user"]:
             return ok("example-founder\n")
         if argv[1:3] == ["api", "repos/example-org/agents"]:
-            if argv[3:5] == ["--jq", ".default_branch"]:
-                return ok(self.base + "\n")
             return ok(json.dumps({"default_branch": self.base, "permissions": {"push": self.push}}))
         if argv[1:3] == ["api", "repos/example-org/agents/branches"]:
             return ok("0\n" if self.empty else "1\n")
@@ -809,6 +807,13 @@ class SwitchOn(unittest.TestCase):
         self.gh.policies = {"agents": ["release+stable"], "agents-write": ["release+stable"]}
         with self.assertRaises(E.A.ReadError):
             E.switch_on("example-org/agents", "release+stable", run=self.gh, sleep=self.slept.append)
+
+    def test_a_null_default_branch_is_no_branch_named_null(self):
+        self.gh.base = None
+        self.gh.policies = {"agents": ["null"], "agents-write": ["null"]}
+        with self.assertRaises(E.A.ReadError):
+            E.switch_on("example-org/agents", "null", run=self.gh, sleep=self.slept.append)
+        self.assertEqual(self.gh.variables, {})
 
     def test_a_tick_lookup_with_no_sha_switches_nothing_on(self):
         for answer in ("null\n", "\n", "not-a-sha\n"):

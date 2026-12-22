@@ -78,6 +78,8 @@ def test_agent_secret_publication_requires_protected_environment(tmp_path: Path,
     from bromigos_homelab.fleetsetup import repositoryapi
     from bromigos_homelab.fleetsetup.result import Result
     request = apps.AppKey(tmp_path / 'company', tmp_path / 'key', 'agent')
+    (tmp_path / 'company').write_text('reviewed manifest')
+    monkeypatch.setattr(apps.manifest, 'loads', lambda text, where: {'github': {'control_repo': {'default_branch': 'main'}}})
     monkeypatch.setattr(apps.os, 'geteuid', lambda: 1000)
     monkeypatch.setattr(apps, 'verify', lambda request: (
         Result(True, 'planned', fingerprint='reviewed', control_repo='own/control'),
@@ -107,3 +109,23 @@ def test_agent_secret_publication_requires_protected_environment(tmp_path: Path,
     assert all(argv[argv.index('--repo') + 1] == 'github.com/own/control' for argv, _ in writes), 'the host named, never the one GH_HOST names'
     assert [argv[3] for argv, _ in writes] == ['AGENT_APP_ID', 'AGENT_APP_PRIVATE_KEY'] * 2
     assert all('synthetic-private-key' not in argv for argv, _ in writes)
+
+
+
+def test_agent_secrets_go_only_to_the_branch_the_manifest_names(tmp_path: Path, monkeypatch) -> None:
+    from bromigos_homelab.fleetsetup import repositoryapi
+    from bromigos_homelab.fleetsetup.result import Result
+    request = apps.AppKey(tmp_path / 'company', tmp_path / 'key', 'agent')
+    (tmp_path / 'company').write_text('reviewed manifest')
+    monkeypatch.setattr(apps.manifest, 'loads', lambda text, where: {'github': {'control_repo': {'default_branch': 'main'}}})
+    monkeypatch.setattr(apps.os, 'geteuid', lambda: 1000)
+    monkeypatch.setattr(apps, 'verify', lambda request: (
+        Result(True, 'planned', fingerprint='reviewed', control_repo='own/control'),
+        {'github_app_id': 123, 'github_app_private_key': 'synthetic-private-key'}))
+    monkeypatch.setattr(apps, '_owner_read', lambda path: {'default_branch': 'other'})
+    writes = []
+    monkeypatch.setattr(apps, 'command_run', lambda argv, data, timeout: writes.append(argv))
+    monkeypatch.setattr(repositoryapi, 'create_environments', lambda *a, **k: writes.append('made'))
+    with pytest.raises(SetupError, match='company manifest names'):
+        apps.publish_agent(request, 'reviewed')
+    assert writes == []
