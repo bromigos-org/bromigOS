@@ -170,6 +170,8 @@ def stable_decision(now, event, rc):
     if not rc:
         return False, "there is no release candidate"
     tag = rc["tag"]
+    if rc.get("superseded"):
+        return False, f"{rc['superseded']} is newer than {tag} and stable already: no newer candidate has been cut since"
     if rc.get("stable"):
         return False, f"{tag} is stable already: no newer candidate has been cut since"
     if not rc.get("published"):
@@ -212,7 +214,7 @@ def blockers(vector_token=None):
     out = []
     for repo, token in ((REPO, None), (VECTOR, vector_token)):
         try:
-            items = gh_json(f"repos/{repo}/issues?state=open&labels={BLOCKER_LABEL}&per_page=20", token) or []
+            items = gh_json(f"repos/{repo}/issues?state=open&labels={BLOCKER_LABEL}&per_page=100", token) or []
         except RuntimeError as e:
             out.append(f"{repo}'s blockers couldn't be read ({e})")
             continue
@@ -254,13 +256,15 @@ def rollback(tag, published, vector_token=None):
 
 
 def runs_red(runs, sha):
-    """What keeps a commit's own CI from counting as green: each workflow's newest run (the
-    release workflows left out) still running, or ended anything but green; no run at all."""
+    """What keeps a commit's own CI from counting as green: each workflow's newest push run (on
+    main, or on the candidate's tag: the release workflows left out) still running, or ended
+    anything but green; no run at all. A run by hand or on a schedule may have other inputs,
+    so it never stands for a push run."""
     newest = {}
     for r in runs:
-        if r["name"] in release.IGNORED_WORKFLOWS:
+        if r["name"] in release.IGNORED_WORKFLOWS or r.get("event", "push") != "push":
             continue
-        k = r["workflow_id"]
+        k = (r["workflow_id"], r.get("head_branch"))
         if k not in newest or (r["created_at"], r.get("run_attempt") or 1) > (newest[k]["created_at"], newest[k].get("run_attempt") or 1):
             newest[k] = r
     if not newest:
@@ -279,6 +283,8 @@ def commit_red(repo, sha, token=None):
         got = gh_json(f"repos/{repo}/actions/runs?head_sha={sha}&per_page=100", token) or {}
     except RuntimeError as e:
         return [f"{repo}'s runs on {sha[:7]} couldn't be read ({str(e)[:160]})"]
+    if (got.get("total_count") or 0) > len(got.get("workflow_runs", [])):
+        return [f"{repo} has more runs on {sha[:7]} than one read takes ({got.get('total_count')})"]
     return [f"{repo}: {w}" for w in runs_red(got.get("workflow_runs", []), sha)]
 
 
@@ -290,6 +296,9 @@ def candidate(now, vector_dir=None, vector_token=None, deep=True):
     tag = tags[-1]
     version = tag.split("-rc")[0]
     rc = {"tag": tag, "stable": version in release.tags(ROOT), "published": None, "withdrawn": False}
+    newer = [t for t in release.tags(ROOT) if release.STABLE_TAG.match(t) and release.vtuple(t) > release.vtuple(tag)]
+    if newer:  # a later stable release went out without it: it's abandoned, never promoted over that
+        rc.update(stable=True, superseded=max(newer, key=release.vtuple))
     if rc["stable"]:
         return rc
     try:

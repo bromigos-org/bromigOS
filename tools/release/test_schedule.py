@@ -123,7 +123,7 @@ class Stable(unittest.TestCase):
         self.assertTrue(schedule.stable_decision(at("2026-12-24T18:30:00"), "workflow_dispatch", self.rc())[0])
 
     def test_every_reason_not_to(self):
-        cases = [({"stable": True}, "stable already"), ({"published": None}, "no GitHub Release"),
+        cases = [({"stable": True}, "stable already"), ({"stable": True, "superseded": "v0.2.0"}, "v0.2.0 is newer than v0.1.10-rc1"), ({"published": None}, "no GitHub Release"),
                  ({"withdrawn": True}, "withdrawn"), ({"rollback": "packages.yml ran on v0.1.9"}, "rolled back"),
                  ({"blockers": ["bromigos-org/bromigOS#800"]}, "bromigOS#800"),
                  ({"commit_red": ["packages failure"]}, "own commit has red CI"),
@@ -155,6 +155,10 @@ class WhatGitHubSays(unittest.TestCase):
                          "a later run of the same workflow stands")
         self.assertEqual(len(schedule.runs_red([run("packages", None, "in_progress")], sha)), 1, "still running isn't green")
         self.assertEqual(len(schedule.runs_red([run("packages", "cancelled")], sha)), 1, "cancelled isn't green")
+        by_hand = {**run("packages", created="2026-12-21T23:00:00Z"), "event": "workflow_dispatch"}
+        self.assertEqual(len(schedule.runs_red([run("packages", "failure"), by_hand], sha)), 1, "a run by hand never stands for a push run")
+        tag_run = {**run("packages", created="2026-12-21T23:00:00Z", branch="v0.1.10-rc1")}
+        self.assertEqual(len(schedule.runs_red([run("packages", "failure"), tag_run], sha)), 1, "main's run and the tag's are each counted")
 
     def test_a_rollback_is_a_successful_publish_of_an_older_tag(self):
         tag = "v0.1.10-rc2"

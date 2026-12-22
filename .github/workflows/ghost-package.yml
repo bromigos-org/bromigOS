@@ -68,6 +68,8 @@ jobs:
           # ghost's own notes, written from its merged pull requests' titles (ghost scripts/release.mjs)
           notes=$(GH_TOKEN=$READ_TOKEN gh release view "$TAG" -R bromigos-org/ghost --json body -q .body |
                     sed -n '/<!-- changes -->/,/<!-- \/changes -->/p' | sed '/<!-- \/\{0,1\}changes -->/d')
+          # unchecked words never reach the log: without the lab's patterns, a dry run leaves the notes out
+          [[ -n $PRIVACY_PATTERNS ]] || notes="(ghost's notes, left out here: this run has no PRIVACY_PATTERNS to check them with)"
           body=$RUNNER_TEMP/pr-body.md
           {
             echo "Moves bromigos-ghost to ghost $VERSION ([$TAG]($URL), commit ${COMMIT:0:7}): \`_commit\`, \`pkgver\`, \`pkgrel\` and \`sha256sums\`. The checksum was taken twice from GitHub's archive of that commit, and both matched."
