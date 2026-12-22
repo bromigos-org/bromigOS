@@ -157,11 +157,11 @@ def _environment_plans(control, base, run):
     environment the repository has (all pages), each one's rule and typed branch policies. EnvironmentRefused for one
     in other letter case, or with any rule but the default branch as a branch; A.ReadError when GitHub has none to
     read (a plan without environments)."""
-    names, first_total = [], None
+    names, first_total, rules = [], None, {}
     for page in range(1, 21):
         try:
             answer = json.loads(_run(["gh", "api", f"repos/{control}/environments?per_page=100&page={page}",
-                                      "--jq", "[.total_count, [.environments[].name]]"], run=run) or "null")
+                                      "--jq", "[.total_count, [.environments[] | [.name, .deployment_branch_policy]]]"], run=run) or "null")
             if not (isinstance(answer, list) and len(answer) == 2):
                 raise A.ReadError("failed", "GitHub's list of environments is not one this reads")
             total, found = answer
@@ -177,9 +177,10 @@ def _environment_plans(control, base, run):
             raise A.ReadError("failed", "GitHub's list of environments changed while it was read")
         if not isinstance(total, int) or isinstance(total, bool) or total < 0:
             raise A.ReadError("failed", "GitHub did not say how many environments there are")
-        if not isinstance(found, list) or any(not isinstance(n, str) or not n for n in found):
+        if not isinstance(found, list) or any(not (isinstance(e, list) and len(e) == 2 and isinstance(e[0], str) and e[0]) for e in found):
             raise A.ReadError("failed", "GitHub listed an environment with no name")      # it could be one of ours
-        names += found
+        names += [e[0] for e in found]
+        rules.update({e[0]: e[1] for e in found})
         if len(set(names)) != len(names):
             # The same name twice (pages that overlap while the list changed): one could hide an environment.
             raise A.ReadError("failed", "GitHub listed an environment twice; its list changed while it was read")
@@ -202,6 +203,8 @@ def _environment_plans(control, base, run):
         if not (isinstance(detail, list) and len(detail) == 2 and detail[0] == name):
             raise A.ReadError("failed", f"GitHub answered for another environment than {name}")
         rule = detail[1]
+        if json.dumps(rule, sort_keys=True) != json.dumps(rules.get(name), sort_keys=True):      # exactly, 0 is no False
+            raise A.ReadError("failed", f"GitHub's answers about the {name} environment disagree")
         answer = json.loads(_run(["gh", "api", f"repos/{control}/environments/{name}/deployment-branch-policies?per_page=100",
                                   "--jq", "[.total_count, [.branch_policies[] | {name, type}]]"], run=run) or "null")
         count, have = answer if isinstance(answer, list) and len(answer) == 2 else (None, None)

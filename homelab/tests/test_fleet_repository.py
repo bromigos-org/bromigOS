@@ -366,7 +366,8 @@ def test_an_answer_for_another_environment_changes_nothing(prepared, monkeypatch
             return {'name': 'Agents-Write', 'deployment_branch_policy': {'protected_branches': False, 'custom_branch_policies': True}}
         if path.endswith('/environments/agents'):
             return {'name': 'agents', 'deployment_branch_policy': {'protected_branches': False, 'custom_branch_policies': True}}
-        return {'total_count': 2, 'environments': [{'name': 'agents'}, {'name': 'agents-write'}]}
+        return {'total_count': 2, 'environments': [{'name': 'agents', 'deployment_branch_policy': {'protected_branches': False, 'custom_branch_policies': True}},
+                                                    {'name': 'agents-write', 'deployment_branch_policy': {'protected_branches': False, 'custom_branch_policies': True}}]}
     monkeypatch.setattr(repositoryapi, 'document', document)
     with pytest.raises(SetupError, match='another environment'):
         repositoryapi.create_environments('example-org/agents', 'main')
@@ -387,7 +388,7 @@ def test_rules_are_judged_on_one_reading(prepared, monkeypatch):
             return {'total_count': len(rules), 'branch_policies': rules}
         if path.endswith('/environments/agents-write'):
             return {'name': 'agents-write', 'deployment_branch_policy': {'protected_branches': False, 'custom_branch_policies': True}}
-        return {'total_count': 1, 'environments': [{'name': 'agents-write'}]}
+        return {'total_count': 1, 'environments': [{'name': 'agents-write', 'deployment_branch_policy': {'protected_branches': False, 'custom_branch_policies': True}}]}
     monkeypatch.setattr(repositoryapi, 'document', document)
     with pytest.raises(SetupError, match='exactly the default branch'):
         repositoryapi.create_environments('example-org/agents', 'main')
@@ -430,3 +431,41 @@ def test_review_takes_the_answers_its_judgement_read(prepared, monkeypatch):
     assert len(reads) == 1
     with pytest.raises(SetupError, match='exactly the default branch'):
         repository.review(config)                   # a later reading with the wildcard is refused
+
+
+def test_a_listing_and_a_detail_that_disagree_change_nothing(prepared, monkeypatch):
+    from bromigos_homelab.fleetsetup import repositoryapi
+    writes = []
+
+    def document(path, method='GET', payload=None):
+        if method != 'GET':
+            writes.append(path)
+        if '/deployment-branch-policies' in path:
+            return {'total_count': 1, 'branch_policies': [{'name': 'main', 'type': 'branch'}]}
+        if path.endswith('/environments/agents-write'):
+            return {'name': 'agents-write', 'deployment_branch_policy': {'protected_branches': False, 'custom_branch_policies': True}}
+        return {'total_count': 1, 'environments': [{'name': 'agents-write', 'deployment_branch_policy': None}]}
+    monkeypatch.setattr(repositoryapi, 'document', document)
+    with pytest.raises(SetupError, match='disagree'):
+        repositoryapi.create_environments('example-org/agents', 'main')
+    assert writes == []
+
+
+def test_apply_makes_from_the_reading_it_showed(prepared, monkeypatch):
+    config, github = prepared
+    github.repo = dict(github.repo, permissions={'admin': True})
+    repository.environments('example-org/agents', apply=True)        # both ready
+    from bromigos_homelab.fleetsetup import repositoryapi
+    real, lists = repositoryapi.document, []
+
+    def document(path, method='GET', payload=None):
+        answer = real(path, method, payload)
+        if method == 'GET' and '/environments?per_page=100&page=' in path:
+            lists.append(path)
+            if len(lists) == 2:          # a second listing that leaves agents-write out
+                answer = dict(answer, environments=[e for e in answer['environments'] if e['name'] != 'agents-write'], total_count=answer['total_count'] - 1)
+        return answer
+    monkeypatch.setattr(repositoryapi, 'document', document)
+    before = len([c for c in github.calls if c[0] == 'PUT'])
+    repository.environments('example-org/agents', apply=True)
+    assert len([c for c in github.calls if c[0] == 'PUT']) == before, 'no PUT from a second reading'

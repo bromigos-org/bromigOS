@@ -65,6 +65,7 @@ class FakeGh:
         self.missing_pages = set()                                     # list pages that answer 404
         self.hidden_rules = 0                                          # branch rules GitHub counts and does not list
         self.detail_names = {}                                         # a detail answer naming another environment
+        self.listed_rules = {}                                         # a listing's rule that differs from the detail's
         self.open_prs, self.close_fails = [], False
         self.log = "2026-12-15T07:30:00Z The status feed of 2026-12-15T07:29:58Z was left with the account broker, for screens inside the lab.\n"
         self.origin = os.path.join(root, "origin.git")
@@ -99,7 +100,8 @@ class FakeGh:
             if self.no_environments or page in self.missing_pages:
                 return subprocess.CompletedProcess(argv, 1, "", "HTTP 404: Not Found")
             names = self.other_environments + sorted(set(self.policies) | set(self.rules))
-            return ok(json.dumps([len(names), names[(page - 1) * 100: page * 100]]))
+            rule = lambda n: self.listed_rules.get(n, self.rules.get(n, {"protected_branches": False, "custom_branch_policies": True}))  # noqa: E731
+            return ok(json.dumps([len(names), [[n, rule(n)] for n in names[(page - 1) * 100: page * 100]]]))
         if argv[1] == "api" and "/environments/" in argv[2] and argv[3:5] == ["--jq", "[.name, .deployment_branch_policy]"]:
             name = argv[2].rsplit("/", 1)[1]
             return ok(json.dumps([self.detail_names.get(name, name),
@@ -317,7 +319,7 @@ class FirstTake(unittest.TestCase):
 
         def moving(argv, *a, **kw):
             if argv[1] == "api" and argv[2].endswith("environments?per_page=100&page=1"):
-                return subprocess.CompletedProcess(argv, 0, json.dumps([101, [f"env-{n}" for n in range(100)]]), "")
+                return subprocess.CompletedProcess(argv, 0, json.dumps([101, [[f"env-{n}", None] for n in range(100)]]), "")
             if argv[1] == "api" and argv[2].endswith("environments?per_page=100&page=2"):
                 return subprocess.CompletedProcess(argv, 0, json.dumps([100, []]), "")
             return real(gh, argv, *a, **kw)
@@ -366,6 +368,13 @@ class FirstTake(unittest.TestCase):
                 out = self.take()
                 self.assertFalse(out["checks_ok"])
                 self.assertEqual((out["first"]["pushed"], self.gh.variables), (None, {}))
+
+    def test_a_listing_and_a_detail_that_disagree_refuse(self):
+        self.gh.policies = {"agents-write": ["main"]}
+        self.gh.listed_rules = {"agents-write": None}
+        out = self.take()
+        self.assertIn("disagree", out["first"]["environment"])
+        self.assertEqual((out["first"]["pushed"], self.gh.variables), (None, {}))
 
     def test_an_answer_for_another_environment_refuses(self):
         self.gh.policies = {"agents-write": ["main"]}

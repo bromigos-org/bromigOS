@@ -185,9 +185,10 @@ def environments(repository: str, apply: bool) -> Result:
     branch = repo.get('default_branch')
     if not isinstance(branch, str) or not branch or not repo.get('permissions', {}).get('admin'):
         raise SetupError('Sign in with your own GitHub account with administration access to the control repository.')
-    states = {name: state for name, (state, _, _) in api.inventory(repository, branch).items()}
+    found = api.inventory(repository, branch)
+    states = {name: state for name, (state, _, _) in found.items()}
     if apply:
-        api.create_environments(repository, branch)
+        api.create_environments(repository, branch, found)      # from this reading, never a second one
         states = {name: state for name, (state, _, _) in api.inventory(repository, branch).items()}
     actions = tuple(f'{name}: {state}' for name, state in states.items())
     ready = all(state == 'ready' for state in states.values())

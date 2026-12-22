@@ -138,6 +138,9 @@ def inventory(repository: str, default_branch: str) -> dict:
         environment = document(endpoint)
         if environment.get('name') != name:
             raise SetupError(f'GitHub answered for another environment than {name}; nothing was changed.')
+        listed_rule = next(row for row in values if row['name'] == name).get('deployment_branch_policy')
+        if json.dumps(listed_rule, sort_keys=True) != json.dumps(environment.get('deployment_branch_policy'), sort_keys=True):
+            raise SetupError(f"GitHub's answers about the {name} environment disagree; nothing was changed. Try again.")
         if not branch_rule(environment.get('deployment_branch_policy')):
             raise SetupError(f'The {name} environment must allow only the default branch before App secrets are published.')
         listed = document(endpoint + '/deployment-branch-policies?per_page=100')
@@ -154,10 +157,10 @@ def environments(repository: str, default_branch: str, name: str = 'agents') -> 
     return inventory(repository, default_branch)[name][0]
 
 
-def create_environments(repository: str, default_branch: str) -> None:
-    # One reading of every environment (letter case, rules, counts), judged before either is made or changed; then
-    # each made from what that reading showed, and both checked again after.
-    states = inventory(repository, default_branch)
+def create_environments(repository: str, default_branch: str, states: dict | None = None) -> None:
+    # One reading of every environment (letter case, rules, counts), judged before either is made or changed (the
+    # caller's, when it has just read one); then each made from what that reading showed, and both checked again after.
+    states = states if states is not None else inventory(repository, default_branch)
     for name in ENVIRONMENTS:
         state = states[name][0]
         endpoint = f'repos/{repository}/environments/{name}'
