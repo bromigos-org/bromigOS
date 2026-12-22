@@ -178,7 +178,7 @@ class Stable(unittest.TestCase):
 
     def test_no_stable_without_a_working_iso(self):
         def iso(event, conclusion, at="2026-12-21T10:23:00Z", branch="main"):
-            return {"event": event, "conclusion": conclusion, "status": "completed", "created_at": at, "head_branch": branch,
+            return {"id": at, "event": event, "conclusion": conclusion, "status": "completed", "created_at": at, "head_branch": branch,
                     "html_url": "https://example.invalid/iso"}
         def jobs(publish):
             step = {"name": "Sign and publish", "conclusion": publish}
@@ -196,7 +196,7 @@ class Stable(unittest.TestCase):
                          "an edge ISO published by hand after the fix clears it")
         self.assertIn("without its ISO", schedule.iso_red([iso("schedule", "failure"), iso("workflow_dispatch", "success", "2026-12-22T12:00:00Z")], jobs_of),
                       "a build by hand with publish off says nothing about publishing")
-        self.assertIn("couldn't be read", schedule.iso_red([iso("schedule", "failure")], lambda run: None))
+        self.assertIn("couldn't all be read", schedule.iso_red([iso("schedule", "failure")], lambda run: None))
         retrying = {**iso("schedule", None, "2026-12-21T10:23:00Z"), "status": "in_progress", "run_attempt": 2}
         self.assertIn("running now", schedule.iso_red([iso("schedule", "success", "2026-12-22T11:00:00Z"), retrying], jobs_of),
                       "a failed ISO being re-run: an older green run doesn't clear it meanwhile")
@@ -234,6 +234,14 @@ class Stable(unittest.TestCase):
         self.assertIn("without its ISO", schedule.iso_red([iso("schedule", "success", "2026-12-22T11:00:00Z"),
                                                             {**iso("schedule", "cancelled", "2026-12-22T19:00:00Z"), "run_attempt": 2}], jobs_of),
                       "half published in attempt 1, attempt 2 cancelled early: still a half-published ISO")
+        # an older run, both media published, then only one medium re-run (and published) after a newer run failed
+        kinds["2026-12-22T20:00:00Z"] = [{"name": "ISO (profile)", "run_attempt": 1, "steps": [{"name": "Sign and publish", "conclusion": "success"}]},
+                                         {"name": "ISO (fieldkit)", "run_attempt": 1, "steps": [{"name": "Sign and publish", "conclusion": "success"}]},
+                                         {"name": "ISO (profile)", "run_attempt": 2, "steps": [{"name": "Sign and publish", "conclusion": "success"}]}]
+        older_rerun = {**iso("schedule", "success", "2026-12-22T20:00:00Z"), "run_started_at": "2026-12-23T02:00:00Z", "run_attempt": 2}
+        self.assertIn("without its ISO", schedule.iso_red([older_rerun, iso("schedule", "failure", "2026-12-22T21:00:00Z")], jobs_of),
+                      "a newer run that failed stands, whatever an older run's re-run did since")
+        self.assertEqual(schedule.iso_red([older_rerun], jobs_of), "", "a medium re-run counts with the other's earlier success")
         missing = [{"name": "ISO (profile)", "steps": [{"name": "Sign and publish", "conclusion": "success"}]}, {"name": "ISO (fieldkit)", "steps": []}]
         self.assertIn("without its ISO", schedule.iso_red([iso("schedule", "success", "2026-12-22T13:00:00Z")], lambda run: missing))
         self.assertIn("lately", schedule.iso_red([iso("push", "success")], jobs_of))
