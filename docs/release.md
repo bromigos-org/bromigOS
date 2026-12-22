@@ -66,7 +66,7 @@ Releases go out by themselves (`.github/workflows/release-schedule.yml`, decided
 - **Thursday holds the candidate for Friday**: when Friday's stable run is less than 48
   hours away and the newest candidate will have been out 48 hours by then, Thursday cuts
   no new one (it would replace the candidate Friday promotes). What merged meanwhile goes
-  into Friday afternoon's candidate.
+  into Friday afternoon's candidate. When a check can't be read that day, it holds too.
 
 A run that isn't due skips quietly: it passes, and says why in its summary and on the
 **release schedule issue** (one open issue labelled `release-schedule`, kept up to date by

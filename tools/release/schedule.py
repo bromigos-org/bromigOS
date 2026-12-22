@@ -426,6 +426,15 @@ def next_version(repo_dir, vector_dir=None):
     return "patch"
 
 
+UNREAD = ("couldn't be read", "than one read takes")
+
+
+def unreadable(rc):
+    """Whether any of the candidate's checks failed to read GitHub, rather than said no."""
+    words = [rc.get("rollback") or "", rc.get("withdrawn_why") or ""] + list(rc.get("commit_red") or []) + list(rc.get("blockers") or [])
+    return any(u in w for w in words for u in UNREAD) if rc else False
+
+
 def rc_cmd(a):
     now = now_of(a)
     vtoken = os.environ.get("VECTOR_GH_TOKEN") or None
@@ -440,7 +449,9 @@ def rc_cmd(a):
     # the deep checks (rollbacks, the candidate's CI) only when a hold is in question
     hold = promotable_by(candidate(now, a.vector, vtoken, deep=False), now)
     if hold:
-        hold = promotable_by(candidate(now, a.vector, vtoken), now)
+        deep = candidate(now, a.vector, vtoken)
+        # a read that failed says nothing about Friday: hold rather than replace what it may promote
+        hold = promotable_by(deep, now) or (hold if unreadable(deep) else None)
     due, reason = rc_decision(now, a.event, merges, open_release_prs(), running_releases(), red, hold)
     emit(due="1" if due else "0", version=next_version(ROOT, a.vector) if due else "", reason=reason)
 

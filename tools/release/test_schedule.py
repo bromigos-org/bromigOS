@@ -256,6 +256,12 @@ class WhatGitHubSays(unittest.TestCase):
                 mock.patch.dict(os.environ, {"GITHUB_RUN_ID": "42"}):
             self.assertEqual(schedule.running_releases(), ["release (u7)"])
 
+    def test_a_failed_read_holds_rather_than_replaces(self):
+        self.assertTrue(schedule.unreadable({"rollback": "bromigos-org/bromigOS's packages runs on v0.1.9 couldn't be read (GitHub x: gh exit 1)"}))
+        self.assertTrue(schedule.unreadable({"commit_red": ["bromigos-org/vector has more runs on abc1234 than one read takes (150)"]}))
+        self.assertFalse(schedule.unreadable({"rollback": "in x: packages.yml ran on v0.1.9 again", "commit_red": ["x: packages failure"]}))
+        self.assertFalse(schedule.unreadable(None))
+
     def test_vector_tags_and_a_full_page_of_blockers(self):
         from unittest import mock
         published = at("2026-12-22T00:00:00")
