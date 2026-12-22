@@ -1170,6 +1170,9 @@ from it, and builders never merge. Anything that can drive your ghost session, o
 start builders in your name: that is the trust this gives. To stop it, run `ghost logout`, or remove the computer
 in BRODEC (Settings, Devices, Ghosts that act for you).
 
+`ghost login` trusts the certificates your computer trusts, and for registering this computer also the CA ghost.json
+names, so it reaches a session store served under your lab's own CA (ghost 0.1.23). If it can't, it says why.
+
 It changes only what is missing or different, so you can run it again at any time; it
 says "kept" for each part that was already right. In order, it:
 
