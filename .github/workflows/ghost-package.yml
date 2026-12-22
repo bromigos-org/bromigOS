@@ -41,6 +41,13 @@ jobs:
         with:
           token: ${{ secrets.RELEASE_TOKEN || github.token }}
       # the PKGBUILD is changed in this checkout either way: a dry run shows the change and pushes nothing
+      # ghost's history, for the privacy check's author rules on its notes (public; no token needed)
+      - uses: actions/checkout@v5
+        with:
+          repository: bromigos-org/ghost
+          fetch-depth: 0
+          path: .release/ghost
+          persist-credentials: false
       - name: Is ghost ahead of the package?
         id: bump
         env:
@@ -78,7 +85,7 @@ jobs:
             echo "Opened by the release schedule (.github/workflows/ghost-package.yml); it lands through the merge line."
           } > "$body"
           [[ -n $PRIVACY_PATTERNS || $DRY_RUN ]] || { echo "::error::the secret PRIVACY_PATTERNS is missing: ghost's notes aren't checked for the lab's own names"; exit 1; }
-          python3 tools/release/release.py check "$body" --repos .
+          python3 tools/release/release.py check "$body" --repos . .release/ghost
           git --no-pager diff
           if [[ $DRY_RUN ]]; then
             echo "would: push $branch and open \"bromigos-ghost $VERSION\" with:"; cat "$body"

@@ -134,6 +134,9 @@ class Stable(unittest.TestCase):
             self.assertFalse(due, change)
             self.assertIn(words, reason)
         self.assertIn("no release candidate", schedule.stable_decision(FRIDAY_STABLE, "schedule", None)[1])
+        due, reason = schedule.stable_decision(FRIDAY_STABLE, "schedule", self.rc(running=["release (https://example.invalid/r/1)"]))
+        self.assertFalse(due)
+        self.assertIn("a release is running now", reason, "a promotion would queue behind it, its checks stale by then")
 
 
     def test_vector_release(self):

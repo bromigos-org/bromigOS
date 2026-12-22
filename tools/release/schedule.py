@@ -188,6 +188,8 @@ def stable_decision(now, event, rc):
     "commit_red" ([words]), "red" ([words]), "blockers" ([words])} or None."""
     if event == "schedule" and pacific(now).weekday() != 4:
         return False, "stable releases go out on Fridays"
+    if rc and rc.get("running"):  # a promotion started now would wait behind it, unchecked by then
+        return False, "a release is running now: " + "; ".join(rc["running"])
     if not rc:
         return False, "there is no release candidate"
     tag = rc["tag"]
@@ -448,6 +450,8 @@ def stable_cmd(a):
     rc = candidate(now, a.vector, vtoken)
     if rc and not rc.get("stable") and rc.get("published"):
         rc["red"] = [w for w in (ci_red(REPO), ci_red(VECTOR, vtoken) if a.vector else "") if w]
+    if rc:
+        rc["running"] = running_releases()
     due, reason = stable_decision(now, a.event, rc)
     emit(due="1" if due else "0", rc=(rc or {}).get("tag", ""), reason=reason)
 
