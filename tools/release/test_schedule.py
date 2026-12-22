@@ -228,6 +228,20 @@ class WhatGitHubSays(unittest.TestCase):
         with mock.patch.object(schedule, "gh_json", side_effect=lambda p, t=None: {"total_count": 150, "workflow_runs": [old]}):
             self.assertIn("than one read takes", schedule.rollback("v0.1.10-rc2", published, "t", tags))
 
+    def test_a_half_cut_newer_vector_candidate_holds(self):
+        from unittest import mock
+        bromigos = {"name": "bromigOS 0.1.10-rc1", "published_at": "2026-12-21T21:45:00Z", "draft": False}
+        for vector_tags, held in ((["v0.1.10-rc1", "v0.2.0-rc1"], True), (["v0.1.10-rc1", "v0.1.10-rc2"], True), (["v0.1.10-rc1"], False)):
+            def rcs(d, vt=vector_tags):
+                return vt if d == "vec" else ["v0.1.10-rc1"]
+            with mock.patch.object(schedule, "gh_json", return_value=bromigos), mock.patch.object(schedule, "rc_tags", side_effect=rcs), \
+                    mock.patch.object(schedule.release, "tags", return_value=["v0.1.9", "v0.1.10-rc1"]), \
+                    mock.patch.object(schedule, "blockers", return_value=[]):
+                rc = schedule.candidate(FRIDAY_STABLE, "vec", None, deep=False)
+            self.assertEqual(rc["withdrawn"], held, vector_tags)
+            if held:
+                self.assertIn("cut stopped half way", rc["withdrawn_why"])
+
     def test_vector_tags_and_a_full_page_of_blockers(self):
         from unittest import mock
         published = at("2026-12-22T00:00:00")

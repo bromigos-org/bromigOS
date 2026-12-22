@@ -353,6 +353,12 @@ def candidate(now, vector_dir=None, vector_token=None, deep=True):
         rc["published"] = utc(rel.get("published_at"))
         if "withdrawn" in str(rel.get("name") or "").lower():
             rc.update(withdrawn=True, withdrawn_why="its GitHub Release says so")
+    if vector_dir and not rc["withdrawn"]:
+        # a cut tags VECTOR first: one that stopped half way leaves VECTOR a newer candidate alone
+        key = lambda t: tuple(int(x) for x in RC_TAG.match(t).groups())  # noqa: E731
+        newer_v = [t for t in rc_tags(vector_dir) if key(t) > key(tag)]
+        if newer_v:
+            rc.update(withdrawn=True, withdrawn_why=f"VECTOR has a newer candidate, {newer_v[-1]}, that bromigOS doesn't: a cut stopped half way")
     if vector_token and rc["published"] and not rc["withdrawn"]:
         # VECTOR is promoted with it: its candidate counts too, and the 48 hours run from the later of the two
         why, vpublished = vector_release(tag, vector_token)
