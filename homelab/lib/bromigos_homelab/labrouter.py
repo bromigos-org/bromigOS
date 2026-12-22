@@ -20,7 +20,8 @@ The playbook reads the cluster through the lab repository's ansible/kubeconfig.y
 never in git. bromigos's copy gets a link to yours: --kubeconfig PATH, else
 $BROMIGOS_LAB_KUBECONFIG, else the one in your checkout of the lab repository
 (~/github.com/bromigos-org/homelab/ansible/kubeconfig.yml). It is never read here. Vault: $VAULT_TOKEN
-when it is set, else ~/.vault-token (`vault login`); it says which, and never shows the token.
+when it is set, else ~/.vault-token (`vault login`), or with BROMIGOS_BUILDER set the builders' token;
+it says which, and never shows the token.
 It never shows a key or a certificate's body. Without --apply it changes nothing.
 
     bromigos lab router [--apply] [--homelab PATH] [--kubeconfig PATH]

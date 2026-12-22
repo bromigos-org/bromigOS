@@ -136,6 +136,23 @@ class Apply(unittest.TestCase):
         self.assertIn("vault login", said)
         self.assertEqual(self.runner.ran, [])
 
+    def test_which_login_is_said_as_the_playbook_signs_in(self):
+        """The lab's group_vars: $VAULT_TOKEN, else with BROMIGOS_BUILDER set the builders' token file,
+        else ~/.vault-token. A command that calls Vault itself (playbook=False) reads ~/.vault-token."""
+        builders = os.path.join(self.home, ".config", "bromigos", "builders.vault-token")
+        os.makedirs(os.path.dirname(builders))
+        with open(builders, "w") as handle:
+            handle.write("hvs.builders\n")
+        login = V.vault_login({"BROMIGOS_BUILDER": "1"}, self.home)
+        self.assertIn("the builders' Vault token, from ~/.config/bromigos/builders.vault-token", login)
+        self.assertEqual(V.vault_login({"BROMIGOS_BUILDER": "1"}, self.home, playbook=False), "your own Vault login, from ~/.vault-token")
+        self.assertEqual(V.vault_login({}, self.home), "your own Vault login, from ~/.vault-token")
+        self.assertEqual(V.vault_login({"BROMIGOS_BUILDER": "1", "VAULT_TOKEN": "hvs.x"}, self.home), "your own Vault login, from $VAULT_TOKEN")
+        os.remove(os.path.join(self.home, ".vault-token"))
+        self.assertIn("builders' Vault token", V.vault_login({"BROMIGOS_BUILDER": "1"}, self.home))
+        with self.assertRaises(V.Stop):
+            V.vault_login({"BROMIGOS_BUILDER": "1"}, self.home, playbook=False)
+
     def test_ansible_missing_is_said(self):
         code, said = self.apply("connections", which=lambda tool: None)
         self.assertEqual(code, V.MISSING)

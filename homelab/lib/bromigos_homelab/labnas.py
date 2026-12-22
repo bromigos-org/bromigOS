@@ -16,7 +16,8 @@ Vault login that may read that: yours. In order:
 
 The playbook never changes or removes a share that exists, and stops before any write when
 more than three are missing. It uses $VAULT_TOKEN when it is set, else ~/.vault-token
-(`vault login`); it says which, and never shows the token. Without --apply it changes nothing.
+(`vault login`), or with BROMIGOS_BUILDER set the builders' token; it says which, and never shows
+the token. Without --apply it changes nothing.
 
     bromigos lab nas shares [--apply] [--homelab PATH]
 
