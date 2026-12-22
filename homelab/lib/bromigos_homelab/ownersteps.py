@@ -51,7 +51,7 @@ SCRIPT = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]*(?:/[A-Za-z0-9_][A-Za-z0-9._-]*
 ACCOUNT = re.compile(r"[A-Za-z0-9._%+][A-Za-z0-9._%+@-]{0,199}")
 SIGN_INS = {"vault": "Vault", "google": "Google"}
 STATES = {"done": "Done now", "already": "Already done", "not": "Not done"}
-ALREADY = "already as wanted"
+ALREADY = "Already as wanted"
 NEWEST = "refs/bromigos/owner-steps"   # where the server's default branch is fetched to, in bromigos's own copy
 
 
@@ -113,9 +113,10 @@ def fresh_copy(repo, fetch=managedrepos.get):
     # managedrepos goes on with an old copy when the server is away. This asks the server itself, for its
     # default branch as it is now, and without an answer nothing runs. By the overlay's address when it has
     # one: a copy whose new server couldn't be reached still has the old one as its origin.
-    server = managedrepos.set_address(repo) or "origin"
-    asked, _ = managedrepos.git(["fetch", "--quiet", "--no-tags", server, f"+HEAD:{NEWEST}"], cwd=kept, quiet=False)
-    code, commit = managedrepos.git(["rev-parse", "--verify", "--quiet", f"{NEWEST}^{{commit}}"], cwd=kept)
+    server, newest = managedrepos.set_address(repo) or "origin", f"{NEWEST}-{os.getpid()}"   # a run's own, beside another's
+    asked, _ = managedrepos.git(["fetch", "--quiet", "--no-tags", server, f"+HEAD:{newest}"], cwd=kept, quiet=False)
+    code, commit = managedrepos.git(["rev-parse", "--verify", "--quiet", f"{newest}^{{commit}}"], cwd=kept)
+    managedrepos.git(["update-ref", "-d", newest], cwd=kept)
     if asked or code or not commit:
         raise Stop(f"the newest {repo} couldn't be fetched, and an old copy is never used")
     with tempfile.TemporaryDirectory(prefix="owner-steps-", dir=os.path.dirname(kept), ignore_cleanup_errors=True) as root:
@@ -227,7 +228,7 @@ def dry_run(script, folder):
                 line = labgatewaykeys.hide(line.rstrip())
                 print(("    " + line).rstrip(), flush=True)
                 if line.strip():
-                    lines.append(line.strip())
+                    lines.append(line)
     shown = threading.Thread(target=show, daemon=True)
     shown.start()
     code = process.wait()
@@ -277,11 +278,13 @@ def apply(script, folder):
 
 def reason(lines):
     """A step's last line, to repeat in a sentence."""
-    last = "".join(c for c in lines[-1] if c.isprintable()) if lines else ""
+    last = "".join(c for c in lines[-1] if c.isprintable()).strip() if lines else ""
     return labgatewaykeys.hide(last)[:300].rstrip(". ")
 
 
 def ask(question):
+    """A yes to this question: what was typed before it was on the screen was meant for something else."""
+    termios.tcflush(sys.stdin.fileno(), termios.TCIFLUSH)
     try:
         return input(question).strip().lower() in ("y", "yes")
     except EOFError:   # Ctrl+D: nobody is answering any more
@@ -301,7 +304,7 @@ def do_step(step, tty, fetch):
         print()
         if code:
             return "not", "its check failed" + (f": {reason(lines)}" if lines else ""), False
-        if any(line.lower().startswith(ALREADY) for line in lines):
+        if any(line.startswith(ALREADY) for line in lines):
             say("Nothing to do here.", 2)
             return "already", "", False
         unchanged(folder, commit)

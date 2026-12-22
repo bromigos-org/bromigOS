@@ -5,6 +5,7 @@ import http.server
 import json
 import os
 import pty
+import re
 import select
 import signal
 import subprocess
@@ -92,15 +93,14 @@ class OwnerSteps(unittest.TestCase):
             self.git(name, "commit", "--quiet", "--allow-empty", "-m", "merged")
 
     def run_it(self, answers="", args=("first",), at=None, **env):
-        """(exit status, the screen) of one run on a terminal with `answers` typed. at: (words, function),
-        called with the process once when the words are on the screen."""
+        """(exit status, the screen) of one run on a terminal, each line of `answers` typed when it is asked for.
+        at: (words, function), called with the process once when the words are on the screen."""
         master, terminal = pty.openpty()
         self.master = master
         process = subprocess.Popen([sys.executable, BIN, *args], stdin=terminal, stdout=terminal, stderr=terminal,
                                    env={**self.env, **env}, start_new_session=True)
         os.close(terminal)
-        if answers:
-            os.write(master, answers.encode())
+        answers, asked = re.findall("\x04|.*\n", answers), 0
         screen, until = b"", time.monotonic() + 60
         while time.monotonic() < until:
             if not select.select([master], [], [], 0.2)[0]:
@@ -112,6 +112,10 @@ class OwnerSteps(unittest.TestCase):
             if not chunk:
                 break
             screen += chunk
+            if screen.count(b"[y/N] ") + screen.count(b"Where? ") > asked:
+                asked += 1
+                if answers:
+                    os.write(master, answers.pop(0).encode())
             if at and at[0].encode() in screen.replace(b"\r\n", b"\n"):
                 at[1](process)
                 at = None
@@ -190,6 +194,18 @@ To go on with what is left, type: bromigos owner-steps first
         self.assertLess(screen.index("So there is a lamp."), screen.index("Step 1 of 1"))
         self.assertLess(screen.index("want: a lamp"), screen.index("Do this now?"))
         self.assertEqual(self.logins(), [])   # no step needs a sign-in
+
+    def test_an_answer_typed_too_early_is_not_a_yes_to_the_next_question(self):
+        self.step("lamp", apply="printf 'Where? '; sleep 0.5; exit 1")   # asks, and leaves before it reads
+        self.step("door")
+        self.merge()
+        status, screen = self.run_it("y\ny\nn\n")
+        self.assertEqual((status, self.made()), (1, []), screen)
+
+    def test_only_a_line_that_starts_with_the_words_is_already_as_wanted(self):
+        self.step("lamp", dry='echo "  Already as wanted: the wiring"; echo "already as wanted: the switch"')
+        self.merge()
+        self.assertIn("Do this now?", self.run_it("n\n")[1])
 
     def test_a_check_that_fails_is_not_offered_and_a_key_in_it_is_hidden(self):
         self.step("lamp", dry='echo "token hvs.abcdefghijkl"; echo "no bulb here"; exit 3')
