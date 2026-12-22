@@ -1269,7 +1269,8 @@ twice.
 **The gateway's keys.** A new key for the lab's model gateway, named in the lab repository's
 `helm/litellm-wrapper/files/managed-keys.yaml`, is made by an owner with
 `bromigos lab gateway-keys --apply`. It runs the lab's own playbook with your Vault login,
-from the lab repository's current master. The new key's value goes straight into Vault. Without
+from the lab repository's current master. The new key's value goes into Vault first, and
+the key is made with it, so a run that stops halfway is finished by running it again. Without
 `--apply`, it lists which keys it would make or update. With it, it checks again that every
 key is there by its alias. It never shows a key.
 [docs/lab.md](https://github.com/bromigos-org/bromigOS/blob/main/docs/lab.md#the-gateways-keys)

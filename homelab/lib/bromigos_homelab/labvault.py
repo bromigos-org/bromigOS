@@ -15,7 +15,8 @@ is merged in the lab repository first; this applies it. In order:
   4. with --apply: the playbook itself, then its --check again, to show nothing is left.
 
 It uses your own Vault login, as the playbook does: $VAULT_TOKEN when it is set, else
-~/.vault-token (`vault login`). It says which one, and never shows the token. Without --apply
+~/.vault-token (`vault login`); with BROMIGOS_BUILDER set, the builders' token instead of
+~/.vault-token. It says which one, and never shows the token. Without --apply
 it changes nothing.
 
     bromigos lab vault apply TAG [--apply] [--homelab PATH]
@@ -133,20 +134,36 @@ def playbook_tags(ansible_dir, book=PLAYBOOK):
 
 # ------------------------------------------------------------------ Vault login
 
-def vault_login(environ=None, home=HOME):
-    """Which of your own Vault logins the playbook uses (its vault_root_token: $VAULT_TOKEN, else
-    ~/.vault-token), in words. Never the token itself."""
+# In a builder's session the lab's playbooks sign in to Vault with the builders' narrow token,
+# never ~/.vault-token: the lab repository's ansible/inventory/group_vars/all/vault.yml
+# (vault_token_file) switches on BROMIGOS_BUILDER being set at all, as Ansible's env lookup does.
+BUILDERS_TOKEN = os.path.join(".config", "bromigos", "builders.vault-token")
+
+
+def vault_login(environ=None, home=HOME, playbook=True):
+    """Which Vault login the lab's playbooks use (their vault_root_token: $VAULT_TOKEN; else, with
+    BROMIGOS_BUILDER set, the builders' token file; else ~/.vault-token), in words. Never the token
+    itself. playbook=False: a command that calls Vault itself (labidentity.vault_token), which
+    reads ~/.vault-token whatever BROMIGOS_BUILDER says."""
     environ = os.environ if environ is None else environ
     if (environ.get("VAULT_TOKEN") or "").strip():
         return "your own Vault login, from $VAULT_TOKEN"
-    path = os.path.join(home, ".vault-token")
+    if playbook and environ.get("BROMIGOS_BUILDER"):
+        name, path = "~/" + BUILDERS_TOKEN, os.path.join(home, BUILDERS_TOKEN)
+        login = f"the builders' Vault token, from {name} (BROMIGOS_BUILDER is set, so not ~/.vault-token)"
+        missing = (f"BROMIGOS_BUILDER is set, so the playbook signs in to Vault with the builders' token, {name}, "
+                   "and there is none. Without BROMIGOS_BUILDER it uses your own login (~/.vault-token)")
+    else:
+        path = os.path.join(home, ".vault-token")
+        login = "your own Vault login, from ~/.vault-token"
+        missing = "you aren't logged in to Vault: run `vault login`, then this again"
     try:
         with open(path, encoding="utf-8") as handle:
             if handle.read().strip():
-                return "your own Vault login, from ~/.vault-token"
+                return login
     except OSError:
         pass
-    raise Stop("you aren't logged in to Vault: run `vault login`, then this again")
+    raise Stop(missing)
 
 
 # ------------------------------------------------------------------ the step
