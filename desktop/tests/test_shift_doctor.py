@@ -57,7 +57,6 @@ def run_bin(*args, env=None, prog=BIN):
         shutil.rmtree(tmp, ignore_errors=True)
 
 
-@unittest.skipIf(D.S is None, "the shift's reader (homelab/lib) isn't in this checkout")
 class Reports(unittest.TestCase):
     def test_the_newest_reports_newest_last(self):
         r = run_bin("doctor", "--events", "3", env={"BROMIGOS_SHIFT_DEMO": DOCTOR})
@@ -86,6 +85,33 @@ class Reports(unittest.TestCase):
         self.assertEqual(doc["reports"][-1]["text"], "no stuck cards older than a day")
         self.assertNotIn("run", doc)
 
+    def test_a_job_with_a_longer_title_is_not_the_doctor(self):
+        """The fixture's "Shift doctor archive" (GS-241) is newer and listed first: only the
+        session titled exactly "Shift doctor" (GS-240) is the doctor's."""
+        r = run_bin("doctor", "--events", "20", env={"BROMIGOS_SHIFT_DEMO": DOCTOR})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("archived 40 old doctor reports", r.stdout)
+        self.assertNotIn("GS-241", r.stdout)
+        self.assertIn("`bromigos shift open example-co/GS-240` opens its session.", r.stdout)
+        doc = json.loads(run_bin("doctor", "--json", env={"BROMIGOS_SHIFT_DEMO": DOCTOR}).stdout)
+        self.assertEqual(doc["session"]["short_id"], "GS-240")
+
+    def test_two_sessions_with_the_doctor_s_title_are_not_guessed(self):
+        with open(DOCTOR) as f:
+            data = json.load(f)
+        t = data["tenants"]["example-co"]
+        twin = dict(next(x for x in t["sessions"] if x["short_id"] == "GS-240"),
+                    session_id="ses_jjjjjjjjjjjjjjjjjjjjjjjjjj", short_id="GS-242")
+        t["sessions"].append(twin)
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
+            json.dump(data, f)
+        self.addCleanup(os.unlink, f.name)
+        r = run_bin("doctor", env={"BROMIGOS_SHIFT_DEMO": f.name})
+        self.assertEqual(r.returncode, 4, r.stderr)
+        self.assertEqual(r.stdout, "")
+        self.assertIn("GS-240", r.stderr)
+        self.assertIn("GS-242", r.stderr)
+
     def test_bad_input(self):
         for args in (["doctor", "--events", "0"], ["doctor", "--events", "x"], ["doctor", "--frobnicate"],
                      ["doctor", "--no-wait"]):
@@ -97,7 +123,6 @@ class Reports(unittest.TestCase):
         self.assertIn("bromigos shift doctor", r.stdout)
 
 
-@unittest.skipIf(D.S is None, "the shift's reader (homelab/lib) isn't in this checkout")
 class NoSession(unittest.TestCase):
     def test_says_so_and_names_the_run(self):
         r = run_bin("doctor", env={"BROMIGOS_SHIFT_DEMO": NO_DOCTOR})
@@ -113,7 +138,6 @@ class NoSession(unittest.TestCase):
         self.assertEqual(r.stdout, "")
 
 
-@unittest.skipIf(D.S is None, "the shift's reader (homelab/lib) isn't in this checkout")
 class Run(unittest.TestCase):
     """--run against the stand-in store, through the real `bromigos ghosts schedule run`."""
 
@@ -194,8 +218,54 @@ class Run(unittest.TestCase):
         self.assertIn("no job shift-doctor in example-co that you can see", r.stderr)
         self.assertNotIn("reports", r.stdout)                  # stops at the refusal, adds nothing of its own
 
+    def test_a_json_refusal_is_the_client_s_own_output(self):
+        """With --json, a refusal's stdout, stderr and exit code are exactly the client's."""
+        ghosts = os.path.join(ROOT, "bin", "bromigos-ghosts")
+        env = {"BROMIGOS_GHOSTS_CONFIG": self.config, "XDG_CONFIG_HOME": self.tmp}
+        for jobs, token in (([], self.fake.TOKEN), ([self.job], "member-token")):
+            self.store.command.schedules = jobs
+            e = dict(env, BROMIGOS_TOKEN=token)
+            mine = run_bin("doctor", "--run", "--no-wait", "--json", "--company", "example-co", env=e)
+            theirs = run_bin("schedule", "run", "shift-doctor", "--company", "example-co", "--no-wait", "--json",
+                             env=e, prog=ghosts)
+            self.assertNotEqual(theirs.returncode, 0, theirs.stderr)
+            self.assertEqual((mine.returncode, mine.stdout, mine.stderr),
+                             (theirs.returncode, theirs.stdout, theirs.stderr), token)
 
-@unittest.skipIf(D.S is None, "the shift's reader (homelab/lib) isn't in this checkout")
+    def fail_session_reads(self):
+        """The store answers the session list 503 from now on, as it does while it is down
+        (tests/ghosts/fake.py's `down`, docs/ghosts.md's error model); the run itself went through."""
+        cls = self.srv.RequestHandlerClass
+        real = cls.do_GET
+
+        def do_get(handler):
+            if handler.path.split("?")[0].endswith("/sessions"):
+                handler.send_response(503)
+                handler.send_header("Retry-After", "30")
+                handler.send_header("Content-Length", "0")
+                handler.end_headers()
+                return None
+            return real(handler)
+        cls.do_GET = do_get
+
+    def test_a_failed_report_read_keeps_the_run(self):
+        """The run succeeded: its result and exit code stay, and the reports' failure is said apart."""
+        self.store.command.schedules = [self.job]
+        self.fail_session_reads()
+        r = self.doctor("--run", "--no-wait", "--company", "example-co")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("Asked example-co's next tick to run shift-doctor now", r.stdout)
+        self.assertIn("couldn't read the shift doctor's reports", r.stderr)
+        self.assertEqual([c["job"] for c in self.store.command.choices.values()], ["shift-doctor"])
+        r = self.doctor("--run", "--no-wait", "--json", "--company", "example-co")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        doc = json.loads(r.stdout)
+        self.assertEqual((doc["run"]["job"], doc["run"]["state"]), ("shift-doctor", "queued"))
+        self.assertIsNone(doc["reports"])
+        self.assertTrue(doc["reports_error"])
+        self.assertIn("couldn't read the shift doctor's reports", r.stderr)
+
+
 class RunRequest(unittest.TestCase):
     """The run request and isolation at the CLI boundary."""
 

@@ -12,6 +12,29 @@
   "example-co": {
    "sessions": [
     {
+     "session_id": "ses_iiiiiiiiiiiiiiiiiiiiiiiiii",
+     "short_id": "GS-241",
+     "address": "example-co/ses_iiiiiiiiiiiiiiiiiiiiiiiiii",
+     "kind": "schedule",
+     "title": "Shift doctor archive",
+     "snapshot": {
+      "lane": "waiting",
+      "phrase": "Queued · next run tomorrow",
+      "next_actor": "schedule",
+      "updated_at": "-1m"
+     },
+     "ghost": {
+      "id": "archivist",
+      "roster": "public",
+      "assigned_by": "role",
+      "identity_version": "public-2026-11-28"
+     },
+     "last_seq": 2,
+     "updated_at": "-1m",
+     "opened_at": "-3d",
+     "closed_at": null
+    },
+    {
      "session_id": "ses_hhhhhhhhhhhhhhhhhhhhhhhhhh",
      "short_id": "GS-219",
      "address": "example-co/ses_hhhhhhhhhhhhhhhhhhhhhhhhhh",
@@ -330,6 +353,49 @@
       "source": {
        "adapter": "gh-ledger",
        "key": "1",
+       "url": null
+      },
+      "class": "work"
+     }
+    ],
+    "ses_iiiiiiiiiiiiiiiiiiiiiiiiii": [
+     {
+      "seq": 1,
+      "event_id": "evt_archive0001",
+      "type": "session.opened",
+      "occurred_at": "-3d",
+      "recorded_at": "-3d",
+      "actor": {
+       "kind": "ghost",
+       "id": "archivist"
+      },
+      "payload": {
+       "title": "Shift doctor archive"
+      },
+      "source": {
+       "adapter": "gh-ledger",
+       "key": "1",
+       "url": null
+      },
+      "class": "work"
+     },
+     {
+      "seq": 2,
+      "event_id": "evt_archive0002",
+      "type": "attempt.finished",
+      "occurred_at": "-1m",
+      "recorded_at": "-1m",
+      "actor": {
+       "kind": "ghost",
+       "id": "archivist"
+      },
+      "payload": {
+       "outcome": "finished",
+       "summary": "archived 40 old doctor reports"
+      },
+      "source": {
+       "adapter": "gh-ledger",
+       "key": "2",
        "url": null
       },
       "class": "work"
