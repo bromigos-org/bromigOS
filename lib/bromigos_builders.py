@@ -629,7 +629,12 @@ class ShellRunner:
             if where is None or where.endswith("/" + unit):
                 return
             self.sleep(0.02)
-        raise BuilderError(f"the builder's scope {unit} didn't come within {within} s")
+        # Never a builder running that the registry doesn't know: the launcher goes before the refusal is said.
+        try:
+            os.killpg(pid, signal.SIGKILL)
+        except OSError:
+            pass
+        raise BuilderError(f"the builder's scope {unit} didn't come within {within} s; its launcher was stopped")
 
     def _alive(self, rec):
         start = _proc_start(rec.get("pid"))
@@ -1079,7 +1084,10 @@ class Host:
         if hasattr(self.store, "fresh"):
             self.store.fresh()
         companies = self.companies()
+        stopping = lambda: getattr(self, "_stop", None) is not None and self._stop.is_set()  # noqa: E731
         for company in companies:
+            if stopping():
+                break
             try:
                 asks = self.asks(company, wait)
             except Exception as e:
@@ -1089,6 +1097,10 @@ class Host:
                 self.log(f"{company}: asks read again")
                 del self._said[company]
             for ask in asks:
+                if stopping():
+                    # Asked to stop: the asks taken and not carried out yet go back to the store, which offers them
+                    # again (TAKE_AGAIN), so a stop waits for one ask at most, never the rest of the pass.
+                    break
                 state, said, rec = self.carry(company, ask)
                 via = f" via {ask['via']}" if ask.get("via") in KNOWN_VIAS else ""      # a known value, never the ask's own text
                 self.log(f"{company} {ask.get('op')} {ask['ask_id']}{via}: {state}: {said}")
@@ -1122,8 +1134,9 @@ class Host:
     def run(self, sleep=None, signals=signal):
         """Ticks until it is asked to stop. A stop (SIGTERM: systemd's restart, an upgrade's) lets the tick under way
         finish first, so a builder it started is in the registry before the host goes, and the next host follows it;
-        a pause between passes ends at once (the unit gives the host TimeoutStopSec for the pass under way)."""
-        stop = threading.Event()
+        a pause between passes ends at once, and the pass under way stops after the ask it is carrying out (the unit gives
+        the host TimeoutStopSec for that one ask)."""
+        stop = self._stop = threading.Event()
         signals.signal(signals.SIGTERM, lambda *_: stop.set())
         wait = sleep or stop.wait
         while not stop.is_set():
@@ -1153,9 +1166,10 @@ def unit_text(command):
         "Restart=on-failure",
         "RestartSec=30",
         "RestartPreventExitStatus=2",
-        "# A stop: SIGTERM to the host alone, which ends after the pass under way (its builders are in scopes of their own).",
-        "KillMode=mixed",
-        "TimeoutStopSec=660",
+        "# A stop signals the host alone (its builders are in scopes of their own), which ends after the ask it is carrying",
+        "# out. A builder from before scopes, still in this cgroup, is left running and followed by the next host.",
+        "KillMode=process",
+        "TimeoutStopSec=900",
         "",
         "[Install]",
         "WantedBy=default.target",

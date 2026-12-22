@@ -10,9 +10,10 @@ ExecStart=/usr/lib/bromigos/bin/bromigos-builders host
 Restart=on-failure
 RestartSec=30
 RestartPreventExitStatus=2
-# A stop: SIGTERM to the host alone, which ends after the pass under way (its builders are in scopes of their own).
-KillMode=mixed
-TimeoutStopSec=660
+# A stop signals the host alone (its builders are in scopes of their own), which ends after the ask it is carrying
+# out. A builder from before scopes, still in this cgroup, is left running and followed by the next host.
+KillMode=process
+TimeoutStopSec=900
 
 [Install]
 WantedBy=default.target
