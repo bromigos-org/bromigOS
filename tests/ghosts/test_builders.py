@@ -1180,10 +1180,13 @@ class HostRestartsWithItsPackage(unittest.TestCase):
             return Proc()
         with tempfile.TemporaryDirectory() as logs, tempfile.TemporaryDirectory() as tree:
             rec = {"builder_id": "bld_" + "0" * 25 + "7", "card": "EXA-7", "worktree": tree}
-            B.ShellRunner(log_dir=logs, popen=popen, scope=True).start(rec, "Do the card.")
-            B.ShellRunner(log_dir=logs, popen=popen, scope=False).start(rec, "Do the card.")
-        self.assertEqual(started[0][:6], ["systemd-run", "--user", "--scope", "--quiet", "--collect", "--unit=bromigos-builder-bld_" + "0" * 25 + "7"])
-        self.assertEqual(started[0][6:], started[1], "the same job, only in its own scope")
+            unit = "bromigos-builder-bld_" + "0" * 25 + "7.scope"
+            in_scope = lambda pid: f"/user.slice/user@1000.service/app.slice/{unit}"  # noqa: E731
+            B.ShellRunner(log_dir=logs, popen=popen, scope=True, cgroup_of=in_scope).start(rec, "Do the card, with ${HOME} as written.")
+            B.ShellRunner(log_dir=logs, popen=popen, scope=False).start(rec, "Do the card, with ${HOME} as written.")
+        self.assertEqual(started[0][:7], ["systemd-run", "--user", "--scope", "--quiet", "--collect", "--expand-environment=no", f"--unit={unit}"])
+        self.assertEqual(started[0][7:], started[1], "the same job, only in its own scope")
+        self.assertIn("Do the card, with ${HOME} as written.", started[0], "the brief as written")
         self.assertEqual(started[1][:2], ["sh", "-c"])
         self.assertFalse(B.has_user_manager({"XDG_RUNTIME_DIR": tree, "PATH": os.environ.get("PATH", "")}), "no user manager's socket: no scope")
         self.assertFalse(B.has_user_manager({"PATH": os.environ.get("PATH", "")}), "no runtime folder: no scope")
@@ -1192,7 +1195,7 @@ class HostRestartsWithItsPackage(unittest.TestCase):
     def test_on_a_real_user_manager_the_job_is_in_its_own_scope(self):
         with tempfile.TemporaryDirectory() as logs, tempfile.TemporaryDirectory() as tree:
             rec = {"builder_id": "bld_" + "0" * 24 + "t" + str(os.getpid() % 10), "card": "EXA-8", "worktree": tree}
-            got = B.ShellRunner(ghost="sleep 5 #", log_dir=logs).start(rec, "x", env=dict(os.environ))
+            got = B.ShellRunner(ghost="sh -c 'sleep 5' stand-in", log_dir=logs).start(rec, "x", env=dict(os.environ))
             try:
                 for _ in range(40):
                     cgroup = pathlib.Path(f"/proc/{got['pid']}/cgroup").read_text()
@@ -1202,6 +1205,72 @@ class HostRestartsWithItsPackage(unittest.TestCase):
                 self.assertIn(f"bromigos-builder-{rec['builder_id']}.scope", cgroup, "its own scope, not the host's cgroup")
             finally:
                 subprocess.run(["systemctl", "--user", "stop", f"bromigos-builder-{rec['builder_id']}.scope"], capture_output=True)
+
+    def test_it_waits_until_the_job_is_in_its_scope(self):
+        now = [0.0]
+        runner = B.ShellRunner(clock=lambda: now[0], sleep=lambda s: now.__setitem__(0, now[0] + s))
+        places = iter(["/app.slice/bromigos-builders-host.service"] * 3 + ["/app.slice/bromigos-builder-x.scope"])
+        runner.cgroup_of = lambda pid: next(places)
+        runner._into_scope(1, "bromigos-builder-x.scope")
+        self.assertAlmostEqual(now[0], 0.06, msg="it waited three looks, then went on")
+        runner.cgroup_of = lambda pid: None
+        runner._into_scope(1, "bromigos-builder-x.scope")      # the job ended already: nothing to wait for
+        runner.cgroup_of = lambda pid: "/app.slice/bromigos-builders-host.service"
+        with self.assertRaises(B.BuilderError):
+            runner._into_scope(1, "bromigos-builder-x.scope")
+
+    def test_a_stop_ends_a_pause_at_once(self):
+        class Signals:
+            SIGTERM = 15
+            handler = None
+
+            def signal(self, number, handler):
+                Signals.handler = handler
+
+        class FakeHost:
+            cfg = {}
+
+            def tick(self, wait):
+                threading.Timer(0.2, lambda: Signals.handler(15, None)).start()
+
+            def pause(self):
+                return 300
+
+            def log(self, words):
+                pass
+        began = time.monotonic()
+        B.Host.run(FakeHost(), signals=Signals())
+        self.assertLess(time.monotonic() - began, 5, "the 300 s pause ended when the stop came")
+
+    @unittest.skipUnless(B.has_user_manager(os.environ), "no systemd user manager here")
+    def test_a_real_restart_of_the_host_leaves_its_builder_running(self):
+        """A stand-in host as a real user service with the shipped unit's KillMode, starting a real shell builder."""
+        with tempfile.TemporaryDirectory() as tmp:
+            pidfile = os.path.join(tmp, "pid")
+            bid = "bld_" + "0" * 22 + "r" + f"{os.getpid() % 1000:03d}"
+            script = (f"import sys, time; sys.path.insert(0, {str(pathlib.Path(B.__file__).parent)!r}); import bromigos_builders as B, os;"
+                      f"got = B.ShellRunner(ghost=\"sh -c 'sleep 60' stand-in\", log_dir={tmp!r}).start({{'builder_id': {bid!r}, 'card': 'EXA-9', 'worktree': {tmp!r}}}, 'x', env=dict(os.environ));"
+                      f"open({pidfile!r}, 'w').write(str(got['pid'])); time.sleep(120)")
+            unit = f"bromigos-test-host-{os.getpid()}.service"
+            started = subprocess.run(["systemd-run", "--user", "--quiet", f"--unit={unit}", "-p", "KillMode=mixed", sys.executable, "-c", script], capture_output=True, text=True)
+            self.assertEqual(started.returncode, 0, started.stderr)
+            try:
+                for _ in range(100):
+                    if os.path.exists(pidfile) and pathlib.Path(pidfile).read_text():
+                        break
+                    time.sleep(0.05)
+                pid = int(pathlib.Path(pidfile).read_text())
+                subprocess.run(["systemctl", "--user", "stop", unit], capture_output=True)
+                time.sleep(0.3)
+                self.assertIsNotNone(B._proc_start(pid), "the builder runs on after its host stopped")
+                self.assertTrue(B._cgroup_of(pid).endswith(f"bromigos-builder-{bid}.scope"))
+            finally:
+                subprocess.run(["systemctl", "--user", "stop", unit, f"bromigos-builder-{bid}.scope"], capture_output=True)
+                for _ in range(40):
+                    if not subprocess.run(["systemctl", "--user", "is-active", "--quiet", f"bromigos-builder-{bid}.scope"]).returncode == 0:
+                        break
+                    subprocess.run(["systemctl", "--user", "kill", "--signal=KILL", f"bromigos-builder-{bid}.scope"], capture_output=True)
+                    time.sleep(0.05)
 
     def test_a_stop_lets_the_pass_under_way_finish_then_ends(self):
         class Signals:

@@ -58,6 +58,7 @@ import socket
 import stat
 import shutil
 import subprocess
+import threading
 import time
 
 import bromigos_ownpath as ownpath
@@ -551,6 +552,21 @@ def _proc_start(pid):
         return None
 
 
+SCOPE_WAIT_S = 5
+
+
+def _cgroup_of(pid):
+    """A process's cgroup (v2) path, or None once it is gone."""
+    try:
+        with open(f"/proc/{pid}/cgroup", encoding="utf-8") as f:
+            for row in f.read().splitlines():
+                if row.startswith("0::"):
+                    return row[3:]
+    except OSError:
+        return None
+    return ""
+
+
 def has_user_manager(environ=os.environ):
     """Whether this process can start a systemd user scope: systemd-run on PATH and the user manager's socket."""
     runtime = environ.get("XDG_RUNTIME_DIR")
@@ -561,7 +577,8 @@ class ShellRunner:
     """A builder as `ghost run --auto --agent builder` started here: detached, its own session and log."""
     name = "shell"
 
-    def __init__(self, ghost="ghost", job="builder", log_dir=None, popen=subprocess.Popen, scope=None):
+    def __init__(self, ghost="ghost", job="builder", log_dir=None, popen=subprocess.Popen, scope=None, cgroup_of=None, clock=time.monotonic,
+                 sleep=time.sleep):
         self.ghost = ghost
         self.job = job
         self.log_dir = log_dir
@@ -571,6 +588,9 @@ class ShellRunner:
         # judges old or new. systemd-run execs the job, so the pid is the job's. Without a user manager in the job's
         # environment: as before. None: decided per job, from that environment.
         self.scope = scope
+        self.cgroup_of = cgroup_of or _cgroup_of
+        self.clock = clock
+        self.sleep = sleep
 
     def available(self):
         return True
@@ -587,12 +607,29 @@ class ShellRunner:
         finally:
             os.close(at)
         command = ["sh", "-c", script, "sh", done] + argv
-        if self.scope if self.scope is not None else has_user_manager(env if env is not None else os.environ):
-            command = ["systemd-run", "--user", "--scope", "--quiet", "--collect", f"--unit=bromigos-builder-{rec['builder_id']}"] + command
+        scoped = self.scope if self.scope is not None else has_user_manager(env if env is not None else os.environ)
+        unit = f"bromigos-builder-{rec['builder_id']}.scope"
+        if scoped:
+            # --expand-environment=no: the brief is passed as it is, never with the host's ${...} filled in.
+            command = ["systemd-run", "--user", "--scope", "--quiet", "--collect", "--expand-environment=no", f"--unit={unit}"] + command
         with os.fdopen(fd, "ab") as out:
             proc = self.popen(command, cwd=rec["worktree"], stdin=subprocess.DEVNULL,
                               stdout=out, stderr=subprocess.STDOUT, start_new_session=True, env=env)
+        if scoped:
+            self._into_scope(proc.pid, unit)
         return {"runner": "shell", "pid": proc.pid, "pid_start": _proc_start(proc.pid), "log": log, "exit_file": done}
+
+    def _into_scope(self, pid, unit, within=SCOPE_WAIT_S):
+        """Until the job is in its own scope (systemd-run moves itself there, then execs the job), so it is never in
+        the host's cgroup when the host is registered as having started it; a restart can't take it along. A job that
+        ended already, or a scope that never came: said, never waited on for ever."""
+        until = self.clock() + within
+        while self.clock() < until:
+            where = self.cgroup_of(pid)
+            if where is None or where.endswith("/" + unit):
+                return
+            self.sleep(0.02)
+        raise BuilderError(f"the builder's scope {unit} didn't come within {within} s")
 
     def _alive(self, rec):
         start = _proc_start(rec.get("pid"))
@@ -1082,16 +1119,18 @@ class Host:
         """Seconds before the next pass: 2, or while no asks can be read, twice as long each time up to BACKOFF_MAX_S."""
         return 2 if not self.failing else min(BACKOFF_MAX_S, 2 * 2 ** min(self.failing, 16))
 
-    def run(self, sleep=time.sleep, signals=signal):
+    def run(self, sleep=None, signals=signal):
         """Ticks until it is asked to stop. A stop (SIGTERM: systemd's restart, an upgrade's) lets the tick under way
-        finish first, so a builder it started is in the registry before the host goes, and the next host follows it."""
-        stopping = []
-        signals.signal(signals.SIGTERM, lambda *_: stopping.append(True))
-        while not stopping:
+        finish first, so a builder it started is in the registry before the host goes, and the next host follows it;
+        a pause between passes ends at once (the unit gives the host TimeoutStopSec for the pass under way)."""
+        stop = threading.Event()
+        signals.signal(signals.SIGTERM, lambda *_: stop.set())
+        wait = sleep or stop.wait
+        while not stop.is_set():
             self.tick(wait=min(ASK_WAIT_S, int(self.cfg.get("poll_s") or 20)))
-            if stopping:
+            if stop.is_set():
                 break
-            sleep(self.pause())
+            wait(self.pause())
         self.log("stopped between passes: every builder it started is in its registry")
 
 
@@ -1114,6 +1153,9 @@ def unit_text(command):
         "Restart=on-failure",
         "RestartSec=30",
         "RestartPreventExitStatus=2",
+        "# A stop: SIGTERM to the host alone, which ends after the pass under way (its builders are in scopes of their own).",
+        "KillMode=mixed",
+        "TimeoutStopSec=660",
         "",
         "[Install]",
         "WantedBy=default.target",

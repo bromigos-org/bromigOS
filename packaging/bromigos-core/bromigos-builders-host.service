@@ -10,6 +10,9 @@ ExecStart=/usr/lib/bromigos/bin/bromigos-builders host
 Restart=on-failure
 RestartSec=30
 RestartPreventExitStatus=2
+# A stop: SIGTERM to the host alone, which ends after the pass under way (its builders are in scopes of their own).
+KillMode=mixed
+TimeoutStopSec=660
 
 [Install]
 WantedBy=default.target
