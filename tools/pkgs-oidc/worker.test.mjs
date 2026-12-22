@@ -53,8 +53,10 @@ test("an allowed workflow on main gets short-lived bucket credentials", async ()
 });
 
 test("the lifetime is clamped to MAX_TTL", async () => {
-  await call(await jwt({ ref: "refs/tags/v1.2.3" }), { ttl: 999999 });
+  await call(await jwt({ ref: "refs/tags/v1.2.3", workflow_ref: "bromigos-org/bromigOS/.github/workflows/packages.yml@refs/tags/v1.2.3" }), { ttl: 999999 });
   assert.equal(minted.at(-1).body.ttlSeconds, 10800);
+  const odd = "refs/tags/v1@rc1";   // an @ is allowed in a tag's name
+  assert.equal((await call(await jwt({ ref: odd, workflow_ref: `bromigos-org/bromigOS/.github/workflows/packages.yml@${odd}` }))).status, 200);
 });
 
 test("other repositories, workflows, refs and audiences are refused", async () => {
@@ -72,9 +74,30 @@ test("other repositories, workflows, refs and audiences are refused", async () =
   }
 });
 
-test("release.yml may publish from its merged release pull request", () => {
-  assert.equal(refuse({ repository: "bromigos-org/bromigOS", event_name: "pull_request", base_ref: "main", ref: "refs/pull/9/merge",
-                        workflow_ref: "bromigos-org/bromigOS/.github/workflows/release.yml@refs/pull/9/merge" }, ENV), "");
+test("a pull request publishes only from release.yml and only once merged into main", async () => {
+  const claims = (change = {}) => {
+    const ref = change.ref || "refs/heads/main", file = change.file || "release.yml";
+    return { repository: "bromigos-org/bromigOS", event_name: "pull_request", base_ref: "main", head_ref: "release/v1.2.3", ref,
+             workflow_ref: `bromigos-org/bromigOS/.github/workflows/${file}@${ref}`, ...change };
+  };
+  assert.equal(refuse(claims(), ENV), "");   // GitHub's ref for a merged one is the branch it was merged into
+  assert.equal((await call(await jwt(claims()))).status, 200);
+  for (const change of [
+    { ref: "refs/pull/9/merge" },                                 // open, or closed without a merge
+    { ref: "refs/heads/release/v1.2.3", base_ref: "release/v1.2.3" },   // merged into another branch
+    { ref: "refs/tags/v1.2.3" },
+    { base_ref: "next" },
+    { file: "packages.yml" },
+    { event_name: "pull_request_target" },                        // main's ref, nothing merged
+    { event_name: "pull_request_review" },
+    { event_name: "push" },                                       // a push has no base
+    { event_name: undefined, base_ref: undefined },
+    { workflow_ref: "bromigos-org/bromigOS/.github/workflows/release.yml@refs/pull/9/merge" },
+  ]) {
+    const before = minted.length;
+    assert.equal((await call(await jwt(claims(change)))).status, 403, JSON.stringify(change));
+    assert.equal(minted.length, before);
+  }
 });
 
 test("a token signed by another key is refused", async () => {
