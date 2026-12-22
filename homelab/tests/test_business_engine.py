@@ -799,6 +799,28 @@ class SwitchOn(unittest.TestCase):
         self.assertIn("pull request", why)
         self.assertFalse(out["checks_ok"])
 
+    def test_check_of_an_unfinished_take_with_nothing_to_push_asks_for_the_tick(self):
+        from types import SimpleNamespace
+        self.gh.has_tick = False
+        real = E.switch_refusal
+        E.switch_refusal = lambda control, base, **kw: real(control, base, run=self.gh, **kw)
+        try:
+            out = {"checks_ok": True, "base": "main", "pull_request": None, "first": {"resumed": True},
+                   "report": {"add": [], "change": [], "remove": []}}
+            switched, why = cli._switch(SimpleNamespace(switch_on=True, check=True, wait=0), "example-org/agents", out)
+        finally:
+            E.switch_refusal = real
+        self.assertIn("tick.yml", why)
+        self.assertFalse(out["checks_ok"])
+
+    def test_check_takes_only_the_names_the_switch_takes(self):
+        self.gh.base = "release+stable"
+        self.gh.policies = {"agents": ["release+stable"], "agents-write": ["release+stable"]}
+        why = E.switch_refusal("example-org/agents", "release+stable", run=self.gh)
+        self.assertIn("plain name", why)
+        with self.assertRaises(E.A.ReadError):
+            E.switch_on("example-org/agents", "release+stable", run=self.gh, sleep=self.slept.append)
+
     def test_check_whose_reads_time_out_is_a_refusal(self):
         from types import SimpleNamespace
         real = E.switch_refusal
@@ -821,7 +843,8 @@ class SwitchOn(unittest.TestCase):
         real = E.switch_refusal
         E.switch_refusal = lambda control, base, **kw: real(control, base, run=self.gh, **kw)
         try:
-            out = {"checks_ok": True, "base": "main", "pull_request": None, "first": {"empty": True}}
+            out = {"checks_ok": True, "base": "main", "pull_request": None, "first": {"empty": True},
+                   "report": {"add": ["business.yml"], "change": [], "remove": []}}
             switched, why = cli._switch(SimpleNamespace(switch_on=True, check=True, wait=0), "example-org/agents", out)
         finally:
             E.switch_refusal = real

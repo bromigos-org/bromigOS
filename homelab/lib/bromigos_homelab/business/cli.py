@@ -480,11 +480,13 @@ def _switch(args, control, out):
         rep = out.get("report") or {}
         would_change = (rep.get("add") or rep.get("change") or rep.get("remove") or out.get("seeded")
                         or any(s.get("add") for s in (out.get("settings") or {}).values()))
-        if would_change and not out.get("first"):
+        first = out.get("first") or {}
+        if would_change and not first:
             why = "the take would open a pull request; the default branch carries the engine only once it is merged"
         else:
             try:
-                why = E.switch_refusal(control, out["base"], first_take=bool(out.get("first")))
+                why = E.switch_refusal(control, out["base"], would_make=bool(first),
+                                       would_push=bool(first) and bool(first.get("empty") or would_change))
             except (A.ReadError, OSError, subprocess.TimeoutExpired) as e:
                 why = f"the switch could not be checked: {e}"
         if why:

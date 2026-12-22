@@ -288,18 +288,21 @@ def _runs(control, base, run):
     return [r for r in doc.get("workflow_runs") or [] if isinstance(r, dict) and isinstance(r.get("id"), int)]
 
 
-def switch_refusal(control, base, run=subprocess.run, first_take=False):
-    """Why the switch refuses (None when it would not), read only: the repository's default branch is `base` now, `base`
-    carries the tick, and both protected environments exist with the default branch alone. With `first_take` (the
-    dry run of a first or unfinished take): what the take would make counts as ready, and the branch and the tick it
-    would push are not asked yet; only an environment it would refuse stops it. `switch_on` and `--check` alike."""
+def switch_refusal(control, base, run=subprocess.run, would_make=False, would_push=False):
+    """Why the switch refuses (None when it would not), read only: the names are ones the switch takes, the
+    repository's default branch is `base` now, `base` carries the tick, and both protected environments exist with the
+    default branch alone. For a dry run: `would_make` (a first or unfinished take, which makes what is missing) counts an
+    environment it would make as ready, and `would_push` (it would push the commit) asks nothing of the branch or the
+    tick yet; an environment it would refuse stops it either way. `switch_on` and `--check` alike."""
+    if not REPO.fullmatch(control or "") or not REF.fullmatch(base or ""):
+        return "the control repository is OWNER/NAME and its branch a plain name"
     plans, why, refused = preflight(control, base, run)
-    if refused or plans is None and not first_take:
+    if refused or plans is None:
         return f"the protected environments are not ready ({why})"
-    if first_take:
-        return None
-    if any(plan != "ok" for plan in plans.values()):
+    if not would_make and any(plan != "ok" for plan in plans.values()):
         return f"the protected environments are not ready ({', '.join(f'{k}: {v}' for k, v in plans.items())})"
+    if would_push:
+        return None
     current = _run(["gh", "api", f"repos/{control}", "--jq", ".default_branch"], run=run).strip()
     if current != base:
         return f"{control}'s default branch is {current or 'unknown'}, not {base}"
