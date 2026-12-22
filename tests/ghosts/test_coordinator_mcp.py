@@ -133,6 +133,19 @@ class ReadTools(Base):
         self.assertFalse(failed, got)
         self.assertEqual(got["held"], [dict(c) for c in counts])
 
+    def test_flow_counts_what_waits_for_a_plan(self):
+        """The messages a lead keeps until a model plan is back (the store's waits_for_plan): each
+        company's count, in the summary too; null from a store that doesn't count them, never a zero."""
+        failed, got = self.call("flow", {"companies": ["example-co"]})
+        self.assertFalse(failed, got)
+        self.assertIsNone(got["waiting_for_a_plan"])
+        waits = [{"company": F.COMPANY, "count": 3}, {"company": "not-this-seats", "count": 9}, {"company": F.COMPANY, "count": "3"}]
+        with unittest.mock.patch.dict(F.COMMAND, {"waits_for_plan": waits}):
+            failed, got = self.call("flow", {"companies": ["example-co"]})
+        self.assertFalse(failed, got)
+        self.assertEqual(got["waiting_for_a_plan"], [{"company": "example-co", "count": 3}])
+        self.assertTrue(T.summary("flow", False, got).endswith("; held cards: 4; waiting for a plan: 3"))
+
     def test_flow_reads_every_company_of_the_seat_by_default(self):
         self.call("flow")
         self.assertEqual([p for m, p, q in self.asked()][:2], ["/v1/me", "/v1/stats"])
