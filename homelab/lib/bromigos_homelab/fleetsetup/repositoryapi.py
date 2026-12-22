@@ -93,6 +93,8 @@ def _all_environments(repository: str) -> list[Document]:
         if not isinstance(values, list) or any(not isinstance(row, dict) for row in values) or len(values) > 100 or not isinstance(total, int):
             raise SetupError('GitHub returned an incomplete repository settings inventory.')
         out += values
+        if len({row.get('name') for row in out}) != len(out):
+            raise SetupError('GitHub listed an environment twice; its list changed while it was read. Try again.')
         if len(out) >= total or len(values) < 100:
             if len(out) != total:
                 raise SetupError('GitHub returned an incomplete repository settings inventory.')

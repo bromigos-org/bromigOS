@@ -63,6 +63,7 @@ class FakeGh:
         self.rules = {}                                                # each environment's deployment rule
         self.other_environments = []                                   # names on the repository besides ours, in list order
         self.missing_pages = set()                                     # list pages that answer 404
+        self.hidden_rules = 0                                          # branch rules GitHub counts and does not list
         self.open_prs, self.close_fails = [], False
         self.log = "2026-12-15T07:30:00Z The status feed of 2026-12-15T07:29:58Z was left with the account broker, for screens inside the lab.\n"
         self.origin = os.path.join(root, "origin.git")
@@ -110,9 +111,10 @@ class FakeGh:
             branch = argv[2].split("sha=")[1].split("&")[0]
             out = subprocess.run(["git", "--git-dir", self.origin, "log", "--format=%B%x00", branch], capture_output=True, text=True).stdout
             return ok(json.dumps([m.strip() for m in out.split("\x00") if m.strip()][:20]))
-        if argv[1] == "api" and argv[2].endswith("/deployment-branch-policies") and "-X" not in argv:
+        if argv[1] == "api" and "/deployment-branch-policies" in argv[2] and "-X" not in argv:
             held = self.policies.get(argv[2].split("/environments/")[1].split("/")[0], [])
-            return ok(json.dumps([p if isinstance(p, dict) else {"name": p, "type": "branch"} for p in held]))
+            rules = [p if isinstance(p, dict) else {"name": p, "type": "branch"} for p in held]
+            return ok(json.dumps([len(rules) + self.hidden_rules, rules]))
         if argv[1] == "api" and argv[2].endswith("/logs"):
             return ok(self.log)
         if argv[1] == "api" and "/commits/" in argv[2]:
@@ -269,7 +271,7 @@ class FirstTake(unittest.TestCase):
         real = self.gh.__call__
 
         def failing(argv, *a, **kw):
-            if argv[1] == "api" and argv[2].endswith("agents-write/deployment-branch-policies") and "-X" not in argv:
+            if argv[1] == "api" and "agents-write/deployment-branch-policies" in argv[2] and "-X" not in argv:
                 return subprocess.CompletedProcess(argv, 1, "", self.answer)
             return real(argv, *a, **kw)
         # A 404 on a policy read, after GitHub listed the environment, is no plan without environments: refused too.
@@ -296,6 +298,27 @@ class FirstTake(unittest.TestCase):
         self.assertIn("could not be read", out["first"]["environment"])
         self.assertEqual((self.gh.variables, out["first"]["pushed"], out["checks_ok"]), ({}, None, False))
         self.assertFalse([c for c in self.gh.calls if c[:3] in (["api", "-X", "PUT"], ["api", "-X", "POST"])])
+
+    def test_a_rule_github_counts_and_does_not_list_refuses(self):
+        self.gh.policies = {"agents-write": ["main"]}
+        self.gh.hidden_rules = 1
+        out = self.take()
+        self.assertIn("could not be read", out["first"]["environment"])
+        self.assertEqual((self.gh.variables, out["first"]["pushed"]), ({}, None))
+        self.assertFalse([c for c in self.gh.calls if c[:3] in (["api", "-X", "PUT"], ["api", "-X", "POST"])])
+
+    def test_a_name_listed_twice_refuses(self):
+        self.gh.other_environments = [f"env-{n}" for n in range(100)] + ["env-7"] + [f"env-{n}" for n in range(100, 149)]
+        out = self.take()
+        self.assertIn("listed an environment twice", out["first"]["environment"])
+        self.assertEqual((self.gh.variables, out["first"]["pushed"]), ({}, None))
+
+    def test_check_says_a_refusal_before_the_take(self):
+        self.gh.policies = {"agents-write": ["main", "*"]}
+        out = self.take(check=True)
+        self.assertFalse(out["checks_ok"])
+        self.assertIn("agents-write environment allows more than the branch main", out["first"]["environment"])
+        self.assertFalse([c for c in self.gh.calls if c[:3] in (["api", "-X", "PUT"], ["api", "-X", "POST"]) or c[:2] == ["variable", "set"]])
 
     def test_a_later_page_that_is_not_there_refuses(self):
         self.gh.other_environments = [f"env-{n}" for n in range(150)]

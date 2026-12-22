@@ -282,3 +282,12 @@ def test_environments_on_later_pages_are_read(prepared):
     github.write_environment = None
     with pytest.raises(SetupError, match='letter case'):
         repository.environments('example-org/agents', apply=True)
+
+
+def test_a_name_listed_twice_is_never_judged(prepared):
+    config, github = prepared
+    github.repo = dict(github.repo, permissions={'admin': True})
+    github.other_environments = [{'name': f'env-{n}'} for n in range(100)] + [{'name': 'env-3'}] + [{'name': f'env-{n}'} for n in range(100, 149)]
+    with pytest.raises(SetupError, match='twice'):
+        repository.environments('example-org/agents', apply=True)
+    assert not [c for c in github.calls if c[0] != 'GET']

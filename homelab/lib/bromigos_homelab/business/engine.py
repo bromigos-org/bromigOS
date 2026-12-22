@@ -168,6 +168,9 @@ def _environment_plans(control, base, run):
                 raise NoEnvironments(str(e)) from None
             raise
         names += [n for n in found if isinstance(n, str)]
+        if len(set(names)) != len(names):
+            # The same name twice (pages that overlap while the list changed): one could hide an environment.
+            raise A.ReadError("failed", "GitHub listed an environment twice; its list changed while it was read")
         if len(names) >= total:
             break
         if len(found) < 100:
@@ -184,8 +187,10 @@ def _environment_plans(control, base, run):
             plans[name] = "make"
             continue
         rule = json.loads(_run(["gh", "api", f"repos/{control}/environments/{name}", "--jq", ".deployment_branch_policy"], run=run) or "null")
-        have = json.loads(_run(["gh", "api", f"repos/{control}/environments/{name}/deployment-branch-policies",
-                                "--jq", "[.branch_policies[] | {name, type}]"], run=run) or "[]")
+        count, have = json.loads(_run(["gh", "api", f"repos/{control}/environments/{name}/deployment-branch-policies?per_page=100",
+                                       "--jq", "[.total_count, [.branch_policies[] | {name, type}]]"], run=run) or "null")
+        if not isinstance(count, int) or count != len(have):
+            raise A.ReadError("failed", f"GitHub listed {len(have)} of the {name} environment's {count} branch rules")
         if rule != {"protected_branches": False, "custom_branch_policies": True} or any(p != {"name": base, "type": "branch"} for p in have):
             raise EnvironmentRefused(f"the {name} environment allows more than the branch {base}; set it to {base} alone in Settings")
         plans[name] = "ok" if have else "branch"
@@ -543,6 +548,12 @@ def take(control, engine, ref, check=False, run=subprocess.run, python=sys.execu
             out["first"] = {"empty": first, "resumed": resumed, "variables": sorted(variables or {}), "pushed": None}
         changed = report.get("add") or report.get("change") or report.get("remove") or any(v["add"] for v in added.values()) or seeded
         if check:
+            if first or resumed:
+                # What the take would find: its environments read (only read), so --check says a refusal before the take.
+                checked = preflight(control, base, run)
+                if checked[2]:
+                    out["first"].update(environment=checked[1], environment_ok=False)
+                    out["checks_ok"] = False
             return out
         if resumed and changed and not _run(["git", "-C", ctl, "status", "--porcelain"], run=run).strip():
             changed = False     # the engine counted files, but the clone already had them all
