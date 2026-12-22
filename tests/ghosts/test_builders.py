@@ -51,7 +51,23 @@ elif args[:2] == ["pr", "view"]:
         print(f.read())
 elif args[:2] == ["repo", "view"]:
     print("main")
+elif args[:3] == ["api", "-X", "POST"] and args[3].endswith("/issues/35/labels"):
+    # as GitHub's API does: a label the repository doesn't have is made, and the answer is the labels it has now
+    with open(os.environ["FAKE_GH_PR"]) as f:
+        pr = json.load(f)
+    if not os.environ.get("FAKE_GH_DROPS_LABELS"):
+        pr["labels"] += [{"name": a[len("labels[]="):]} for a in args if a.startswith("labels[]=")]
+        with open(os.environ["FAKE_GH_PR"], "w") as f:
+            json.dump(pr, f)
+    print("\n".join(x["name"] for x in pr["labels"]))
+elif args[:2] == ["pr", "edit"] and "--add-label" in args:
+    # as gh does for a label the repository doesn't have
+    sys.exit("failed to update 1 pull request: '%s' not found" % args[args.index("--add-label") + 1])
 '''
+
+
+LABELLED = ["api", "-X", "POST", "repos/example-co/widgets/issues/35/labels", "-f", "labels[]=builder-review",
+            "--jq", ".[].name"]
 
 
 class FakeGhost:
@@ -662,7 +678,7 @@ class HostOverGhost(Base):
         self.assertEqual(result["state"], "done", result)
         self.assertEqual(result["builder"]["state"], "queued")
         calls = self.gh_calls()
-        self.assertIn(["pr", "edit", "35", "-R", "example-co/widgets", "--add-label", "builder-review"], calls)
+        self.assertIn(LABELLED, calls)
         self.assertEqual(len([c for c in calls if c[:2] == ["pr", "comment"]]), 1)
         self.assertFalse([c for c in calls if "merge" in c], "the host never merges")
         # the queue merged it: the follow loop says so and the builder ends
@@ -752,7 +768,7 @@ class QueueChecks(Base):
             state, said, _ = self.queue(**pr)
             self.assertEqual(state, "refused", pr)
             self.assertIn(words, said)
-        self.assertFalse([c for c in self.gh_calls() if c[:2] in (["pr", "edit"], ["pr", "comment"])])
+        self.assertFalse([c for c in self.gh_calls() if c == LABELLED or c[:2] in (["pr", "edit"], ["pr", "comment"])])
         state, said, _ = self.host().carry("example-co", {**SYSTEM, "ask_id": "bda_q", "op": "queue_pr", "pr": "other-org/widgets#35"})
         self.assertEqual(state, "refused")
 
@@ -760,7 +776,20 @@ class QueueChecks(Base):
         state, said, _ = self.queue(author="builder-bot", labels=["builder-review"])
         self.assertEqual(state, "done")
         self.assertIn("already", said)
-        self.assertFalse([c for c in self.gh_calls() if c[:2] == ["pr", "edit"]])
+        self.assertFalse([c for c in self.gh_calls() if c == LABELLED or c[:2] == ["pr", "edit"]])
+
+    def test_a_repository_that_never_had_the_label_gets_it(self):
+        state, said, _ = self.queue(author="builder-bot")
+        self.assertEqual(state, "done", said)
+        self.assertEqual(self.gh_calls().count(LABELLED), 1)
+        self.assertEqual(json.loads(self.pr_file.read_text())["labels"], [{"name": "builder-review"}])
+
+    def test_a_label_github_did_not_put_on_is_never_said_to_be_queued(self):
+        self.environ["FAKE_GH_DROPS_LABELS"] = "1"
+        state, said, _ = self.queue(author="builder-bot")
+        self.assertEqual(state, "failed")
+        self.assertIn("did not put", said)
+        self.assertFalse([c for c in self.gh_calls() if c[:2] == ["pr", "comment"]])
 
     def test_no_wrapper_no_github(self):
         self.cfg["wrapper"] = ""

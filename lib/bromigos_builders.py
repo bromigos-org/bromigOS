@@ -729,7 +729,12 @@ class Git:
 
     def pr_queue(self, pr, comment):
         org, repo, n = _PR.fullmatch(pr).groups()
-        self.gh("pr", "edit", n, "-R", f"{org}/{repo}", "--add-label", REVIEW_LABEL)
+        # Through the API, which makes a label the repository doesn't have yet. `gh pr edit --add-label` refuses
+        # one ("not found"), so the first builder's pull request in a repository could never be queued.
+        # GitHub answers with the labels it has now: without this one in them, nothing is said to be queued.
+        now = self.gh("api", "-X", "POST", f"repos/{org}/{repo}/issues/{n}/labels", "-f", f"labels[]={REVIEW_LABEL}", "--jq", ".[].name")
+        if REVIEW_LABEL not in now.splitlines():
+            raise BuilderError(f"GitHub did not put `{REVIEW_LABEL}` on {pr}")
         self.gh("pr", "comment", n, "-R", f"{org}/{repo}", "--body", comment)
 
 
