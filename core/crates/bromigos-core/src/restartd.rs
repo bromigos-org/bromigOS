@@ -110,6 +110,59 @@ pub struct Declared {
 /// The unit types a drop-in may name.
 const UNIT_TYPES: [&str; 3] = [".service", ".socket", ".timer"];
 
+/// A systemd time span as `systemctl show` gives it (`31min 40s`, `1h 30min`, `500ms`, `5s`), in
+/// milliseconds. None for `infinity` or anything it can't read.
+pub fn timespan_ms(text: &str) -> Option<u64> {
+    let mut total_ms: u128 = 0;
+    let mut any = false;
+    for part in text.split_whitespace() {
+        let at = part.find(|c: char| !c.is_ascii_digit())?;
+        let (n, unit) = part.split_at(at);
+        let n: u128 = n.parse().ok()?;
+        let ms = match unit {
+            "us" | "usec" => n / 1000,
+            "ms" | "msec" => n,
+            "s" | "sec" => n * 1000,
+            "min" | "m" => n * 60_000,
+            "h" | "hr" => n * 3_600_000,
+            "d" => n * 86_400_000,
+            _ => return None,
+        };
+        total_ms += ms;
+        any = true;
+    }
+    any.then(|| u64::try_from(total_ms).unwrap_or(u64::MAX))
+}
+
+/// For a running unit that may take long to stop (its stop timeout over a minute: the builder host
+/// finishes the ask under way first), the line `bromigos update` says before waiting on its restart.
+/// None: it isn't running, or it stops quickly.
+pub fn long_stop_note(unit: &str, show: impl Fn(&str) -> Option<String>) -> Option<String> {
+    if !valid_unit(unit) || show("ActiveState")?.trim() != "active" {
+        return None;
+    }
+    let ms = timespan_ms(show("TimeoutStopUSec")?.trim())?;
+    (ms > 60_000).then(|| {
+        format!(
+            "waiting for {unit} to finish the work under way before it restarts (at most {} min)",
+            ms.div_ceil(60_000)
+        )
+    })
+}
+
+/// `systemctl --user show -P PROPERTY -- UNIT`.
+pub fn show_property(unit: &str, property: &str) -> Option<String> {
+    let out = std::process::Command::new("systemctl")
+        .args(["--user", "show", "-P", property, "--", unit])
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .output()
+        .ok()?;
+    out.status
+        .success()
+        .then(|| String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
 /// A systemd unit name: its characters (`A-Za-z0-9:_.\-@`), at most 255, a name before
 /// a known type, and nothing a shell or systemctl would read as an option.
 pub fn valid_unit(name: &str) -> bool {
@@ -741,6 +794,68 @@ pub fn after_close(paths: &crate::paths::Paths, unit: &str) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_unit_that_stops_slowly_is_said_before_its_restart_is_waited_on() {
+        assert_eq!(timespan_ms("31min 40s"), Some(1_900_000));
+        assert_eq!(timespan_ms("1h 30min"), Some(5_400_000));
+        assert_eq!(timespan_ms("1min 30s 500ms"), Some(90_500));
+        assert_eq!(timespan_ms("infinity"), None);
+        assert_eq!(timespan_ms(""), None);
+        let show = |active: &'static str, timeout: &'static str| {
+            move |p: &str| Some(if p == "ActiveState" { active } else { timeout }.to_owned())
+        };
+        assert_eq!(
+            long_stop_note(
+                "bromigos-builders-host.service",
+                show("active\n", "31min 40s\n")
+            )
+            .as_deref(),
+            Some(
+                "waiting for bromigos-builders-host.service to finish the work under way before it restarts (at most 32 min)"
+            )
+        );
+        assert_eq!(
+            long_stop_note("brodecd.service", show("active", "1min 30s"))
+                .as_deref()
+                .map(|s| s.contains("at most 2 min")),
+            Some(true)
+        );
+        assert_eq!(
+            long_stop_note("brodecd.service", show("active", "45s")),
+            None,
+            "a quick stop: nothing to say"
+        );
+        assert_eq!(
+            long_stop_note("brodecd.service", show("active", "1min")),
+            None,
+            "a minute exactly: quick enough"
+        );
+        assert!(
+            long_stop_note("brodecd.service", show("active", "1min 500ms"))
+                .unwrap()
+                .contains("at most 2 min"),
+            "a part of a second counts"
+        );
+        assert!(
+            long_stop_note("brodecd.service", show("active", "2min 500ms"))
+                .unwrap()
+                .contains("at most 3 min"),
+            "rounded up, never under"
+        );
+        assert_eq!(
+            long_stop_note(
+                "bromigos-builders-host.service",
+                show("inactive", "31min 40s")
+            ),
+            None,
+            "not running: try-restart does nothing"
+        );
+        assert_eq!(
+            long_stop_note("-x.service", show("active", "31min 40s")),
+            None
+        );
+    }
 
     const BRODEC: &str = r#"
 package = "brodec-desktop"
