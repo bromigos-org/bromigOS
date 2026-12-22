@@ -246,6 +246,17 @@ To go on with what is left, type: bromigos owner-steps first
         self.assertIn(f"Make the door (it failed: {long})", words)
         self.assertIn("read-only read-only ... (the rest is above))", words)
 
+    def test_a_change_not_seen_yet_is_listed_to_check_again_and_the_next_step_goes_on(self):
+        self.step("door", apply='echo "It was sent, but it isn\'t there yet" >&2; exit 75')
+        self.step("wall")
+        self.merge()
+        status, screen = self.run_it("y\ny\n")
+        self.assertEqual((status, self.made()), (1, ["wall"]), screen)
+        self.assertIn("Maybe done, so check again. It was sent, but it isn't there yet.", screen)
+        self.assertEqual(self.result(screen).strip("\n").split("\n\n")[:2], ["  Done now:\n    2. Make the wall",
+                         "  Check again:\n    1. Make the door (It was sent, but it isn't there yet)"], screen)
+        self.assertIn("To go on with what is left, type: bromigos owner-steps first", screen)
+
     def test_a_failure_with_nothing_on_stderr_and_a_key_in_the_reason(self):
         self.step("lamp", apply='echo "said on stdout"; exit 1')
         self.step("door", apply='echo "refused hvs.abcdefghijkl." >&2; exit 1')

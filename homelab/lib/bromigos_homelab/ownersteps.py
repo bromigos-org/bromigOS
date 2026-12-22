@@ -51,7 +51,8 @@ NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
 SCRIPT = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]*(?:/[A-Za-z0-9_][A-Za-z0-9._-]*)*")
 ACCOUNT = re.compile(r"[A-Za-z0-9._%+][A-Za-z0-9._%+@-]{0,199}")
 SIGN_INS = {"vault": "Vault", "google": "Google"}
-STATES = {"done": "Done now", "already": "Already done", "not": "Not done"}
+STATES = {"done": "Done now", "already": "Already done", "again": "Check again", "not": "Not done"}
+AGAIN = 75   # a step's exit status for "sent, but not there to see yet" (try again later, as in sysexits.h)
 ALREADY = "Already as wanted"
 NEWEST = "refs/bromigos/owner-steps"   # where the server's default branch is fetched to, in bromigos's own copy
 
@@ -306,6 +307,8 @@ def apply(step, script, folder):
             step["ended"] = ("done", "")
         elif stopped:
             step["ended"] = ("not", "you stopped it while it was working")
+        elif code == AGAIN:
+            step["ended"] = ("again", last or "it may be done; its own words are above")
         else:
             step["ended"] = ("not", f"it failed: {last}" if last else "it failed, and its own words are above")
         return stopped
@@ -336,7 +339,7 @@ def ask(question):
 
 
 def do_step(step, tty, fetch):
-    """("done" | "already" | "not", why not, whether you pressed Ctrl+C)."""
+    """("done" | "already" | "again" | "not", why not, whether you pressed Ctrl+C)."""
     with fresh_copy(step["repo"], fetch) as (folder, commit):
         script = inside(folder, step["script"])
         if not script or not os.access(script, os.X_OK):
@@ -430,6 +433,8 @@ def run(name, fetch=managedrepos.get, tty=None):
             (state, why), stopped = step.get("ended", ("not", "you stopped it")), True
         if state == "not":
             say(f"Not done. {why[:1].upper()}{why[1:]}.", 2)
+        elif state == "again":
+            say(f"Maybe done, so check again. {why[:1].upper()}{why[1:]}.", 2)
         results.append((state, why))
         logged = log(f"{step['title']}: {STATES[state]}{f' ({why})' if why else ''}")
 
@@ -445,7 +450,7 @@ def run(name, fetch=managedrepos.get, tty=None):
     print()
     if logged:
         say(f"The details are in {log_path().replace(os.path.expanduser('~'), '~', 1)}")
-    if any(state == "not" for state, _ in results):
+    if any(state in ("again", "not") for state, _ in results):
         say(f"To go on with what is left, type: bromigos owner-steps {shlex.quote(name)}")
         return FAILED
     say("Everything on the list is done.")
