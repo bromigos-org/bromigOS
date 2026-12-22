@@ -186,7 +186,10 @@ EVIDENCE_SAYS = ("When the owner asked for this in a message, pass `evidence`: t
                  "that asked for this, as the bridge gave them. Without it, or the signature the owner's own ghost adds to its "
                  "Lead's calls by itself (`owner_proof`, never yours to write), the store doesn't take the ask as the owner's own, "
                  "and its `say` names what is missing.")
-# The owner's message that asked for a builder op, as the bridge gave it (CONTRACT 2026-12-17; docs/builders.md, "Whose
+MESSAGE_SAYS = ("When the owner asked for this in a message to their own VECTOR, pass `evidence`: the room and event of that "
+                "message, as the bridge gave them. Then the lead counts what is proposed as the owner's own ask, and `owners_message` "
+                "in the answer says true; without it, or when the store can't confirm that message, false.")
+# The owner's message that asked for a builder op or a ticket, as the bridge gave it (CONTRACT 2026-12-17; docs/builders.md, "Whose
 # builders these are"): a Matrix room id and event id, sent as the header `Vector-Evidence: <room> <event_id>` and never
 # kept, logged or said back. Printable, no spaces: the header is the two of them with one space between.
 EVIDENCE_ROOM = re.compile(r"![!-9;-~]{1,254}:[!-~]{1,254}")
@@ -348,17 +351,17 @@ TOOLS = {
 WRITES = {
     "tell_lead": ("Tell the lead", "Post a message in a company's channel as VECTOR: General (for the lead, VECTOR) by "
                   "default, a line of work or a goal; `to` names a ghost by its roster id instead. The lead reads it as a member's "
-                  "word: it answers in the channel and may file a proposal, never starts work on it alone. Recorded.",
+                  "word: it answers in the channel and may file a proposal, never starts work on it alone. Recorded. " + MESSAGE_SAYS,
                   _obj(["company", "text"], company=SLUG, text=TEXT, line={"type": "string", "maxLength": 120},
-                       goal={"type": "string", "maxLength": 20}, to={"type": "string", "maxLength": 40}, links=LINKS, key=KEY), WRITE),
+                       goal={"type": "string", "maxLength": 20}, to={"type": "string", "maxLength": 40}, links=LINKS, key=KEY, evidence=EVIDENCE), WRITE),
     "propose_ticket": ("Propose a ticket", "Ask the lead, in the company's channel, to file a decision-ready ticket: a plain "
                        "title, why, what done looks like, its size. The lead files it as a proposal, which `decide_proposal` "
                        "accepts. This answer only says it was sent: `channel`, or the same call again with its `key`, says what came "
-                       "of it (`outcome`: `filed` or `not_filed`, and `line`). Recorded.",
+                       "of it (`outcome`: `filed` or `not_filed`, and `line`). Recorded. " + MESSAGE_SAYS,
                        _obj(["company", "title", "why", "done_when"], company=SLUG, title={"type": "string", "minLength": 3, "maxLength": 120},
                             why={"type": "string", "minLength": 3, "maxLength": 1000}, done_when={"type": "string", "minLength": 3, "maxLength": 1000},
                             size={"type": "string", "enum": ["small", "medium", "large"]}, line={"type": "string", "maxLength": 120},
-                            links=LINKS, key=KEY), WRITE),
+                            links=LINKS, key=KEY, evidence=EVIDENCE), WRITE),
     "decide_proposal": ("Accept or decline a proposal", "Accept (it goes to the backlog) or decline (it is cancelled) a "
                         "proposal, by its ref (PROJ-12): one waiting in a company's tracker intake, or an open item not started yet "
                         "on the lead's or the coordinator's lane (`for:lead`, `for:coordinator`). A `reason` may go with either "
@@ -394,12 +397,12 @@ WRITES = {
     "file_ticket": ("File a ticket", "File a decision-ready ticket in the company's tracker directly (not through the lead): "
                     "a plain title, why, what done looks like, its size. It lands as an ordinary item labelled agent-filed, "
                     "never ready for a ghost: starting work stays the tick's. `project` names the tracker project when the "
-                    "company has more than one. Keyed: the same key again is the item it made (`present`).",
+                    "company has more than one. Keyed: the same key again is the item it made (`present`). " + MESSAGE_SAYS,
                     _obj(["company", "title", "why", "done_when"], company=SLUG, title={"type": "string", "minLength": 3, "maxLength": 120},
                          why={"type": "string", "minLength": 3, "maxLength": 3000}, done_when={"type": "string", "minLength": 3, "maxLength": 1000},
                          size={"type": "string", "enum": ["small", "medium", "large"]},
                          project={"type": "string", "pattern": "^[A-Za-z0-9]{1,12}$"},
-                         labels={"type": "array", "items": LABEL, "maxItems": 5, "uniqueItems": True}, key=KEY), WRITE),
+                         labels={"type": "array", "items": LABEL, "maxItems": 5, "uniqueItems": True}, key=KEY, evidence=EVIDENCE), WRITE),
     "answer_request": ("Answer a question", "Answer an open question on the system's behalf, by Q-n: only one the seat is "
                        "eligible for, never a reserved one (money, arming, funds, legal, secrets, sending as a person) and never "
                        "a founder question; those are refused here before anything is sent. A `note` takes 500 characters (300 in a "
@@ -580,15 +583,15 @@ OUTPUTS = {
                          would_move=_I, moved=_I, by=_S, files=_rows(account=_S, name=_SN, folder=_S, why=_SN, would=_S, reason=_SN)),
     # The writes: each says `by: vector`, the store's `status` (queued, duplicate, …) and the handle of what it made.
     "tell_lead": _out(["company", "status", "by"], company=_S, status=_SN, direction_id=_SN, at=_SN, screened={}, say=_SN, state=_SN, outcome=_SN,
-                      line=_SN, by=_S),
+                      line=_SN, owners_message=_B, by=_S),
     "propose_ticket": _out(["company", "status", "proposed", "by"], company=_S, status=_SN, direction_id=_SN, proposed=_S, state=_SN, outcome=_SN,
-                           line=_SN, by=_S),
+                           line=_SN, owners_message=_B, by=_S),
     "decide_proposal": _out(["company", "ref", "by"], company=_S, ref=_S, status=_SN, choice_id=_SN, by=_S),
     "close_card": _out(["company", "ref", "by"], company=_S, ref=_S, outcome=_S, status=_SN, choice_id=_SN, session_id=_SN, by=_S),
     "label_item": _out(["company", "ref", "result", "by"], company=_S, ref=_S, label=_S, tracker=_SN, project=_SN, result=_S, by=_S),
     "link_issue": _out(["company", "ref", "linked", "result", "by"], company=_S, ref=_S, linked=_S, tracker=_SN, project=_SN, result=_S, by=_S),
     "file_ticket": _out(["company", "result", "by"], company=_S, ref=_SN, url=_SN, title=_S, tracker=_SN, project=_SN, result=_S,
-                        direction_id=_SN, task_id=_S, by=_S),
+                        direction_id=_SN, task_id=_S, owners_message=_B, by=_S),
     "answer_request": _out(["company", "ref", "status", "by"], company=_S, ref=_S, status=_S, resolution=_ON, by=_S),
     "note_session": _out(["company", "session_id", "status", "by"], company=_S, session_id=_S, status=_SN, message_id=_SN,
                          state=_SN, by=_S),
@@ -747,7 +750,7 @@ class Failed(Exception):
 
 
 def _evidence_header(evidence):
-    """{"Vector-Evidence": "<room> <event_id>"} for a builder ask's `evidence`, {} without one. A wrong shape is refused
+    """{"Vector-Evidence": "<room> <event_id>"} for a builder ask's or a message's `evidence`, {} without one. A wrong shape is refused
     before anything is sent, in words that never repeat what was given."""
     if evidence is None:
         return {}
@@ -1408,30 +1411,32 @@ class Tools:
     def _device(self):
         return {"id": G.device_id(self.environ), "surface": "cli"}
 
-    def _send(self, path, body):
-        return self.store().send("POST", path, body)
+    def _send(self, path, body, headers=None):
+        return self.store().send("POST", path, body, **({"headers": headers} if headers else {}))
 
     def _target(self, line, goal):
         if line and goal:
             raise Refused("a channel is a line or a goal, not both")
         return {"kind": "line", "line": line} if line else {"kind": "goal", "goal": goal} if goal else {"kind": "company"}
 
-    def t_tell_lead(self, company, text, line=None, goal=None, to=None, links=None, key=None):
-        slug = _slug(company)
+    def t_tell_lead(self, company, text, line=None, goal=None, to=None, links=None, key=None, evidence=None):
+        slug, headers = _slug(company), _evidence_header(evidence)
         body = {"schema": 1, "key": self._key("tell_lead", [slug, text, line, goal, to, links], key), "text": text,
                 "target": self._target(line, goal), "links": links or [], "device": self._device()}
         if to:
             body["to"] = to
-        got = self._send(f"/v1/t/{G.q(slug)}/direction", body)
+        got = self._send(f"/v1/t/{G.q(slug)}/direction", body, headers)
         # Sent before (`duplicate`): what came of it, as the store has it now.
         came = {k: got[k] for k in ("state", "outcome", "line") if got.get(k)}
+        if isinstance(got.get("owners_message"), bool):
+            came["owners_message"] = got["owners_message"]
         return {"company": slug, "status": got.get("status"), "direction_id": got.get("direction_id"), "at": got.get("at"),
                 "screened": got.get("screened"), "say": got.get("say"), **came, "key": body["key"]}
 
-    def t_propose_ticket(self, company, title, why, done_when, size=None, line=None, links=None, key=None):
+    def t_propose_ticket(self, company, title, why, done_when, size=None, line=None, links=None, key=None, evidence=None):
         text = (f"Please file this as a proposal (from VECTOR).\nTitle: {title}\nWhy: {why}\n"
                 f"Done when: {done_when}" + (f"\nSize: {size}" if size else ""))
-        got = self.t_tell_lead(company, text, line=line, links=links, key=key)
+        got = self.t_tell_lead(company, text, line=line, links=links, key=key, evidence=evidence)
         got["proposed"] = title
         return got
 
@@ -1504,12 +1509,13 @@ class Tools:
         return {"company": slug, "ref": item, "linked": linked, "tracker": got.get("tracker"), "project": got.get("project"),
                 "result": data.get("result") or "done", "key": body["key"]}
 
-    def t_file_ticket(self, company, title, why, done_when, size=None, project=None, labels=None, key=None):
+    def t_file_ticket(self, company, title, why, done_when, size=None, project=None, labels=None, key=None, evidence=None):
         title = " ".join(str(title).split())
+        _evidence_header(evidence)                    # a wrong shape is refused; only a person's own VECTOR has a use for it
         if self.person:
             if project or labels:
                 raise Refused("the company's lead picks the project and the labels: leave them out")
-            return self._file_through_lead(_slug(company), title, why.strip(), done_when.strip(), size, key)
+            return self._file_through_lead(_slug(company), title, why.strip(), done_when.strip(), size, key, evidence)
         for label in labels or []:
             if RESERVED_LABEL.fullmatch(str(label).strip()):
                 raise Refused(f"{G.clean(label, 50)!r} starts or holds work: the tick's and the founders' label, never the seat's")
@@ -1523,13 +1529,13 @@ class Tools:
         return {"company": slug, "ref": data.get("ref"), "url": data.get("url"), "title": title, "tracker": got.get("tracker"),
                 "project": got.get("project"), "result": data.get("result") or "done", "key": body["key"]}
 
-    def _file_through_lead(self, slug, title, why, done_when, size, key):
+    def _file_through_lead(self, slug, title, why, done_when, size, key, evidence=None):
         """A person's ticket: the structured proposal, which the company's lead files by code (agents
         lead/channelasks.py), and a task that follows it to the tracker's item."""
         if len(title) + len(why) + len(done_when) > 3800:
             raise Refused("title, why and done when are at most 3,800 characters together: shorten the why")
         before = {it.get("ref") for it in self._titled(slug, title)}
-        got = self.t_propose_ticket(slug, title, why, done_when, size=size, key=key)
+        got = self.t_propose_ticket(slug, title, why, done_when, size=size, key=key, evidence=evidence)
         if got.get("status") == "duplicate":
             before = set()                            # the same ticket again: the item may be there already
         task = self.tasks.new("file_ticket", slug, "with the company's lead: filed in the tracker within a few minutes")
@@ -1537,7 +1543,7 @@ class Tools:
         return {"company": slug, "title": title, "result": "queued", "status": got.get("status"),
                 "direction_id": got.get("direction_id"), "task_id": task["task_id"],
                 "poll": {"tool": "task", "arguments": {"task_id": task["task_id"]}, "every_s": task["poll_interval_s"]},
-                "key": got["key"]}
+                **({"owners_message": got["owners_message"]} if "owners_message" in got else {}), "key": got["key"]}
 
     def _titled(self, slug, title):
         """The company's open tracker items with this title, as the lead may have cut it."""

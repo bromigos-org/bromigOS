@@ -1111,6 +1111,30 @@ class Evidence(Base):
                     self.assertNotIn("dm0wner", json.dumps(got))
                     self.assertNotIn("Ev3nt", json.dumps(got))
 
+    def test_a_message_or_a_ticket_names_the_owners_message_too(self):
+        ev = {"room": self.ROOM, "event_id": self.EVENT}
+        ticket = {"company": "example-co", "title": "Keep the last line", "why": "It is lost.", "done_when": "A test reads it."}
+        asks = {"tell_lead": {"company": "example-co", "text": "Look at the parser."}, "propose_ticket": ticket,
+                "file_ticket": {**ticket, "title": "Keep the first line"}}
+        tools = self.person()
+        tools.spawn = lambda fn: None                    # the ticket's follow-up is not this test's
+        self.st.says_whose = True
+        for name, args in asks.items():
+            self.st.evidence.clear()
+            got = getattr(tools, "t_" + name)(**args, evidence=ev)
+            self.assertEqual(self.st.evidence, [("POST", "/direction", f"{self.ROOM} {self.EVENT}")], name)
+            self.assertIs(got["owners_message"], True, name)
+            self.assertNotIn("dm0wner", json.dumps(got), name)
+            got = getattr(tools, "t_" + name)(**args, key=name + "-without-it-0001")
+            self.assertIs(got["owners_message"], False, name)
+            self.st.requests.clear()
+            with self.assertRaises(T.Refused):
+                getattr(tools, "t_" + name)(**args, evidence={"room": "dm0wner", "event_id": self.EVENT})
+            self.assertEqual(self.st.requests, [], "nothing was sent")
+            self.assertIn("evidence", T.TOOLS[name][2]["properties"])
+        self.st.says_whose = False
+        self.assertNotIn("owners_message", tools.t_tell_lead("example-co", "An older store.", evidence=ev))
+
     def test_never_logged(self):
         ev = {"room": self.ROOM, "event_id": self.EVENT}
         for name, args in self.asks().items():
