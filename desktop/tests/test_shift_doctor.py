@@ -8,10 +8,12 @@ owner-only choice on an existing job. Both describe
 The production client maps a missing or invisible job's 404 to "no job ...
 that you can see" (lib/bromigos_ghosts.py:2472-2478). It maps a member's
 403 to "only an owner" and surfaces a 409 conflict (bin/bromigos-ghosts:1637-1647).
-The shared fixture in tests/ghosts/fake_command.py:1035-1048 uses those
-statuses for a missing job, a member and a paused job respectively. The
-tests exercise how the CLI handles those outcomes. The paused-job response
-is fixture coverage. The cited API description does not specify its error code.
+The shared fixture in tests/ghosts/fake_command.py:1035-1048 answers a
+missing job with 404 and a member with 403, as those lines of the client
+expect. The tests check that `bromigos shift doctor --run` passes those
+refusals on with the client's words and exit code. The command has no
+handling of its own for any other refusal: it passes on whatever
+`bromigos ghosts schedule run` prints and returns.
 
 The shared fixture does not validate request bodies. RunRequest checks the
 exact body sent by the CLI against the v1 payload in
@@ -163,11 +165,12 @@ class Run(unittest.TestCase):
         self.assertEqual(r.returncode, 3)
         self.assertIn("only an owner", r.stderr)
         self.assertEqual(self.store.command.choices, {})
-        self.store.command.schedules = [dict(self.job, enabled=False)]
-        r = self.doctor("--run", "--no-wait", "--company", "example-co")
-        self.assertEqual(r.returncode, 4)
-        self.assertIn("does not offer", r.stderr)
-        self.assertEqual(self.store.command.choices, {})
+
+    def test_a_refusal_with_json_passes_through(self):
+        r = self.doctor("--run", "--no-wait", "--json", "--company", "example-co")    # no such job in this lab
+        self.assertEqual(r.returncode, 3, r.stderr)
+        self.assertIn("no job shift-doctor in example-co that you can see", r.stderr)
+        self.assertNotIn("reports", r.stdout)                  # stops at the refusal, adds nothing of its own
 
 
 @unittest.skipIf(D.S is None, "the shift's reader (homelab/lib) isn't in this checkout")

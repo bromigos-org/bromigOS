@@ -812,8 +812,9 @@ bromigos shift doctor --run --company example-co
 `--run` asks the lab to run its checks now. It is an owner's choice on the job, the same as
 `bromigos ghosts schedule run shift-doctor` ([ghosts.md](ghosts.md)), which it calls: the next
 tick starts the run with every guard a planned run has. The command waits for the tick (up to
-15 minutes; `--no-wait` only asks), then shows the reports. A refusal (not an owner, no such
-job in this lab, a paused job) is passed on with that command's words and exit code.
+15 minutes; `--no-wait` only asks), then shows the reports. Whatever that command
+prints, a refusal included (not an owner, no such job in this lab), is passed on with its
+words and exit code.
 
 `--company` picks the company, else the one in `~/.config/bromigos/ghosts.toml`, else the
 first you belong to. When the company has no shift doctor session yet, it says so. `--json`

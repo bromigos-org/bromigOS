@@ -203,6 +203,9 @@ def doctor(args):
         if got.returncode != 0:
             if want_json and ran is not None:
                 print(json.dumps({"kind": "shift.doctor", "company": slug, "run": ran}, indent=1))
+            elif want_json and got.stdout:
+                sys.stdout.buffer.write(got.stdout)       # its own words, as it printed them
+                sys.stdout.flush()
             return got.returncode
     try:
         row, evs = doctor_reports(src, slug, n)
