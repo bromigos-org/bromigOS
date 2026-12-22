@@ -125,7 +125,7 @@ class Stable(unittest.TestCase):
     def test_every_reason_not_to(self):
         cases = [({"stable": True}, "stable already"), ({"published": None}, "no GitHub Release"),
                  ({"withdrawn": True}, "withdrawn"), ({"rollback": "packages.yml ran on v0.1.9"}, "rolled back"),
-                 ({"blockers": ["bromigos-org/bromigOS#800 boot loop"]}, "#800 boot loop"),
+                 ({"blockers": ["bromigos-org/bromigOS#800"]}, "bromigOS#800"),
                  ({"commit_red": ["packages failure"]}, "own commit has red CI"),
                  ({"red": ["vector: main's CI is red"]}, "main isn't green")]
         for change, words in cases:
@@ -133,6 +133,41 @@ class Stable(unittest.TestCase):
             self.assertFalse(due, change)
             self.assertIn(words, reason)
         self.assertIn("no release candidate", schedule.stable_decision(FRIDAY_STABLE, "schedule", None)[1])
+
+
+    def test_the_48_hour_line(self):
+        published = at("2026-12-23T18:30:00")
+        self.assertTrue(schedule.stable_decision(FRIDAY_STABLE, "schedule", self.rc(published=published))[0])
+        self.assertFalse(schedule.stable_decision(FRIDAY_STABLE, "schedule", self.rc(published=published + datetime.timedelta(minutes=1)))[0])
+
+
+def run(name, conclusion="success", status="completed", created="2026-12-21T22:00:00Z", attempt=1, wid=None, branch="main"):
+    return {"name": name, "workflow_id": wid or hash(name), "status": status, "conclusion": conclusion, "created_at": created,
+            "run_attempt": attempt, "html_url": f"https://example.invalid/{name}", "head_branch": branch}
+
+
+class WhatGitHubSays(unittest.TestCase):
+    def test_a_commit_is_green_only_when_every_newest_run_passed(self):
+        sha = "a" * 40
+        self.assertEqual(schedule.runs_red([], sha), ["no CI run on aaaaaaa"])
+        self.assertEqual(schedule.runs_red([run("packages"), run("release", "failure")], sha), [], "the release workflows don't count")
+        self.assertEqual(schedule.runs_red([run("packages", "failure"), run("packages", created="2026-12-21T23:00:00Z")], sha), [],
+                         "a later run of the same workflow stands")
+        self.assertEqual(len(schedule.runs_red([run("packages", None, "in_progress")], sha)), 1, "still running isn't green")
+        self.assertEqual(len(schedule.runs_red([run("packages", "cancelled")], sha)), 1, "cancelled isn't green")
+
+    def test_a_rollback_is_a_successful_publish_of_an_older_tag(self):
+        tag = "v0.1.10-rc2"
+        self.assertEqual(schedule.rolled_back(tag, [run("packages", branch="main"), run("packages", branch=tag),
+                                                    run("packages", "failure", branch="v0.1.9"), run("packages", branch="v0.1.11-rc1")]), "")
+        self.assertIn("published v0.1.9 again", schedule.rolled_back(tag, [run("packages", branch="v0.1.9")]))
+        self.assertIn("v0.1.10-rc1", schedule.rolled_back(tag, [run("packages", branch="v0.1.10-rc1")]))
+
+    def test_no_hold_for_a_candidate_friday_will_refuse(self):
+        rc = {"tag": "v0.1.10-rc2", "stable": False, "published": at("2026-12-22T16:30:00"), "withdrawn": False, "blockers": []}
+        self.assertIsNotNone(schedule.promotable_by(rc, THURSDAY))
+        self.assertIsNone(schedule.promotable_by({**rc, "rollback": "in x: packages.yml published v0.1.9 again"}, THURSDAY))
+        self.assertIsNone(schedule.promotable_by({**rc, "commit_red": ["x: packages failure"]}, THURSDAY))
 
 
 class Status(unittest.TestCase):

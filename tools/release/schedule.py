@@ -152,7 +152,8 @@ def rc_decision(now, event, merges, open_release_prs, running, red, hold):
 def promotable_by(rc, now):
     """The candidate's hold: {"tag", "published", "friday"} when Friday's stable run comes within
     HOLD_HOURS and the candidate will have been out HOLD_HOURS by then; else None."""
-    if not rc or rc.get("stable") or rc.get("withdrawn") or not rc.get("published") or rc.get("blockers"):
+    if not rc or rc.get("stable") or rc.get("withdrawn") or not rc.get("published") or rc.get("blockers") \
+            or rc.get("rollback") or rc.get("commit_red"):
         return None
     friday = next_stable_run(now)
     if hours(friday - now) > HOLD_HOURS or hours(friday - rc["published"]) < HOLD_HOURS:
@@ -215,39 +216,70 @@ def blockers(vector_token=None):
         except RuntimeError as e:
             out.append(f"{repo}'s blockers couldn't be read ({e})")
             continue
-        out += [f"{repo}#{i['number']} {i['title'][:120]}" for i in items]
+        # numbers only: an issue's title is its author's words, and these lines are posted publicly
+        out += [f"{repo}#{i['number']}" for i in items if "pull_request" not in i]
     return out
 
 
-def rollback(tag, published, vector_token=None):
-    """Words when packages.yml was run by hand on an older release's tag after `tag` went out
-    (the rollback in docs/release.md, "Withdrawing it"), else ''."""
+def rolled_back(tag, runs):
+    """Words for the first run in `runs` (packages.yml, by hand) that published an older release's
+    tag again: the rollback in docs/release.md, "Withdrawing it". The run API doesn't say which
+    channel a run by hand published, so any successful one on an older tag counts: holding a
+    promotion by mistake costs a week, promoting after a rollback costs the users."""
     mine = release.vtuple(tag)
-    for repo, token in ((REPO, None), (VECTOR, vector_token)):
-        since = published.strftime("%Y-%m-%dT%H:%M:%SZ")
-        try:
-            runs = (gh_json(f"repos/{repo}/actions/workflows/packages.yml/runs?event=workflow_dispatch"
-                            f"&created=%3E{since}&per_page=50", token) or {}).get("workflow_runs", [])
-        except RuntimeError:
-            continue
-        for r in runs:
-            ref = r.get("head_branch") or ""
-            if release.ANY_TAG.match(ref) and ref != tag and release.vtuple(ref) <= mine:
-                return f"packages.yml ran on {ref} in {repo} at {say_time(utc(r['created_at']))} ({r['html_url']})"
+    for r in runs:
+        ref = r.get("head_branch") or ""
+        if r.get("conclusion") == "success" and release.ANY_TAG.match(ref) and ref != tag and release.vtuple(ref) <= mine:
+            return f"packages.yml published {ref} again ({say_time(utc(r['created_at']))}, {r['html_url']})"
     return ""
 
 
-def commit_red(sha):
-    runs = (gh_json(f"repos/{REPO}/actions/runs?head_sha={sha}&per_page=100") or {}).get("workflow_runs", [])
+def rollback(tag, published, vector_token=None):
+    """rolled_back's words for either repository since `tag` went out, else ''. Unreadable counts
+    as a rollback: the promotion waits rather than guess."""
+    since = published.strftime("%Y-%m-%dT%H:%M:%SZ")
+    for repo, token in ((REPO, None), (VECTOR, vector_token)):
+        try:
+            got = gh_json(f"repos/{repo}/actions/workflows/packages.yml/runs?event=workflow_dispatch"
+                          f"&created=%3E{since}&per_page=100", token) or {}
+        except RuntimeError as e:
+            return f"{repo}'s packages runs since {tag} couldn't be read ({str(e)[:160]})"
+        runs = got.get("workflow_runs", [])
+        if (got.get("total_count") or 0) > len(runs):
+            return f"{repo} has more packages runs by hand since {tag} than one read takes ({got.get('total_count')})"
+        words = rolled_back(tag, runs)
+        if words:
+            return f"in {repo}: {words}"
+    return ""
+
+
+def runs_red(runs, sha):
+    """What keeps a commit's own CI from counting as green: each workflow's newest run (the
+    release workflows left out) still running, or ended anything but green; no run at all."""
     newest = {}
     for r in runs:
-        if r["name"] in release.IGNORED_WORKFLOWS or r.get("status") != "completed":
+        if r["name"] in release.IGNORED_WORKFLOWS:
             continue
         k = r["workflow_id"]
         if k not in newest or (r["created_at"], r.get("run_attempt") or 1) > (newest[k]["created_at"], newest[k].get("run_attempt") or 1):
             newest[k] = r
-    return [f"{r['name']} {r['conclusion']} ({r['html_url']})" for r in newest.values()
-            if r["conclusion"] not in release.GREEN | {"cancelled"}]
+    if not newest:
+        return [f"no CI run on {sha[:7]}"]
+    out = []
+    for r in newest.values():
+        if r.get("status") != "completed":
+            out.append(f"{r['name']} still running ({r['html_url']})")
+        elif r.get("conclusion") not in release.GREEN:
+            out.append(f"{r['name']} {r.get('conclusion')} ({r['html_url']})")
+    return out
+
+
+def commit_red(repo, sha, token=None):
+    try:
+        got = gh_json(f"repos/{repo}/actions/runs?head_sha={sha}&per_page=100", token) or {}
+    except RuntimeError as e:
+        return [f"{repo}'s runs on {sha[:7]} couldn't be read ({str(e)[:160]})"]
+    return [f"{repo}: {w}" for w in runs_red(got.get("workflow_runs", []), sha)]
 
 
 def candidate(now, vector_dir=None, vector_token=None, deep=True):
@@ -270,7 +302,10 @@ def candidate(now, vector_dir=None, vector_token=None, deep=True):
     rc["blockers"] = blockers(vector_token)
     if deep and rc["published"]:
         rc["rollback"] = rollback(tag, rc["published"], vector_token)
-        rc["commit_red"] = commit_red(release.git(ROOT, "rev-parse", f"{tag}^{{commit}}"))
+        rc["commit_red"] = commit_red(REPO, release.git(ROOT, "rev-parse", f"{tag}^{{commit}}"))
+        if vector_dir:  # VECTOR's candidate is promoted with it: its own commit's CI counts too
+            vsha = release.git(vector_dir, "rev-parse", "-q", "--verify", f"refs/tags/{tag}^{{commit}}", check=False)
+            rc["commit_red"] += commit_red(VECTOR, vsha, vector_token) if vsha else [f"{VECTOR} has no {tag}"]
     return rc
 
 
@@ -304,7 +339,7 @@ def rc_cmd(a):
     red = []
     if any(s for _, s in merges.values()):
         red = [w for w in (ci_red(REPO), ci_red(VECTOR, vtoken) if a.vector else "") if w]
-    hold = promotable_by(candidate(now, a.vector, vtoken, deep=False), now)
+    hold = promotable_by(candidate(now, a.vector, vtoken), now)
     due, reason = rc_decision(now, a.event, merges, open_release_prs(), running_releases(), red, hold)
     emit(due="1" if due else "0", reason=reason)
 
@@ -402,7 +437,7 @@ def ghost_bump_cmd(a):
         emit(due="0", version=version, reason=f"bromigos-ghost is at {have}, ghost's newest release is {tag}")
         return
     commit = gh_json(f"repos/{GHOST}/commits/{tag}")["sha"]
-    first, second = archive_sha256(commit), archive_sha256(commit)
+    first, second = archive_sha256(commit), archive_sha256(commit)  # GitHub's archives have changed under us before
     if first != second:
         die(f"the archive of {commit[:7]} gave two checksums ({first[:12]}, {second[:12]}): not moving")
     date = (utc(rel.get("published_at")) or datetime.datetime.now(datetime.timezone.utc)).date().isoformat()
