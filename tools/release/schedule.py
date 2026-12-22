@@ -106,17 +106,32 @@ def gh_json(path, token=None):
     return json.loads(r.stdout or "null")
 
 
+CI_ROW = re.compile(r"^  (\S.*?)\s{2,}(\S+)\s+([0-9a-f]{7})\b")
+
+
+def red_rows(stderr):
+    """ci-green's table, the workflows that weren't green: "name conclusion at sha". Only these
+    structured words are passed on: a job's log lines (its assertions, its errors) never are."""
+    out = []
+    for line in stderr.splitlines():
+        m = CI_ROW.match(line)
+        if m and m.group(2) not in release.GREEN:
+            out.append(f"{m.group(1).strip()} {m.group(2)} at {m.group(3)}")
+    return out
+
+
 def ci_red(repo, token=None):
-    """'' when main's CI is green (release.py ci-green, the release's own guard), else its words."""
+    """'' when main's CI is green (release.py ci-green, the release's own guard), else which
+    workflows weren't. Its own log and summary stay out of ours: they quote job logs."""
     env = dict(os.environ, **({"GH_TOKEN": token} if token else {}))
+    env.pop("GITHUB_STEP_SUMMARY", None)
     r = subprocess.run([sys.executable, os.path.join(HERE, "release.py"), "ci-green", "--repo", repo],
                        capture_output=True, text=True, env=env)
-    sys.stderr.write(r.stderr)
     if r.returncode == 0:
         return ""
-    lines = [ln.strip() for ln in r.stderr.splitlines() if ln.strip()]
-    words = (lines[-1] if lines else f"{repo}: main's CI check failed").removeprefix("release: ")
-    words = words.split(". Fix main first", 1)[0].replace(": main's CI is red: ", ": ", 1)
+    rows = red_rows(r.stderr)
+    words = f"{repo}: " + ("; ".join(rows) if rows else "main's CI isn't green (the run of release-prepare by hand says which)")
+    print(f"schedule: {words}", file=sys.stderr)
     return words[:600]
 
 
@@ -337,6 +352,20 @@ def now_of(a):
     return utc(a.now) if a.now else datetime.datetime.now(datetime.timezone.utc)
 
 
+def next_version(repo_dir):
+    """What the next candidate is of: the open candidate's version (one that isn't stable, newer
+    than the last stable release), else the next patch. A minor or major started by hand goes on
+    as its own next candidate instead of falling back to a patch beside it."""
+    tags = rc_tags(repo_dir)
+    stable = [t for t in release.tags(repo_dir) if release.STABLE_TAG.match(t)]
+    last = max(stable, key=release.vtuple) if stable else None
+    if tags:
+        version = tags[-1].split("-rc")[0]
+        if version not in stable and (not last or release.vtuple(version) > release.vtuple(last)):
+            return version[1:]
+    return "patch"
+
+
 def rc_cmd(a):
     now = now_of(a)
     vtoken = os.environ.get("VECTOR_GH_TOKEN") or None
@@ -350,7 +379,7 @@ def rc_cmd(a):
         red = [w for w in (ci_red(REPO), ci_red(VECTOR, vtoken) if a.vector else "") if w]
     hold = promotable_by(candidate(now, a.vector, vtoken), now)
     due, reason = rc_decision(now, a.event, merges, open_release_prs(), running_releases(), red, hold)
-    emit(due="1" if due else "0", reason=reason)
+    emit(due="1" if due else "0", version=next_version(ROOT) if due else "", reason=reason)
 
 
 def stable_cmd(a):

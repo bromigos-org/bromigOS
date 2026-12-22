@@ -54,9 +54,9 @@ jobs:
       DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && '1' || '' }}
       HAVE_RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN != '' && '1' || '' }}
     steps:
+      # the workflow's own ref (main, on the schedule); what's released is judged from origin/main's history
       - uses: actions/checkout@v5
         with:
-          ref: main
           fetch-depth: 0
           persist-credentials: false
       - name: VECTOR's repository
@@ -76,6 +76,10 @@ jobs:
           VECTOR_GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
           EVENT: ${{ github.event_name }}
         run: |
+          if [[ ! $DRY_RUN && $GITHUB_REF != refs/heads/main ]]; then
+            printf 'due=0\nreason=%s\n' "a run with dry run off goes from main only, not $GITHUB_REF" | tee -a "$GITHUB_OUTPUT"
+            exit 0
+          fi
           if [[ ! $HAVE_RELEASE_TOKEN && ! $DRY_RUN ]]; then
             printf 'due=0\nreason=%s\n' "the secret RELEASE_TOKEN is missing, so release-prepare can't open the release PRs (docs/release.md, \"What CI needs\")" | tee -a "$GITHUB_OUTPUT"
             exit 0
@@ -87,11 +91,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
+          VERSION: ${{ steps.decide.outputs.version }}
         run: |
           since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
           dry=$([[ $DRY_RUN ]] && echo true || echo false)
+          # the open candidate's version (X.Y.Z), else patch: schedule.py next_version
           gh workflow run release-prepare.yml -R "$REPO" --ref main \
-            -f version=patch -f kind=rc -f dry_run="$dry" -f prs="$([[ $DRY_RUN ]] && echo false || echo true)"
+            -f version="${VERSION:-patch}" -f kind=rc -f dry_run="$dry" -f prs="$([[ $DRY_RUN ]] && echo false || echo true)"
           for _ in 1 2 3 4 5 6 7 8 9; do
             sleep 10
             url=$(gh run list -R "$REPO" --workflow release-prepare.yml --event workflow_dispatch --limit 5 \
@@ -124,9 +130,9 @@ jobs:
       DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && '1' || '' }}
       HAVE_RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN != '' && '1' || '' }}
     steps:
+      # the workflow's own ref (main, on the schedule); what's released is judged from origin/main's history
       - uses: actions/checkout@v5
         with:
-          ref: main
           fetch-depth: 0
           persist-credentials: false
       - name: VECTOR's repository
@@ -146,6 +152,10 @@ jobs:
           VECTOR_GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
           EVENT: ${{ github.event_name }}
         run: |
+          if [[ ! $DRY_RUN && $GITHUB_REF != refs/heads/main ]]; then
+            printf 'due=0\nreason=%s\n' "a run with dry run off goes from main only, not $GITHUB_REF" | tee -a "$GITHUB_OUTPUT"
+            exit 0
+          fi
           if [[ ! $HAVE_RELEASE_TOKEN && ! $DRY_RUN ]]; then
             printf 'due=0\nreason=%s\n' "the secret RELEASE_TOKEN is missing, so release-promote can't tag VECTOR (docs/release.md, \"What CI needs\")" | tee -a "$GITHUB_OUTPUT"
             exit 0

@@ -36,9 +36,9 @@ jobs:
       DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && '1' || '' }}
       HAVE_RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN != '' && '1' || '' }}
     steps:
+      # the workflow's own ref: main on the schedule; a run with dry run off from any other ref pushes nothing
       - uses: actions/checkout@v5
         with:
-          ref: main
           token: ${{ secrets.RELEASE_TOKEN || github.token }}
       # the PKGBUILD is changed in this checkout either way: a dry run shows the change and pushes nothing
       - name: Is ghost ahead of the package?
@@ -84,6 +84,7 @@ jobs:
             echo "would: push $branch and open \"bromigos-ghost $VERSION\" with:"; cat "$body"
             exit 0
           fi
+          [[ $GITHUB_REF == refs/heads/main ]] || { echo "::error::a run with dry run off goes from main only, not $GITHUB_REF"; exit 1; }
           [[ $HAVE_RELEASE_TOKEN ]] || { echo "::error::the secret RELEASE_TOKEN is missing: a pull request opened with the workflow's own token runs no CI"; exit 1; }
           git config user.name "bromigOS release"
           git config user.email "packages@bromigos.org"

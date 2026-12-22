@@ -220,6 +220,17 @@ class GhostPackage(unittest.TestCase):
 ENV = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.org", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.org"}
 
 
+class CiWords(unittest.TestCase):
+    def test_only_the_table_is_passed_on(self):
+        stderr = ("release: o/r: main's CI, each workflow's newest finished run:\n"
+                  "  board image      success    f592c84\n"
+                  "  mcp standalone   failure    528c760\n"
+                  "  X11 session      timed_out  1f44e0c\n"
+                  "release: o/r: main's CI is red: mcp standalone: job `t`: AssertionError: secret words. Fix main first\n")
+        self.assertEqual(schedule.red_rows(stderr), ["mcp standalone failure at 528c760", "X11 session timed_out at 1f44e0c"])
+        self.assertNotIn("secret", " ".join(schedule.red_rows(stderr)))
+
+
 class Unreleased(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.mkdtemp()
@@ -242,6 +253,17 @@ class Unreleased(unittest.TestCase):
         self.commit("hw: detect GPUs (#727)")
         self.commit("release: v0.1.10-rc2 (#731)")
         self.assertEqual(schedule.unreleased(self.dir, "main"), ("v0.1.10-rc1", ["hw: detect GPUs (#727)"]))
+
+    def test_the_next_version(self):
+        self.commit("first (#1)")
+        self.assertEqual(schedule.next_version(self.dir), "patch")
+        self.git("tag", "-a", "v0.1.9", "-m", "s")
+        self.git("tag", "-a", "v0.1.10-rc1", "-m", "rc")
+        self.assertEqual(schedule.next_version(self.dir), "0.1.10")
+        self.git("tag", "-a", "v0.2.0-rc1", "-m", "a minor, started by hand")
+        self.assertEqual(schedule.next_version(self.dir), "0.2.0")
+        self.git("tag", "-a", "v0.2.0", "-m", "promoted")
+        self.assertEqual(schedule.next_version(self.dir), "patch")
 
     def test_no_tag_yet(self):
         self.commit("first (#1)")
