@@ -162,6 +162,9 @@ def rc_decision(now, event, merges, open_release_prs, running, red, hold):
         return False, f"nothing has merged since the last release ({since})"
     if red:
         return False, "main isn't green, and no release is cut from a red main: " + "; ".join(red)
+    if hold and hold.get("unread"):
+        return False, (f"holding {hold['tag']} for Friday's stable run ({say_time(hold['friday'])}): a check of it couldn't be "
+                       "read today, so whether Friday can promote it isn't known, and a new candidate would replace it")
     if hold:
         return False, (f"holding {hold['tag']} for Friday's stable run ({say_time(hold['friday'])}): it has been out since "
                        f"{say_time(hold['published'])}, and a new candidate would replace it. What merged since goes into "
@@ -359,6 +362,7 @@ def candidate(now, vector_dir=None, vector_token=None, deep=True):
         rel = gh_json(f"repos/{REPO}/releases/tags/{tag}")
     except RuntimeError:
         rel = None
+        rc["read_error"] = f"bromigOS's {tag} GitHub Release couldn't be read"
     if rel and not rel.get("draft"):
         rc["published"] = utc(rel.get("published_at"))
         if "withdrawn" in str(rel.get("name") or "").lower():
@@ -433,8 +437,24 @@ def unreadable(rc):
     """Whether any of the candidate's checks failed to read GitHub, rather than said no."""
     if not rc:
         return False
-    words = [rc.get("rollback") or "", rc.get("withdrawn_why") or ""] + list(rc.get("commit_red") or []) + list(rc.get("blockers") or [])
+    words = [rc.get("rollback") or "", rc.get("withdrawn_why") or "", rc.get("read_error") or ""] + list(rc.get("commit_red") or []) + list(rc.get("blockers") or [])
     return any(u in w for w in words for u in UNREAD)
+
+
+def hold_for(now, get):
+    """The hold rc_decision gets: when Friday's stable run is within HOLD_HOURS and a candidate
+    waits for it, promotable_by on the full checks (get(deep) -> the candidate); and when a check
+    couldn't be read, a hold all the same (`unread`): a failed read says nothing about Friday."""
+    rc = get(False)
+    if not rc or rc.get("stable") or hours(next_stable_run(now) - now) > HOLD_HOURS:
+        return None
+    if not unreadable(rc):
+        if not promotable_by(rc, now):
+            return None
+        rc = get(True)
+        if not unreadable(rc):
+            return promotable_by(rc, now)
+    return {"tag": rc["tag"], "published": rc.get("published"), "friday": next_stable_run(now), "unread": True}
 
 
 def rc_cmd(a):
@@ -449,11 +469,7 @@ def rc_cmd(a):
     if any(s for _, s in merges.values()):
         red = [w for w in (ci_red(REPO), ci_red(VECTOR, vtoken) if a.vector else "") if w]
     # the deep checks (rollbacks, the candidate's CI) only when a hold is in question
-    hold = promotable_by(candidate(now, a.vector, vtoken, deep=False), now)
-    if hold:
-        deep = candidate(now, a.vector, vtoken)
-        # a read that failed says nothing about Friday: hold rather than replace what it may promote
-        hold = promotable_by(deep, now) or (hold if unreadable(deep) else None)
+    hold = hold_for(now, lambda deep: candidate(now, a.vector, vtoken, deep=deep))
     due, reason = rc_decision(now, a.event, merges, open_release_prs(), running_releases(), red, hold)
     emit(due="1" if due else "0", version=next_version(ROOT, a.vector) if due else "", reason=reason)
 

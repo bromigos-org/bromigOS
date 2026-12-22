@@ -262,6 +262,24 @@ class WhatGitHubSays(unittest.TestCase):
         self.assertFalse(schedule.unreadable({"rollback": "in x: packages.yml ran on v0.1.9 again", "commit_red": ["x: packages failure"]}))
         self.assertFalse(schedule.unreadable(None))
 
+    def test_thursday_holds_on_a_failed_read_in_the_real_decision(self):
+        base = {"tag": "v0.1.10-rc2", "stable": False, "published": at("2026-12-22T16:30:00"), "withdrawn": False, "blockers": []}
+        cases = [({**base, "blockers": ["bromigos-org/bromigOS's blockers couldn't be read (GitHub x: gh exit 1)"]}, None),
+                 ({**base, "published": None, "read_error": "bromigOS's v0.1.10-rc2 GitHub Release couldn't be read"}, None),
+                 (base, {**base, "rollback": "bromigos-org/vector's packages runs on v0.1.9 couldn't be read (gh exit 1)", "commit_red": []})]
+        for shallow, deep in cases:
+            hold = schedule.hold_for(THURSDAY, lambda d, s=shallow, dp=deep: dp if d else s)
+            self.assertTrue(hold and hold.get("unread"), shallow)
+            due, reason = schedule.rc_decision(THURSDAY, "schedule", SOME, [], [], [], hold)
+            self.assertFalse(due)
+            self.assertIn("couldn't be read today", reason)
+        # a real no stays a no: a blocker means Friday won't promote it, so Thursday cuts
+        self.assertIsNone(schedule.hold_for(THURSDAY, lambda d: {**base, "blockers": ["bromigos-org/bromigOS#800"]}))
+        # and early in the week nothing is held, whatever was read
+        self.assertIsNone(schedule.hold_for(MONDAY, lambda d: cases[0][0]))
+        good = schedule.hold_for(THURSDAY, lambda d: {**base, "rollback": "", "commit_red": []})
+        self.assertFalse(good.get("unread"))
+
     def test_vector_tags_and_a_full_page_of_blockers(self):
         from unittest import mock
         published = at("2026-12-22T00:00:00")
