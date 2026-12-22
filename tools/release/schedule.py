@@ -338,7 +338,9 @@ def published_steps(jobs):
     for job in jobs or []:
         if not str(job.get("name") or "").startswith("ISO ("):
             continue
-        out.append(next((str(st.get("conclusion") or "") for st in job.get("steps") or [] if st.get("name") == ISO_PUBLISH_STEP), ""))
+        step = next((st for st in job.get("steps") or [] if st.get("name") == ISO_PUBLISH_STEP), None)
+        # a step that started and has no conclusion is "started": it may have uploaded part of its medium
+        out.append("" if step is None else str(step.get("conclusion") or ("started" if step.get("started_at") else "")))
     return out
 
 
@@ -348,7 +350,8 @@ def iso_red(runs, jobs_of):
     or None when unreadable (which holds too)."""
     done = sorted((r for r in runs if r.get("event") in ISO_PUBLISHING_EVENTS and r.get("status") == "completed"
                    and r.get("head_branch") == "main" and r.get("conclusion") != "skipped"),
-                  key=lambda r: (r.get("created_at") or "", r.get("run_attempt") or 1), reverse=True)
+                  # by when its latest attempt started: a re-run of an older run keeps that run's created_at
+                  key=lambda r: (r.get("run_started_at") or r.get("created_at") or "", r.get("run_attempt") or 1), reverse=True)
     for run in done:
         jobs = jobs_of(run)
         if jobs is None:

@@ -215,6 +215,14 @@ class Stable(unittest.TestCase):
         self.assertIn("without its ISO", schedule.iso_red([iso("schedule", "success", "2026-12-22T11:00:00Z"),
                                                             iso("schedule", "cancelled", "2026-12-22T16:00:00Z")], jobs_of),
                       "a publish step cancelled while it ran may have uploaded part of it")
+        rerun = {**iso("schedule", "cancelled", "2026-12-20T10:00:00Z"), "run_started_at": "2026-12-22T17:00:00Z", "run_attempt": 2}
+        kinds["2026-12-20T10:00:00Z"] = cancelled_half
+        self.assertIn("without its ISO", schedule.iso_red([iso("schedule", "success", "2026-12-22T11:00:00Z"), rerun], jobs_of),
+                      "a re-run of an older run counts by when it ran, not when that run was made")
+        kinds["2026-12-22T18:00:00Z"] = [{"name": "ISO (profile)", "steps": [{"name": "Sign and publish", "conclusion": None, "started_at": "2026-12-22T18:05:00Z"}]}]
+        self.assertIn("without its ISO", schedule.iso_red([iso("schedule", "success", "2026-12-22T11:00:00Z"),
+                                                            iso("schedule", "cancelled", "2026-12-22T18:00:00Z")], jobs_of),
+                      "a publish step that started and never concluded may have uploaded part of it")
         missing = [{"name": "ISO (profile)", "steps": [{"name": "Sign and publish", "conclusion": "success"}]}, {"name": "ISO (fieldkit)", "steps": []}]
         self.assertIn("without its ISO", schedule.iso_red([iso("schedule", "success", "2026-12-22T13:00:00Z")], lambda run: missing))
         self.assertIn("lately", schedule.iso_red([iso("push", "success")], jobs_of))
