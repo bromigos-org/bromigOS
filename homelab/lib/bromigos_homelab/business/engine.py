@@ -205,7 +205,10 @@ def _environment_plans(control, base, run):
         if not isinstance(count, int) or isinstance(count, bool) or not isinstance(have, list) or count != len(have):
             have = have if isinstance(have, list) else []
             raise A.ReadError("failed", f"GitHub listed {len(have)} of the {name} environment's {count} branch rules")
-        if rule != {"protected_branches": False, "custom_branch_policies": True} or any(p != {"name": base, "type": "branch"} for p in have):
+        exact = (isinstance(rule, dict) and set(rule) == {"protected_branches", "custom_branch_policies"}
+                 and rule["protected_branches"] is False and rule["custom_branch_policies"] is True)
+        # Booleans, never 0 or 1 in their place; and the default branch once at most, as the one rule.
+        if not exact or len(have) > 1 or any(p != {"name": base, "type": "branch"} for p in have):
             raise EnvironmentRefused(f"the {name} environment allows more than the branch {base}; set it to {base} alone in Settings")
         plans[name] = "ok" if have else "branch"
     return plans

@@ -71,13 +71,19 @@ def sha(value: Json) -> str:
 ENVIRONMENTS = ('agents', 'agents-write')
 
 
+def branch_rule(policy) -> bool:
+    """The deployment rule that allows only listed branches, exactly: booleans, never 0 or 1 in their place."""
+    return (isinstance(policy, dict) and set(policy) == {'protected_branches', 'custom_branch_policies'}
+            and policy['protected_branches'] is False and policy['custom_branch_policies'] is True)
+
+
 def require_environment(repository: str, default_branch: str, name: str = 'agents') -> None:
     if name not in ENVIRONMENTS:
         raise SetupError('Unknown fleet environment.')
     endpoint = f'repos/{repository}/environments/{name}'
     environment = document(endpoint)
     policy = environment.get('deployment_branch_policy')
-    if environment.get('name') != name or policy != {'protected_branches': False, 'custom_branch_policies': True}:
+    if environment.get('name') != name or not branch_rule(policy):
         raise SetupError(f'The {name} environment must allow only the default branch before App secrets are published.')
     policies = rows(document(endpoint + '/deployment-branch-policies?per_page=100'), 'branch_policies')
     if len(policies) != 1 or policies[0].get('name') != default_branch or policies[0].get('type') != 'branch':
@@ -122,7 +128,7 @@ def environments(repository: str, default_branch: str, name: str = 'agents') -> 
     if any(row.get('name') == name for row in values):
         endpoint = f'repos/{repository}/environments/{name}'
         environment = document(endpoint)
-        if environment.get('deployment_branch_policy') == {'protected_branches': False, 'custom_branch_policies': True}:
+        if branch_rule(environment.get('deployment_branch_policy')):
             policies = rows(document(endpoint + '/deployment-branch-policies?per_page=100'), 'branch_policies')
             if not policies:
                 return 'needs-branch'

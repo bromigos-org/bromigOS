@@ -352,6 +352,18 @@ class FirstTake(unittest.TestCase):
                 self.assertFalse(out["checks_ok"])
                 self.assertEqual((out["first"]["pushed"], self.gh.variables), (None, {}))
 
+    def test_a_rule_of_numbers_or_the_branch_twice_refuses(self):
+        for rule, kept in (({"protected_branches": 0, "custom_branch_policies": 1}, ["main"]),
+                           ({"protected_branches": False, "custom_branch_policies": True}, ["main", "main"])):
+            with self.subTest(rule=rule, kept=kept):
+                self.tearDown()
+                self.setUp()
+                self.gh.policies = {"agents-write": list(kept)}
+                self.gh.rules = {"agents-write": rule}
+                out = self.take()
+                self.assertFalse(out["checks_ok"])
+                self.assertEqual((out["first"]["pushed"], self.gh.variables), (None, {}))
+
     def test_an_environment_with_no_name_refuses(self):
         self.gh.other_environments = [""]
         out = self.take()
