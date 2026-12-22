@@ -85,7 +85,7 @@ The lab's shift doctor watches the schedule too: when no release has come out fo
 weekdays while merges wait, it files a ticket that says why, from this issue.
 
 **bromigos-ghost follows ghost.** ghost releases itself on weekdays (its own
-`release-schedule.yml`: the version PR, the tag once it merges, the GitHub Release). Here,
+`release-schedule.yml`: it tags main's green head and publishes the GitHub Release). Here,
 `.github/workflows/ghost-package.yml` looks every three hours on weekdays: when ghost's
 newest release is newer than `packaging/bromigos-ghost/PKGBUILD`, it moves `_commit`,
 `pkgver`, `pkgrel` and `sha256sums` to it (the archive's checksum taken twice) and opens
