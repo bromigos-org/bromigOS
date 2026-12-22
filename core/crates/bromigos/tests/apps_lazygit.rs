@@ -26,7 +26,7 @@ fn shipped() -> String {
 }
 
 /// Key paths lazygit v0.68.0 renames or moves whatever their value: `pathsToReplace` and
-/// `pathsToMove` in `computeMigratedConfig` (`pkg/config/app_config.go`, lines 313-357 at
+/// `pathsToMove` in `computeMigratedConfig` (`pkg/config/app_config.go`, lines 313-359 at
 /// v0.68.0), plus `migrateAllBranchesLogCmd` (line 534), which acts on any value.
 const MOVED: [&str; 12] = [
     "gui.skipUnstageLineWarning",
