@@ -17,7 +17,10 @@ and puts the better local server first:
 | One NVIDIA card (Turing or newer), a hybrid laptop's included | llama.cpp with CUDA | `llama-cpp`, `ggml-cuda` |
 | Two or more NVIDIA cards | Ollama, which spreads one model over them | `ollama` |
 
-A GPU held for a virtual machine (VFIO) doesn't count. Unattended:
+A GPU held for a virtual machine (VFIO) doesn't count. Which cards llama.cpp can use, and
+through which plugin, is part of the hardware detection (`crate::hw::compute`): CUDA for
+NVIDIA Turing or newer, Vulkan for amdgpu and Intel Gen8 or newer, none for the rest.
+Unattended:
 `bromigos setup vector --vector llamacpp [--model NAME]`.
 
 ## What setup does
