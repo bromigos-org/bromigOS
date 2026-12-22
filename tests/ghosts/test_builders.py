@@ -88,8 +88,11 @@ def tearDownModule():
 
 
 def needs_user_manager(test):
-    """A real systemd user manager: CI only (sealed.sh runs tests with none, so they skip there)."""
-    return unittest.skipUnless(B.has_user_manager(os.environ), "no systemd user manager here (sealed runs have none): runs in CI")(test)
+    """A real systemd user manager, and only where asked for (CI's own job sets BROMIGOS_TEST_USER_MANAGER=1): never on a
+    person's computer by accident, even one with a user manager."""
+    asked = os.environ.get("BROMIGOS_TEST_USER_MANAGER") == "1"
+    return unittest.skipUnless(asked and B.has_user_manager(os.environ),
+                               "needs BROMIGOS_TEST_USER_MANAGER=1 and a systemd user manager: runs in CI's own job")(test)
 
 
 OWNER = "owner-sub-1"
@@ -1401,6 +1404,25 @@ class HostRestartsWithItsPackage(unittest.TestCase):
         self.assertFalse(got)
         self.assertEqual(sent, [501], "502 never: the builder was gone by then")
 
+    def test_a_member_that_cant_be_reached_leaves_the_builder_unsignalled(self):
+        procs = {500: 500, 501: 500, 502: 500}
+        held, sent = {}, []
+
+        def pidfd_open(p):
+            if p == 502:
+                raise OSError(24, "Too many open files")
+            fd = os.open(os.devnull, os.O_RDONLY)
+            held[fd] = p
+            return fd
+
+        def pidfd_signal(fd, sig):
+            if sig:
+                sent.append(held[fd])
+        got = B.signal_group(500, 55, 15, pidfd_open=pidfd_open, pidfd_signal=pidfd_signal, pgid_of=procs.get,
+                             proc_start=lambda p: 55, all_pids=lambda: [500, 501, 502], own_group=900)
+        self.assertFalse(got, "not stopped whole: said so")
+        self.assertNotIn(500, sent, "never the builder alone, leaving a member running")
+
     def test_a_record_from_another_boot_names_no_process(self):
         self.assertTrue(B.same_boot({"pid_boot": "b-1"}, boot_id="b-1"))
         self.assertFalse(B.same_boot({"pid_boot": "b-0"}, boot_id="b-1"), "after a reboot its pid and start ticks are another's")
@@ -1429,7 +1451,7 @@ class HostRestartsWithItsPackage(unittest.TestCase):
             self.assertTrue(runner._alive(rec), f"pid {pid} passes every check but signal_group's own")
             with self.assertRaises(B.BuilderError) as said:
                 runner.stop(rec)    # signal_group refuses it; were it not, the module's guard would fail loudly
-            self.assertIn("wasn't signalled", str(said.exception))
+            self.assertIn("wasn't stopped whole", str(said.exception))
 
     def test_the_test_guard_is_loud(self):
         """Over a stand-in backend: nothing real is sent, whatever the guard decides."""
@@ -1474,6 +1496,65 @@ class HostRestartsWithItsPackage(unittest.TestCase):
             host.follow()
             host._stop.close()
         self.assertEqual(len(followed), 1, "the builder under way finished; the other waits for the next host")
+
+    def test_a_state_the_store_wasnt_told_is_told_by_a_later_pass(self):
+        """A stop (or a store that is down) between states leaves them owed in the registry; the next pass says them."""
+        with tempfile.TemporaryDirectory() as tmp:
+            host = B.Host.__new__(B.Host)
+            host.registry = B.Registry(os.path.join(tmp, "builders.json"))
+            for n in "12":
+                host.registry.put({"builder_id": "bld_" + "0" * 25 + n, "company": "example-co", "card": f"EXA-{n}", "state": "working"})
+            host.check = lambda: ["example-co"]
+            host.log = lambda words: None
+            host.clock = time.time
+            host._stop = B.StopFlag()
+            told = []
+
+            def changes(rec):
+                rec["line"] = f"news of {rec['card']}"
+
+            def post(rec):
+                told.append(rec["card"])
+                host._stop.set()                # asked to stop while telling the store
+            host._follow_one = changes
+            host.post_state = post
+            host.follow()
+            self.assertEqual(told, ["EXA-1"], "one told; then the stop")
+            self.assertTrue(host.registry.get("bld_" + "0" * 25 + "2").get("unsaid"), "the other kept as owed")
+            self.assertFalse(host.registry.get("bld_" + "0" * 25 + "1").get("unsaid"))
+            host._stop.close()
+            host._stop = B.StopFlag()
+            host._follow_one = lambda rec: None     # nothing new
+            host.post_state = lambda rec: told.append(rec["card"])
+            host.follow()
+            host._stop.close()
+            self.assertEqual(told, ["EXA-1", "EXA-2"], "the next pass told the owed one")
+            self.assertFalse(host.registry.get("bld_" + "0" * 25 + "2").get("unsaid"))
+
+    def test_run_puts_back_the_handler_before_it_closes_its_pipe(self):
+        calls = []
+
+        class Signals:
+            SIGTERM = 15
+            SIG_DFL = 0
+
+            def signal(self, number, handler):
+                calls.append(handler)
+                return "the handler before"
+
+        class FakeHost:
+            cfg = {}
+
+            def tick(self, wait):
+                calls[0]()                   # the stop
+
+            def pause(self):
+                return 0
+
+            def log(self, words):
+                pass
+        B.Host.run(FakeHost(), signals=Signals())
+        self.assertEqual(calls[-1], "the handler before")
 
     def test_a_stop_from_a_real_signal_handler_ends_a_wait(self):
         """The handler only sets a flag and writes a byte: nothing in it can deadlock against the main thread."""

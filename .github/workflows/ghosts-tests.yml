@@ -136,6 +136,8 @@ jobs:
           echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
       - name: every real user-manager test runs and passes, by name (a skip fails here)
         working-directory: tests/ghosts
+        env:
+          BROMIGOS_TEST_USER_MANAGER: "1"
         run: |
           systemctl --user is-system-running || true
           for n in test_on_a_real_user_manager_the_job_is_in_its_own_scope test_a_real_restart_of_the_host_leaves_its_builder_running; do

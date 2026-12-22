@@ -620,14 +620,16 @@ def signal_group(pid, pid_start, sig, *, pidfd_open=None, pidfd_signal=None, pro
                 continue
             try:
                 fd = pidfd_open(other)
-            except OSError:
-                continue
+            except ProcessLookupError:
+                continue                                # ended since: nothing to stop
+            # Any other failure (out of descriptors, not allowed) leaves a member that can't be stopped: say the whole
+            # group wasn't, and never signal the builder alone (OSError, below).
             try:
                 try:
                     member = pgid_of(other) == pid      # read while held ...
                     if member:
                         pidfd_signal(fd, 0)             # ... and still that process
-                except OSError:
+                except ProcessLookupError:
                     member = False
                 if member:
                     # The builder still there (a zombie included) after that read: its group was the builder's then, not
@@ -635,8 +637,8 @@ def signal_group(pid, pid_start, sig, *, pidfd_open=None, pidfd_signal=None, pro
                     pidfd_signal(leader, 0)
                     try:
                         pidfd_signal(fd, sig)
-                    except OSError:
-                        pass
+                    except ProcessLookupError:
+                        pass                            # it ended in between
             finally:
                 os.close(fd)
         pidfd_signal(leader, sig)
@@ -785,8 +787,8 @@ class ShellRunner:
             return
         # its own session: the group it leads, nothing else, and only the one this host started (its start time)
         if not signal_group(rec.get("pid"), rec.get("pid_start"), signal.SIGTERM) and self._alive(rec):
-            raise BuilderError("that builder's process can't be shown to be the one this host started, so it wasn't signalled; "
-                               "stop it by hand")
+            raise BuilderError("that builder's processes couldn't all be shown to be the ones this host started, or one "
+                               "couldn't be signalled, so it wasn't stopped whole (its state stays as it was): stop it by hand")
 
 
 # ------------------------------------------------------------------ git and GitHub, as the builders
@@ -1128,13 +1130,23 @@ class Host:
                 rec["line"] = line(f"couldn't follow it: {e}")
             if (rec.get("state"), rec.get("pr"), rec.get("line")) != before:
                 rec["updated_at"] = now_iso(self.clock)
+                rec["unsaid"] = True        # until the store takes it
                 changed.append(rec)
             self.registry.put(rec)
-        for rec in changed:
+        # What changed now, then what an earlier pass couldn't say (the store was down, or the host was stopped).
+        ids = {rec["builder_id"] for rec in changed}
+        owed = changed + [rec for rec in self.registry.load().values()
+                          if rec.get("unsaid") and rec.get("builder_id") not in ids and rec.get("company") in companies]
+        for rec in owed:
+            if self._stopping():
+                break               # asked to stop: the next host says the rest (the registry keeps them as unsaid)
             try:
                 self.post_state(rec)
             except Exception as e:      # the store is down: the registry keeps it, the next pass says it again
                 self.log(f"{rec['company']} {rec['builder_id']}: the store didn't take its state ({type(e).__name__})")
+                continue
+            rec.pop("unsaid", None)
+            self.registry.put(rec)
         return changed
 
     def _follow_one(self, rec):
@@ -1266,7 +1278,7 @@ class Host:
         a pause between passes ends at once, and the pass under way stops after the ask it is carrying out (the unit gives
         the host TimeoutStopSec for that one ask)."""
         stop = self._stop = StopFlag()
-        signals.signal(signals.SIGTERM, stop.set)
+        before = signals.signal(signals.SIGTERM, stop.set)
         wait = sleep or stop.wait
         try:
             while not stop.is_set():
@@ -1275,6 +1287,10 @@ class Host:
                     break
                 wait(self.pause())
         finally:
+            # The handler goes before its pipe: a later SIGTERM never writes to a descriptor reused since.
+            restore = before if before is not None else getattr(signals, "SIG_DFL", None)
+            if restore is not None:
+                signals.signal(signals.SIGTERM, restore)
             stop.close()
         self.log("stopped between passes: every builder it started is in its registry")
 
