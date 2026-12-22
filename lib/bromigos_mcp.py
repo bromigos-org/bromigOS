@@ -1368,6 +1368,21 @@ class Tools:
         raw = json.dumps([tool, given] if given else [tool, int(self.clock() // 60), arguments], sort_keys=True, default=str)
         return hashlib.sha256(raw.encode()).hexdigest()[:32]
 
+    def _ask_key(self, tool, arguments, given, owner_proof):
+        """A builder ask's key. With ghost's signature, exactly the key it signed, which must have the store's own key
+        shape (KEY): ghost signs the call as it is sent, so the key may not be changed on the way. Otherwise the usual
+        idempotency key (`_key`), as before.
+
+        Retries: the store dedupes an ask by who asked and its key. A signed ask is the owner's ghost's (`ghost-owner`)
+        and an unsigned one VECTOR's, so the same key signed and unsigned are two asks; the store refuses an unsigned one
+        on its own (`asker_not_named`). The same signed key again is the same ask; for another op it is refused
+        (`409 conflict`): ghost gives every call a key of its own."""
+        if owner_proof is not _ABSENT and given is not None:
+            if not isinstance(given, str) or not re.fullmatch(KEY["pattern"].strip("^$"), given):
+                raise Refused("key: with ghost's signature, the key as ghost signed it: 8 to 120 letters, digits and . _ : / -")
+            return given
+        return self._key(tool, arguments, given)
+
     def _refusing(self, what, fn):
         """What `fn` answers; the store's no to it says `what` was being done (Tools.refusal words it)."""
         try:
@@ -1693,7 +1708,7 @@ class Tools:
         return slug, got
 
     def t_start_builder(self, company, card, kind=None, text=None, why=None, key=None, evidence=None, owner_proof=_ABSENT):
-        body = {"key": self._key("start_builder", [_slug(company), card, kind, text], key), "op": "start", "card": card}
+        body = {"key": self._ask_key("start_builder", [_slug(company), card, kind, text], key, owner_proof), "op": "start", "card": card}
         if kind:
             body["kind"] = kind
         if text:
@@ -1705,13 +1720,13 @@ class Tools:
                 "builder_id": got.get("builder_id"), "say": got.get("say"), "key": body["key"]}
 
     def t_steer_builder(self, company, builder, text, key=None, evidence=None, owner_proof=_ABSENT):
-        body = {"key": self._key("steer_builder", [_slug(company), builder, text], key), "op": "steer", "builder": builder, "text": text}
+        body = {"key": self._ask_key("steer_builder", [_slug(company), builder, text], key, owner_proof), "op": "steer", "builder": builder, "text": text}
         slug, got = self._builder_ask(company, "steering the builder", body, evidence, owner_proof)
         return {"company": slug, "builder_id": builder, "status": got.get("status") or "queued", "ask_id": got.get("ask_id"),
                 "say": got.get("say"), "key": body["key"]}
 
     def t_stop_builder(self, company, builder, why=None, key=None, evidence=None, owner_proof=_ABSENT):
-        body = {"key": self._key("stop_builder", [_slug(company), builder], key), "op": "stop", "builder": builder}
+        body = {"key": self._ask_key("stop_builder", [_slug(company), builder], key, owner_proof), "op": "stop", "builder": builder}
         if why:
             body["why"] = " ".join(why.split())
         slug, got = self._builder_ask(company, "stopping the builder", body, evidence, owner_proof)
@@ -1719,7 +1734,7 @@ class Tools:
                 "say": got.get("say"), "key": body["key"]}
 
     def t_queue_pr(self, company, pr, builder=None, key=None, evidence=None, owner_proof=_ABSENT):
-        body = {"key": self._key("queue_pr", [_slug(company), pr], key), "op": "queue_pr", "pr": pr}
+        body = {"key": self._ask_key("queue_pr", [_slug(company), pr], key, owner_proof), "op": "queue_pr", "pr": pr}
         if builder:
             body["builder"] = builder
         slug, got = self._builder_ask(company, "queueing the pull request", body, evidence, owner_proof)
