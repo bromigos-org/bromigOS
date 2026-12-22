@@ -93,15 +93,16 @@ class OwnerSteps(unittest.TestCase):
             self.git(name, "add", "--all")
             self.git(name, "commit", "--quiet", "--allow-empty", "-m", "merged")
 
-    def run_it(self, answers="", args=("first",), at=None, stderr=None, **env):
-        """(exit status, the screen) of one run on a terminal, each line of `answers` typed when it is asked for.
+    def run_it(self, answers="", args=("first",), at=None, stderr=None, asked=0, **env):
+        """(exit status, the screen) of one run on a terminal, each line of `answers` typed when it is asked for
+        (asked: how many questions `at` answers instead).
         at: (words, function), called with the process once when the words are on the screen."""
         master, terminal = pty.openpty()
         self.master = master
         process = subprocess.Popen([sys.executable, BIN, *args], stdin=terminal, stdout=terminal, stderr=stderr or terminal,
                                    env={**self.env, **env}, start_new_session=True)
         os.close(terminal)
-        answers, asked = re.findall("\x04|.*\n", answers), 0
+        answers = re.findall("\x04|.*\n", answers)
         screen, until = b"", time.monotonic() + 60
         while time.monotonic() < until:
             if not select.select([master], [], [], 0.2)[0]:
@@ -202,6 +203,14 @@ To go on with what is left, type: bromigos owner-steps first
         self.merge()
         status, screen = self.run_it("y\ny\nn\n")
         self.assertEqual((status, self.made()), (1, []), screen)
+
+    def test_two_answers_at_once_are_one_answer(self):
+        self.step("lamp")
+        self.step("door")
+        self.merge()
+        status, screen = self.run_it("n\n", asked=1, at=("Do this now?", lambda _process: os.write(self.master, b"n\ny\n")))
+        self.assertEqual((status, self.made()), (1, []), screen)
+        self.assertEqual(self.result(screen).count("(you said no)"), 2)
 
     def test_only_a_line_that_starts_with_the_words_is_already_as_wanted(self):
         self.step("lamp", dry='echo "  Already as wanted: the wiring"; echo "already as wanted: the switch"')

@@ -297,10 +297,13 @@ def ask(question):
     """A yes to this question: what was typed before it was on the screen was meant for something else."""
     termios.tcflush(sys.stdin.fileno(), termios.TCIFLUSH)
     print(question, end="", flush=True)   # not input(): it writes the question to stderr, which may be a file
-    answer = sys.stdin.readline()
-    if not answer:   # Ctrl+D: nobody is answering any more
-        raise KeyboardInterrupt
-    return answer.strip().lower() in ("y", "yes")
+    answer = b""
+    while not answer.endswith((b"\n", b"\r")):   # one at a time, so nothing typed after it waits for the next question
+        typed = os.read(sys.stdin.fileno(), 1)
+        if not typed:   # Ctrl+D: nobody is answering any more
+            raise KeyboardInterrupt
+        answer += typed
+    return answer.strip().lower() in (b"y", b"yes")
 
 
 def do_step(step, tty, fetch):
