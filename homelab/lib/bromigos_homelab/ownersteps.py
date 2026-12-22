@@ -316,10 +316,11 @@ def do_step(step, tty, fetch):
         print()
         code, last, stopped = apply(script, folder)
         print()
-        if code:
-            return "not", "you stopped it" if stopped else f"it failed: {last}" if last else "it failed, and its own words are above", stopped
-        say("Done.", 2)
-        return "done", "", stopped
+        why = "you stopped it" if stopped else f"it failed: {last}" if last else "it failed, and its own words are above"
+        step["ended"] = ("not", why) if code else ("done", "")   # it stands, whatever stops the tidying up after it
+        if not code:
+            say("Done.", 2)
+        return *step["ended"], stopped
 
 
 # ------------------------------------------------------------------ the whole list
@@ -375,7 +376,7 @@ def run(name, fetch=managedrepos.get, tty=None):
             state, why = "not", f"it couldn't be started ({error.strerror or type(error).__name__})"
         except KeyboardInterrupt:
             print()
-            state, why, stopped = "not", "you stopped it", True
+            (state, why), stopped = step.get("ended", ("not", "you stopped it")), True
         if state == "not":
             say(f"Not done. {why[:1].upper()}{why[1:]}.", 2)
         results.append((state, why))

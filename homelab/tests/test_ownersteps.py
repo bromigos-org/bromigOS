@@ -7,6 +7,7 @@ import os
 import pty
 import re
 import select
+import shutil
 import signal
 import subprocess
 import sys
@@ -418,6 +419,17 @@ To go on with what is left, type: bromigos owner-steps first
                 echo.append(bool(termios.tcgetattr(fd)[3] & termios.ECHO)) if fd == self.master else None, close(fd))):
             self.run_it("y\n", at=("hidden", stop))
         self.assertEqual(echo, [False, True])
+
+    def test_ctrl_c_after_a_step_is_done_still_says_it_is_done(self):
+        self.step("lamp")
+        self.step("door")
+        self.merge()
+        self.write("tools/git", '#!/bin/sh\ncase "$*" in "worktree remove"*) [ -e "$STANDIN/lamp" ] && sleep 2;; esac\n'
+                   f'exec {shutil.which("git")} "$@"\n', 0o755)
+        status, screen = self.run_it("y\n", at=("  Done.", self.interrupt))
+        self.assertEqual((status, self.made()), (1, ["lamp"]), screen)
+        self.assertIn("Done now:\n    1. Make the lamp\n", screen)
+        self.assertIn("Make the door (not started)", screen)
 
     def test_ctrl_c_while_a_step_applies_waits_for_it_to_end(self):
         self.step("lamp", apply='trap \'echo "tidying up"; sleep 0.6; touch "$STANDIN/tidy"; exit 1\' INT\necho working; '

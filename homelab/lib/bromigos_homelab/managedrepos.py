@@ -224,6 +224,8 @@ def get(name, override="", env="", org=ORG, say=print, run=git, root=None, now=t
         given = set_address(name)
         old = run(["config", "--get", "remote.origin.url"], cwd=path)[1]
         moved = bool(given) and old != given
+        if moved:   # first, so a run stopped anywhere from here on leaves no default branch of the old server's
+            run(["remote", "set-head", "origin", "--delete"], cwd=path)
         if moved and run(["remote", "set-url", "origin", given], cwd=path)[0] != 0:
             raise RepoError(f"couldn't point {path} at the {name} repository's new address")
         code, _ = run(["fetch", "--quiet", "--prune", "origin"], cwd=path, quiet=False)

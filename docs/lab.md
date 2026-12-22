@@ -1380,7 +1380,7 @@ It shows the list, signs you in to Vault and Google once when a step needs it, t
 **A script** keeps to this:
 
 - **With no arguments, it's a dry run.** It says what is there and what would change. It changes nothing and asks nothing, and its input is closed. It exits 0. When there is nothing to do, it prints a line that starts with `Already as wanted`. When it can't tell, it exits with another status, and its last line says why.
-- **With `--apply`, it makes the change.** It has the terminal to itself, so it may ask. It reads the change back, prints the command that undoes it, and exits 0 only when the change is there. When it fails, its last line on stderr says why: the end of the run repeats it. It's safe to run twice.
+- **With `--apply`, it makes the change.** It has the terminal to itself, so it may ask, and reads the answer from its standard input. It reads the change back, prints the command that undoes it, and exits 0 only when the change is there. When it fails, its last line on stderr says why: the end of the run repeats it. It's safe to run twice.
 - **It never prints a secret, starts a sign-in or writes into its own checkout.** That checkout is deleted after the step, so the undo command must work from any folder.
 
 **What runs is merged code only.** Each step gets a fresh copy of its repository's default branch at its newest commit, made for that step. A branch, or a changed file in bromigos's own copy, is never used. When the repository's server can't be reached, the step is refused rather than run from an old copy. A copy that changes between the dry run and your yes is refused too. A script that isn't merged yet is "not ready yet", and the other steps go on.
