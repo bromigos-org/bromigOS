@@ -466,7 +466,7 @@ class OnlyTheOwners(Base):
         self.assertEqual(got.returncode, 2)
         self.assertIn("only narrows", got.stderr)
         self.assertIn("RestartPreventExitStatus=2", B.unit_text("x"))
-
+        self.assertIn("KillMode=process", B.unit_text("x"), "a restart leaves the builders running")
 
     def test_install_again_with_the_same_values_changes_nothing_and_new_ones_restart_the_host(self):
         """`bromigos ghost setup coordinator` runs it on every setup: the same values keep the running host as it is."""
@@ -1150,6 +1150,26 @@ class BacksOff(Base):
         with self.assertRaises(KeyboardInterrupt):
             host.run(sleep=sleep)
         self.assertEqual(slept, [4, 8, 16])
+
+
+class HostRestartsWithItsPackage(unittest.TestCase):
+    """21 Dec 2026: the host ran code from before two upgrades and refused the owner's ghost's first builder. An upgrade
+    of bromigos-core restarts it (restart.d), and that restart leaves its builders running (KillMode=process)."""
+
+    def test_declared_and_installed_and_the_unit_matches(self):
+        import tomllib
+        root = pathlib.Path(__file__).resolve().parents[2]
+        declared = tomllib.loads((root / "packaging" / "bromigos-core" / "restart.d" / "bromigos-core.toml").read_text())
+        self.assertEqual(declared["package"], "bromigos-core")
+        self.assertEqual([u["name"] for u in declared["unit"]], ["bromigos-builders-host.service"])
+        self.assertNotIn("policy", declared["unit"][0], "restarted without asking")
+        pkgbuild = (root / "packaging" / "bromigos-core" / "PKGBUILD").read_text()
+        self.assertIn('"$pkgdir/usr/share/bromigos/restart.d/bromigos-core.toml"', pkgbuild)
+        shipped = (root / "packaging" / "bromigos-core" / "bromigos-builders-host.service").read_text()
+        self.assertIn("KillMode=process", shipped)
+        written = B.unit_text("/usr/lib/bromigos/bin/bromigos-builders")
+        keys = lambda text: [line for line in text.splitlines() if line and not line.startswith("#")]  # noqa: E731
+        self.assertEqual(keys(shipped), keys(written), "the shipped unit and the one install writes say the same")
 
 
 if __name__ == "__main__":

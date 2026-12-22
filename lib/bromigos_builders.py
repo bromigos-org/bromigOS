@@ -1092,6 +1092,7 @@ def unit_text(command):
         "Restart=on-failure",
         "RestartSec=30",
         "RestartPreventExitStatus=2",
+        "KillMode=process",
         "",
         "[Install]",
         "WantedBy=default.target",

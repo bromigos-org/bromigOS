@@ -13,6 +13,7 @@ The lab's lead and the shift doctor ask through the same path, so a card waiting
 | `bin/bromigos-builders` | `bromigos builders host`, `list`, `start`, `steer`, `stop`, `queue-pr`, `install` |
 | `lib/bromigos_mcp.py` | VECTOR's tools `builders`, `start_builder`, `steer_builder`, `stop_builder`, `queue_pr`, and `flow`'s `builders` block ([coordinator-mcp.md](coordinator-mcp.md)) |
 | `packaging/bromigos-core/bromigos-builders-host.service` | the user unit, shipped off |
+| `packaging/bromigos-core/restart.d/bromigos-core.toml` | what `bromigos update` restarts once bromigos-core is newer than the running host (the host's python never changes, so nothing else would see it run old code); `KillMode=process` in the unit leaves its builders running through the restart |
 | `tests/ghosts/test_builders.py` | the host against a stand-in store, a stand-in ghost socket, a stand-in `gh` and a real git |
 
 ## How an ask travels
