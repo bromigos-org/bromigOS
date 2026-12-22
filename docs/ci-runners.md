@@ -46,8 +46,8 @@ workflows, because a test fails when it doesn't.
 | `activity-tests.yml:61` | `unit` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
 | `alerts-tests.yml:52` | `unit` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
 | `asset-library-tests.yml:37` | `unit` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
-| `assets.yml:25` | `blocked` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
-| `assets.yml:36` | `lab-only` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
+| `assets.yml:31` | `blocked` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
+| `assets.yml:42` | `lab-only` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
 | `board-image.yml:54` | `test` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
 | `board-image.yml:73` | `publish` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
 | `board-tests.yml:67` | `unit` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
@@ -68,60 +68,60 @@ workflows, because a test fails when it doesn't.
 | `browser-tests.yml:37` | `unit` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
 | `core-python-tests.yml:77` | `unit` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
 | `core-tests.yml:55` | `cargo-test` | `ubuntu-latest` (`CI_RUNNER_PACKAGES` only when private) | when private | unavailable |
-| `desktop-tests.yml:36` | `unit` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
-| `diagrams.yml:30` | `render` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
-| `docs.yml:61` | `commands` | `ubuntu-24.04` (`CI_RUNNER_PACKAGES`, `CI_RUNNER` only when private) | when private | unavailable |
-| `docs.yml:100` | `docs` | `ubuntu-24.04` (`CI_RUNNER_SMOKE`, `CI_RUNNER` only when private) | when private | unavailable |
+| `desktop-tests.yml:42` | `unit` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
+| `diagrams.yml:36` | `render` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
+| `docs.yml:67` | `commands` | `ubuntu-24.04` (`CI_RUNNER_PACKAGES`, `CI_RUNNER` only when private) | when private | unavailable |
+| `docs.yml:106` | `docs` | `ubuntu-24.04` (`CI_RUNNER_SMOKE`, `CI_RUNNER` only when private) | when private | unavailable |
 | `every-test-runs.yml:26` | `check` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
 | `ghost-setup-tests.yml:44` | `unit` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
 | `ghost-setup-tests.yml:60` | `package` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
 | `ghosts-tests.yml:102` | `unit` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
 | `ghosts-tests.yml:128` | `builder-scopes` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
 | `ghosts-tests.yml:153` | `site-browser` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
-| `homelab-tests.yml:40` | `unit` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
-| `homelab-tests.yml:69` | `apps` | the paid runner `CI_RUNNER` names, else `ubuntu-24.04` | when private | unavailable |
-| `homelab-tests.yml:97` | `databases` | the paid runner `CI_RUNNER` names, else `ubuntu-24.04` | when private | unavailable |
+| `homelab-tests.yml:46` | `unit` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
+| `homelab-tests.yml:75` | `apps` | the paid runner `CI_RUNNER` names, else `ubuntu-24.04` | when private | unavailable |
+| `homelab-tests.yml:103` | `databases` | the paid runner `CI_RUNNER` names, else `ubuntu-24.04` | when private | unavailable |
 | `image-pulls.yml:43` | `lint` | `ubuntu-24.04` | no: fixed in the workflow | unavailable |
 | `image-pulls.yml:53` | `pull` | `ubuntu-24.04` | no: fixed in the workflow | unavailable |
 | `image-pulls.yml:64` | `pull-paid` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
-| `install-smoke.yml:34` | `smoke` | `ubuntu-latest` (`CI_RUNNER_SMOKE` only when private) | when private | unavailable |
-| `iso-check.yml:31` | `check` | `ubuntu-latest` (`CI_RUNNER_SMOKE` only when private) | when private | unavailable |
+| `install-smoke.yml:40` | `smoke` | `ubuntu-latest` (`CI_RUNNER_SMOKE` only when private) | when private | unavailable |
+| `iso-check.yml:37` | `check` | `ubuntu-latest` (`CI_RUNNER_SMOKE` only when private) | when private | unavailable |
 | `iso.yml:80` | `plan` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
 | `iso.yml:167` | `build` | `ubuntu-latest` (`CI_RUNNER_ISO` only when private) | when private | unavailable |
 | `iso.yml:371` | `import` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
 | `iso.yml:427` | `finish` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
 | `jetson.yml:28` | `build` | `ubuntu-24.04` (`CI_RUNNER` only when private) | when private | unavailable |
 | `jetson.yml:67` | `release` | `ubuntu-24.04` (`CI_RUNNER` only when private) | when private | unavailable |
-| `koji-pins.yml:36` | `check` | `ubuntu-24.04` | no: fixed in the workflow | unavailable |
+| `koji-pins.yml:42` | `check` | `ubuntu-24.04` | no: fixed in the workflow | unavailable |
 | `lab-catalog.yml:58` | `refresh` | `ubuntu-latest` (`CI_RUNNER_PACKAGES` only when private) | when private | unavailable |
-| `launcher.yml:61` | `entries` | `ubuntu-latest` (`CI_RUNNER_SMOKE` only when private) | when private | unavailable |
+| `launcher.yml:67` | `entries` | `ubuntu-latest` (`CI_RUNNER_SMOKE` only when private) | when private | unavailable |
 | `live-tests.yml:34` | `unit` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
 | `main-watch.yml:27` | `watch` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
-| `manual.yml:37` | `manual` | `ubuntu-24.04` (`CI_RUNNER_PACKAGES`, `CI_RUNNER` only when private) | when private | unavailable |
+| `manual.yml:43` | `manual` | `ubuntu-24.04` (`CI_RUNNER_PACKAGES`, `CI_RUNNER` only when private) | when private | unavailable |
 | `mcp-image.yml:45` | `test` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
 | `mcp-image.yml:70` | `publish` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
 | `mcp-standalone.yml:50` | `linux` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
 | `mcp-standalone.yml:69` | `build` | `macos-latest` | no: fixed in the workflow | unavailable |
 | `mcp-standalone.yml:96` | `install` | `macos-latest`, `macos-15` | no: fixed in the workflow | unavailable |
 | `mcp-standalone.yml:150` | `release` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
-| `media.yml:22` | `manifest` | `ubuntu-24.04` (`CI_RUNNER` only when private) | when private | unavailable |
+| `media.yml:28` | `manifest` | `ubuntu-24.04` (`CI_RUNNER` only when private) | when private | unavailable |
 | `package-builds.yml:56` | `makepkg` | `ubuntu-24.04` (`CI_RUNNER` only when private) | when private | unavailable |
-| `package-checks.yml:79` | `check` | `ubuntu-24.04` (`CI_RUNNER` only when private) | when private | unavailable |
-| `package-imports.yml:33` | `imports` | `ubuntu-24.04` (`CI_RUNNER_LIGHT`, `CI_RUNNER` only when private) | when private | unavailable |
+| `package-checks.yml:85` | `check` | `ubuntu-24.04` (`CI_RUNNER` only when private) | when private | unavailable |
+| `package-imports.yml:39` | `imports` | `ubuntu-24.04` (`CI_RUNNER_LIGHT`, `CI_RUNNER` only when private) | when private | unavailable |
 | `packages.yml:112` | `build` | `ubuntu-latest` (`CI_RUNNER_PACKAGES` only when private) | when private | unavailable |
 | `packages.yml:197` | `publish` | `ubuntu-latest` (`CI_RUNNER_PACKAGES` only when private) | when private | unavailable |
 | `packages.yml:269` | `aur-bootstrap` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
-| `pkgver.yml:27` | `width` | `ubuntu-24.04` | no: fixed in the workflow | unavailable |
+| `pkgver.yml:33` | `width` | `ubuntu-24.04` | no: fixed in the workflow | unavailable |
 | `release-lab.yml:29` | `publish` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
 | `release-prepare.yml:53` | `prepare` | `ubuntu-latest` (`CI_RUNNER_SMOKE` only when private) | when private | unavailable |
 | `release-promote.yml:41` | `promote` | `ubuntu-latest` (`CI_RUNNER_SMOKE` only when private) | when private | unavailable |
-| `release-tools.yml:29` | `test` | `ubuntu-latest` (`CI_RUNNER_SMOKE` only when private) | when private | unavailable |
+| `release-tools.yml:35` | `test` | `ubuntu-latest` (`CI_RUNNER_SMOKE` only when private) | when private | unavailable |
 | `release.yml:58` | `release` | `ubuntu-latest` (`CI_RUNNER_SMOKE` only when private) | when private | unavailable |
 | `release.yml:153` | `aur-lab` | the jobs of `./.github/workflows/release-lab.yml` | as that workflow's jobs | unavailable |
 | `rerun-stopped.yml:77` | `test` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
-| `rerun-stopped.yml:91` | `rerun` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
+| `rerun-stopped.yml:96` | `rerun` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
 | `traces-tests.yml:37` | `unit` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
-| `x11-session.yml:28` | `starts` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
+| `x11-session.yml:34` | `starts` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
 
 <!-- /ci-runners -->
 

@@ -26,6 +26,12 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  # A newer push to a pull request cancels its older run, waiting or running. Never on main (each commit keeps its own
+  # run: a newer push must not cancel an older commit's only proof), in the merge line or by hand.
+  group: iso-check-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   check:
     runs-on: ${{ github.event.repository.private && github.event_name != 'pull_request' && !inputs.hosted && vars.CI_RUNNER_SMOKE || 'ubuntu-latest' }}
