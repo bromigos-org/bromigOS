@@ -171,7 +171,7 @@ jobs:
         run: |
           since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
           gh workflow run release-promote.yml -R "$REPO" --ref main \
-            -f rc="$RC" -f dry_run="$([[ $DRY_RUN ]] && echo true || echo false)"
+            -f rc="$RC" -f dry_run="$([[ $DRY_RUN ]] && echo true || echo false)" -f recheck=true
           for _ in 1 2 3 4 5 6 7 8 9; do
             sleep 10
             url=$(gh run list -R "$REPO" --workflow release-promote.yml --event workflow_dispatch --limit 5 \

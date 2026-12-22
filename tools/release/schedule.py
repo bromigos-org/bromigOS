@@ -229,7 +229,8 @@ def running_releases():
     for wf in ("release.yml", "release-prepare.yml", "release-promote.yml"):
         for status in ("in_progress", "queued"):
             runs = (gh_json(f"repos/{REPO}/actions/workflows/{wf}/runs?status={status}&per_page=5") or {}).get("workflow_runs", [])
-            out += [f"{r['name']} ({r['html_url']})" for r in runs]
+            # not the run asking (release-promote's own recheck before it tags)
+            out += [f"{r['name']} ({r['html_url']})" for r in runs if str(r.get("id")) != os.environ.get("GITHUB_RUN_ID", "")]
     return out
 
 

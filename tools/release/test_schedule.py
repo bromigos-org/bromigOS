@@ -248,6 +248,14 @@ class WhatGitHubSays(unittest.TestCase):
             if held:
                 self.assertIn("cut stopped half way", rc["withdrawn_why"])
 
+    def test_the_run_asking_is_not_a_release_running(self):
+        from unittest import mock
+        mine = {"id": 42, "name": "release-promote", "html_url": "u42"}
+        other = {"id": 7, "name": "release", "html_url": "u7"}
+        with mock.patch.object(schedule, "gh_json", side_effect=lambda p, t=None: {"workflow_runs": [mine, other] if "release-promote" in p and "in_progress" in p else []}), \
+                mock.patch.dict(os.environ, {"GITHUB_RUN_ID": "42"}):
+            self.assertEqual(schedule.running_releases(), ["release (u7)"])
+
     def test_vector_tags_and_a_full_page_of_blockers(self):
         from unittest import mock
         published = at("2026-12-22T00:00:00")
