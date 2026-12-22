@@ -207,6 +207,25 @@ class WhatGitHubSays(unittest.TestCase):
                       "a run that published, then failed a later job, counts")
         self.assertIn("v0.1.10-rc1", schedule.rolled_back(tag, [run("packages", branch="v0.1.10-rc1")]))
 
+    def test_a_rollback_is_looked_for_on_each_older_release(self):
+        from unittest import mock
+        tags = ["v0.1.8", "v0.1.9-rc1", "v0.1.9", "v0.1.10-rc1", "v0.1.10-rc2", "v0.1.11-rc1"]
+        self.assertEqual(schedule.older_tags("v0.1.10-rc2", tags), ["v0.1.9", "v0.1.10-rc1"])
+        published = at("2026-12-22T00:00:00")
+        rerun = {**run("packages", "failure", branch="v0.1.9", created="2026-12-15T00:00:00Z"), "event": "push", "updated_at": "2026-12-22T03:00:00Z"}
+        old = {**run("packages", branch="v0.1.9", created="2026-12-15T00:00:00Z"), "updated_at": "2026-12-15T01:00:00Z"}
+        asked = []
+
+        def gh(path, token=None):
+            asked.append(path)
+            return {"total_count": 2, "workflow_runs": [rerun, old]} if "branch=v0.1.9&" in path else {"total_count": 0, "workflow_runs": []}
+        with mock.patch.object(schedule, "gh_json", side_effect=gh):
+            self.assertIn("ran on v0.1.9 again", schedule.rollback("v0.1.10-rc2", published, "t", tags), "a re-run made before the release counts")
+        with mock.patch.object(schedule, "gh_json", side_effect=lambda p, t=None: {"total_count": 1, "workflow_runs": [old]}):
+            self.assertEqual(schedule.rollback("v0.1.10-rc2", published, "t", tags), "")
+        with mock.patch.object(schedule, "gh_json", side_effect=lambda p, t=None: {"total_count": 150, "workflow_runs": [old]}):
+            self.assertIn("than one read takes", schedule.rollback("v0.1.10-rc2", published, "t", tags))
+
     def test_no_hold_for_a_candidate_friday_will_refuse(self):
         rc = {"tag": "v0.1.10-rc2", "stable": False, "published": at("2026-12-22T16:30:00"), "withdrawn": False, "blockers": []}
         self.assertIsNotNone(schedule.promotable_by(rc, THURSDAY))

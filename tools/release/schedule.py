@@ -252,20 +252,34 @@ def rolled_back(tag, runs):
     return ""
 
 
-def rollback(tag, published, vector_token=None):
-    """rolled_back's words for either repository since `tag` went out, else ''. Unreadable counts
-    as a rollback: the promotion waits rather than guess."""
+def older_tags(tag, tags):
+    """The releases a rollback would publish again: the last stable release before `tag` and
+    every candidate after it, older than `tag`."""
+    mine = release.vtuple(tag)
+    older = [t for t in tags if release.ANY_TAG.match(t) and t != tag and release.vtuple(t) <= mine]
+    stable = [t for t in older if release.STABLE_TAG.match(t)]
+    last = max(stable, key=release.vtuple) if stable else None
+    floor = release.vtuple(last) if last else (-1, 0, 0)
+    return sorted((t for t in older if t == last or release.vtuple(t) > floor), key=lambda t: (release.vtuple(t), "-rc" in t, t))
+
+
+def rollback(tag, published, vector_token=None, tags=None):
+    """rolled_back's words when packages.yml ran on one of older_tags in either repository after
+    `tag` went out, by hand or a re-run of its tag's own run (read per tag, by when each run last
+    moved), else ''. Unreadable counts as a rollback: the promotion waits rather than guess."""
+    tags = release.tags(ROOT) if tags is None else tags
     for repo, token in ((REPO, None), (VECTOR, vector_token)):
-        try:  # by when each run last moved, not when it was made: a run queued or re-run around the release counts
-            got = gh_json(f"repos/{repo}/actions/workflows/packages.yml/runs?event=workflow_dispatch&per_page=100", token) or {}
-        except RuntimeError as e:
-            return f"{repo}'s packages runs since {tag} couldn't be read ({str(e)[:160]})"
-        runs = [r for r in got.get("workflow_runs", []) if (utc(r.get("updated_at") or r.get("created_at")) or published) >= published]
-        if runs and len(runs) == len(got.get("workflow_runs", [])) and (got.get("total_count") or 0) > len(runs):
-            return f"{repo} has more packages runs by hand since {tag} than one read takes ({got.get('total_count')})"
-        words = rolled_back(tag, runs)
-        if words:
-            return f"in {repo}: {words}"
+        for old in older_tags(tag, tags):
+            try:
+                got = gh_json(f"repos/{repo}/actions/workflows/packages.yml/runs?branch={old}&per_page=100", token) or {}
+            except RuntimeError as e:
+                return f"{repo}'s packages runs on {old} couldn't be read ({str(e)[:160]})"
+            runs = [r for r in got.get("workflow_runs", []) if (utc(r.get("updated_at") or r.get("created_at")) or published) >= published]
+            if (got.get("total_count") or 0) > len(got.get("workflow_runs", [])):
+                return f"{repo} has more packages runs on {old} than one read takes ({got.get('total_count')})"
+            words = rolled_back(tag, runs)
+            if words:
+                return f"in {repo}: {words}"
     return ""
 
 
