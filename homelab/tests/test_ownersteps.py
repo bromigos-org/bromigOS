@@ -93,12 +93,12 @@ class OwnerSteps(unittest.TestCase):
             self.git(name, "add", "--all")
             self.git(name, "commit", "--quiet", "--allow-empty", "-m", "merged")
 
-    def run_it(self, answers="", args=("first",), at=None, **env):
+    def run_it(self, answers="", args=("first",), at=None, stderr=None, **env):
         """(exit status, the screen) of one run on a terminal, each line of `answers` typed when it is asked for.
         at: (words, function), called with the process once when the words are on the screen."""
         master, terminal = pty.openpty()
         self.master = master
-        process = subprocess.Popen([sys.executable, BIN, *args], stdin=terminal, stdout=terminal, stderr=terminal,
+        process = subprocess.Popen([sys.executable, BIN, *args], stdin=terminal, stdout=terminal, stderr=stderr or terminal,
                                    env={**self.env, **env}, start_new_session=True)
         os.close(terminal)
         answers, asked = re.findall("\x04|.*\n", answers), 0
@@ -207,6 +207,13 @@ To go on with what is left, type: bromigos owner-steps first
         self.step("lamp", dry='echo "  Already as wanted: the wiring"; echo "already as wanted: the switch"')
         self.merge()
         self.assertIn("Do this now?", self.run_it("n\n")[1])
+
+    def test_the_question_is_on_the_screen_when_stderr_is_a_file(self):
+        self.step("lamp")
+        self.merge()
+        with open(os.path.join(self.root, "stderr"), "wb") as stderr:
+            status, screen = self.run_it("y\n", stderr=stderr)
+        self.assertEqual((status, self.made()), (0, ["lamp"]), screen)
 
     def test_a_check_that_fails_is_not_offered_and_a_key_in_it_is_hidden(self):
         self.step("lamp", dry='echo "token hvs.abcdefghijkl"; echo "no bulb here"; exit 3')

@@ -287,10 +287,11 @@ def reason(lines):
 def ask(question):
     """A yes to this question: what was typed before it was on the screen was meant for something else."""
     termios.tcflush(sys.stdin.fileno(), termios.TCIFLUSH)
-    try:
-        return input(question).strip().lower() in ("y", "yes")
-    except EOFError:   # Ctrl+D: nobody is answering any more
-        raise KeyboardInterrupt from None
+    print(question, end="", flush=True)   # not input(): it writes the question to stderr, which may be a file
+    answer = sys.stdin.readline()
+    if not answer:   # Ctrl+D: nobody is answering any more
+        raise KeyboardInterrupt
+    return answer.strip().lower() in ("y", "yes")
 
 
 def do_step(step, tty, fetch):
