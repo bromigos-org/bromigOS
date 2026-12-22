@@ -326,6 +326,9 @@ package() {
   # `bromigos builders install` turns it on where the builders run
   install -Dm0755 -t "$pkgdir/usr/lib/bromigos/bin/" "$_root"/bin/bromigos-builders
   install -Dm0644 -t "$pkgdir/usr/lib/systemd/user/" "$startdir"/bromigos-builders-host.service
+  # KillMode=process and the stop time for any copy of the unit, an older user-local one included
+  install -Dm0644 -t "$pkgdir/usr/lib/systemd/user/bromigos-builders-host.service.d/" \
+    "$startdir"/bromigos-builders-host.service.d/10-keep-builders.conf
   # what `bromigos update` restarts once this package is newer than it (the builder host: its python never
   # changes, so nothing else would see it run old code)
   install -Dm0644 "$startdir/restart.d/bromigos-core.toml" "$pkgdir/usr/share/bromigos/restart.d/bromigos-core.toml"

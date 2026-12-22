@@ -79,7 +79,7 @@ def _guard(name, real, target=lambda pid: pid, descendant=_descendant):
 def setUpModule():
     _REAL.update(kill=os.kill, killpg=os.killpg, pidfd_send_signal=B.signal.pidfd_send_signal)
     os.kill = _guard("os.kill", _REAL["kill"])
-    os.killpg = _guard("os.killpg", _REAL["killpg"])
+    os.killpg = _guard("os.killpg", _REAL["killpg"], descendant=lambda pid: False)     # never: a group may hold anyone
     B.signal.pidfd_send_signal = _guard("pidfd_send_signal", _REAL["pidfd_send_signal"], target=_pidfd_pid)
 
 
@@ -1233,6 +1233,11 @@ class HostRestartsWithItsPackage(unittest.TestCase):
         shipped = (root / "packaging" / "bromigos-core" / "bromigos-builders-host.service").read_text()
         keys = lambda text: [line for line in text.splitlines() if line and not line.startswith("#")]  # noqa: E731
         self.assertEqual(keys(shipped), keys(B.unit_text("/usr/lib/bromigos/bin/bromigos-builders")), "the shipped unit is the one install writes")
+        drop_in = root / "packaging" / "bromigos-core" / "bromigos-builders-host.service.d" / "10-keep-builders.conf"
+        self.assertEqual(keys(drop_in.read_text()), ["[Service]", "KillMode=process", "TimeoutStopSec=1900"],
+                         "any copy of the unit, an older user-local one too, stops the host alone")
+        self.assertIn('"$pkgdir/usr/lib/systemd/user/bromigos-builders-host.service.d/"', pkgbuild)
+        self.assertIn("bromigos-builders-host.service.d/10-keep-builders.conf", pkgbuild)
 
     def test_a_shell_builder_runs_in_a_scope_of_its_own(self):
         started = []
@@ -1417,11 +1422,14 @@ class HostRestartsWithItsPackage(unittest.TestCase):
 
     def test_a_shell_stop_is_guarded_too(self):
         runner = B.ShellRunner()
-        for rec in [{"pid": 1, "pid_start": None}, {"pid": 0}, {"pid": os.getpid(), "pid_start": B._proc_start(os.getpid())}]:
-            try:
-                runner.stop(rec)    # refused; were it not, the module's guard would fail the test loudly
-            except B.BuilderError as e:
-                self.assertIn("wasn't signalled", str(e))
+        for rec in [{"pid": 1, "pid_start": None}, {"pid": 0}]:
+            runner.stop(rec)        # nothing to show it started: nothing sent, nothing said
+        for pid in [1, os.getpid()]:
+            rec = {"pid": pid, "pid_start": B._proc_start(pid), "pid_boot": B._boot_id()}
+            self.assertTrue(runner._alive(rec), f"pid {pid} passes every check but signal_group's own")
+            with self.assertRaises(B.BuilderError) as said:
+                runner.stop(rec)    # signal_group refuses it; were it not, the module's guard would fail loudly
+            self.assertIn("wasn't signalled", str(said.exception))
 
     def test_the_test_guard_is_loud(self):
         """Over a stand-in backend: nothing real is sent, whatever the guard decides."""
@@ -1491,7 +1499,8 @@ class HostRestartsWithItsPackage(unittest.TestCase):
                 "time.sleep(120)",
             ]))
             unit = f"bromigos-test-host-{B.new_id('')}.service"
-            shipped = (REPO / "packaging" / "bromigos-core" / "bromigos-builders-host.service").read_text()
+            # the KillMode every copy of the unit gets: the shipped drop-in's
+            shipped = (REPO / "packaging" / "bromigos-core" / "bromigos-builders-host.service.d" / "10-keep-builders.conf").read_text()
             kill_mode = next(row.split("=", 1)[1].strip() for row in shipped.splitlines() if row.startswith("KillMode="))
             started = subprocess.run(["systemd-run", "--user", "--quiet", f"--unit={unit}", "-p", f"KillMode={kill_mode}", sys.executable, str(host)],
                                      capture_output=True, text=True)
