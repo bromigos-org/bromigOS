@@ -796,6 +796,39 @@ its own. What you see when you try it is your own shift.
 Closing the tour marks it seen in `$XDG_STATE_HOME/bromigos/shift.json`. After that the
 window opens straight on the last shift you opened. The window's tour button opens it again.
 
+### The shift doctor
+
+The *shift doctor* is a scheduled job in the lab (`shift-doctor`) that checks a company's shift:
+whether work flows, whether lanes wait for runners, whether the board reads the store, and
+more. It runs in the lab, not on this computer. Each run adds reports to its own session in
+the store.
+
+```sh
+bromigos shift doctor                         # its 10 newest reports, newest last
+bromigos shift doctor --events 30 --json      # more of them, as JSON
+bromigos shift doctor --run --company example-co
+```
+
+`--run` asks the lab to run its checks now. It is an owner's choice on the job, the same as
+`bromigos ghosts schedule run shift-doctor` ([ghosts.md](ghosts.md)), which it calls: the next
+tick starts the run with every guard a planned run has. The command waits for the tick (up to
+15 minutes; `--no-wait` only asks), then shows the reports. Whatever that command
+prints, a refusal included (not an owner, no such job in this lab), is passed on with its
+words and exit code. With `--json`, `--run` prints only that command's output, byte for byte,
+and ends with its exit code: run `bromigos shift doctor --json` afterwards for the reports.
+When the run went through but the reports can't be read afterwards, the command keeps the
+run's output and exit code and says on stderr why the reports are missing.
+
+The reports are those of the session titled exactly "Shift doctor", character for character.
+A job with another title, such as "Shift doctor archive", "shift doctor" or " Shift doctor ",
+is a different job. When two sessions have that title, the command names both and stops
+(exit 4), and `bromigos shift open` opens either.
+
+`--company` picks the company, else the one in `~/.config/bromigos/ghosts.toml`, else the
+first you belong to. When the company has no shift doctor session yet, it says so. `--json`
+prints `{"kind": "shift.doctor", "company", "job", "session", "reports"}`. Exit codes: 0 done,
+2 bad input, 3 refused or bromigos-lab missing, 4 the store can't be read; a refused `--run` ends with the code `bromigos ghosts schedule run` gave.
+
 ### Settings
 
 **Settings › Notifications › Ghosts** reads and writes your notification settings on the
