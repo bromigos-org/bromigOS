@@ -249,6 +249,12 @@ class Stable(unittest.TestCase):
                       "a build that left out a medium main makes isn't a published ISO")
         self.assertEqual(schedule.iso_red([iso("schedule", "success", "2026-12-22T11:00:00Z")], jobs_of, media), "")
         self.assertEqual(schedule.iso_media(schedule.ROOT), media, "the media are iso/'s profiles, as iso.yml names its jobs")
+        cut_import = [{"name": "Move a Release's ISO parts to the bucket", "steps": [{"name": "Join, verify, publish, then remove the parts",
+                                                                                     "conclusion": "cancelled"}]}]
+        kinds["2026-12-23T01:00:00Z"] = cut_import
+        self.assertIn("without its ISO", schedule.iso_red([iso("schedule", "success", "2026-12-22T11:00:00Z"),
+                                                            iso("workflow_dispatch", "cancelled", "2026-12-23T01:00:00Z")], jobs_of, media),
+                      "an import of a release's ISO cancelled while it uploaded counts")
         missing = [{"name": "ISO (profile)", "steps": [{"name": "Sign and publish", "conclusion": "success"}]}, {"name": "ISO (fieldkit)", "steps": []}]
         self.assertIn("without its ISO", schedule.iso_red([iso("schedule", "success", "2026-12-22T13:00:00Z")], lambda run: missing))
         self.assertIn("lately", schedule.iso_red([iso("push", "success")], jobs_of))

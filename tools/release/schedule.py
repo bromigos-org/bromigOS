@@ -329,6 +329,8 @@ ISO_PUBLISHING_EVENTS = ("schedule", "workflow_dispatch")
 
 
 ISO_PUBLISH_STEP = "Sign and publish"
+# A by-hand run with import_release_parts publishes a stable release's ISO from parts, through its own job
+ISO_IMPORT_JOB, ISO_IMPORT_STEP = "Move a Release's ISO parts to the bucket", "Join, verify, publish, then remove the parts"
 
 
 def published_steps(jobs):
@@ -354,6 +356,10 @@ def iso_run_verdict(run, jobs, media=None):
     """("skip" | "clear" | "red") for one finished ISO run, from every attempt's jobs. skip: it
     published nothing in any attempt (cancelled before publishing, or a build by hand with publish
     off). clear: every medium's newest attempt published. red: anything else, a half-published run too."""
+    imports = [str(st.get("conclusion") or ("started" if st.get("started_at") else "")) for j in jobs if j.get("name") == ISO_IMPORT_JOB
+               for st in j.get("steps") or [] if st.get("name") == ISO_IMPORT_STEP]
+    if any(c not in ("", "skipped", "success") for c in imports):
+        return "red"  # an import that started and didn't finish may have left part of a release's ISO
     ever = published_steps(jobs)
     if all(c in ("", "skipped") for c in ever) and run.get("conclusion") in ("success", "cancelled"):
         return "skip"
@@ -473,16 +479,15 @@ def candidate(now, vector_dir=None, vector_token=None, deep=True):
             rc["published"] = max(rc["published"], vpublished)
     if deep and rc["published"]:
         try:
-            iso_runs, whole = [], True
-            for event in ISO_PUBLISHING_EVENTS:  # by event: its many skipped runs after each package build fill any page
-                got_event = []
+            iso_runs = []
+            # by event (its many skipped runs after each package build fill any page), the newest 300 of
+            # each: a re-run of a run older than those isn't seen (the weekly edge ISO makes 52 a year)
+            for event in ISO_PUBLISHING_EVENTS:
                 for page in (1, 2, 3):
                     got = (gh_json(f"repos/{REPO}/actions/workflows/iso.yml/runs?branch=main&event={event}&per_page=100&page={page}") or {})
-                    got_event += got.get("workflow_runs", [])
+                    iso_runs += got.get("workflow_runs", [])
                     if len(got.get("workflow_runs", [])) < 100:
                         break
-                whole = whole and len(got_event) >= (got.get("total_count") or 0)
-                iso_runs += got_event
             def jobs_of(run):
                 jobs, total = [], None
                 try:
@@ -495,7 +500,7 @@ def candidate(now, vector_dir=None, vector_token=None, deep=True):
                 except RuntimeError:
                     return None
                 return jobs if isinstance(total, int) and len(jobs) == total else None  # every attempt's, or unread
-            rc["iso_red"] = iso_red(iso_runs, jobs_of, iso_media()) if whole else "the ISO workflow's runs couldn't all be read"
+            rc["iso_red"] = iso_red(iso_runs, jobs_of, iso_media())
         except RuntimeError as e:
             rc["iso_red"] = f"the ISO workflow's runs couldn't be read ({str(e)[:160]})"
         rc["rollback"] = rollback(tag, rc.get("first_published") or rc["published"], vector_token,
