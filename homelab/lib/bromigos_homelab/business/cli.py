@@ -454,6 +454,8 @@ def cmd_engine(args):
         print(_c(f"  not switched on: {why_not}", "33"))
     elif args.switch_on and out["checks_ok"]:
         print(f"  --switch-on would then set AGENTS_ENABLED=true on {control} and start one tick on {out['base']}")
+    elif args.switch_on and why_not:
+        print(_c(f"  would not switch on: {why_not}", "33"))
     return 0 if out["checks_ok"] and _switch_ok(args, switched) else 1
 
 
@@ -474,7 +476,7 @@ def _switch(args, control, out):
     if args.check:
         # What the switch would find, read only: --check never promises a switch the run would refuse.
         if out["checks_ok"]:
-            why = E.switch_ready(control, out["base"])
+            why = E.switch_refusal(control, out["base"], first_take=bool(out.get("first")))
             if why:
                 out["checks_ok"] = False
                 return None, why

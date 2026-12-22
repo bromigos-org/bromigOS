@@ -771,18 +771,38 @@ class SwitchOn(unittest.TestCase):
 
     def test_check_never_promises_a_switch_the_run_would_refuse(self):
         from types import SimpleNamespace
-        self.gh.policies = {"agents": ["main"]}    # agents-write missing
-        real = E.switch_ready
-        E.switch_ready = lambda control, base: real(control, base, run=self.gh)
+        cases = {"agents-write missing": lambda gh: setattr(gh, "policies", {"agents": ["main"]}),
+                 "the default branch moved": lambda gh: setattr(gh, "base", "master"),
+                 "no tick on the branch": lambda gh: setattr(gh, "has_tick", False)}
+        real = E.switch_refusal
+        for label, change in cases.items():
+            with self.subTest(label):
+                self.tearDown()
+                self.setUp()
+                change(self.gh)
+                E.switch_refusal = lambda control, base, **kw: real(control, base, run=self.gh, **kw)
+                try:
+                    out = {"checks_ok": True, "base": "main", "pull_request": None}
+                    switched, why = cli._switch(SimpleNamespace(switch_on=True, check=True, wait=0), "example-org/agents", out)
+                finally:
+                    E.switch_refusal = real
+                self.assertIsNone(switched)
+                self.assertTrue(why)
+                self.assertFalse(out["checks_ok"], "so the command exits 1 and its JSON says ok false")
+                self.assertEqual(self.gh.variables, {})
+
+    def test_check_of_a_first_take_counts_what_it_would_make(self):
+        from types import SimpleNamespace
+        self.gh.policies = {}                      # an empty repository: no environment yet, the take would make both
+        real = E.switch_refusal
+        E.switch_refusal = lambda control, base, **kw: real(control, base, run=self.gh, **kw)
         try:
-            out = {"checks_ok": True, "base": "main", "pull_request": None}
+            out = {"checks_ok": True, "base": "main", "pull_request": None, "first": {"empty": True}}
             switched, why = cli._switch(SimpleNamespace(switch_on=True, check=True, wait=0), "example-org/agents", out)
         finally:
-            E.switch_ready = real
-        self.assertIsNone(switched)
-        self.assertIn("not ready", why)
-        self.assertFalse(out["checks_ok"], "so the command exits 1, its JSON says ok false, and it never says it would switch on")
-        self.assertEqual(self.gh.variables, {})
+            E.switch_refusal = real
+        self.assertEqual((switched, why, out["checks_ok"]), (None, None, True))
+        self.assertFalse([c for c in self.gh.calls if c[:3] in (["api", "-X", "PUT"], ["api", "-X", "POST"]) or c[:2] == ["variable", "set"]])
 
     def test_no_tick_on_the_branch_switches_nothing_on(self):
         self.gh.has_tick = False

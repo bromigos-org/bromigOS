@@ -288,11 +288,25 @@ def _runs(control, base, run):
     return [r for r in doc.get("workflow_runs") or [] if isinstance(r, dict) and isinstance(r.get("id"), int)]
 
 
-def switch_ready(control, base, run=subprocess.run):
-    """Why the switch would refuse (None when it would not): the environments' read-only check, as `switch_on` does it."""
+def switch_refusal(control, base, run=subprocess.run, first_take=False):
+    """Why the switch refuses (None when it would not), read only: the repository's default branch is `base` now, `base`
+    carries the tick, and both protected environments exist with the default branch alone. With `first_take` (the
+    dry run of a first or unfinished take): what the take would make counts as ready, and the branch and the tick it
+    would push are not asked yet; only an environment it would refuse stops it. `switch_on` and `--check` alike."""
     plans, why, refused = preflight(control, base, run)
-    if refused or plans is None or any(plan != "ok" for plan in plans.values()):
-        return f"the protected environments are not ready ({why or ', '.join(f'{k}: {v}' for k, v in plans.items())})"
+    if refused or plans is None and not first_take:
+        return f"the protected environments are not ready ({why})"
+    if first_take:
+        return None
+    if any(plan != "ok" for plan in plans.values()):
+        return f"the protected environments are not ready ({', '.join(f'{k}: {v}' for k, v in plans.items())})"
+    current = _run(["gh", "api", f"repos/{control}", "--jq", ".default_branch"], run=run).strip()
+    if current != base:
+        return f"{control}'s default branch is {current or 'unknown'}, not {base}"
+    try:
+        _run(["gh", "api", f"repos/{control}/contents/{TICK}?ref={base}", "--jq", ".sha"], run=run)
+    except A.ReadError:
+        return f"{control} has no {TICK} on {base}: nothing was switched on (take the engine first)"
     return None
 
 
@@ -302,19 +316,9 @@ def switch_on(control, base, run=subprocess.run, wait=900, sleep=time.sleep, clo
     changed, when `base` carries no tick."""
     if not REPO.fullmatch(control or "") or not REF.fullmatch(base or ""):
         raise A.ReadError("unreadable", "the control repository is OWNER/NAME and its branch a plain name")
-    # The repository's own default branch, now: never a branch the caller remembers.
-    current = _run(["gh", "api", f"repos/{control}", "--jq", ".default_branch"], run=run).strip()
-    if current != base:
-        raise A.ReadError("refused", f"not switched on: {control}'s default branch is {current or 'unknown'}, not {base}")
-    # Both protected environments as they must be, before the switch: whatever the take did (or had nothing to do), the
-    # fleet never runs with an environment missing or wider than the default branch. Refused, with nothing changed.
-    plans, why, refused = preflight(control, base, run)
-    if refused or any(plan != "ok" for plan in (plans or {}).values()) or plans is None:
-        raise A.ReadError("refused", f"not switched on: the protected environments are not ready ({why or ', '.join(f'{k}: {v}' for k, v in plans.items())})")
-    try:
-        _run(["gh", "api", f"repos/{control}/contents/{TICK}?ref={base}", "--jq", ".sha"], run=run)
-    except A.ReadError:
-        raise A.ReadError("failed", f"{control} has no {TICK} on {base}: nothing was switched on (take the engine first)") from None
+    why = switch_refusal(control, base, run)
+    if why:
+        raise A.ReadError("refused", f"not switched on: {why}")
     before = {r["id"] for r in _runs(control, base, run)}
     _run(["gh", "variable", "set", "AGENTS_ENABLED", "--body", "true", "--repo", control], run=run)
     out = {"enabled": True, "run": None, "status": None, "conclusion": None, "mirror": None}
