@@ -475,11 +475,21 @@ def _switch(args, control, out):
         return None, None
     if args.check:
         # What the switch would find, read only: --check never promises a switch the run would refuse.
-        if out["checks_ok"]:
-            why = E.switch_refusal(control, out["base"], first_take=bool(out.get("first")))
-            if why:
-                out["checks_ok"] = False
-                return None, why
+        if not out["checks_ok"]:
+            return None, None
+        rep = out.get("report") or {}
+        would_change = (rep.get("add") or rep.get("change") or rep.get("remove") or out.get("seeded")
+                        or any(s.get("add") for s in (out.get("settings") or {}).values()))
+        if would_change and not out.get("first"):
+            why = "the take would open a pull request; the default branch carries the engine only once it is merged"
+        else:
+            try:
+                why = E.switch_refusal(control, out["base"], first_take=bool(out.get("first")))
+            except (A.ReadError, OSError, subprocess.TimeoutExpired) as e:
+                why = f"the switch could not be checked: {e}"
+        if why:
+            out["checks_ok"] = False
+            return None, why
         return None, None
     if not out["checks_ok"]:
         return None, "the engine's checks in the copy failed"
