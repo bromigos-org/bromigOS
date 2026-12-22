@@ -140,11 +140,13 @@ def read_list(folder, name):
     path = os.path.join("owner-steps", f"{name}.json")
     full = inside(folder, path)
     if not full:
-        there = sorted(file[:-5] for file in os.listdir(os.path.dirname(os.path.join(folder, path)))
-                       if file.endswith(".json")) if os.path.isdir(os.path.join(folder, "owner-steps")) else []
+        there = []
+        with contextlib.suppress(OSError):
+            there = sorted(file[:-5] for file in os.listdir(os.path.join(folder, "owner-steps")) if file.endswith(".json")
+                           and NAME.fullmatch(file[:-5]) and inside(folder, os.path.join("owner-steps", file)))
         raise Stop(f"your lab has no list called {name}, so nothing was done. " + (
             f"The lists it has: {', '.join(there)}." if there else
-            "It has no lists at all yet. One can be used once it's approved, so try again later."), BAD)
+            "It has no lists at all yet. A list can be used once it's approved and in place, so try again later."), BAD)
     try:
         with open(full, encoding="utf-8") as handle:
             data = json.load(handle)
@@ -450,8 +452,8 @@ def main(argv):
         print(__doc__.strip())
         return OK if argv else BAD
     if len(argv) != 1 or not NAME.fullmatch(argv[0]):
-        print("bromigos owner-steps: that isn't a list's name, so nothing was done. A name is one word of small "
-              "letters, numbers and dashes, such as: bromigos owner-steps first-setup", file=sys.stderr)
+        print("bromigos owner-steps: that isn't one list's name, so nothing was done. Type only the name, "
+              "in small letters, numbers and dashes, such as: bromigos owner-steps first-setup", file=sys.stderr)
         return BAD
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(errors="replace")   # a letter this terminal doesn't have stops nothing
