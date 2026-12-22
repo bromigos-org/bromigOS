@@ -70,7 +70,8 @@ A few of these need more words:
 - **The shell.** bromigOS never edits a shell startup file. The installer tells you the
   line to add: `source /usr/share/bromigos/default/zsh/bromigos.zsh`. It adds the login
   banner and zoxide. It points lazygit at the theme's colours with `LG_CONFIG_FILE`, unless
-  you set that yourself ([theming.md](theming.md#connect-an-app-to-the-theme)). mehshell's command status starts clear in each shell. Its hooks
+  you set that yourself ([theming.md](theming.md#connect-an-app-to-the-theme)).
+  mehshell's command status starts clear in each shell. Its hooks
   record only commands executed there, excluding startup and optional-file checks.
   Blank Enter and Ctrl+C while editing clear a previous failure. A running command
   that exits with status 130 shows a grey `interrupted` label; other failures show

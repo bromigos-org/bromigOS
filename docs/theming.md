@@ -499,7 +499,7 @@ files where a later file wins key by key. bromigOS's zsh defaults (`zsh/bromigos
 for you, when it isn't set yet:
 
 ```sh
-LG_CONFIG_FILE="$HOME/.config/lazygit/config.yml,$HOME/.config/lazygit/bromigos.yml"
+export LG_CONFIG_FILE="$HOME/.config/lazygit/config.yml,$HOME/.config/lazygit/bromigos.yml"
 ```
 
 They follow `XDG_CONFIG_HOME` when it's set, as the hook does. They leave the variable
@@ -512,7 +512,7 @@ unset in these cases:
 
 The theme's colours win over colours in your `config.yml`. To keep yours, put
 `unset LG_CONFIG_FILE` after the line that sources `bromigos.zsh`. In another shell, add
-the `export LG_CONFIG_FILE=...` line above to its startup file yourself.
+the line above to its startup file yourself.
 
 The `apps` hook links `~/.config/lazygit/bromigos.yml` to `current/lazygit.yml`, when
 lazygit is installed and nothing is at that path yet. The file holds only `gui.theme`, so
