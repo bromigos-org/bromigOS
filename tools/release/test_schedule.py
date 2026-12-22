@@ -353,7 +353,7 @@ class Unreleased(unittest.TestCase):
         self.git("tag", "-a", "v0.2.0-rc1", "-m", "a minor, started by hand")
         self.assertEqual(schedule.next_version(self.dir), "0.2.0")
         self.git("tag", "-a", "v0.2.0", "-m", "promoted")
-        self.assertEqual(schedule.next_version(self.dir), "patch")
+        self.assertEqual(schedule.next_version(self.dir), "0.2.1")
 
     def test_vector_tags_count_too(self):
         self.commit("first (#1)")
@@ -368,7 +368,7 @@ class Unreleased(unittest.TestCase):
         self.assertEqual(schedule.next_version(self.dir, vec), "0.2.0")
         run("tag", "-a", "v0.2.0", "-m", "straight to stable, stopped after VECTOR")
         self.assertIn("v0.2.0", schedule.all_tags(self.dir, vec))
-        self.assertEqual(schedule.next_version(self.dir, vec), "patch")
+        self.assertEqual(schedule.next_version(self.dir, vec), "0.2.1", "after VECTOR's v0.2.0, never a v0.1.10 candidate")
 
     def test_no_tag_yet(self):
         self.commit("first (#1)")

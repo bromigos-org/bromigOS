@@ -48,7 +48,7 @@ Releases go out by themselves (`.github/workflows/release-schedule.yml`, decided
   standard time, 8:00 in summer; Friday at 13:00, after the stable step), when something
   merged to main in bromigOS or VECTOR since the last release and main is green in both
   (`release.py ci-green`, the release's own guard). It starts release-prepare with
-  kind `rc` and the open candidate's version, else `patch`: the next candidate of the
+  kind `rc` and the open candidate's version, else the next patch (both repositories' tags count): the next candidate of the
   coming version (`v0.1.10-rc2` after `-rc1`; `v0.2.0-rc2` after a `v0.2.0-rc1` started by
   hand; `v0.1.11-rc1` once 0.1.10 is stable). A run with dry run off goes from main only. The release PR lands through the merge
   line like any other pull request, and release.yml tags and publishes it as before.

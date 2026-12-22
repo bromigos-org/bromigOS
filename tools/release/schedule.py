@@ -406,7 +406,8 @@ def now_of(a):
 
 def next_version(repo_dir, vector_dir=None):
     """What the next candidate is of: the open candidate's version (one that isn't stable, newer
-    than the last stable release), else the next patch. A minor or major started by hand goes on
+    than the last stable release), else the next patch after the newest stable release in
+    either repository (release.py's `patch` counts from bromigOS's alone). A minor or major started by hand goes on
     as its own next candidate instead of falling back to a patch beside it."""
     both = all_tags(repo_dir, vector_dir)
     tags = rc_tags(None, both)
@@ -416,6 +417,9 @@ def next_version(repo_dir, vector_dir=None):
         version = tags[-1].split("-rc")[0]
         if version not in stable and (not last or release.vtuple(version) > release.vtuple(last)):
             return version[1:]
+    if last:  # the next patch after the newest stable release in either repository, written out
+        a, b, c = release.vtuple(last)
+        return f"{a}.{b}.{c + 1}"
     return "patch"
 
 
