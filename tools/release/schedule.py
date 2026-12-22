@@ -303,18 +303,19 @@ def commit_red(repo, sha, token=None):
     return [f"{repo}: {w}" for w in runs_red(got.get("workflow_runs", []), sha)]
 
 
-def vector_withdrawn(tag, token):
-    """Words when VECTOR's GitHub Release of `tag` says withdrawn, is missing or can't be read
-    (the promotion waits rather than guess), else ''."""
+def vector_release(tag, token):
+    """(words, published): words when VECTOR's GitHub Release of `tag` says withdrawn, is missing
+    or can't be read (the promotion waits rather than guess), else '' and when it was published."""
     try:
         rel = gh_json(f"repos/{VECTOR}/releases/tags/{tag}", token)
     except RuntimeError as e:
-        return f"VECTOR's {tag} GitHub Release couldn't be read ({str(e)[:160]})"
-    if not rel or rel.get("draft"):
-        return f"VECTOR's {tag} has no published GitHub Release"
+        return f"VECTOR's {tag} GitHub Release couldn't be read ({str(e)[:160]})", None
+    published = utc((rel or {}).get("published_at"))
+    if not rel or rel.get("draft") or not published:
+        return f"VECTOR's {tag} has no published GitHub Release", None
     if "withdrawn" in str(rel.get("name") or "").lower():
-        return f"VECTOR's {tag} GitHub Release says so"
-    return ""
+        return f"VECTOR's {tag} GitHub Release says so", None
+    return "", published
 
 
 def candidate(now, vector_dir=None, vector_token=None, deep=True):
@@ -339,9 +340,12 @@ def candidate(now, vector_dir=None, vector_token=None, deep=True):
         if "withdrawn" in str(rel.get("name") or "").lower():
             rc.update(withdrawn=True, withdrawn_why="its GitHub Release says so")
     if vector_token and rc["published"] and not rc["withdrawn"]:
-        why = vector_withdrawn(tag, vector_token)  # VECTOR is promoted with it: its candidate counts too
+        # VECTOR is promoted with it: its candidate counts too, and the 48 hours run from the later of the two
+        why, vpublished = vector_release(tag, vector_token)
         if why:
             rc.update(withdrawn=True, withdrawn_why=why)
+        else:
+            rc["published"] = max(rc["published"], vpublished)
     rc["blockers"] = blockers(vector_token)
     if deep and rc["published"]:
         rc["rollback"] = rollback(tag, rc["published"], vector_token)

@@ -136,6 +136,34 @@ class Stable(unittest.TestCase):
         self.assertIn("no release candidate", schedule.stable_decision(FRIDAY_STABLE, "schedule", None)[1])
 
 
+    def test_vector_release(self):
+        from unittest import mock
+        late = {"name": "VECTOR 0.1.10-rc1", "published_at": "2026-12-24T20:00:00Z", "draft": False}
+        with mock.patch.object(schedule, "gh_json", return_value=late):
+            self.assertEqual(schedule.vector_release("v0.1.10-rc1", "t"), ("", at("2026-12-24T20:00:00")))
+        with mock.patch.object(schedule, "gh_json", return_value={**late, "name": "VECTOR 0.1.10-rc1 (withdrawn)"}):
+            self.assertIn("says so", schedule.vector_release("v0.1.10-rc1", "t")[0])
+        with mock.patch.object(schedule, "gh_json", return_value={**late, "draft": True}):
+            self.assertIn("no published GitHub Release", schedule.vector_release("v0.1.10-rc1", "t")[0])
+        with mock.patch.object(schedule, "gh_json", side_effect=RuntimeError("HTTP 502")):
+            self.assertIn("couldn't be read", schedule.vector_release("v0.1.10-rc1", "t")[0])
+
+    def test_the_hold_runs_from_the_later_release(self):
+        from unittest import mock
+        bromigos = {"name": "bromigOS 0.1.10-rc1", "published_at": "2026-12-21T21:45:00Z", "draft": False}
+        vector = {"name": "VECTOR 0.1.10-rc1", "published_at": "2026-12-24T20:00:00Z", "draft": False}
+
+        def gh(path, token=None):
+            return vector if "/vector/" in path else bromigos
+        with mock.patch.object(schedule, "gh_json", side_effect=gh), mock.patch.object(schedule, "rc_tags", return_value=["v0.1.10-rc1"]), \
+                mock.patch.object(schedule.release, "tags", return_value=["v0.1.9", "v0.1.10-rc1"]), \
+                mock.patch.object(schedule, "blockers", return_value=[]):
+            rc = schedule.candidate(FRIDAY_STABLE, None, "t", deep=False)
+        self.assertEqual(rc["published"], at("2026-12-24T20:00:00"))
+        due, reason = schedule.stable_decision(FRIDAY_STABLE, "schedule", {**rc, "rollback": "", "commit_red": [], "red": []})
+        self.assertFalse(due)
+        self.assertIn("has been out 22 hours", reason)
+
     def test_the_48_hour_line(self):
         published = at("2026-12-23T18:30:00")
         self.assertTrue(schedule.stable_decision(FRIDAY_STABLE, "schedule", self.rc(published=published))[0])
