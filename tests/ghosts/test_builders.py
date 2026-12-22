@@ -1195,7 +1195,7 @@ class BacksOff(Base):
             def signal(self, number, handler):
                 pass
         with self.assertRaises(KeyboardInterrupt):
-            host.run(sleep=sleep, signals=Signals())     # its end_strays: not the host's unit here, so it does nothing
+            host.run(sleep=sleep, signals=Signals())
         self.assertEqual(slept, [4, 8, 16])
 
 
@@ -1242,7 +1242,7 @@ class HostRestartsWithItsPackage(unittest.TestCase):
     @needs_user_manager
     def test_on_a_real_user_manager_the_job_is_in_its_own_scope(self):
         with tempfile.TemporaryDirectory() as logs, tempfile.TemporaryDirectory() as tree:
-            rec = {"builder_id": "bld_" + "0" * 24 + "t" + str(os.getpid() % 10), "card": "EXA-8", "worktree": tree}
+            rec = {"builder_id": B.new_id("bld_"), "card": "EXA-8", "worktree": tree}     # a unit name no other run has
             got = B.ShellRunner(ghost="sh -c 'sleep 5' stand-in", log_dir=logs).start(rec, "x", env=dict(os.environ))
             try:
                 for _ in range(40):
@@ -1270,6 +1270,14 @@ class HostRestartsWithItsPackage(unittest.TestCase):
         with self.assertRaises(B.BuilderError):
             runner._into_scope(4242, "bromigos-builder-x.scope", 77, signal_=signal_)
         self.assertEqual(sent, [(4242, 77, B.signal.SIGKILL)], "the launcher it started, by its start time, through the guard")
+        refused = lambda pid, start, sig: False  # noqa: E731
+        with self.assertRaises(B.BuilderError) as said:
+            runner._into_scope(4242, "bromigos-builder-x.scope", 77, signal_=refused)
+        self.assertIn("had ended", str(said.exception), "nothing there to stop")
+        mine = B._proc_start(os.getpid())
+        with self.assertRaises(B.BuilderError) as said:
+            runner._into_scope(os.getpid(), "bromigos-builder-x.scope", mine, signal_=refused)
+        self.assertIn("wasn't stopped: stop it by hand", str(said.exception), "a refused stop is said, never called a stop")
         launcher = subprocess.Popen(["sleep", "30"], start_new_session=True)       # a real one: this test's own child
         try:
             with self.assertRaises(B.BuilderError) as said:
@@ -1303,69 +1311,39 @@ class HostRestartsWithItsPackage(unittest.TestCase):
         self.assertEqual((carried, results), (["one-co-0"], ["one-co-0"]), "that ask finished and was answered; the rest go back to the store")
         self.assertEqual(followed, [], "nor are the builders followed: the next host does")
 
-    def _strays_host(self, tmp):
-        host = B.Host.__new__(B.Host)
-        host.registry = B.Registry(os.path.join(tmp, "builders.json"))
-        host.registry.put({"builder_id": "bld_" + "0" * 25 + "1", "card": "EXA-1", "state": "working", "pid": 200})
-        host.shell = B.ShellRunner(log_dir=os.path.join(tmp, "logs"))
-        host.log = lambda words: None
-        return host
-
-    def _launcher(self, tmp, n):
-        return ["sh", "-c", B.SHELL_SCRIPT, "sh", os.path.join(tmp, "logs", "bld_" + "0" * 25 + n + ".exit"), "ghost", "run", "x"]
-
-    def test_at_start_it_stops_what_an_older_host_launched_and_never_registered(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            host = self._strays_host(tmp)
-            sent = []
-            lines = {100: ["python3", "/usr/lib/bromigos/bin/bromigos-builders", "host"], 200: self._launcher(tmp, "1"),
-                     300: self._launcher(tmp, "3"), 301: ["ghost", "run", "x"], 400: ["bash"],
-                     500: ["sh", "-c", B.SHELL_SCRIPT, "sh", "/elsewhere/bld_" + "0" * 25 + "5.exit", "x"]}
-            unit = "/user.slice/user-1000.slice/user@1000.service/app.slice/bromigos-builders-host.service"
-            ended = host.end_strays(procs_of=lambda place: sorted(lines), own=100, cgroup_of=lambda pid: unit,
-                                    cmdline_of=lines.get, signal_=lambda pid, start, sig: sent.append((pid, sig)) or True)
-        self.assertEqual(ended, [300], "only a launcher positively this host's, not registered; never the host, a registered "
-                                       "builder, a child, a shell or another folder's launcher")
-        self.assertEqual(sent, [(300, B.signal.SIGTERM)])
-
-    def test_strays_are_ended_only_in_the_hosts_own_unit(self):
-        """22:28, 21 Dec 2026: a real host run in a terminal sent SIGTERM to everything in the terminal's cgroup."""
-        with tempfile.TemporaryDirectory() as tmp:
-            host = self._strays_host(tmp)
-            looked, sent = [], []
-            for place in ["/user.slice/user-1000.slice/user@1000.service/app.slice/app-foot-1234.scope",
-                          "/user.slice/user-1000.slice/session-2.scope",
-                          "/user.slice/user-1000.slice/user@1000.service/app.slice/my-bromigos-builders-host.service",
-                          "/user.slice/user-1000.slice/user@1000.service/app.slice/bromigos-builders-host.service/extra",
-                          "/", "", None]:
-                ended = host.end_strays(procs_of=lambda p: looked.append(p) or [300], own=100, cgroup_of=lambda pid: place,
-                                        cmdline_of=lambda pid: self._launcher(tmp, "3"),
-                                        signal_=lambda pid, start, sig: sent.append(pid) or True)
-                self.assertEqual(ended, [], place)
-        self.assertEqual((looked, sent), ([], []), "outside its own unit it doesn't even look")
-
     def test_every_signal_goes_to_the_one_it_started_and_never_wider(self):
-        sent = []
+        sent, opened = [], []
         killpg = lambda pid, sig: sent.append((pid, sig))  # noqa: E731
         groups = {500: 500, 600: 1, 700: 777}
 
-        def send(pid, start, getpgrp=lambda: 900, proc_start=lambda pid: 55):
-            return B.signal_group(pid, start, 15, killpg=killpg, getpgid=lambda p: groups.get(p, p), getpgrp=getpgrp, proc_start=proc_start)
+        def send(pid, start, getpgrp=lambda: 900, proc_start=lambda pid: 55, alive=lambda fd: None, kill=killpg):
+            def pidfd_open(p):
+                if p == 404:
+                    raise ProcessLookupError
+                opened.append(p)
+                return os.open(os.devnull, os.O_RDONLY)
+            return B.signal_group(pid, start, 15, killpg=kill, getpgid=lambda p: groups.get(p, p), getpgrp=getpgrp,
+                                  proc_start=proc_start, pidfd_open=pidfd_open, pidfd_alive=alive)
         for pid in [1, 0, -1, -500, True, "500", None, 1.0, os.getpid()]:
             self.assertFalse(send(pid, 55), f"never pid {pid!r}")
+        self.assertEqual(opened, [], "refused before it is even held")
+        self.assertFalse(send(500, None), "no start time on the record: not provably the one it started")
+        self.assertFalse(send(404, 55), "gone")
         self.assertFalse(send(900, 55), "never this process's own group")
         self.assertFalse(send(600, 55), "never a process that doesn't lead its group")
         self.assertFalse(send(700, 55))
-        self.assertFalse(send(500, None), "no start time on the record: not provably the one it started")
         self.assertFalse(send(500, 54), "a reused pid: another process")
-        self.assertFalse(send(500, 55, proc_start=lambda pid: None), "gone")
+
+        def ended(fd):
+            raise ProcessLookupError
+        self.assertFalse(send(500, 55, alive=ended), "it ended after the checks: its pid may be another's by now")
         self.assertEqual(sent, [])
         self.assertTrue(send(500, 55))
         self.assertEqual(sent, [(500, 15)])
 
         def gone(pid, sig):
             raise ProcessLookupError
-        self.assertFalse(B.signal_group(500, 55, 15, killpg=gone, getpgid=lambda p: p, getpgrp=lambda: 900, proc_start=lambda p: 55))
+        self.assertFalse(send(500, 55, kill=gone))
 
     def test_no_signal_in_the_module_bypasses_the_guard(self):
         source = pathlib.Path(B.__file__).read_text()
@@ -1405,9 +1383,6 @@ class HostRestartsWithItsPackage(unittest.TestCase):
             def pause(self):
                 return 300
 
-            def end_strays(self):
-                pass
-
             def log(self, words):
                 pass
         began = time.monotonic()
@@ -1416,52 +1391,59 @@ class HostRestartsWithItsPackage(unittest.TestCase):
 
     @needs_user_manager
     def test_a_real_restart_of_the_host_leaves_its_builder_running(self):
-        """A stand-in host as a real user service with the shipped unit's KillMode, starting a real shell builder whose
-        brief holds ${HOME}: the host is stopped, the builder runs on in its own scope, and got the brief as written."""
+        """A stand-in host as a real user service with the shipped unit's KillMode starts two real shell builders: one in
+        a scope of its own (brief holding ${HOME}), one without (as an older host started them, in the host's cgroup),
+        and registers both. The host is stopped: both run on, the registry has both, and a new host's runner finds them
+        working. Every unit here has a name no other run has; cleanup stops those units by name, nothing else."""
         with tempfile.TemporaryDirectory() as tmp:
-            pidfile = os.path.join(tmp, "pid")
-            bid = "bld_" + "0" * 22 + "r" + f"{os.getpid() % 1000:03d}"
-            stand_in = "sh -c 'printf \"%s\\n\" \"$@\" > args.txt; sleep 60' stand-in"
+            ids = {"scoped": B.new_id("bld_"), "older": B.new_id("bld_")}
+            stand_in = "sh -c 'printf \"%s\\n\" \"$@\" > args-$$.txt; sleep 30' stand-in"
+            registry = os.path.join(tmp, "builders.json")
             host = pathlib.Path(tmp, "host.py")
             host.write_text("\n".join([
                 "import os, sys, time",
                 f"sys.path.insert(0, {str(pathlib.Path(B.__file__).parent)!r})",
                 "import bromigos_builders as B",
-                f"rec = {{'builder_id': {bid!r}, 'card': 'EXA-9', 'worktree': {tmp!r}}}",
-                f"got = B.ShellRunner(ghost={stand_in!r}, log_dir={tmp!r}).start(rec, 'keep ${{HOME}} as written', env=dict(os.environ))",
-                f"open({pidfile!r}, 'w').write(str(got['pid']))",
+                f"reg = B.Registry({registry!r})",
+                f"for kind, bid, scope in [('scoped', {ids['scoped']!r}, None), ('older', {ids['older']!r}, False)]:",
+                f"    rec = {{'builder_id': bid, 'card': 'EXA-9', 'worktree': {tmp!r}, 'company': 'example-co', 'state': 'working'}}",
+                f"    rec.update(B.ShellRunner(ghost={stand_in!r}, log_dir={tmp!r}, scope=scope).start(rec, 'keep ${{HOME}} as written', env=dict(os.environ)))",
+                "    reg.put(rec)",
                 "time.sleep(120)",
             ]))
-            unit = f"bromigos-test-host-{os.getpid()}.service"
+            unit = f"bromigos-test-host-{B.new_id('')}.service"
             started = subprocess.run(["systemd-run", "--user", "--quiet", f"--unit={unit}", "-p", "KillMode=process", sys.executable, str(host)],
                                      capture_output=True, text=True)
             self.assertEqual(started.returncode, 0, started.stderr)
-            pid = None
             try:
-                for _ in range(100):
-                    if os.path.exists(pidfile) and pathlib.Path(pidfile).read_text():
+                for _ in range(200):
+                    recs = B.Registry(registry).load() if os.path.exists(registry) else {}
+                    if len(recs) == 2:
                         break
                     time.sleep(0.05)
-                pid = int(pathlib.Path(pidfile).read_text())
+                self.assertEqual(set(recs), set(ids.values()), "both registered before the stop")
                 stopped = subprocess.run(["systemctl", "--user", "stop", unit], capture_output=True, text=True)
                 self.assertEqual(stopped.returncode, 0, stopped.stderr)
                 self.assertNotEqual(subprocess.run(["systemctl", "--user", "is-active", "--quiet", unit]).returncode, 0, "the host stopped")
                 time.sleep(0.3)
-                self.assertIsNotNone(B._proc_start(pid), "the builder runs on after its host stopped")
-                self.assertTrue(B._cgroup_of(pid).endswith(f"bromigos-builder-{bid}.scope"))
-                args = pathlib.Path(tmp, "args.txt")
+                after = B.ShellRunner(log_dir=tmp)
+                for kind, bid in ids.items():
+                    rec = B.Registry(registry).load()[bid]
+                    self.assertEqual(after.poll(rec), ("working", "working"), f"the {kind} builder runs on and the next host finds it")
+                scoped = B.Registry(registry).load()[ids["scoped"]]
+                self.assertTrue(B._cgroup_of(scoped["pid"]).endswith(f"bromigos-builder-{ids['scoped']}.scope"))
+                args = pathlib.Path(tmp, f"args-{scoped['pid']}.txt")
                 for _ in range(40):
                     if args.exists() and args.read_text():
                         break
                     time.sleep(0.05)
                 self.assertIn("keep ${HOME} as written", args.read_text().splitlines(), "the brief as written, after systemd")
             finally:
-                subprocess.run(["systemctl", "--user", "stop", unit, f"bromigos-builder-{bid}.scope"], capture_output=True)
-                for _ in range(40):
-                    if subprocess.run(["systemctl", "--user", "is-active", "--quiet", f"bromigos-builder-{bid}.scope"]).returncode != 0:
-                        break
-                    subprocess.run(["systemctl", "--user", "kill", "--signal=KILL", f"bromigos-builder-{bid}.scope"], capture_output=True)
-                    time.sleep(0.05)
+                # Only the units this test made, by their own names: the stand-in host (with the older builder left in
+                # its cgroup) and the scoped builder's scope.
+                for name in [unit, f"bromigos-builder-{ids['scoped']}.scope"]:
+                    subprocess.run(["systemctl", "--user", "kill", "--signal=KILL", name], capture_output=True)
+                    subprocess.run(["systemctl", "--user", "stop", name], capture_output=True)
 
     def test_a_stop_lets_the_pass_under_way_finish_then_ends(self):
         class Signals:
@@ -1486,9 +1468,6 @@ class HostRestartsWithItsPackage(unittest.TestCase):
 
             def pause(self):
                 return 0
-
-            def end_strays(self):
-                pass
 
             def log(self, words):
                 said.append(words)
