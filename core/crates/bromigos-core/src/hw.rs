@@ -901,6 +901,7 @@ pub fn hybrid(m: &Machine, gpus: &[Gpu]) -> Option<Hybrid> {
     })
 }
 
+pub mod compute;
 pub mod graphics;
 
 // ---------------------------------------------------------------------------- the plan
