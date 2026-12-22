@@ -1066,6 +1066,16 @@ mark, such as `▣ Builder · Max`, and you still call it by its job: `@builder`
 - In a wide terminal, **Crew** at the side lists every job that worked in the session and
   whether it's working, done, failed or stopped.
 
+- A new session opens on ghost's start screen: the ghost, ghost's version, your company, who
+  answers, and where to go next (`/tickets`, `/fleet`, ctrl+p).
+- `/next` (Next turn) shows what the clock starts next on each runner pool, scrolling toward a
+  NOW line, and what it holds back (publish, merge line, pin, review, roll-out, check).
+- `/stages` (Stage lines) draws the last hour of work as a railway graph: each ticket is a line
+  in its ghost's colour, from ticket and writing through PR, review, CI, merge, pin and
+  roll-out to live. A flat stretch is waiting; a line going back up is a retry.
+- When a session ends, ghost says how to carry it on: `ghost -s <session>`, or `ghost -c` for
+  the last one.
+
 ghost has its own colours for dark and light terminals. To use another theme, pick one in
 the session, and ghost keeps your choice. To turn colour off in ghost's own messages, set
 `NO_COLOR`.
@@ -1171,7 +1181,9 @@ start builders in your name: that is the trust this gives. To stop it, run `ghos
 in BRODEC (Settings, Devices, Ghosts that act for you).
 
 `ghost login` trusts the certificates your computer trusts, and for registering this computer also the CA ghost.json
-names, so it reaches a session store served under your lab's own CA (ghost 0.1.23). If it can't, it says why.
+names, so it reaches a session store served under your lab's own CA (ghost 0.1.23). If it can't, it says why. It opens
+the approval page in your browser for you (ghost 0.1.24), and still prints the page and the code for a computer
+without a screen.
 
 It changes only what is missing or different, so you can run it again at any time; it
 says "kept" for each part that was already right. In order, it:
