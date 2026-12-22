@@ -79,7 +79,7 @@ reach them, they take its colours.
 | Neovim | The LazyVim set-up, in the theme's colours. It follows a theme change within seconds. |
 | tmux | Sensible settings, with its status bar at the top, in the theme's colours. |
 | btop | The theme's colours, once you choose the `bromigos` colour theme in btop's options. |
-| lazygit | A plain interface in the terminal's colours. |
+| lazygit | A plain interface in the theme's colours, once your shell loads bromigOS's settings (see below). |
 | mise | A starting `config.toml` for your tools. |
 | Chromium | Settings for Wayland. Its window frame takes the theme's colour when you switch themes while it's open. |
 | Spotify, Signal | As they come. |
@@ -98,3 +98,14 @@ after them. For Neovim, add plugins in `~/.config/nvim/lua/plugins/`, the LazyVi
 
 lazygit, mise and Chromium can't load another file, so you get a copy of bromigOS's
 settings. From then on the copy is yours, and updates don't change it.
+
+lazygit takes the theme's colours when your `~/.zshrc` sources bromigOS's shell settings
+([Shell and terminal](shell.md)). They set `LG_CONFIG_FILE`, so lazygit reads your
+`config.yml` and then the theme's colours. The theme's colours win over colours in your
+`config.yml`. To keep your own colours, add this line after the `source` line:
+
+```zsh
+unset LG_CONFIG_FILE
+```
+
+If you set `LG_CONFIG_FILE` yourself before that line, bromigOS leaves it as it is.

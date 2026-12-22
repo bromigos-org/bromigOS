@@ -1,0 +1,121 @@
+"""bromigos.zsh points lazygit at the world's colours, in a temporary HOME.
+
+lazygit has no include, so it reads the theme's bromigos.yml only through LG_CONFIG_FILE,
+a comma-separated list of files where a later file wins key by key. Every file in that
+list must exist: lazygit 0.66.3 loads them with ConfigFilePolicyErrorIfMissing and stops
+when one is missing (pkg/config/app_config.go, `loadUserConfigWithDefaults` and
+`loadUserConfig`). Without the variable it reads $CONFIG_DIR/config.yml, else the first
+of jesseduffield/lazygit/config.yml and lazygit/config.yml under the XDG config dirs,
+else ${XDG_CONFIG_HOME:-~/.config}/lazygit/config.yml (`findConfigFile`).
+"""
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+ZSH = ROOT / 'desktop/zsh/bromigos.zsh'
+
+
+class LazygitTheme(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.home = Path(self.tmp.name)
+        # no XDG_CONFIG_HOME: lazygit and the apps hook both use ~/.config then
+        self.env = dict(HOME=str(self.home), ZDOTDIR=str(self.home),
+                        TERM='dumb', BROMIGOS_BANNER='off',
+                        BROMIGOS_SESSION_REFRESH='off', PATH='/usr/bin:/bin')
+
+    def bundle(self, config_home=None):
+        """What bromigos-apps leaves: `bromigos apps setup`'s config.yml and the
+        apps hook's bromigos.yml link to the current theme's lazygit.yml."""
+        lg = Path(config_home or self.home / '.config') / 'lazygit'
+        lg.mkdir(parents=True)
+        (lg / 'config.yml').write_text('gui:\n  showIcons: false\n')
+        theme = self.home / '.local/state/bromigos/theme/current'
+        theme.mkdir(parents=True, exist_ok=True)
+        (theme / 'lazygit.yml').write_text('gui:\n  theme:\n    activeBorderColor: ["#00ff9c"]\n')
+        (lg / 'bromigos.yml').symlink_to(theme / 'lazygit.yml')
+        return lg
+
+    def lg_config_file(self, before=''):
+        """LG_CONFIG_FILE as a child process of an interactive shell sees it."""
+        code = before + '''source "$1"
+/bin/sh -c 'if [ "${LG_CONFIG_FILE+set}" = set ]; then printf "LG:%s\\n" "$LG_CONFIG_FILE"; else echo LG-UNSET; fi'
+'''
+        result = subprocess.run(['zsh', '-f', '-i', '-c', code, 'zsh', str(ZSH)],
+                                env=self.env, capture_output=True, text=True, cwd=self.home,
+                                timeout=10)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        line = [l for l in result.stdout.splitlines() if l.startswith(('LG:', 'LG-UNSET'))]
+        self.assertEqual(len(line), 1, result.stdout)
+        return None if line[0] == 'LG-UNSET' else line[0][3:]
+
+    def in_shell(self, before=''):
+        """LG_CONFIG_FILE and its zsh type in the shell that sourced bromigos.zsh."""
+        code = before + 'source "$1"; print -r -- "IN:${LG_CONFIG_FILE-unset}|${(t)LG_CONFIG_FILE}"'
+        result = subprocess.run(['zsh', '-f', '-i', '-c', code, 'zsh', str(ZSH)],
+                                env=self.env, capture_output=True, text=True, cwd=self.home,
+                                timeout=10)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return [l for l in result.stdout.splitlines() if l.startswith('IN:')][0][3:]
+
+    def test_unset_lists_config_then_theme(self):
+        self.bundle()
+        self.assertEqual(self.lg_config_file(),
+                         f'{self.home}/.config/lazygit/config.yml,'
+                         f'{self.home}/.config/lazygit/bromigos.yml')
+
+    def test_already_set_is_left_as_it_was(self):
+        self.bundle()
+        for value in ['/somewhere/mine.yml', f'{self.home}/a.yml,{self.home}/b.yml', '']:
+            with self.subTest(value=value):
+                self.env['LG_CONFIG_FILE'] = value
+                self.assertEqual(self.lg_config_file(), value)
+        # set in the startup file before the source line, and not exported: kept, and
+        # still not exported
+        self.env.pop('LG_CONFIG_FILE')
+        before = 'LG_CONFIG_FILE=/mine.yml; '
+        self.assertEqual(self.in_shell(before), '/mine.yml|scalar')
+        self.assertIsNone(self.lg_config_file(before))
+
+    def test_sourcing_again_keeps_one_value(self):
+        self.bundle()
+        once = self.lg_config_file()
+        self.assertEqual(self.lg_config_file('source "$1"; '), once)
+
+    def test_missing_file_leaves_it_unset_so_lazygit_still_starts(self):
+        lg = self.bundle()
+        (lg / 'bromigos.yml').unlink()
+        self.assertIsNone(self.lg_config_file())
+        # a link to a theme that isn't rendered (yet) is missing to lazygit too
+        (lg / 'bromigos.yml').symlink_to(self.home / 'nowhere/lazygit.yml')
+        self.assertIsNone(self.lg_config_file())
+        (lg / 'bromigos.yml').unlink()
+        (lg / 'bromigos.yml').symlink_to(self.home / '.local/state/bromigos/theme/current/lazygit.yml')
+        (lg / 'config.yml').unlink()
+        self.assertIsNone(self.lg_config_file())
+
+    def test_follows_xdg_config_home_like_the_apps_hook(self):
+        config_home = self.home / 'cfg'
+        self.bundle(config_home)
+        self.env['XDG_CONFIG_HOME'] = str(config_home)
+        self.assertEqual(self.lg_config_file(),
+                         f'{config_home}/lazygit/config.yml,{config_home}/lazygit/bromigos.yml')
+
+    def test_another_config_lazygit_reads_first_is_not_replaced(self):
+        # CONFIG_DIR, or the legacy jesseduffield/lazygit folder, is where lazygit reads
+        # config.yml from; listing ~/.config/lazygit/config.yml would swap it out.
+        self.bundle()
+        self.env['CONFIG_DIR'] = str(self.home / 'mine')
+        self.assertIsNone(self.lg_config_file())
+        self.env.pop('CONFIG_DIR')
+        legacy = self.home / '.config/jesseduffield/lazygit'
+        legacy.mkdir(parents=True)
+        (legacy / 'config.yml').write_text('gui:\n  showIcons: true\n')
+        self.assertIsNone(self.lg_config_file())
+
+
+if __name__ == '__main__':
+    unittest.main()
