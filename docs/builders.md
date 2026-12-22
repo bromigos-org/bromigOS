@@ -47,7 +47,7 @@ The brief says what the card is, where to work and what was asked, and gives the
 
 **stop** stops a ghost session (`steer`, kind `stop`), or ends the shell job's own process group, and only while `/proc` says it is still the process the host started. Nothing is killed by name. The worktree and its commits are kept.
 
-**queue_pr** checks the pull request (open, not a draft, into the default branch, opened by the builders' own login) and puts the label `builder-review` on it with one comment. That label is the engine's path for a builder's pull request (agents `docs/how-it-works.md`, "Builders' pull requests"): a reviewer of another model family, then the merge queue where it serves the repository. In the lab repository the queue commit's own checks (`validate`, with every touched chart's tests) are the chart and validate gate a person's script used to run. Nothing here merges.
+**queue_pr** checks the pull request (open, not a draft, into the default branch, opened by the builders' own login) and puts the label `builder-review` on it with one comment. A repository that doesn't have the label yet gets it then. That label is the engine's path for a builder's pull request (agents `docs/how-it-works.md`, "Builders' pull requests"): a reviewer of another model family, then the merge queue where it serves the repository. In the lab repository the queue commit's own checks (`validate`, with every touched chart's tests) are the chart and validate gate a person's script used to run. Nothing here merges.
 
 ## Whose builders these are
 
