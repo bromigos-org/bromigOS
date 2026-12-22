@@ -431,8 +431,10 @@ UNREAD = ("couldn't be read", "than one read takes")
 
 def unreadable(rc):
     """Whether any of the candidate's checks failed to read GitHub, rather than said no."""
+    if not rc:
+        return False
     words = [rc.get("rollback") or "", rc.get("withdrawn_why") or ""] + list(rc.get("commit_red") or []) + list(rc.get("blockers") or [])
-    return any(u in w for w in words for u in UNREAD) if rc else False
+    return any(u in w for w in words for u in UNREAD)
 
 
 def rc_cmd(a):
