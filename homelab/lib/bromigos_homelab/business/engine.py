@@ -243,6 +243,14 @@ def first_settings(control, base, variables, run=subprocess.run, checked=None):
     except A.ReadError as e:
         # Begun and not finished: the protection is incomplete, so the take is not done (never switched on).
         env, ok = f"not made: {e}", False
+    if ok and plans:
+        # Read again after the writes: each environment exactly the default branch, or the take is not done.
+        try:
+            after = _environment_plans(control, base, run)
+            if any(plan != "ok" for plan in after.values()):
+                env, ok = "not made: GitHub does not show the default branch as each environment's one rule", False
+        except (EnvironmentRefused, NoEnvironments, A.ReadError) as e:
+            env, ok = f"not made: {e}", False
     return {"variables": done, "environment": env, "environment_ok": ok}
 
 

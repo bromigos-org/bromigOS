@@ -601,6 +601,24 @@ class UnfinishedFirstTake(unittest.TestCase):
         finally:
             E.take = real_take
 
+    def test_a_wider_rule_after_the_writes_is_not_done(self):
+        # GitHub keeps a wider rule than the take asked for (another writer's, between the read and the write).
+        self.gh.policies = {"agents": ["master"]}
+        real = self.gh.__class__.__call__
+        gh = self.gh
+
+        def widening(argv, *a, **kw):
+            answer = real(gh, argv, *a, **kw)
+            if argv[1:4] == ["api", "-X", "POST"] and "agents-write/deployment-branch-policies" in argv[4]:
+                gh.policies["agents-write"].append("*")
+            return answer
+        self.with_old_pull_request()
+        out = E.take("example-org/agents", "example-org/engine", "main", run=widening, settings=self.SETTINGS, variables=self.VARIABLES)
+        self.assertFalse(out["checks_ok"])
+        self.assertIn("not made", out["first"]["environment"])
+        self.assertNotIn("pull_requests", out["first"])
+        self.assertFalse([c for c in self.gh.calls if c[:2] in (["workflow", "run"], ["pr", "close"])])
+
     def test_a_refused_environment_never_switches_on(self):
         lab = Path(self.tmp.name, "lab")
         (lab / "business" / "manifests").mkdir(parents=True)

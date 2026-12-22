@@ -299,3 +299,16 @@ def test_a_total_that_changes_between_pages_is_never_judged(prepared, monkeypatc
     monkeypatch.setattr(repositoryapi, 'document', lambda path, method='GET', payload=None: pages[int(path.rsplit('=', 1)[1])])
     with pytest.raises(SetupError, match='changed while it was read'):
         repositoryapi.environments('example-org/agents', 'main', 'agents-write')
+
+
+def test_an_environment_without_a_name_is_never_judged(prepared, monkeypatch):
+    from bromigos_homelab.fleetsetup import repositoryapi
+    writes = []
+    def document(path, method='GET', payload=None):
+        if method != 'GET':
+            writes.append(path)
+        return {'total_count': 1, 'environments': [{}]}
+    monkeypatch.setattr(repositoryapi, 'document', document)
+    with pytest.raises(SetupError):
+        repositoryapi.create_environments('example-org/agents', 'main')
+    assert writes == []

@@ -91,7 +91,8 @@ def _all_environments(repository: str) -> list[Document]:
     for page in range(1, 21):
         listed = document(f'repos/{repository}/environments?per_page=100&page={page}')
         values, total = listed.get('environments'), listed.get('total_count')
-        if not isinstance(values, list) or any(not isinstance(row, dict) for row in values) or len(values) > 100 or not isinstance(total, int):
+        if (not isinstance(values, list) or any(not isinstance(row, dict) or not isinstance(row.get('name'), str) or not row['name'] for row in values)
+                or len(values) > 100 or not isinstance(total, int)):
             raise SetupError('GitHub returned an incomplete repository settings inventory.')
         if first_total is None:
             first_total = total
