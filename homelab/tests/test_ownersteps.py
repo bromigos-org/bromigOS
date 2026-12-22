@@ -208,12 +208,13 @@ To go on with what is left, type: bromigos owner-steps first
         self.merge()
         self.assertIn("Do this now?", self.run_it("n\n")[1])
 
-    def test_the_question_is_on_the_screen_when_stderr_is_a_file(self):
+    def test_with_stderr_in_a_file_it_only_checks_since_a_step_may_ask_there(self):
         self.step("lamp")
         self.merge()
         with open(os.path.join(self.root, "stderr"), "wb") as stderr:
             status, screen = self.run_it("y\n", stderr=stderr)
-        self.assertEqual((status, self.made()), (0, ["lamp"]), screen)
+        self.assertEqual((status, self.made()), (1, []), screen)
+        self.assertIn("only checked", screen)
 
     def test_a_check_that_fails_is_not_offered_and_a_key_in_it_is_hidden(self):
         self.step("lamp", dry='echo "token hvs.abcdefghijkl"; echo "no bulb here"; exit 3')
@@ -454,7 +455,7 @@ To go on with what is left, type: bromigos owner-steps first
         self.merge()
         status, screen = self.run_it("y\n", at=("working", self.interrupt))
         self.assertEqual((status, self.made()), (1, ["tidy"]), screen)
-        self.assertIn("Make the lamp (you stopped it)", screen)
+        self.assertIn("Make the lamp (you stopped it while it was working)", screen)
         self.assertIn("Make the door (not started)", screen)
 
     def test_without_a_terminal_it_only_checks(self):

@@ -239,8 +239,8 @@ def dry_run(script, folder):
     return code, list(lines)
 
 
-def apply(script, folder):
-    """(exit code, the last line it said on stderr, whether Ctrl+C was pressed). The terminal is the step's
+def apply(step, script, folder):
+    """Makes the change; step["ended"] is then how it ended. Whether Ctrl+C was pressed. The terminal is the step's
     own. Only its stderr, a terminal too, passes through here as it comes, to repeat its reason at the end.
     Ctrl+C reaches the step, which ends as it sees fit; this waits for it, so no change is left half told."""
     said, stopped = b"", False
@@ -261,21 +261,30 @@ def apply(script, folder):
     here, its = pty.openpty()
     with contextlib.suppress(OSError, ValueError, termios.error):
         termios.tcsetwinsize(its, termios.tcgetwinsize(sys.stdout.fileno()))
+    step["ended"] = ("not", "you stopped it")
     through = threading.Thread(target=pass_on, daemon=True)
     usual = signal.signal(signal.SIGINT, noted)   # from before the step starts; the step itself has the usual one
     try:
         through.start()
         try:
+            if stopped:
+                return True
             process = subprocess.Popen([script, "--apply"], cwd=folder, stderr=its)
         finally:
             os.close(its)
         code = process.wait()
         through.join(2)   # not for ever: something it left running may hold its stderr
         termios.tcsetattr(sys.stdin.fileno(), termios.TCSADRAIN, before)   # a step stopped at a hidden prompt leaves it hidden
+        last = reason([line for line in said.decode(errors="replace").splitlines() if line.strip()])
+        if not code:
+            step["ended"] = ("done", "")
+        elif stopped:
+            step["ended"] = ("not", "you stopped it while it was working")
+        else:
+            step["ended"] = ("not", f"it failed: {last}" if last else "it failed, and its own words are above")
+        return stopped
     finally:
         signal.signal(signal.SIGINT, usual)
-    lines = [line.strip() for line in said.decode(errors="replace").splitlines() if line.strip()]
-    return code, reason(lines), stopped
 
 
 def reason(lines):
@@ -317,11 +326,9 @@ def do_step(step, tty, fetch):
             return "not", "you said no", False
         unchanged(folder, commit)
         print()
-        code, last, stopped = apply(script, folder)
+        stopped = apply(step, script, folder)   # how it ended stands, whatever stops the tidying up after it
         print()
-        why = "you stopped it" if stopped else f"it failed: {last}" if last else "it failed, and its own words are above"
-        step["ended"] = ("not", why) if code else ("done", "")   # it stands, whatever stops the tidying up after it
-        if not code:
+        if step["ended"][0] == "done":
             say("Done.", 2)
         return *step["ended"], stopped
 
@@ -329,7 +336,7 @@ def do_step(step, tty, fetch):
 # ------------------------------------------------------------------ the whole list
 
 def run(name, fetch=managedrepos.get, tty=None):
-    tty = (sys.stdin.isatty() and sys.stdout.isatty()) if tty is None else tty
+    tty = all(stream.isatty() for stream in (sys.stdin, sys.stdout, sys.stderr)) if tty is None else tty
     # In every git call from here on, a commit is what its name says and no hook runs, whatever a copy was told.
     count = int(os.environ.get("GIT_CONFIG_COUNT") or 0)
     os.environ.update({"GIT_NO_REPLACE_OBJECTS": "1", "GIT_CONFIG_COUNT": str(count + 1),
