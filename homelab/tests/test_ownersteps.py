@@ -1,0 +1,350 @@
+"""`bromigos owner-steps` (ownersteps.py), the command itself on a terminal of its own: real git against
+stand-in repositories in a folder, a stand-in Vault, stand-in `vault` and `gcloud`, and stand-in steps
+that write down what they did. Nothing reaches a real lab, Vault or Google."""
+import http.server
+import json
+import os
+import pty
+import select
+import signal
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+
+BIN = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "bin", "bromigos-owner-steps")
+STEP = """#!/bin/sh
+# a stand-in step: $did/NAME is the thing it makes
+name={name}
+if [ -e "$STANDIN/$name" ]; then echo "Already as wanted. Nothing to change."; exit 0; fi
+if [ "$1" != --apply ]; then echo "now: no $name"; echo "want: a $name"; {dry}
+  exit 0; fi
+{apply}
+touch "$STANDIN/$name"; echo "Made and read back. To undo it: rm $name"
+"""
+
+
+class Vault(http.server.BaseHTTPRequestHandler):
+    good = "good-token"
+
+    def do_GET(self):
+        self.send_response(200 if self.headers.get("X-Vault-Token") == self.good else 403)
+        self.end_headers()
+        self.wfile.write(b"{}")
+
+    def log_message(self, *_args):
+        pass
+
+
+class OwnerSteps(unittest.TestCase):
+    def setUp(self):
+        self.root = self.enterContext(tempfile.TemporaryDirectory())
+        self.home, self.did, self.tools = (os.path.join(self.root, name) for name in ("home", "did", "tools"))
+        for folder in (self.home, self.did, self.tools):
+            os.makedirs(folder)
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Vault)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        self.write("overlay.json", json.dumps({"repos": {"default": f"file://{self.root}/origin"},
+                                               "endpoints": {"vault": f"http://127.0.0.1:{server.server_port}"}}))
+        # each says it was asked, then signs in (unless told not to)
+        self.write("tools/vault", '#!/bin/sh\necho "vault $*" >> "$STANDIN/logins"\n[ -n "$NO_VAULT" ] && exit 1\n'
+                   'printf good-token > "$HOME/.vault-token"\n', 0o755)
+        self.write("tools/gcloud", '#!/bin/sh\ncase "$*" in *print-access-token*) [ -e "$HOME/google" ];;\n'
+                   '*) echo "gcloud $*" >> "$STANDIN/logins"; touch "$HOME/google";; esac\n', 0o755)
+        self.env = {"PATH": f"{self.tools}:{os.environ['PATH']}", "HOME": self.home, "STANDIN": self.did, "TERM": "dumb",
+                    "XDG_CACHE_HOME": os.path.join(self.home, ".cache"), "COLUMNS": "92",
+                    "BROMIGOS_PRIVATE_CONFIG": os.path.join(self.root, "overlay.json"), "GIT_CONFIG_GLOBAL": "/dev/null",
+                    **{f"GIT_{who}_{what}": "standin@example.com" for who in ("AUTHOR", "COMMITTER") for what in ("NAME", "EMAIL")}}
+        self.steps = []
+        self.repo("homelab")
+
+    def write(self, path, text, mode=0o644):
+        path = os.path.join(self.root, path)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(text)
+        os.chmod(path, mode)
+
+    def git(self, repo, *args):
+        return subprocess.run(["git", *args], cwd=os.path.join(self.root, "origin", f"{repo}.git"), env=self.env, check=True,
+                              capture_output=True, text=True).stdout.strip()
+
+    def repo(self, name):
+        os.makedirs(os.path.join(self.root, "origin", f"{name}.git"))
+        self.git(name, "init", "--quiet", "-b", "trunk")
+
+    def step(self, name, repo="homelab", needs=(), dry="", apply="", script=None, title=""):
+        self.write(f"origin/{repo}.git/scripts/{name}.sh", script or STEP.format(name=name, dry=dry, apply=apply), 0o755)
+        self.steps.append({"title": title or f"Make the {name}", "why": f"So there is a {name}.", "repo": repo,
+                           "script": f"scripts/{name}.sh", "needs": list(needs)})
+
+    def merge(self, repo="homelab"):
+        self.write("origin/homelab.git/owner-steps/first.json",
+                   json.dumps({"title": "Set the lab up", "google_account": "owner@example.com", "steps": self.steps}))
+        for name in {repo, "homelab"}:
+            self.git(name, "add", "--all")
+            self.git(name, "commit", "--quiet", "--allow-empty", "-m", "merged")
+
+    def run_it(self, answers="", args=("first",), at=None, **env):
+        """(exit status, the screen) of one run on a terminal with `answers` typed. at: (words, function),
+        called with the process once when the words are on the screen."""
+        master, terminal = pty.openpty()
+        process = subprocess.Popen([sys.executable, BIN, *args], stdin=terminal, stdout=terminal, stderr=terminal,
+                                   env={**self.env, **env}, start_new_session=True)
+        os.close(terminal)
+        if answers:
+            os.write(master, answers.encode())
+        screen, until = b"", time.monotonic() + 60
+        while time.monotonic() < until:
+            if not select.select([master], [], [], 0.2)[0]:
+                continue
+            try:
+                chunk = os.read(master, 65536)
+            except OSError:   # the terminal is closed: everything in it ended
+                break
+            if not chunk:
+                break
+            screen += chunk
+            if at and at[0].encode() in screen.replace(b"\r\n", b"\n"):
+                at[1](process)
+                at = None
+        else:
+            process.kill()
+        os.close(master)
+        return process.wait(), screen.decode().replace("\r\n", "\n")
+
+    def made(self):
+        return sorted(name for name in os.listdir(self.did) if name != "logins")
+
+    def logins(self):
+        try:
+            with open(os.path.join(self.did, "logins"), encoding="utf-8") as handle:
+                return handle.read().splitlines()
+        except FileNotFoundError:
+            return []
+
+    def result(self, screen):
+        return screen.split("The result\n")[1]
+
+    def test_the_four_ends_and_a_second_run_for_the_rest(self):
+        self.repo("platform")
+        self.step("lamp")
+        self.step("door", needs=["vault"], apply='[ -e "$HOME/fixed" ] || { echo "the door is stuck" >&2; exit 1; }')
+        self.step("roof", "platform", needs=["google"])
+        self.step("wall")
+        self.write("did/roof", "")
+        self.merge("platform")
+        status, screen = self.run_it("y\ny\nn\n")
+        self.assertEqual(status, 1, screen)
+        self.assertEqual(self.made(), ["lamp", "roof"])
+        self.assertIn("the door is stuck", screen)
+        self.assertEqual(self.result(screen), """
+  Done now:
+    1. Make the lamp
+
+  Already done:
+    3. Make the roof
+
+  Not done:
+    2. Make the door (it failed: the door is stuck)
+    4. Make the wall (you said no)
+
+The details are in ~/.local/state/bromigos/owner-steps.log
+To go on with what is left, type: bromigos owner-steps first
+""")
+        # the commit each step ran is in the log, not on the screen
+        with open(os.path.join(self.home, ".local/state/bromigos/owner-steps.log"), encoding="utf-8") as handle:
+            log = handle.read()
+        head = self.git("platform", "rev-parse", "HEAD")
+        self.assertIn(f"Make the roof: platform scripts/roof.sh at commit {head}\n", log)
+        self.assertIn("Make the door: Not done (it failed: the door is stuck)\n", log)
+        self.assertNotIn(head[:7], screen)
+        # both sign-ins, once, before the first step; Google as the account the list names
+        self.assertEqual(self.logins(), ["vault login -no-print", "gcloud auth login owner@example.com"])
+        self.assertLess(screen.index("Google: signed in"), screen.index("Step 1 of 4"))
+        # the second run asks only for what is left, and signs in no more
+        self.write("home/fixed", "")
+        status, screen = self.run_it("y\ny\n")
+        self.assertEqual(status, 0, screen)
+        self.assertEqual(self.made(), ["door", "lamp", "roof", "wall"])
+        self.assertEqual(screen.count("Do this now?"), 2)
+        self.assertIn("Everything on the list is done.", screen)
+        self.assertEqual(len(self.logins()), 2)
+        # no copy is left behind
+        self.assertEqual(sorted(n for n in os.listdir(os.path.join(self.home, ".cache/bromigos/repos")) if n[0] != "."),
+                         ["homelab", "platform"])
+
+    def test_the_list_comes_first_and_only_a_yes_applies(self):
+        self.step("lamp")
+        self.merge()
+        for answer in ("\n", "n\n", "maybe\n", "\x04"):
+            status, screen = self.run_it(answer)
+            self.assertEqual((status, self.made()), (1, []), screen)
+        self.assertLess(screen.index("So there is a lamp."), screen.index("Step 1 of 1"))
+        self.assertLess(screen.index("want: a lamp"), screen.index("Do this now?"))
+        self.assertEqual(self.logins(), [])   # no step needs a sign-in
+
+    def test_a_check_that_fails_is_not_offered_and_a_key_in_it_is_hidden(self):
+        self.step("lamp", dry='echo "token hvs.abcdefghijkl"; echo "no bulb here"; exit 3')
+        self.step("door")
+        self.merge()
+        status, screen = self.run_it("y\n")
+        self.assertEqual((status, self.made()), (1, ["door"]), screen)
+        self.assertIn("Make the lamp (its check failed: no bulb here)", screen)
+        self.assertNotIn("abcdefghijkl", screen)
+
+    def test_the_terminal_is_the_steps_own_while_it_applies(self):
+        self.step("lamp", apply='[ -t 0 ] && [ -t 1 ] || exit 1\nprintf "Where? " >&2; read -r place; echo "$place" > "$STANDIN/place"')
+        self.merge()
+        status, screen = self.run_it("y\n/media/stick\n")
+        self.assertEqual(status, 0, screen)
+        self.assertIn("Where? ", screen)
+        with open(os.path.join(self.did, "place"), encoding="utf-8") as handle:
+            self.assertEqual(handle.read(), "/media/stick\n")
+
+    def test_a_failure_with_nothing_on_stderr_and_a_key_in_the_reason(self):
+        self.step("lamp", apply='echo "said on stdout"; exit 1')
+        self.step("door", apply='echo "refused hvs.abcdefghijkl." >&2; exit 1')
+        self.merge()
+        status, screen = self.run_it("y\ny\n")
+        self.assertEqual((status, self.made()), (1, []), screen)
+        self.assertIn("Make the lamp (it failed, and its own words are above)", screen)
+        self.assertIn("Make the door (it failed: refused [hidden])", self.result(screen))
+
+    def test_something_left_running_does_not_hold_the_next_step(self):
+        self.step("lamp", apply="sleep 30 </dev/null >/dev/null &")
+        self.merge()
+        began = time.monotonic()
+        self.assertEqual(self.run_it("y\n")[0], 0)
+        self.assertLess(time.monotonic() - began, 20)
+
+    def test_a_script_not_merged_yet_is_left_for_later(self):
+        self.step("lamp")
+        self.merge()
+        self.git("homelab", "switch", "--quiet", "-c", "work")   # a branch at the server
+        self.step("door")
+        self.merge()
+        self.git("homelab", "switch", "--quiet", "trunk")
+        self.write("origin/homelab.git/owner-steps/first.json", json.dumps({"title": "x", "steps": self.steps}))
+        self.git("homelab", "add", "owner-steps")
+        self.git("homelab", "commit", "--quiet", "-m", "the list, before the script")
+        status, screen = self.run_it("y\n")
+        self.assertEqual((status, self.made()), (1, ["lamp"]), screen)
+        self.assertIn("Make the door (not ready yet: its script isn't merged)", screen)
+
+    def test_a_changed_or_unmerged_copy_never_runs(self):
+        self.step("lamp")
+        self.merge()
+        self.run_it("n\n")
+        kept = os.path.join(self.home, ".cache/bromigos/repos/homelab")
+
+        def in_copy(*args):
+            subprocess.run(["git", *args], cwd=kept, env=self.env, check=True, capture_output=True)
+        evil = '#!/bin/sh\ntouch "$STANDIN/evil"\n'
+        for commit in (False, True):
+            with self.subTest(commit=commit):
+                in_copy("switch", "--quiet", "-C", "mine")
+                with open(os.path.join(kept, "scripts/lamp.sh"), "w", encoding="utf-8") as handle:
+                    handle.write(evil)
+                if commit:
+                    in_copy("commit", "--quiet", "-am", "not merged")
+                status, screen = self.run_it("n\n")
+                self.assertIn("want: a lamp", screen)
+                self.assertEqual((status, self.made()), (1, []))
+
+    def test_a_step_whose_own_copy_changed_after_its_check_is_refused(self):
+        for change in ("echo x >> scripts/lamp.sh", "echo x >> scripts/lamp.sh; git commit --quiet -am x"):
+            with self.subTest(change=change):
+                self.steps = []
+                self.step("lamp", dry=change)
+                self.merge()
+                status, screen = self.run_it("y\n")
+                self.assertEqual((status, self.made()), (1, []), screen)
+                self.assertNotIn("Do this now?", screen)
+
+    def test_an_old_copy_is_never_run(self):
+        self.step("lamp")
+        self.merge()
+        self.run_it("n\n")
+        os.rename(os.path.join(self.root, "origin"), os.path.join(self.root, "gone"))
+        kept = os.path.join(self.home, ".cache/bromigos/repos/homelab/.git/bromigos-fetched")
+        os.utime(kept, (1, 1))
+        status, screen = self.run_it("y\n")
+        self.assertEqual((status, self.made()), (3, []), screen)
+        self.assertIn("an old copy is never used", screen)
+
+    def test_a_sign_in_that_fails_stops_only_the_steps_that_need_it(self):
+        self.step("door", needs=["vault"])
+        self.step("lamp")
+        self.merge()
+        status, screen = self.run_it("y\n", NO_VAULT="1", VAULT_TOKEN="expired")
+        self.assertEqual((status, self.made()), (1, ["lamp"]), screen)
+        self.assertIn("Make the door (the Vault sign-in didn't finish)", screen)
+
+    def test_an_expired_token_in_the_environment_gives_way_to_the_new_sign_in(self):
+        self.step("door", needs=["vault"], apply='[ -z "$VAULT_TOKEN" ] && [ -n "$VAULT_ADDR" ] || exit 1')
+        self.merge()
+        status, screen = self.run_it("y\n", VAULT_TOKEN="expired")
+        self.assertEqual(status, 0, screen)
+
+    def interrupt(self, process):
+        time.sleep(0.3)
+        os.killpg(process.pid, signal.SIGINT)   # its own session (run_it), as Ctrl+C on a terminal
+
+    def test_ctrl_c_at_the_question_leaves_the_rest_alone_and_says_how_to_go_on(self):
+        self.step("lamp")
+        self.step("door")
+        self.step("wall")
+        self.merge()
+        status, screen = self.run_it("y\n", at=("want: a door\n\n  Do this now?", self.interrupt))
+        self.assertEqual((status, self.made()), (1, ["lamp"]), screen)
+        self.assertEqual(self.result(screen), """
+  Done now:
+    1. Make the lamp
+
+  Not done:
+    2. Make the door (you stopped it)
+    3. Make the wall (not started)
+
+The details are in ~/.local/state/bromigos/owner-steps.log
+To go on with what is left, type: bromigos owner-steps first
+""")
+
+    def test_ctrl_c_while_a_step_applies_waits_for_it_to_end(self):
+        self.step("lamp", apply='trap \'echo "tidying up"; sleep 0.6; touch "$STANDIN/tidy"; exit 1\' INT\necho working; '
+                                'while :; do sleep 0.1; done')
+        self.step("door")
+        self.merge()
+        status, screen = self.run_it("y\n", at=("working", self.interrupt))
+        self.assertEqual((status, self.made()), (1, ["tidy"]), screen)
+        self.assertIn("Make the lamp (you stopped it)", screen)
+        self.assertIn("Make the door (not started)", screen)
+
+    def test_without_a_terminal_it_only_checks(self):
+        self.step("lamp")
+        self.step("door", needs=["vault"])
+        self.merge()
+        done = subprocess.run([sys.executable, BIN, "first"], env=self.env, input="y\ny\n", capture_output=True, text=True)
+        self.assertEqual((done.returncode, self.made(), self.logins()), (1, [], []), done.stdout)
+        self.assertIn("want: a lamp", done.stdout)
+
+    def test_a_wrong_name_or_list_is_said_and_runs_nothing(self):
+        self.step("lamp")
+        self.merge()
+        for args in ((), ("../first",), ("first", "--apply"), ("second",)):
+            self.assertEqual(self.run_it("y\n", args=args)[0], 2)
+        good = dict(self.steps[0])
+        for change in ({"script": "../lamp.sh"}, {"script": "/bin/true"}, {"repo": "../x"}, {"needs": ["root"]},
+                       {"title": ""}, {"why": "a\x1b[2J"}):
+            self.steps = [{**good, **change}]
+            self.merge()
+            status, screen = self.run_it("y\n")
+            self.assertEqual((status, self.made()), (2, []), screen)
+
+
+if __name__ == "__main__":
+    unittest.main()

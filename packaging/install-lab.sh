@@ -16,7 +16,7 @@ install -Dm0644 -t "$lib/adapters/" "$root"/homelab/lib/bromigos_homelab/adapter
 # bromigos business: the manifest's code and its JSON Schema, which the loader reads
 install -Dm0644 -t "$lib/business/" "$root"/homelab/lib/bromigos_homelab/business/*.py \
   "$root/homelab/lib/bromigos_homelab/business/manifest.schema.json"
-install -Dm0755 -t "$dest/usr/lib/bromigos/bin/" "$root"/homelab/bin/bromigos-{lab,homelab,setup-homelab,media,hw-salvage,business,fleet}
+install -Dm0755 -t "$dest/usr/lib/bromigos/bin/" "$root"/homelab/bin/bromigos-{lab,homelab,setup-homelab,media,hw-salvage,business,fleet,owner-steps}
 install -Dm0644 -t "$lib/fleetsetup/" "$root"/homelab/lib/bromigos_homelab/fleetsetup/*.py
 install -d "$dest/usr/bin"
 ln -s ../lib/bromigos/bin/bromigos-lab "$dest/usr/bin/bromigos-lab"

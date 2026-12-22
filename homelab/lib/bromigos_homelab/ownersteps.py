@@ -1,0 +1,368 @@
+"""`bromigos owner-steps NAME`: a list of jobs in your lab that only its owner can do, one after another.
+
+Some jobs need the owner's own sign-in, such as making a key or changing who may publish. The lab
+repository keeps them as short lists (owner-steps/NAME.json). This command shows the list, signs you
+in once, and then for each step:
+
+  1. gets a fresh copy of the repository the step is in, at the newest merged commit;
+  2. does a dry run: what is there now and what would change. Nothing is changed;
+  3. asks you. Only after a yes does it make the change.
+
+A step that fails, or that you say no to, doesn't stop the others. At the end it says what is done,
+what isn't, and why. Run it again for what is left: a step that is already as wanted isn't asked again.
+Which commit each step ran, and how it ended, is in ~/.local/state/bromigos/owner-steps.log.
+Ctrl+C stops it at any point: the steps not done yet stay as they were.
+Without a terminal it only does the dry runs.
+
+    bromigos owner-steps NAME
+
+The repositories come from where the private overlay's repos.default or repos.<name> says, else
+GitHub (bromigos_homelab/managedrepos.py). When that can't be reached it stops: it never runs an
+old copy.
+
+It signs you in to Vault (`vault login`) and Google (`gcloud auth login`) only when a step needs it
+and you aren't signed in already.
+
+Exit status: 0 everything is done, 1 something isn't, 2 a wrong name or list, 3 the list couldn't be read.
+"""
+from __future__ import annotations
+
+import contextlib
+import json
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+import textwrap
+import threading
+import time
+
+from . import labgatewaykeys, labidentity, labvault, managedrepos
+
+OK, FAILED, BAD, MISSING = labvault.OK, labvault.FAILED, labvault.BAD, labvault.MISSING
+Stop = labvault.Stop
+NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
+SCRIPT = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]*(?:/[A-Za-z0-9_][A-Za-z0-9._-]*)*")
+ACCOUNT = re.compile(r"[A-Za-z0-9._%+][A-Za-z0-9._%+@-]{0,199}")
+SIGN_INS = {"vault": "Vault", "google": "Google"}
+STATES = {"done": "Done now", "already": "Already done", "not": "Not done"}
+ALREADY = "already as wanted"
+FRESH = 120   # seconds: a copy that was fetched longer ago than this wasn't fetched just now
+
+
+def say(words="", indent=0, hang=0):
+    pad = " " * indent
+    width = max(40, min(shutil.get_terminal_size().columns, 92))
+    print(textwrap.fill(words, width, initial_indent=pad, subsequent_indent=pad + " " * hang, break_long_words=False,
+                        break_on_hyphens=False) if words else "", flush=True)
+
+
+def log_path():
+    base = os.environ.get("XDG_STATE_HOME") or os.path.join(os.path.expanduser("~"), ".local", "state")
+    return os.path.join(base, "bromigos", "owner-steps.log")
+
+
+def log(words):
+    """One line in the log, for whoever looks into it later. A log that can't be written stops nothing."""
+    try:
+        os.makedirs(os.path.dirname(log_path()), exist_ok=True)
+        with open(log_path(), "a", encoding="utf-8") as handle:
+            handle.write(f"{time.strftime('%Y-%m-%dT%H:%M:%S%z')} {words}\n")
+    except OSError:
+        pass
+
+
+# ------------------------------------------------------------------ fresh copies
+
+def commit_of(folder):
+    """The commit a copy is at; Stop when it has moved or a tracked file was changed since it was made."""
+    code, head = managedrepos.git(["rev-parse", "HEAD"], cwd=folder)
+    changed, files = managedrepos.git(["status", "--porcelain", "--untracked-files=no"], cwd=folder)
+    if code or changed or not head:
+        raise Stop("its copy of the code couldn't be read")
+    if files:
+        raise Stop("its copy of the code was changed, so it isn't the merged code any more")
+    return head
+
+
+@contextlib.contextmanager
+def fresh_copy(repo, fetch=managedrepos.get):
+    """(folder, commit): the repository's merged default branch as its Git server has it now, in a folder made for
+    this and deleted after. bromigos's own copy (managedrepos) is only what it is made from, so a changed
+    file or a branch there is never used, and another command moving that copy doesn't move this one."""
+    try:
+        kept = fetch(repo, say=lambda _line: None)
+    except managedrepos.RepoError as error:
+        raise Stop(str(error)) from None
+    if time.time() - (managedrepos._fetched_at(kept) or 0) > FRESH:
+        raise Stop(f"the newest {repo} couldn't be fetched, and an old copy is never used")
+    branch = managedrepos._default_branch(kept, managedrepos.git)
+    code, commit = managedrepos.git(["rev-parse", "--verify", "--quiet", f"refs/remotes/origin/{branch}^{{commit}}"], cwd=kept)
+    if not branch or code or not commit:
+        raise Stop(f"{repo} has no merged branch to follow")
+    with tempfile.TemporaryDirectory(prefix="owner-steps-", dir=os.path.dirname(kept), ignore_cleanup_errors=True) as root:
+        folder = os.path.join(root, repo)
+        try:
+            if managedrepos.git(["worktree", "add", "--quiet", "--detach", folder, commit], cwd=kept)[0]:
+                raise Stop(f"couldn't make a fresh copy of {repo}")
+            if commit_of(folder) != commit:
+                raise Stop(f"the fresh copy of {repo} isn't at its merged commit")
+            yield folder, commit
+        finally:
+            managedrepos.git(["worktree", "remove", "--force", folder], cwd=kept)
+
+
+# ------------------------------------------------------------------ the list
+
+def read_list(folder, name):
+    """The steps of owner-steps/NAME.json in the lab repository."""
+    path = os.path.join("owner-steps", f"{name}.json")
+    try:
+        with open(os.path.join(folder, path), encoding="utf-8") as handle:
+            data = json.load(handle)
+    except FileNotFoundError:
+        raise Stop(f"the lab repository has no list called {name} ({path})", BAD) from None
+    except (OSError, ValueError) as error:
+        raise Stop(f"the lab repository's {path} couldn't be read ({type(error).__name__})", BAD) from None
+
+    def text(where, key):
+        value = where.get(key) if isinstance(where, dict) else None
+        if not isinstance(value, str) or not value.strip() or not value.isprintable():
+            raise Stop(f"the lab repository's {path} has no proper \"{key}\"", BAD)
+        return value.strip()
+
+    steps = data.get("steps") if isinstance(data, dict) else None
+    if not isinstance(steps, list) or not steps:
+        raise Stop(f"the lab repository's {path} lists no steps", BAD)
+    found = {"title": text(data, "title"), "account": str(data.get("google_account") or ""), "steps": []}
+    for step in steps:
+        one = {key: text(step, key) for key in ("title", "why", "repo", "script")}
+        one["needs"] = step.get("needs") or []
+        if not managedrepos.NAME.fullmatch(one["repo"]) or not SCRIPT.fullmatch(one["script"]):
+            raise Stop(f"the lab repository's {path}: \"{one['title']}\" names no script in a repository", BAD)
+        if not isinstance(one["needs"], list) or any(need not in SIGN_INS for need in one["needs"]):
+            raise Stop(f"the lab repository's {path}: \"{one['title']}\" needs a sign-in this doesn't know", BAD)
+        found["steps"].append(one)
+    if found["account"] and not ACCOUNT.fullmatch(found["account"]):
+        raise Stop(f"the lab repository's {path}: its google_account isn't one", BAD)
+    return found
+
+
+# ------------------------------------------------------------------ sign-ins
+
+def vault_signed_in():
+    try:
+        token = labidentity.vault_token()
+    except Stop:
+        return False
+    return labidentity.vault_call(labidentity.vault_addr(), token, "GET", "/v1/auth/token/lookup-self")[0] == 200
+
+
+def vault_login():
+    """`vault login` on this terminal; -no-print, since it would show the token."""
+    os.environ.pop("VAULT_TOKEN", None)   # an expired one there would win over the new sign-in
+    return subprocess.run(["vault", "login", "-no-print"]).returncode == 0
+
+
+def sign_in(need, account, tty):
+    """One sign-in, asked for only when it isn't there. Stop when it can't be had."""
+    tool = {"vault": "vault", "google": "gcloud"}[need]
+    if not shutil.which(tool):
+        raise Stop(f"{tool} isn't installed on this computer")
+    if need == "vault":
+        # the steps' own vault calls go where this one goes
+        os.environ["VAULT_ADDR"] = labidentity.vault_addr()
+        ca = os.path.join(os.path.expanduser("~"), ".config/homelab/homelab-ca.crt")
+        if not os.environ.get("VAULT_CACERT") and os.path.isfile(ca):
+            os.environ["VAULT_CACERT"] = ca
+        there, login = vault_signed_in, vault_login
+    else:
+        there, login = (lambda: labidentity.gcloud_signed_in(account)), (lambda: labidentity.gcloud_login(account))
+    if there():
+        return
+    if not tty:
+        raise Stop(f"you aren't signed in to {SIGN_INS[need]}, and this isn't a terminal to do it on")
+    say(f"{SIGN_INS[need]}: please sign in" + (f" as {account}." if need == "google" and account else "."), 2)
+    if not login() or not there():
+        raise Stop(f"the {SIGN_INS[need]} sign-in didn't finish")
+
+
+# ------------------------------------------------------------------ one step
+
+def dry_run(script, folder):
+    """(exit code, its lines), each shown as it comes. It can't ask: its input is closed."""
+    lines = []
+    with subprocess.Popen([script], cwd=folder, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                          stderr=subprocess.STDOUT, text=True, errors="replace") as process:
+        for line in process.stdout:
+            line = labgatewaykeys.hide(line.rstrip())
+            print(("    " + line).rstrip(), flush=True)
+            if line.strip():
+                lines.append(line.strip())
+    return process.returncode, lines
+
+
+def apply(script, folder):
+    """(exit code, the last line it said on stderr, whether Ctrl+C was pressed). The terminal is the step's
+    own. Only its stderr passes through here, byte by byte as it comes, to repeat its reason at the end.
+    Ctrl+C reaches the step, which ends as it sees fit; this waits for it, so no change is left half told."""
+    process, said, stopped = subprocess.Popen([script, "--apply"], cwd=folder, stderr=subprocess.PIPE), b"", False
+
+    def pass_on():
+        nonlocal said
+        while chunk := os.read(process.stderr.fileno(), 65536):
+            said = (said + chunk)[-4000:]
+            sys.stderr.buffer.write(chunk)
+            sys.stderr.buffer.flush()
+    through = threading.Thread(target=pass_on, daemon=True)
+    through.start()
+    while True:
+        try:
+            code = process.wait()
+            through.join(2)   # not for ever: something it left running may hold its stderr
+            break
+        except KeyboardInterrupt:
+            stopped = True
+    lines = [line.strip() for line in said.decode(errors="replace").splitlines() if line.strip()]
+    return code, reason(lines), stopped
+
+
+def reason(lines):
+    """A step's last line, to repeat in a sentence."""
+    last = "".join(c for c in lines[-1] if c.isprintable()) if lines else ""
+    return labgatewaykeys.hide(last)[:300].rstrip(". ")
+
+
+def ask(question):
+    try:
+        return input(question).strip().lower() in ("y", "yes")
+    except EOFError:
+        print()
+        return False
+
+
+def do_step(step, tty, fetch):
+    """("done" | "already" | "not", why not, whether you pressed Ctrl+C)."""
+    with fresh_copy(step["repo"], fetch) as (folder, commit):
+        script = os.path.join(folder, step["script"])
+        if not os.path.isfile(script) or not os.access(script, os.X_OK):
+            return "not", "not ready yet: its script isn't merged", False
+        log(f"{step['title']}: {step['repo']} {step['script']} at commit {commit}")
+        say(f"Running the approved version from {step['repo']}. What it would do:", 2)
+        print()
+        code, lines = dry_run(script, folder)
+        print()
+        if code:
+            return "not", "its check failed" + (f": {reason(lines)}" if lines else ""), False
+        if any(line.lower().startswith(ALREADY) for line in lines):
+            say("Nothing to do here.", 2)
+            return "already", "", False
+        if commit_of(folder) != commit:
+            raise Stop("its copy of the code moved to another commit")
+        if not tty:
+            return "not", "only checked: run this in a terminal to do it", False
+        if not ask("  Do this now? [y/N] "):
+            return "not", "you said no", False
+        print()
+        code, last, stopped = apply(script, folder)
+        print()
+        if code:
+            return "not", "you stopped it" if stopped else f"it failed: {last}" if last else "it failed, and its own words are above", stopped
+        say("Done.", 2)
+        return "done", "", stopped
+
+
+# ------------------------------------------------------------------ the whole list
+
+def run(name, fetch=managedrepos.get, tty=None):
+    tty = (sys.stdin.isatty() and sys.stdout.isatty()) if tty is None else tty
+    say("Getting the newest list from your lab's repository.")
+    with fresh_copy("homelab", fetch) as (folder, _commit):
+        plan = read_list(folder, name)
+    steps = plan["steps"]
+    print()
+    say(plan["title"])
+    print()
+    say(f"{len(steps)} step{'' if len(steps) == 1 else 's'}. Each one first shows what it would change, then asks you. "
+        "Nothing changes without your yes. Ctrl+C stops at any point, and the steps not done yet stay as they are.")
+    for number, step in enumerate(steps, 1):
+        print()
+        say(f"{number}. {step['title']}", 2, 3)
+        say(step["why"], 5)
+
+    refused, stopped = {}, False
+    needs = [need for need in SIGN_INS if any(need in step["needs"] for step in steps)]
+    if needs:
+        print()
+        say("Signing in first, so nothing asks for it later.")
+        for need in needs:
+            try:
+                sign_in(need, plan["account"], tty)
+                say(f"{SIGN_INS[need]}: signed in.", 2)
+            except Stop as stop:
+                refused[need] = stop.words
+                say(f"{SIGN_INS[need]}: {stop.words}.", 2)
+            except KeyboardInterrupt:
+                refused[need], stopped = f"you stopped the {SIGN_INS[need]} sign-in", True
+                break
+
+    results = []
+    for number, step in enumerate(steps, 1):
+        if stopped:
+            results.append(("not", "not started"))
+            continue
+        print()
+        say(f"Step {number} of {len(steps)}: {step['title']}")
+        without = [refused[need] for need in step["needs"] if need in refused]
+        try:
+            state, why = ("not", without[0]) if without else ("", "")
+            if not state:
+                state, why, stopped = do_step(step, tty, fetch)
+        except Stop as stop:
+            state, why = "not", stop.words
+        except OSError as error:
+            state, why = "not", f"it couldn't be started ({error.strerror or type(error).__name__})"
+        except KeyboardInterrupt:
+            print()
+            state, why, stopped = "not", "you stopped it", True
+        if state == "not":
+            say(f"Not done. {why[:1].upper()}{why[1:]}.", 2)
+        results.append((state, why))
+        log(f"{step['title']}: {STATES[state]}{f' ({why})' if why else ''}")
+
+    print()
+    say("The result")
+    for state, words in STATES.items():
+        those = [(n, step, why) for n, (step, (is_, why)) in enumerate(zip(steps, results), 1) if is_ == state]
+        if those:
+            print()
+            say(f"{words}:", 2)
+        for number, step, why in those:
+            say(f"{number}. {step['title']}" + (f" ({why})" if why else ""), 4, 3)
+    print()
+    say(f"The details are in {log_path().replace(os.path.expanduser('~'), '~', 1)}")
+    if any(state == "not" for state, _ in results):
+        say(f"To go on with what is left, type: bromigos owner-steps {shlex.quote(name)}")
+        return FAILED
+    say("Everything on the list is done.")
+    return OK
+
+
+def main(argv):
+    if not argv or argv[0] in ("-h", "--help", "help"):
+        print(__doc__.strip())
+        return OK if argv else BAD
+    if len(argv) != 1 or not NAME.fullmatch(argv[0]):
+        print("bromigos owner-steps: give it one list's name: bromigos owner-steps NAME", file=sys.stderr)
+        return BAD
+    try:
+        return run(argv[0])
+    except Stop as stop:
+        print(f"bromigos owner-steps: {stop.words}", file=sys.stderr)
+        return stop.code
+    except KeyboardInterrupt:
+        print("\nbromigos owner-steps: you stopped it; nothing was changed", file=sys.stderr)
+        return FAILED
