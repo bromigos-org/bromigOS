@@ -533,6 +533,35 @@ class GhostRunner:
         self.sock.call("steer", {"session": rec["ghost_session"], "kind": "stop"})
 
 
+# Every signal this host sends goes through signal_group (21 Dec 2026: an unguarded os.killpg(1, SIGKILL) in a test was
+# kill(-1): every process the owner had; a "stop what's in my cgroup" run in a terminal stopped the terminal).
+KILLPG, GETPGID, GETPGRP = os.killpg, os.getpgid, os.getpgrp
+
+
+def signal_group(pid, pid_start, sig, killpg=None, getpgid=None, getpgrp=None, proc_start=None):
+    """Signal the process group a builder leads, and nothing else: True if sent. Refused (False) for a pid of 1 or less,
+    this process or its own group, a process that isn't the one started (`pid_start`, its start time, must match; None
+    never does), or one that doesn't lead its own group (a builder is started with a session of its own)."""
+    killpg = killpg or KILLPG
+    getpgid = getpgid or GETPGID
+    getpgrp = getpgrp or GETPGRP
+    proc_start = proc_start or _proc_start
+    if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 1 or pid == os.getpid():
+        return False
+    try:
+        if pid == getpgrp() or getpgid(pid) != pid:
+            return False
+    except OSError:
+        return False
+    if pid_start is None or proc_start(pid) != pid_start:
+        return False
+    try:
+        killpg(pid, sig)
+    except OSError:
+        return False
+    return True
+
+
 def _proc_start(pid):
     """The process's start time in clock ticks (/proc/<pid>/stat field 22), or None when it is gone (or a
     zombie, which this host reaps when it is its own child)."""
@@ -565,6 +594,35 @@ def _cgroup_of(pid):
     except OSError:
         return None
     return ""
+
+
+def _cgroup_procs(place):
+    """The pids in a cgroup (v2), by its path as /proc/<pid>/cgroup gives it."""
+    try:
+        with open(os.path.join("/sys/fs/cgroup", place.lstrip("/"), "cgroup.procs"), encoding="utf-8") as f:
+            return [int(row) for row in f.read().split()]
+    except (OSError, ValueError):
+        return []
+
+
+SHELL_SCRIPT = 'out="$1"; shift; "$@"; echo $? > "$out"'
+
+
+def _cmdline(pid):
+    """A process's command line as a list, or [] when it is gone or unreadable."""
+    try:
+        with open(f"/proc/{int(pid)}/cmdline", "rb") as f:
+            return [part.decode("utf-8", "replace") for part in f.read().split(b"\0") if part]
+    except (OSError, ValueError):
+        return []
+
+
+def is_shell_builder(argv, log_dir):
+    """Whether a command line is this host's shell-builder launcher: `sh -c <SHELL_SCRIPT> sh <log_dir>/bld_….exit …`."""
+    if not log_dir or len(argv) < 5 or argv[:3] != ["sh", "-c", SHELL_SCRIPT] or argv[3] != "sh":
+        return False
+    done = argv[4]
+    return os.path.isabs(done) and os.path.dirname(done) == os.path.abspath(log_dir) and bool(re.fullmatch(r"bld_[0-9a-z]{26}\.exit", os.path.basename(done)))
 
 
 def has_user_manager(environ=os.environ):
@@ -601,7 +659,7 @@ class ShellRunner:
         done = os.path.join(self.log_dir, f"{rec['builder_id']}.exit")
         argv = shlex.split(self.ghost) + ["run", "--auto", "--agent", self.job, "--title", line(f"Builder: {rec['card']}", 120), text]
         # The exit status lands in a file of its own, so the follow loop can tell a finished run from a failed one.
-        script = 'out="$1"; shift; "$@"; echo $? > "$out"'
+        script = SHELL_SCRIPT
         try:
             fd = os.open(os.path.basename(log), os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600, dir_fd=at)
         finally:
@@ -615,11 +673,12 @@ class ShellRunner:
         with os.fdopen(fd, "ab") as out:
             proc = self.popen(command, cwd=rec["worktree"], stdin=subprocess.DEVNULL,
                               stdout=out, stderr=subprocess.STDOUT, start_new_session=True, env=env)
+        started = _proc_start(proc.pid)
         if scoped:
-            self._into_scope(proc.pid, unit)
-        return {"runner": "shell", "pid": proc.pid, "pid_start": _proc_start(proc.pid), "log": log, "exit_file": done}
+            self._into_scope(proc.pid, unit, started)
+        return {"runner": "shell", "pid": proc.pid, "pid_start": started, "log": log, "exit_file": done}
 
-    def _into_scope(self, pid, unit, within=SCOPE_WAIT_S):
+    def _into_scope(self, pid, unit, pid_start, within=SCOPE_WAIT_S, signal_=None):
         """Until the job is in its own scope (systemd-run moves itself there, then execs the job), so it is never in
         the host's cgroup when the host is registered as having started it; a restart can't take it along. A job that
         ended already, or a scope that never came: said, never waited on for ever."""
@@ -629,11 +688,9 @@ class ShellRunner:
             if where is None or where.endswith("/" + unit):
                 return
             self.sleep(0.02)
-        # Never a builder running that the registry doesn't know: the launcher goes before the refusal is said.
-        try:
-            os.killpg(pid, signal.SIGKILL)
-        except OSError:
-            pass
+        # Never a builder running that the registry doesn't know: the launcher goes before the refusal is said, through
+        # signal_group alone (the one it started, by its start time; never pid 1 or this host's own group).
+        (signal_ or signal_group)(pid, pid_start, signal.SIGKILL)
         raise BuilderError(f"the builder's scope {unit} didn't come within {within} s; its launcher was stopped")
 
     def _alive(self, rec):
@@ -661,10 +718,10 @@ class ShellRunner:
     def stop(self, rec):
         if not self._alive(rec):
             return
-        try:
-            os.killpg(int(rec["pid"]), signal.SIGTERM)       # its own session: the group it leads, nothing else
-        except ProcessLookupError:
-            pass
+        # its own session: the group it leads, nothing else, and only the one this host started (its start time)
+        if not signal_group(rec.get("pid"), rec.get("pid_start"), signal.SIGTERM) and self._alive(rec):
+            raise BuilderError("that builder's process can't be shown to be the one this host started, so it wasn't signalled; "
+                               "stop it by hand")
 
 
 # ------------------------------------------------------------------ git and GitHub, as the builders
@@ -1132,6 +1189,34 @@ class Host:
         """Seconds before the next pass: 2, or while no asks can be read, twice as long each time up to BACKOFF_MAX_S."""
         return 2 if not self.failing else min(BACKOFF_MAX_S, 2 * 2 ** min(self.failing, 16))
 
+    def end_strays(self, procs_of=None, own=None, cgroup_of=None, signal_=None, cmdline_of=None):
+        """At start, as the systemd unit only: a builder an older host launched and never registered (stopped in between,
+        before builders had scopes of their own) is stopped, and the store offers its ask again (taken, never answered),
+        so it starts once, tracked. Builders in the registry are left running and followed.
+
+        Only when this host's own cgroup is bromigos-builders-host.service: run by hand in a terminal, it touches nothing
+        (21 Dec 2026: run elsewhere, it stopped the terminal it was in). And only a process that is positively one of
+        this host's shell builders: the launcher's own command line, writing its exit file into this host's log folder,
+        leading its own group. Returns the pids signalled."""
+        procs_of = procs_of or _cgroup_procs
+        cgroup_of = cgroup_of or _cgroup_of
+        cmdline_of = cmdline_of or _cmdline
+        own = own if own is not None else os.getpid()
+        place = cgroup_of(own)
+        if not place or place.rsplit("/", 1)[-1] != UNIT_NAME:
+            return []
+        known = {rec.get("pid") for rec in self.registry.open() if rec.get("pid")}
+        logs = getattr(self.shell, "log_dir", None)
+        ended = []
+        for pid in procs_of(place):
+            if pid == own or pid in known or not is_shell_builder(cmdline_of(pid), logs):
+                continue
+            if (signal_ or signal_group)(pid, _proc_start(pid), signal.SIGTERM):
+                ended.append(pid)
+        if ended:
+            self.log(f"stopped {len(ended)} builder launcher(s) an older host started and never registered; their asks come again")
+        return ended
+
     def run(self, sleep=None, signals=signal):
         """Ticks until it is asked to stop. A stop (SIGTERM: systemd's restart, an upgrade's) lets the tick under way
         finish first, so a builder it started is in the registry before the host goes, and the next host follows it;
@@ -1139,6 +1224,7 @@ class Host:
         the host TimeoutStopSec for that one ask)."""
         stop = self._stop = threading.Event()
         signals.signal(signals.SIGTERM, lambda *_: stop.set())
+        self.end_strays()
         wait = sleep or stop.wait
         while not stop.is_set():
             self.tick(wait=min(ASK_WAIT_S, int(self.cfg.get("poll_s") or 20)))
