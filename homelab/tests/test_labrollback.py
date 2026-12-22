@@ -46,7 +46,8 @@ class Cluster:
     def get(self, kind, *args):
         self.log.append(("get", kind))
         other = {"metadata": {"annotations": {R.REVISION: "99"}, "ownerReferences": [{"uid": "u2"}]}, "spec": {"template": template("other:1")}}
-        return copy.deepcopy({"applications.argoproj.io": {"items": [self.app]}, "deployment": self.deployment, "replicasets": {"items": [*self.sets, other]}}[kind])
+        return copy.deepcopy({"applications.argoproj.io": {"items": [self.app]}, "deployment": self.deployment, "replicasets": {"items": [*self.sets, other]},
+                              "configmap": self.config}[kind])
 
     def patch(self, kind, name, namespace, operations):
         self.log.append(("patch", kind, name, namespace))
@@ -131,6 +132,19 @@ class Rollback(unittest.TestCase):
             with self.subTest(text):
                 c = Cluster(template("queue:1", **{R.CONFIG: text}), NEW)
                 self.assertEqual((ask(c, "queue", "--apply")[0], c.patches), (R.FAILED, []))
+
+    def test_a_key_that_no_version_carries_would_be_lost_and_is_refused(self):
+        c = Cluster(OLD, NEW)
+        c.config["data"]["by hand"] = "x"
+        for argv in ((), ("--apply",)):
+            code, said = ask(c, "queue", *argv)
+            self.assertEqual((code, c.patches), (R.FAILED, []))
+            self.assertIn("queue/by hand would be deleted", said)
+        for today in (template("queue:2"), template("queue:2", **{R.CONFIG: "{"})):
+            c = Cluster(OLD, today)
+            self.assertEqual((ask(c, "queue", "--apply")[0], c.patches), (R.FAILED, []), "nothing says that `new` is today's own")
+            del c.config["data"]["new"]
+            self.assertEqual(ask(c, "queue", "--apply")[0], R.OK)
 
     def test_a_version_that_does_not_start_is_said_and_stays_held(self):
         c = Cluster(OLD, NEW, starts=False)

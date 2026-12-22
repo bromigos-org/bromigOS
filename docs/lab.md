@@ -1499,7 +1499,9 @@ another from the list. The list is the Deployment's own ReplicaSets, normally th
 **Settings.** A ConfigMap isn't part of a version in Kubernetes, so only the program goes back
 unless the app keeps its settings with each version. An app does that with an annotation on
 its pod template: `bromigos.org/config`, holding
-`{"CONFIGMAP": {"KEY": "TEXT"}}` as JSON. Never put a secret there.
+`{"CONFIGMAP": {"KEY": "TEXT"}}` as JSON. It must hold every key of that ConfigMap, because the
+command puts the ConfigMap back whole. If a key would be lost that neither today's version nor
+the earlier one carries, the command names it and changes nothing. Never put a secret there.
 
 **Hand it back.** Until `--resume --apply`, no update reaches the app. `bromigos lab doctor`
 lists every app that Argo CD leaves alone. Database changes that a newer version made aren't

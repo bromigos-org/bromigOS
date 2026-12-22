@@ -17,7 +17,9 @@ the app; `bromigos lab doctor` says so.
 
 Which versions there are, comes from the Deployment's own ReplicaSets (ten, unless the app says
 otherwise). A pod template may carry its settings in the annotation `bromigos.org/config`, as JSON:
-{"CONFIGMAP": {"KEY": "TEXT"}}. Without it only the program goes back, and the settings stay today's.
+{"CONFIGMAP": {"KEY": "TEXT"}}, with every key of that ConfigMap: it is put back whole. One with a
+key that neither today's version nor the earlier one carries is refused, since that key would be
+lost. Without the annotation only the program goes back, and the settings stay today's.
 
     bromigos lab rollback APP [--to N] [--apply] [--deployment NAME] [--kubeconfig PATH]
     bromigos lab rollback APP --resume [--apply] [--kubeconfig PATH]
@@ -154,6 +156,16 @@ def application(cluster, name):
     return apps[0]
 
 
+def lost(cluster, namespace, config, today):
+    """The keys, as CONFIGMAP/KEY, that putting `config` back would delete although neither version says they are its own."""
+    try:
+        now = settings(today) or {}
+    except Stop:
+        now = {}
+    return sorted(f"{name}/{key}" for name, data in config.items()
+                  for key in cluster.get("configmap", name, "-n", namespace).get("data") or {} if key not in data and key not in now.get(name, {}))
+
+
 def look(cluster, app, wanted=""):
     """The application, its Deployment, and the versions of it, newest first."""
     found = application(cluster, app)
@@ -216,6 +228,10 @@ def back(cluster, opts, clock=time.monotonic, sleep=time.sleep):
         raise Stop("that is today's version" if opts["to"] == today and today else "the cluster has no such version to go back to")
     template = template_of(chosen)
     config = settings(template)
+    gone = lost(cluster, namespace, config or {}, deployment["spec"]["template"])
+    if gone:
+        raise Stop(f"that version doesn't carry all of its settings: {', '.join(gone[:10])} would be deleted. Nothing was changed. Every key belongs in "
+                   f"the app's {CONFIG} annotation, or choose a version without one (--to)", FAILED)
     if _images(template) == _images(deployment["spec"]["template"]):
         say(f"version {_number(chosen)} is the same program as today's; only its settings may differ")
     say(f"it would go back to version {_number(chosen)}" + (f", with its settings ({', '.join(config)})" if config else "; its settings aren't kept, so they stay today's"))
