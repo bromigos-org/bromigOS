@@ -270,6 +270,13 @@ class Stable(unittest.TestCase):
                 {**iso("schedule", "failure", "2026-12-22T00:30:00Z"), "run_started_at": "2026-12-23T04:50:00Z", "run_attempt": 2}]
         self.assertIn("without its ISO", schedule.iso_red(runs, jobs_of, media),
                       "the run that last uploaded half an ISO stands, whatever a later finish-only re-run of a green one did")
+        kinds["2026-12-23T07:00:00Z"] = by_hand_off
+        self.assertIn("without its ISO", schedule.iso_red([iso("schedule", "success", "2026-12-22T11:00:00Z"),
+                                                            iso("schedule", "success", "2026-12-23T07:00:00Z")], jobs_of, media),
+                      "a scheduled run always publishes: one that skipped publishing is a broken path, not a skip")
+        self.assertEqual(schedule.iso_red([iso("schedule", "success", "2026-12-22T11:00:00Z"),
+                                           iso("workflow_dispatch", "success", "2026-12-23T07:00:00Z")], jobs_of, media), "",
+                         "a by-hand build with publish off is passed over")
         missing = [{"name": "ISO (profile)", "steps": [{"name": "Sign and publish", "conclusion": "success"}]}, {"name": "ISO (fieldkit)", "steps": []}]
         self.assertIn("without its ISO", schedule.iso_red([iso("schedule", "success", "2026-12-22T13:00:00Z")], lambda run: missing))
         self.assertIn("lately", schedule.iso_red([iso("push", "success")], jobs_of))

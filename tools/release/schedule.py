@@ -361,7 +361,10 @@ def iso_run_verdict(run, jobs, media=None):
     if any(c not in ("", "skipped", "success") for c in imports):
         return "red"  # an import that started and didn't finish may have left part of a release's ISO
     ever = published_steps(jobs)
-    if all(c in ("", "skipped") for c in ever) and run.get("conclusion") in ("success", "cancelled"):
+    # only a by-hand run may publish nothing on purpose (publish off), or any run cancelled before it
+    # published: a scheduled run always publishes, so one that finished without publishing is broken
+    if all(c in ("", "skipped") for c in ever) and (run.get("conclusion") == "cancelled"
+                                                     or (run.get("conclusion") == "success" and run.get("event") == "workflow_dispatch")):
         return "skip"
     newest: dict = {}
     for job in jobs:
