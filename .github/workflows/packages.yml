@@ -187,7 +187,9 @@ jobs:
     permissions:
       contents: read
       id-token: write   # pkgs.bromigos.org's short-lived credentials (.github/actions/pkgs-credentials)
-    if: github.event_name != 'pull_request'
+    # main or a release tag (checked below) only: a run by hand on a branch would run that branch's scripts with the
+    # keys (docs/release.md, "Guard rails"; tools/release/test_workflow_keys.py)
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
     # The repo variable CI_RUNNER_PACKAGES names a self-hosted amd64 runner
     # that can reach the private bucket. The job's container runs in that runner's
     # Docker daemon, so it needs one sized for builds. Without the variable (or with
@@ -203,6 +205,9 @@ jobs:
       volumes: ${{ github.event.repository.private && !inputs.hosted && vars.CI_RUNNER_PACKAGES && fromJSON('["/ci-cache:/ci-cache"]') || fromJSON('[]') }}
     timeout-minutes: 60
     steps:
+      - name: Main's scripts or a release tag's only
+        # `if:` above ignores capitals, and a branch may be called Main
+        run: 'case "$GITHUB_REF" in refs/heads/main|refs/tags/v*) ;; *) exit 1 ;; esac'
       # git first, so actions/checkout makes a real clone (pkgver() reads history).
       - name: git
         run: pacman -Syu --noconfirm --needed git >/dev/null
@@ -217,8 +222,8 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/')
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          git fetch -q origin main
-          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+          git fetch -q origin refs/heads/main      # a tag called main, or origin/main, would come first
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" FETCH_HEAD; then
             echo "::error::$GITHUB_REF_NAME ($GITHUB_SHA) isn't on main: nothing is published from it"
             exit 1
           fi
