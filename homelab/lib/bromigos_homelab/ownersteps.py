@@ -316,7 +316,10 @@ def apply(step, script, folder):
 def reason(lines):
     """A step's last line, to repeat in a sentence. Never cut inside it unsaid: "Don't delete it" once ended in "Do"."""
     last = "".join(c for c in lines[-1] if c.isprintable()).strip() if lines else ""
-    return textwrap.shorten(labgatewaykeys.hide(last), 1000, placeholder=" ... (the rest is above)").rstrip(". ")
+    last = labgatewaykeys.hide(last)
+    if len(last) > 1000:
+        return last[:1000].rsplit(" ", 1)[0] + " ... (the rest is above)"
+    return last.rstrip(". ")
 
 
 def ask(question):

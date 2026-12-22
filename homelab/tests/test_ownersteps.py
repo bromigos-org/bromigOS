@@ -236,13 +236,15 @@ To go on with what is left, type: bromigos owner-steps first
     def test_a_long_reason_is_repeated_whole_and_a_cut_is_said(self):
         long = "The door is stuck. " + "It says why at length. " * 20 + "Don't delete the file"
         self.step("door", apply=f'echo "{long}" >&2; exit 1')
-        self.step("wall", apply=f'echo "{"word " * 400}" >&2; exit 1')
+        self.step("wall", apply=f'echo "{"read-only " * 200}" >&2; exit 1')
+        self.step("shed", apply='echo "It is in a  b." >&2; exit 1')
         self.merge()
-        status, screen = self.run_it("y\ny\n")
+        status, screen = self.run_it("y\ny\ny\n")
         self.assertEqual(status, 1, screen)
+        self.assertIn("Make the shed (it failed: It is in a  b)", screen)   # a name stays as it is
         words = " ".join(screen.split("The result")[1].split())
         self.assertIn(f"Make the door (it failed: {long})", words)
-        self.assertIn("word word ... (the rest is above))", words)
+        self.assertIn("read-only read-only ... (the rest is above))", words)
 
     def test_a_failure_with_nothing_on_stderr_and_a_key_in_the_reason(self):
         self.step("lamp", apply='echo "said on stdout"; exit 1')
