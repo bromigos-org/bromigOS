@@ -388,11 +388,12 @@ To go on with what is left, type: bromigos owner-steps first
 
     def test_google_calls_are_made_as_the_account_that_signed_in(self):
         self.step("roof", needs=["google"], apply='[ "$CLOUDSDK_CORE_ACCOUNT" = owner@example.com ] && '
-                                               '[ -z "$CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT" ] || exit 1')
+                                               '! env | grep -q CLOUDSDK_AUTH_ || exit 1')
         self.merge()
         self.write("home/google", "")   # signed in already, maybe not as the active account
         self.write("home/.local", "")        # and nowhere to write the log
-        status, screen = self.run_it("y\n", CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT="robot@example.com")
+        status, screen = self.run_it("y\n", CLOUDSDK_AUTH_ACCESS_TOKEN="stale",
+                                     CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT="robot@example.com")
         self.assertEqual((status, self.logins()), (0, []), screen)
         self.assertNotIn("The details are in", screen)
 

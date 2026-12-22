@@ -210,9 +210,9 @@ def sign_in(need, account, tty):
             os.environ["VAULT_CACERT"] = ca
         there, login = vault_signed_in, vault_login
     else:
-        # one set for something else would make every call as another account
-        for other in ("IMPERSONATE_SERVICE_ACCOUNT", "CREDENTIAL_FILE_OVERRIDE", "ACCESS_TOKEN_FILE"):
-            os.environ.pop(f"CLOUDSDK_AUTH_{other}", None)
+        # a token, a key file or another identity set there for something else would win over the account
+        for other in [name for name in os.environ if name.startswith("CLOUDSDK_AUTH_")]:
+            os.environ.pop(other)
         there, login = (lambda: labidentity.gcloud_signed_in(account)), (lambda: labidentity.gcloud_login(account))
     if there():
         return use(need, account)
