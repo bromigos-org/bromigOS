@@ -5,6 +5,7 @@ repository as GitHub. And VECTOR's MCP tools for them, each answer held to its o
     PYTHONPATH=lib python -m unittest discover -s tests/ghosts -p test_builders.py
 """
 import base64
+import hashlib
 import json
 import os
 import pathlib
@@ -945,10 +946,21 @@ class SignedAsSent(Base):
                     self.check(name, {**args, **({"kind": "engine"} if name == "start_builder" else {})}, through_act)
 
     def test_without_a_signature_the_key_is_kept_as_before(self):
-        self.st.requests.clear()
-        self.call("stop_builder", {"company": "example-co", "builder": "bld_" + "0" * 25 + "1", "key": "build/2026-12-21/98f698bf60e6"})
-        [sent] = [r[4] for r in self.st.requests if r[0] == "POST"]
-        self.assertRegex(sent["key"], r"^[0-9a-f]{32}$", "the usual idempotency key")
+        given = "build/2026-12-21/98f698bf60e6"
+        before = hashlib.sha256(json.dumps(["stop_builder", given], sort_keys=True, default=str).encode()).hexdigest()[:32]
+        for _ in range(2):
+            self.st.requests.clear()
+            self.call("stop_builder", {"company": "example-co", "builder": "bld_" + "0" * 25 + "1", "key": given})
+            [sent] = [r[4] for r in self.st.requests if r[0] == "POST"]
+            self.assertEqual(sent["key"], before, "the same idempotency key as before, every time")
+
+    def test_a_signed_key_of_another_shape_is_refused_before_any_call(self):
+        for bad in ("short", "has space in it", "x" * 121, "ünïcode-key-0001"):
+            self.st.requests.clear()
+            args = {"company": "example-co", "builder": "bld_" + "0" * 25 + "1", "key": bad}
+            failed, got = self.tools().call("stop_builder", {**args, "owner_proof": self.proof("example-co", "stop", args)})
+            self.assertTrue(failed, bad)
+            self.assertEqual(self.st.requests, [], "nothing was sent")
 
 
 class NoRedirectWithAProof(unittest.TestCase):

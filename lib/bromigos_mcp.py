@@ -1369,10 +1369,17 @@ class Tools:
         return hashlib.sha256(raw.encode()).hexdigest()[:32]
 
     def _ask_key(self, tool, arguments, given, owner_proof):
-        """A builder ask's key. With ghost's signature, exactly the key it signed (the caller's own, which the schema
-        already holds to the store's shape): ghost signs the call as it is sent, so the key may not be changed on the
-        way. Otherwise the usual idempotency key (`_key`)."""
-        if owner_proof is not _ABSENT and isinstance(given, str) and given:
+        """A builder ask's key. With ghost's signature, exactly the key it signed, which must have the store's own key
+        shape (KEY): ghost signs the call as it is sent, so the key may not be changed on the way. Otherwise the usual
+        idempotency key (`_key`), as before.
+
+        Retries: the store dedupes an ask by who asked and its key. A signed ask is the owner's ghost's (`ghost-owner`)
+        and an unsigned one VECTOR's, so the same key signed and unsigned are two asks; the store refuses an unsigned one
+        on its own (`asker_not_named`). The same signed key again is the same ask; for another op it is refused
+        (`409 conflict`): ghost gives every call a key of its own."""
+        if owner_proof is not _ABSENT and given is not None:
+            if not isinstance(given, str) or not re.fullmatch(KEY["pattern"].strip("^$"), given):
+                raise Refused("key: with ghost's signature, the key as ghost signed it: 8 to 120 letters, digits and . _ : / -")
             return given
         return self._key(tool, arguments, given)
 
