@@ -45,10 +45,15 @@ def collection(path: str) -> list[Json]:
     return value
 
 
+def _count(value) -> bool:
+    """A count as GitHub gives one: a whole number, never a boolean or a float."""
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+
+
 def rows(document: Document, field: str) -> list[Document]:
     values = document.get(field)
     if (not isinstance(values, list) or any(not isinstance(row, dict) for row in values)
-            or len(values) > 100 or document.get('total_count', len(values)) != len(values)):
+            or len(values) > 100 or not _count(document.get('total_count')) or document['total_count'] != len(values)):
         raise SetupError('GitHub returned an incomplete repository settings inventory.')
     return values
 
@@ -92,7 +97,7 @@ def _all_environments(repository: str) -> list[Document]:
         listed = document(f'repos/{repository}/environments?per_page=100&page={page}')
         values, total = listed.get('environments'), listed.get('total_count')
         if (not isinstance(values, list) or any(not isinstance(row, dict) or not isinstance(row.get('name'), str) or not row['name'] for row in values)
-                or len(values) > 100 or not isinstance(total, int)):
+                or len(values) > 100 or not _count(total)):
             raise SetupError('GitHub returned an incomplete repository settings inventory.')
         if first_total is None:
             first_total = total

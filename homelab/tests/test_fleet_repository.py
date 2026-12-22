@@ -312,3 +312,24 @@ def test_an_environment_without_a_name_is_never_judged(prepared, monkeypatch):
     with pytest.raises(SetupError):
         repositoryapi.create_environments('example-org/agents', 'main')
     assert writes == []
+
+
+@pytest.mark.parametrize('count', [True, False, 1.0, None, -1])
+def test_a_count_that_is_not_a_whole_number_is_never_judged(prepared, monkeypatch, count):
+    from bromigos_homelab.fleetsetup import repositoryapi
+    writes = []
+
+    def document(path, method='GET', payload=None):
+        if method != 'GET':
+            writes.append(path)
+        if '/deployment-branch-policies' in path:
+            return {'branch_policies': [{'name': 'main', 'type': 'branch'}], **({} if count is None else {'total_count': count})}
+        if path.endswith('/environments/agents-write') or path.endswith('/environments/agents'):
+            return {'name': path.rsplit('/', 1)[1], 'deployment_branch_policy': {'protected_branches': False, 'custom_branch_policies': True}}
+        return {'environments': [], **({} if count is None else {'total_count': count})}
+    monkeypatch.setattr(repositoryapi, 'document', document)
+    with pytest.raises(SetupError):
+        repositoryapi.require_environment('example-org/agents', 'main', 'agents-write')
+    with pytest.raises(SetupError):
+        repositoryapi.create_environments('example-org/agents', 'main')
+    assert writes == []

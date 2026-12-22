@@ -337,6 +337,21 @@ class FirstTake(unittest.TestCase):
                 self.assertFalse(out["checks_ok"])
                 self.assertEqual((out["first"]["pushed"], self.gh.variables), (None, {}))
 
+    def test_a_branch_rule_answer_not_of_its_shape_refuses(self):
+        self.gh.policies = {"agents-write": ["main"]}
+        real = self.gh.__class__.__call__
+        gh = self.gh
+
+        def odd(argv, *a, **kw):
+            if argv[1] == "api" and "agents-write/deployment-branch-policies" in argv[2] and "-X" not in argv:
+                return subprocess.CompletedProcess(argv, 0, self.answer, "")
+            return real(gh, argv, *a, **kw)
+        for self.answer in ("[1, null]", "[true, []]", '{"a": 1}', "[0]"):
+            with self.subTest(answer=self.answer):
+                out = E.take("example-org/agents", "example-org/engine", "main", run=odd, settings=self.SETTINGS, variables=self.VARIABLES)
+                self.assertFalse(out["checks_ok"])
+                self.assertEqual((out["first"]["pushed"], self.gh.variables), (None, {}))
+
     def test_an_environment_with_no_name_refuses(self):
         self.gh.other_environments = [""]
         out = self.take()

@@ -201,8 +201,9 @@ def _environment_plans(control, base, run):
         rule = json.loads(_run(["gh", "api", f"repos/{control}/environments/{name}", "--jq", ".deployment_branch_policy"], run=run) or "null")
         answer = json.loads(_run(["gh", "api", f"repos/{control}/environments/{name}/deployment-branch-policies?per_page=100",
                                   "--jq", "[.total_count, [.branch_policies[] | {name, type}]]"], run=run) or "null")
-        count, have = answer if isinstance(answer, list) and len(answer) == 2 else (None, [])
+        count, have = answer if isinstance(answer, list) and len(answer) == 2 else (None, None)
         if not isinstance(count, int) or isinstance(count, bool) or not isinstance(have, list) or count != len(have):
+            have = have if isinstance(have, list) else []
             raise A.ReadError("failed", f"GitHub listed {len(have)} of the {name} environment's {count} branch rules")
         if rule != {"protected_branches": False, "custom_branch_policies": True} or any(p != {"name": base, "type": "branch"} for p in have):
             raise EnvironmentRefused(f"the {name} environment allows more than the branch {base}; set it to {base} alone in Settings")
