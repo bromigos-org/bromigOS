@@ -157,7 +157,7 @@ def _environment_plans(control, base, run):
     environment the repository has (all pages), each one's rule and typed branch policies. EnvironmentRefused for one
     in other letter case, or with any rule but the default branch as a branch; A.ReadError when GitHub has none to
     read (a plan without environments)."""
-    names = []
+    names, first_total = [], None
     for page in range(1, 21):
         try:
             total, found = json.loads(_run(["gh", "api", f"repos/{control}/environments?per_page=100&page={page}",
@@ -167,6 +167,11 @@ def _environment_plans(control, base, run):
             if page == 1 and "HTTP 404" in str(e):
                 raise NoEnvironments(str(e)) from None
             raise
+        # The same total on every page, or the list changed while it was read: an entry could have moved past a page.
+        if first_total is None:
+            first_total = total
+        elif total != first_total:
+            raise A.ReadError("failed", "GitHub's list of environments changed while it was read")
         names += [n for n in found if isinstance(n, str)]
         if len(set(names)) != len(names):
             # The same name twice (pages that overlap while the list changed): one could hide an environment.

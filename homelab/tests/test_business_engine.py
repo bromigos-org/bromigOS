@@ -307,6 +307,22 @@ class FirstTake(unittest.TestCase):
         self.assertEqual((self.gh.variables, out["first"]["pushed"]), ({}, None))
         self.assertFalse([c for c in self.gh.calls if c[:3] in (["api", "-X", "PUT"], ["api", "-X", "POST"])])
 
+    def test_a_total_that_changes_between_pages_refuses(self):
+        self.gh.other_environments = [f"env-{n}" for n in range(99)] + ["Agents-Write"]
+        real = self.gh.__class__.__call__
+        gh = self.gh
+
+        def moving(argv, *a, **kw):
+            if argv[1] == "api" and argv[2].endswith("environments?per_page=100&page=1"):
+                return subprocess.CompletedProcess(argv, 0, json.dumps([101, [f"env-{n}" for n in range(100)]]), "")
+            if argv[1] == "api" and argv[2].endswith("environments?per_page=100&page=2"):
+                return subprocess.CompletedProcess(argv, 0, json.dumps([100, []]), "")
+            return real(gh, argv, *a, **kw)
+        out = E.take("example-org/agents", "example-org/engine", "main", run=moving, settings=self.SETTINGS, variables=self.VARIABLES)
+        self.assertIn("changed while it was read", out["first"]["environment"])
+        self.assertEqual((self.gh.variables, out["first"]["pushed"]), ({}, None))
+        self.assertFalse([c for c in self.gh.calls if c[:3] in (["api", "-X", "PUT"], ["api", "-X", "POST"])])
+
     def test_a_name_listed_twice_refuses(self):
         self.gh.other_environments = [f"env-{n}" for n in range(100)] + ["env-7"] + [f"env-{n}" for n in range(100, 149)]
         out = self.take()
@@ -566,6 +582,24 @@ class UnfinishedFirstTake(unittest.TestCase):
             self.assertFalse([c for c in self.gh.calls if c[:2] in (["workflow", "run"], ["pr", "close"])])
         finally:
             E.take, E.switch_on = real_take, real_switch
+
+    def test_check_says_the_refusal_and_never_that_it_would_switch_on(self):
+        lab = Path(self.tmp.name, "lab")
+        (lab / "business" / "manifests").mkdir(parents=True)
+        text = (FIX / "own-account-co.yaml").read_text().replace("org: pat-example", "org: example-org").replace("name: own-ghosts", "name: agents")
+        (lab / "business" / "manifests" / "own-space.yaml").write_text(text)
+        real_take = E.take
+        E.take = lambda control, engine, ref, check=False, **kw: real_take(control, engine, ref, check=check, run=self.gh, **kw)
+        try:
+            self.gh.policies["agents-write"] = ["master", "*"]
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = cli.main(["engine", "take", "own-space", "--lab-repo", str(lab), "--to", "main", "--check", "--switch-on"])
+            self.assertNotEqual(code, 0, out.getvalue())
+            self.assertIn("agents-write environment allows more than the branch", out.getvalue())
+            self.assertNotIn("would then set AGENTS_ENABLED", out.getvalue())
+        finally:
+            E.take = real_take
 
     def test_a_refused_environment_never_switches_on(self):
         lab = Path(self.tmp.name, "lab")

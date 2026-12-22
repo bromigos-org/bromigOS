@@ -416,7 +416,7 @@ def cmd_engine(args):
         print(f"  {'would make' if args.check else 'made'}, empty: {', '.join(out['seeded'])} (the engine's checks read it)")
     first = out.get("first")
     where = f"{out['base']}, its default branch (--to {args.to} names the engine's commit)"
-    if first and first.get("environment_ok") is False and not args.check:
+    if first and first.get("environment_ok") is False:
         # Refused, or not finished: nothing switched on, nothing closed; say why first.
         print(_c(f"✕ {control}'s protected environments: {first.get('environment')}", "31"))
     if first and first.get("pushed"):
@@ -451,7 +451,7 @@ def cmd_engine(args):
         _say_switched(control, switched)
     elif args.switch_on and not args.check:
         print(_c(f"  not switched on: {why_not}", "33"))
-    elif args.switch_on:
+    elif args.switch_on and out["checks_ok"]:
         print(f"  --switch-on would then set AGENTS_ENABLED=true on {control} and start one tick on {out['base']}")
     return 0 if out["checks_ok"] and _switch_ok(args, switched) else 1
 

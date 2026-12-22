@@ -291,3 +291,11 @@ def test_a_name_listed_twice_is_never_judged(prepared):
     with pytest.raises(SetupError, match='twice'):
         repository.environments('example-org/agents', apply=True)
     assert not [c for c in github.calls if c[0] != 'GET']
+
+
+def test_a_total_that_changes_between_pages_is_never_judged(prepared, monkeypatch):
+    from bromigos_homelab.fleetsetup import repositoryapi
+    pages = {1: {'total_count': 101, 'environments': [{'name': f'env-{n}'} for n in range(100)]}, 2: {'total_count': 100, 'environments': []}}
+    monkeypatch.setattr(repositoryapi, 'document', lambda path, method='GET', payload=None: pages[int(path.rsplit('=', 1)[1])])
+    with pytest.raises(SetupError, match='changed while it was read'):
+        repositoryapi.environments('example-org/agents', 'main', 'agents-write')

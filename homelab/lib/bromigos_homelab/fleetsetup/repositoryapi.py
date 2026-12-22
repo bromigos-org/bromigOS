@@ -87,11 +87,16 @@ def require_environments(repository: str, default_branch: str) -> None:
 def _all_environments(repository: str) -> list[Document]:
     """Every environment of the repository, every page: one on a later page is never taken as missing."""
     out: list[Document] = []
+    first_total = None
     for page in range(1, 21):
         listed = document(f'repos/{repository}/environments?per_page=100&page={page}')
         values, total = listed.get('environments'), listed.get('total_count')
         if not isinstance(values, list) or any(not isinstance(row, dict) for row in values) or len(values) > 100 or not isinstance(total, int):
             raise SetupError('GitHub returned an incomplete repository settings inventory.')
+        if first_total is None:
+            first_total = total
+        elif total != first_total:
+            raise SetupError("GitHub's list of environments changed while it was read. Try again.")
         out += values
         if len({row.get('name') for row in out}) != len(out):
             raise SetupError('GitHub listed an environment twice; its list changed while it was read. Try again.')
