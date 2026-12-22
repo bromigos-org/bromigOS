@@ -5,11 +5,10 @@ and parses a file with the real libhyprlang. These tests build it once and run i
 default, on the user file that sources it, and on broken copies, which must be refused as
 hyprlock refuses them.
 
-It builds against the system's hyprlang when pkg-config finds it (the desktop tests workflow's
-tools step installs hyprlang, pkgconf and gcc). Otherwise it builds hyprlang 0.6.8's own source,
-kept in tests/vendor/ (tests/vendor/README.md), with the first C++23 compiler that can: g++, c++,
-or clang++ (with libc++ when its libstdc++ lacks <print>). Only with no such compiler does the
-class report why and not run; tools/ci/tmpguard.py --no-skips turns that into a failure.
+It builds against hyprlang as pkg-config finds it, with the first C++23 compiler that can: $CXX,
+g++, c++ or clang++. The desktop tests workflow's tools step installs hyprlang, pkgconf and gcc.
+Without hyprlang or a compiler the class says why and doesn't run; tools/ci/tmpguard.py
+--no-skips turns that into a failure.
 
     cd desktop && PYTHONPATH=lib python ../tools/ci/tmpguard.py --no-skips -v tests/test_hyprlock_config.py
 """
@@ -26,9 +25,6 @@ HARNESS = os.path.join(HERE, "hyprlock_check.cpp")
 DEFAULT = os.path.join(DESKTOP, "hypr", "hyprlock.conf")
 USER = os.path.join(DESKTOP, "user", "hypr", "hyprlock.conf")
 INSTALLED = "/usr/share/bromigos/default/hypr/hyprlock.conf"
-VENDOR = os.path.join(HERE, "vendor")
-HYPRLANG = os.path.join(VENDOR, "hyprlang-0.6.8")
-HYPRUTILS = os.path.join(VENDOR, "hyprutils-0.14.4")
 
 # The widgets the default draws: the den, the burn-in, the passphrase line and four labels
 # (the banner, the clock, the date, the sign-off).
@@ -49,29 +45,10 @@ def read(path):
         return f.read()
 
 
-def vendored_flags():
-    """hyprlang 0.6.8's sources and flags, with the three hyprutils string files it includes."""
-    return [
-        "-DHYPRLANG_INTERNAL",
-        "-I", os.path.join(HYPRLANG, "include"), "-I", os.path.join(HYPRLANG, "src"),
-        "-I", os.path.join(HYPRUTILS, "include"),
-        os.path.join(HYPRLANG, "src", "common.cpp"), os.path.join(HYPRLANG, "src", "config.cpp"),
-        *(os.path.join(HYPRUTILS, "src", "string", f"{n}.cpp") for n in ("String", "VarList", "ConstVarList")),
-    ]
-
-
 def compilers():
-    """Every C++ compiler on PATH to try, in order: $CXX, g++, c++, clang++, then clang++-N, newest first."""
-    names = [os.environ.get("CXX", ""), "g++", "c++", "clang++"]
-    versioned = set()
-    for folder in os.environ.get("PATH", "").split(os.pathsep):
-        try:
-            versioned.update(n for n in os.listdir(folder) if n.startswith("clang++-") and n[8:].isdigit())
-        except OSError:
-            pass
-    names += sorted(versioned, key=lambda n: -int(n[8:]))
+    """Every C++ compiler on PATH to try, in order: $CXX, g++, c++, clang++."""
     found = []
-    for name in names:
+    for name in (os.environ.get("CXX", ""), "g++", "c++", "clang++"):
         path = name and shutil.which(name)
         if path and path not in found:
             found.append(path)
@@ -79,26 +56,21 @@ def compilers():
 
 
 def build(binary):
-    """Builds the harness: (True, how) or (False, why). The system's hyprlang first, then the vendored one."""
-    system = hyprlang_flags()
-    attempts = []
-    for cxx in compilers():
-        if system is not None:
-            attempts.append((cxx, [*system], "the system's hyprlang"))
-        attempts.append((cxx, vendored_flags(), "hyprlang 0.6.8 from tests/vendor"))
-        if "clang" in os.path.basename(cxx):
-            attempts.append((cxx, ["-stdlib=libc++", *vendored_flags()], "hyprlang 0.6.8 from tests/vendor, libc++"))
-    if not attempts:
-        return False, "no C++ compiler (install gcc, or clang with libc++)"
+    """Builds the harness against the system's hyprlang: (True, how) or (False, why)."""
+    flags = hyprlang_flags()
+    if flags is None:
+        return False, "hyprlang not found by pkg-config (install hyprlang and pkgconf)"
+    if not compilers():
+        return False, "no C++ compiler (install gcc)"
     errors = []
-    for cxx, flags, how in attempts:
+    for cxx in compilers():
         run = subprocess.run([cxx, "-std=c++23", "-O0", HARNESS, *flags, "-o", binary],
                              capture_output=True, text=True)
         if run.returncode == 0:
-            return True, f"{os.path.basename(cxx)}, {how}"
+            return True, os.path.basename(cxx)
         first = next((line for line in run.stderr.splitlines() if "error" in line), run.stderr.strip()[:200])
-        errors.append(f"{os.path.basename(cxx)} ({how}): {first}")
-    return False, "no compiler here builds a C++23 hyprlang: " + "; ".join(errors)
+        errors.append(f"{os.path.basename(cxx)}: {first}")
+    return False, "no compiler here builds the harness with C++23: " + "; ".join(errors)
 
 
 class RealHyprlangTest(unittest.TestCase):

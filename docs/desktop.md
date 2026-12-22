@@ -106,21 +106,27 @@ Run them from `desktop/`, the way CI does:
 PYTHONPATH=lib python ../tools/ci/tmpguard.py --no-skips -v tests/test_hyprlock_config.py
 ```
 
-They need a C++23 compiler: `g++`, or `clang++` with libc++. When `pkg-config` finds
-hyprlang (on Arch Linux: `hyprlang pkgconf gcc`), they build against it. Otherwise they
-build hyprlang 0.6.8's own source from `desktop/tests/vendor/`
-([its README](../desktop/tests/vendor/README.md)). Without a compiler that can build it,
-the tests don't run, and `--no-skips` fails the run instead of passing it.
+They need hyprlang, `pkg-config` and a C++23 compiler. On Arch Linux, install
+`hyprlang pkgconf gcc`. The tests build the program against the hyprlang that `pkg-config`
+finds. They try `$CXX` first, then `g++`, `c++` and `clang++`. Without hyprlang or a
+compiler, the tests don't run. They say why, and `--no-skips` fails the run instead of
+passing it.
 
 CI runs them in `.github/workflows/desktop-tests.yml`. Its tools step installs hyprlang,
 pkgconf and gcc. The step "the lock screen's config on the real hyprlang" runs this file
-with `--no-skips`. The job's main unit test step finds the file too.
+with `--no-skips`. Any skipped test fails that step. The job's main unit test step finds
+the file too.
 
-**A workflow edit is still needed.** That step starts with a check written before this
-file existed. When the file is missing, the step says so in a notice and passes. The
-notice says the file is "not on this branch yet". Now that the file is here, a
-maintainer should delete that `if` block and the comment's sentence about #243. Then a
-renamed or deleted test file fails the job instead of passing it. Agents can't change workflow files, so a person makes this edit.
+**A workflow edit is still needed.** That step was written before this file existed. It
+starts with a check: when the file is missing, the step prints a notice ("not on this
+branch yet") and passes. Now that the file is here, a maintainer should make two edits in
+that step:
+
+- delete the `if [ ! -f ... ]; then ... fi` block at the top of its `run:`;
+- delete the comment's last sentence, about the file coming with #243.
+
+Then a renamed or deleted test file fails the job instead of passing it. Agents can't
+change workflow files, so a person makes this edit.
 
 ### Where a new user's files come from
 
