@@ -139,12 +139,19 @@ class ReadTools(Base):
         failed, got = self.call("flow", {"companies": ["example-co"]})
         self.assertFalse(failed, got)
         self.assertIsNone(got["waiting_for_a_plan"])
-        waits = [{"company": F.COMPANY, "count": 3}, {"company": "not-this-seats", "count": 9}, {"company": F.COMPANY, "count": "3"}]
+        waits = [{"company": F.COMPANY, "count": 3}, {"company": "not-this-seats", "count": 9}, {"company": F.COMPANY, "count": "3"},
+                 {"company": F.COMPANY, "count": -2}, {"company": ["example-co"], "count": 1}, {"company": {"x": 1}, "count": 1},
+                 {"company": F.COMPANY, "count": True}]
         with unittest.mock.patch.dict(F.COMMAND, {"waits_for_plan": waits}):
             failed, got = self.call("flow", {"companies": ["example-co"]})
         self.assertFalse(failed, got)
-        self.assertEqual(got["waiting_for_a_plan"], [{"company": "example-co", "count": 3}])
+        self.assertEqual(got["waiting_for_a_plan"], [{"company": "example-co", "count": 3}], "malformed rows are left out, never fail the read")
         self.assertTrue(T.summary("flow", False, got).endswith("; held cards: 4; waiting for a plan: 3"))
+        # A company the store counts at 0 is a real 0, and the summary says nothing then.
+        with unittest.mock.patch.dict(F.COMMAND, {"waits_for_plan": [{"company": F.COMPANY, "count": 0}]}):
+            failed, got = self.call("flow", {"companies": ["example-co"]})
+        self.assertEqual(got["waiting_for_a_plan"], [{"company": "example-co", "count": 0}])
+        self.assertNotIn("waiting for a plan", T.summary("flow", False, got))
 
     def test_flow_reads_every_company_of_the_seat_by_default(self):
         self.call("flow")

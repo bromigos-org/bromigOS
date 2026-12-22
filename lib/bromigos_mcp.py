@@ -1146,7 +1146,8 @@ class Tools:
         # one reading is not two. None from a store that doesn't count them yet, never a zero.
         waits = command.get("waits_for_plan")
         for_a_plan = ([{"company": w["company"], "count": w["count"]} for w in waits
-                       if isinstance(w, dict) and w.get("company") in per and isinstance(w.get("count"), int) and not isinstance(w["count"], bool)]
+                       if isinstance(w, dict) and isinstance(w.get("company"), str) and w["company"] in per
+                       and isinstance(w.get("count"), int) and not isinstance(w["count"], bool) and w["count"] >= 0]
                       if isinstance(waits, list) else None)
         fleet = stats.get("fleet") or {}
         builders = self._flow_builders(slugs)
@@ -1173,7 +1174,8 @@ class Tools:
                      "`unavailable` where its store doesn't keep builders yet, never a zero. waiting_for_a_plan: each company's "
                      "messages from the owner its lead keeps until a model plan is back, because only one model could read them "
                      "and a decision needs two readings of different model families; each is read again by itself at the plan's "
-                     "reset. null where the store doesn't count them yet, never a zero.",
+                     "reset. Each company the store counts has its own count, 0 included; null where the store doesn't count "
+                     "them yet, never a zero.",
         }
 
     def _engine_repos(self):
