@@ -108,12 +108,9 @@ def review(config: SetupConfig) -> Review:
     actual = {row['name']: row['value'] for row in variables}
     if actual.get('AGENTS_ENABLED') not in (None, 'false'):
         raise SetupError('This control repository already has an active scheduler. Stop it explicitly before preparing publication.')
-    settings = {}
-    for name in api.ENVIRONMENTS:
-        state = api.environments(repository, branch, name)
-        settings[name] = None if state == 'missing' else {
-            'environment': api.document(f'repos/{repository}/environments/{name}'),
-            'policies': api.document(f'repos/{repository}/environments/{name}/deployment-branch-policies?per_page=100')}
+    # The fingerprint takes the very answers the environments were judged on (one reading, every answer checked).
+    settings = {name: None if state == 'missing' else {'environment': environment, 'policies': policies}
+                for name, (state, environment, policies) in api.inventory(repository, branch).items()}
     environment, policies = settings['agents'] and settings['agents']['environment'], settings['agents'] and settings['agents']['policies']
     desired = {'AGENTS_ENABLED': 'false', **rendered['variables']}
     digest = hashlib.sha256(company_bytes + release_bytes)
@@ -188,10 +185,10 @@ def environments(repository: str, apply: bool) -> Result:
     branch = repo.get('default_branch')
     if not isinstance(branch, str) or not branch or not repo.get('permissions', {}).get('admin'):
         raise SetupError('Sign in with your own GitHub account with administration access to the control repository.')
-    states = {name: api.environments(repository, branch, name) for name in api.ENVIRONMENTS}
+    states = {name: state for name, (state, _, _) in api.inventory(repository, branch).items()}
     if apply:
         api.create_environments(repository, branch)
-        states = {name: api.environments(repository, branch, name) for name in api.ENVIRONMENTS}
+        states = {name: state for name, (state, _, _) in api.inventory(repository, branch).items()}
     actions = tuple(f'{name}: {state}' for name, state in states.items())
     ready = all(state == 'ready' for state in states.values())
     return Result(True, 'configured' if ready else 'planned', control_repo=repository,

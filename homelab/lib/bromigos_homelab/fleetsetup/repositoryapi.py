@@ -119,48 +119,53 @@ def _all_environments(repository: str) -> list[Document]:
     raise SetupError('The control repository has more environments than this verifies.')
 
 
-def environments(repository: str, default_branch: str, name: str = 'agents') -> str:
+def inventory(repository: str, default_branch: str) -> dict:
+    """Each protected environment's state (`missing`, `needs-branch`, `ready`) with the answers it was judged on
+    ({name: (state, environment, policies)}), from one reading of the repository's environments and of each one's
+    rules, every answer checked: a name in other letter case, an answer for another environment, a rule but the
+    default branch alone, or a count that disagrees is a SetupError, before anything is changed. Never read twice."""
     values = _all_environments(repository)
-    # GitHub's environment names are case-insensitive: `Agents-Write` is this environment by another spelling, and a
-    # PUT would change its protection. Refused before anything is changed.
-    if any(isinstance(row.get('name'), str) and row['name'].lower() == name and row['name'] != name for row in values):
-        raise SetupError(f'An environment named like {name} in other letter case exists; rename or remove it first.')
-    if any(row.get('name') == name for row in values):
+    out = {}
+    for name in ENVIRONMENTS:
+        # GitHub's environment names are case-insensitive: `Agents-Write` is this environment by another spelling, and a
+        # PUT would change its protection. Refused before anything is changed.
+        if any(row['name'].lower() == name and row['name'] != name for row in values):
+            raise SetupError(f'An environment named like {name} in other letter case exists; rename or remove it first.')
+        if not any(row['name'] == name for row in values):
+            out[name] = ('missing', None, None)
+            continue
         endpoint = f'repos/{repository}/environments/{name}'
         environment = document(endpoint)
         if environment.get('name') != name:
             raise SetupError(f'GitHub answered for another environment than {name}; nothing was changed.')
         if not branch_rule(environment.get('deployment_branch_policy')):
             raise SetupError(f'The {name} environment must allow only the default branch before App secrets are published.')
-        # Judged on this one reading of its rules: never a second reading that could answer otherwise.
-        policies = rows(document(endpoint + '/deployment-branch-policies?per_page=100'), 'branch_policies')
-        if not policies:
-            return 'needs-branch'
-        if len(policies) != 1 or policies[0].get('name') != default_branch or policies[0].get('type') != 'branch':
+        listed = document(endpoint + '/deployment-branch-policies?per_page=100')
+        policies = rows(listed, 'branch_policies')
+        if policies and (len(policies) != 1 or policies[0].get('name') != default_branch or policies[0].get('type') != 'branch'):
             raise SetupError(f'The {name} environment must allow exactly the default branch, with no tag or wildcard policies.')
-        return 'ready'
-    return 'missing'
+        out[name] = ('ready' if policies else 'needs-branch', environment, listed)
+    return out
 
 
-def create_environment(repository: str, default_branch: str, name: str = 'agents') -> None:
-    """One protected environment, created with its default-branch policy before any secret can be published to it."""
+def environments(repository: str, default_branch: str, name: str = 'agents') -> str:
     if name not in ENVIRONMENTS:
         raise SetupError('Unknown fleet environment.')
-    endpoint = f'repos/{repository}/environments/{name}'
-    state = environments(repository, default_branch, name)
-    if state == 'missing':
-        document(endpoint, 'PUT', {'deployment_branch_policy': {'protected_branches': False, 'custom_branch_policies': True}})
-    if state != 'ready':
-        document(endpoint + '/deployment-branch-policies', 'POST', {'name': default_branch, 'type': 'branch'})
-    require_environment(repository, default_branch, name)
+    return inventory(repository, default_branch)[name][0]
 
 
 def create_environments(repository: str, default_branch: str) -> None:
-    # Every name checked (letter case, policy) before either is made or changed.
+    # One reading of every environment (letter case, rules, counts), judged before either is made or changed; then
+    # each made from what that reading showed, and both checked again after.
+    states = inventory(repository, default_branch)
     for name in ENVIRONMENTS:
-        environments(repository, default_branch, name)
-    for name in ENVIRONMENTS:
-        create_environment(repository, default_branch, name)
+        state = states[name][0]
+        endpoint = f'repos/{repository}/environments/{name}'
+        if state == 'missing':
+            document(endpoint, 'PUT', {'deployment_branch_policy': {'protected_branches': False, 'custom_branch_policies': True}})
+        if state != 'ready':
+            document(endpoint + '/deployment-branch-policies', 'POST', {'name': default_branch, 'type': 'branch'})
+    require_environments(repository, default_branch)
 
 
 def head(repository: str, branch: str) -> str:

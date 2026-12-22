@@ -392,3 +392,41 @@ def test_rules_are_judged_on_one_reading(prepared, monkeypatch):
     with pytest.raises(SetupError, match='exactly the default branch'):
         repositoryapi.create_environments('example-org/agents', 'main')
     assert writes == []
+
+
+def test_one_inventory_for_both_environments(prepared, monkeypatch):
+    # Astra: contradictory listings (Agents-Write first, nothing after) never let a write through.
+    from bromigos_homelab.fleetsetup import repositoryapi
+    writes, lists = [], []
+
+    def document(path, method='GET', payload=None):
+        if method != 'GET':
+            writes.append(path)
+        if '/environments?per_page=100&page=' in path:
+            lists.append(path)
+            return {'total_count': 1, 'environments': [{'name': 'Agents-Write'}]} if len(lists) == 1 else {'total_count': 0, 'environments': []}
+        return {}
+    monkeypatch.setattr(repositoryapi, 'document', document)
+    with pytest.raises(SetupError, match='letter case'):
+        repositoryapi.create_environments('example-org/agents', 'main')
+    assert writes == []
+
+
+def test_review_takes_the_answers_its_judgement_read(prepared, monkeypatch):
+    config, github = prepared
+    from bromigos_homelab.fleetsetup import repositoryapi
+    repository.publish(config, repository.review(config).fingerprint)      # both environments made, default branch only
+    real, reads = repositoryapi.document, []
+
+    def document(path, method='GET', payload=None):
+        answer = real(path, method, payload)
+        if method == 'GET' and path.endswith('/environments/agents-write/deployment-branch-policies?per_page=100'):
+            reads.append(path)
+            if len(reads) > 1:
+                return {'total_count': 2, 'branch_policies': answer['branch_policies'] + [{'name': '*', 'type': 'branch'}]}
+        return answer
+    monkeypatch.setattr(repositoryapi, 'document', document)
+    repository.review(config)                       # one reading, judged and fingerprinted from the same answer
+    assert len(reads) == 1
+    with pytest.raises(SetupError, match='exactly the default branch'):
+        repository.review(config)                   # a later reading with the wildcard is refused
