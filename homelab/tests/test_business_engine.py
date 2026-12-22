@@ -579,17 +579,6 @@ class UnfinishedFirstTake(unittest.TestCase):
         self.assertEqual(theirs["state"], "OPEN", "nobody else's pull request is touched")
         self.assertFalse([c for c in self.gh.calls if c[:2] == ["pr", "create"]])
 
-    def test_check_of_an_unfinished_take_promises_no_switch_it_cannot_judge(self):
-        from types import SimpleNamespace
-        self.take()
-        self.SETTINGS = dict(self.SETTINGS, **{"business.yml": self.SETTINGS["business.yml"] + "new_setting: true\n"})
-        out = self.take(check=True)
-        self.assertTrue(out["changed"], "a settings addition the real take would push")
-        self.assertFalse(out["changed_known"])
-        switched, why = cli._switch(SimpleNamespace(switch_on=True, check=True, wait=0), "example-org/agents", out)
-        self.assertIn("cannot tell", why)
-        self.assertFalse(out["checks_ok"])
-
     def test_check_of_an_unfinished_take_promises_no_commit(self):
         self.take()
         lab = Path(self.tmp.name, "lab")
@@ -704,6 +693,7 @@ class UnfinishedFirstTake(unittest.TestCase):
             self.assertNotEqual(code, 0, out.getvalue())
             self.assertIn("agents-write environment allows more than the branch", out.getvalue())
             self.assertNotIn("would then set AGENTS_ENABLED", out.getvalue())
+            self.assertIn("is not judged by a dry run", out.getvalue(), "a dry run promises no switch")
         finally:
             E.take = real_take
 
@@ -796,87 +786,11 @@ class SwitchOn(unittest.TestCase):
         self.assertEqual(self.gh.variables, {})
         self.assertFalse([c for c in self.gh.calls if c[:2] == ["workflow", "run"]])
 
-    def test_check_never_promises_a_switch_the_run_would_refuse(self):
-        from types import SimpleNamespace
-        cases = {"agents-write missing": lambda gh: setattr(gh, "policies", {"agents": ["main"]}),
-                 "the default branch moved": lambda gh: setattr(gh, "base", "master"),
-                 "no tick on the branch": lambda gh: setattr(gh, "has_tick", False)}
-        real = E.switch_refusal
-        for label, change in cases.items():
-            with self.subTest(label):
-                self.tearDown()
-                self.setUp()
-                change(self.gh)
-                E.switch_refusal = lambda control, base, **kw: real(control, base, run=self.gh, **kw)
-                try:
-                    out = {"checks_ok": True, "base": "main", "pull_request": None}
-                    switched, why = cli._switch(SimpleNamespace(switch_on=True, check=True, wait=0), "example-org/agents", out)
-                finally:
-                    E.switch_refusal = real
-                self.assertIsNone(switched)
-                self.assertTrue(why)
-                self.assertFalse(out["checks_ok"], "so the command exits 1 and its JSON says ok false")
-                self.assertEqual(self.gh.variables, {})
-
-    def test_check_of_a_take_that_needs_a_pull_request_promises_no_switch(self):
-        from types import SimpleNamespace
-        out = {"checks_ok": True, "base": "main", "pull_request": None, "report": {"add": ["x"], "change": [], "remove": []}, "changed": True}
-        switched, why = cli._switch(SimpleNamespace(switch_on=True, check=True, wait=0), "example-org/agents", out)
-        self.assertIsNone(switched)
-        self.assertIn("pull request", why)
-        self.assertFalse(out["checks_ok"])
-
-    def test_check_of_an_unfinished_take_with_nothing_to_push_asks_for_the_tick(self):
-        from types import SimpleNamespace
-        self.gh.has_tick = False
-        real = E.switch_refusal
-        E.switch_refusal = lambda control, base, **kw: real(control, base, run=self.gh, **kw)
-        try:
-            out = {"checks_ok": True, "base": "main", "pull_request": None, "first": {"resumed": True},
-                   "report": {"add": [], "change": [], "remove": []}}
-            switched, why = cli._switch(SimpleNamespace(switch_on=True, check=True, wait=0), "example-org/agents", out)
-        finally:
-            E.switch_refusal = real
-        self.assertIn("tick.yml", why)
-        self.assertFalse(out["checks_ok"])
-
-    def test_check_takes_only_the_names_the_switch_takes(self):
+    def test_the_switch_takes_only_plain_names(self):
         self.gh.base = "release+stable"
         self.gh.policies = {"agents": ["release+stable"], "agents-write": ["release+stable"]}
-        why = E.switch_refusal("example-org/agents", "release+stable", run=self.gh)
-        self.assertIn("plain name", why)
         with self.assertRaises(E.A.ReadError):
             E.switch_on("example-org/agents", "release+stable", run=self.gh, sleep=self.slept.append)
-
-    def test_check_whose_reads_time_out_is_a_refusal(self):
-        from types import SimpleNamespace
-        real = E.switch_refusal
-
-        def slow(*a, **kw):
-            raise subprocess.TimeoutExpired("gh", 30)
-        E.switch_refusal = slow
-        try:
-            out = {"checks_ok": True, "base": "main", "pull_request": None, "report": {"add": [], "change": [], "remove": []}}
-            switched, why = cli._switch(SimpleNamespace(switch_on=True, check=True, wait=0), "example-org/agents", out)
-        finally:
-            E.switch_refusal = real
-        self.assertIsNone(switched)
-        self.assertIn("could not be checked", why)
-        self.assertFalse(out["checks_ok"])
-
-    def test_check_of_a_first_take_counts_what_it_would_make(self):
-        from types import SimpleNamespace
-        self.gh.policies = {}                      # an empty repository: no environment yet, the take would make both
-        real = E.switch_refusal
-        E.switch_refusal = lambda control, base, **kw: real(control, base, run=self.gh, **kw)
-        try:
-            out = {"checks_ok": True, "base": "main", "pull_request": None, "first": {"empty": True},
-                   "report": {"add": ["business.yml"], "change": [], "remove": []}, "changed": True}
-            switched, why = cli._switch(SimpleNamespace(switch_on=True, check=True, wait=0), "example-org/agents", out)
-        finally:
-            E.switch_refusal = real
-        self.assertEqual((switched, why, out["checks_ok"]), (None, None, True))
-        self.assertFalse([c for c in self.gh.calls if c[:3] in (["api", "-X", "PUT"], ["api", "-X", "POST"]) or c[:2] == ["variable", "set"]])
 
     def test_no_tick_on_the_branch_switches_nothing_on(self):
         self.gh.has_tick = False

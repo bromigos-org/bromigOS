@@ -452,10 +452,9 @@ def cmd_engine(args):
         _say_switched(control, switched)
     elif args.switch_on and not args.check:
         print(_c(f"  not switched on: {why_not}", "33"))
-    elif args.switch_on and out["checks_ok"]:
-        print(f"  --switch-on would then set AGENTS_ENABLED=true on {control} and start one tick on {out['base']}")
-    elif args.switch_on and why_not:
-        print(_c(f"  would not switch on: {why_not}", "33"))
+    elif args.switch_on:
+        print(f"  --switch-on is not judged by a dry run: run without --check, it reads {control}'s default branch, its tick and both "
+              "protected environments first, and switches on only if each is as it must be")
     return 0 if out["checks_ok"] and _switch_ok(args, switched) else 1
 
 
@@ -474,26 +473,7 @@ def _switch(args, control, out):
     if not args.switch_on:
         return None, None
     if args.check:
-        # What the switch would find, read only: --check never promises a switch the run would refuse.
-        if not out["checks_ok"]:
-            return None, None
-        would_change = bool(out.get("changed"))      # the take's own answer: what it would push or open a pull request for
-        first = out.get("first") or {}
-        if would_change and not first:
-            why = "the take would open a pull request; the default branch carries the engine only once it is merged"
-        elif not out.get("changed_known", True):
-            why = ("a dry run of an unfinished setup cannot tell whether its take pushes the tick; "
-                   "run it without --check to finish it and switch on")
-        else:
-            try:
-                why = E.switch_refusal(control, out["base"], would_make=bool(first),
-                                       would_push=bool(first) and bool(first.get("empty") or would_change))
-            except (A.ReadError, OSError, subprocess.TimeoutExpired) as e:
-                why = f"the switch could not be checked: {e}"
-        if why:
-            out["checks_ok"] = False
-            return None, why
-        return None, None
+        return None, None        # a dry run predicts no switch: the switch checks everything itself when it runs
     if not out["checks_ok"]:
         return None, "the engine's checks in the copy failed"
     if out["pull_request"]:

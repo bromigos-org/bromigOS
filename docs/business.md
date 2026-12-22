@@ -421,7 +421,9 @@ one exists with any other rule, when GitHub's answers disagree, or when GitHub s
 repository no environments (a plan without them, or a login that can't see them): the agents'
 App secrets live there, so the fleet can't run without them. After its writes it reads both
 again, and the take isn't done, and never switches on, unless each is the default branch alone.
-`--check` reads them too and says a refusal. `AGENTS_ENABLED`, the kill switch, is
+`--check` reads them too and says a refusal. The switch (`--switch-on`) reads the repository's
+default branch, its tick and both environments itself before it changes anything, and refuses
+unless each is as it must be; a dry run (`--check --switch-on`) predicts no switch. `AGENTS_ENABLED`, the kill switch, is
 left off unless you ask for it (below). A repository with commits is never pushed to directly,
 with one exception: a repository whose every commit is a first take of this command's (its setup
 never finished, for example because the engine's checks failed). Running the same command again
