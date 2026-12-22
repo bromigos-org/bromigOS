@@ -197,6 +197,9 @@ class Stable(unittest.TestCase):
         self.assertIn("without its ISO", schedule.iso_red([iso("schedule", "failure"), iso("workflow_dispatch", "success", "2026-12-22T12:00:00Z")], jobs_of),
                       "a build by hand with publish off says nothing about publishing")
         self.assertIn("couldn't be read", schedule.iso_red([iso("schedule", "failure")], lambda run: None))
+        retrying = {**iso("schedule", None, "2026-12-21T10:23:00Z"), "status": "in_progress", "run_attempt": 2}
+        self.assertIn("running now", schedule.iso_red([iso("schedule", "success", "2026-12-22T11:00:00Z"), retrying], jobs_of),
+                      "a failed ISO being re-run: an older green run doesn't clear it meanwhile")
         half = [{"name": "ISO (profile)", "steps": [{"name": "Sign and publish", "conclusion": "success"}]},
                 {"name": "ISO (fieldkit)", "steps": [{"name": "Sign and publish", "conclusion": "skipped"}]}]
         self.assertIn("without its ISO", schedule.iso_red([iso("workflow_dispatch", "success", "2026-12-22T13:00:00Z")], lambda run: half),

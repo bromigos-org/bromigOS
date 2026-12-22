@@ -348,6 +348,9 @@ def iso_red(runs, jobs_of):
     """Words when the newest finished ISO run on main that tried to publish (its "Sign and publish"
     step ran) didn't succeed in every medium, or none did lately, else ''. jobs_of(run) -> its jobs,
     or None when unreadable (which holds too)."""
+    going = [r for r in runs if r.get("event") in ISO_PUBLISHING_EVENTS and r.get("head_branch") == "main" and r.get("status") != "completed"]
+    if going:  # a publishing build (or its re-run) in progress: what it leaves isn't known yet
+        return f"an ISO build that publishes is running now ({going[0].get('html_url')}): stable waits for its end"
     done = sorted((r for r in runs if r.get("event") in ISO_PUBLISHING_EVENTS and r.get("status") == "completed"
                    and r.get("head_branch") == "main" and r.get("conclusion") != "skipped"),
                   # by when its latest attempt started: a re-run of an older run keeps that run's created_at
@@ -435,7 +438,7 @@ def candidate(now, vector_dir=None, vector_token=None, deep=True):
         try:
             iso_runs = []
             for event in ISO_PUBLISHING_EVENTS:  # by event: its many skipped runs after each package build fill any page
-                got = (gh_json(f"repos/{REPO}/actions/workflows/iso.yml/runs?branch=main&event={event}&status=completed&per_page=100") or {})
+                got = (gh_json(f"repos/{REPO}/actions/workflows/iso.yml/runs?branch=main&event={event}&per_page=100") or {})
                 iso_runs += got.get("workflow_runs", [])
             def jobs_of(run):
                 try:
