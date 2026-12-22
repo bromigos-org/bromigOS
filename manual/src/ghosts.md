@@ -1075,6 +1075,15 @@ mark, such as `▣ Builder · Max`, and you still call it by its job: `@builder`
   roll-out to live. A flat stretch is waiting; a line going back up is a retry.
 - When a session ends, ghost says how to carry it on: `ghost -s <session>`, or `ghost -c` for
   the last one.
+- `/holds` (Why it waits) answers "why is the work waiting?": each gate that can hold work
+  (GitHub's allowance, the slots, the lab machines, review, the merge line and more) says HOLD,
+  GO or ?, with what waits on it and what frees it. The top line names the cause.
+- `/throughput` (Throughput) answers "is the fleet moving?": work started, merged and live by
+  day, and each engine tick's ready and started work over the last two hours.
+- When the loop guard stops a `ghost run`, the terminal says so and why ("kept making the same
+  read call (3 times in a row)"). Reading different parts of one file is not a loop.
+- A key ghost holds that a program prints is blanked (`[key held by ghost]`) before the model
+  or ghost's records see it (ghost 0.1.25).
 
 ghost has its own colours for dark and light terminals. To use another theme, pick one in
 the session, and ghost keeps your choice. To turn colour off in ghost's own messages, set
