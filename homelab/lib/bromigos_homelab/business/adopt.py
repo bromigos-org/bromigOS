@@ -131,8 +131,9 @@ def read_github(live, gh, installations=True):
     for page in gh.json(f"repos/{repo}/actions/variables?per_page=30", f"{repo}'s variables", paginate=True):
         for v in page.get("variables") or []:
             live.variables[v["name"]] = v.get("value", "")
-    envs = gh.json(f"repos/{repo}/environments", f"{repo}'s environments")
-    live.environments = sorted(e["name"] for e in envs.get("environments") or [])
+    # Every page: one of the protected environments on a later page is no drift.
+    live.environments = sorted(e["name"] for page in gh.json(f"repos/{repo}/environments?per_page=100", f"{repo}'s environments", paginate=True)
+                               for e in page.get("environments") or [])
     if installations:
         read_installations(live, gh, repo.split("/")[0])
 

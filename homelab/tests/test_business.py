@@ -384,7 +384,7 @@ class AdoptTests(unittest.TestCase):
             "repos/example-org/agents/contents/business.yml?ref=main",
             "repos/example-org/agents/contents/policy.yml?ref=main",
             "repos/example-org/agents/actions/variables?per_page=30",
-            "repos/example-org/agents/environments",
+            "repos/example-org/agents/environments?per_page=100",
             "orgs/example-org/installations",
         ])
         for c in calls:

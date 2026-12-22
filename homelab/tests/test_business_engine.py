@@ -711,6 +711,11 @@ class UnfinishedFirstTake(unittest.TestCase):
                 code = cli.main(["engine", "take", "own-space", "--lab-repo", str(lab), "--to", "main", "--switch-on"])
             self.assertNotEqual(code, 0, out.getvalue())
             self.assertIn("agents-write environment allows more than the branch", out.getvalue(), "the reason said")
+            json_out = io.StringIO()
+            with contextlib.redirect_stdout(json_out), contextlib.redirect_stderr(io.StringIO()):
+                code = cli.main(["engine", "take", "own-space", "--lab-repo", str(lab), "--to", "main", "--switch-on", "--json"])
+            self.assertNotEqual(code, 0)
+            self.assertIs(json.loads(json_out.getvalue())["ok"], False, "the JSON says what the exit code says")
             for said in ("already carries this engine", "variables set:", "this take pushes", "is empty: the first take pushes"):
                 self.assertNotIn(said, out.getvalue())
             self.assertNotIn("AGENTS_ENABLED", self.gh.variables)

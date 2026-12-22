@@ -397,7 +397,8 @@ def cmd_engine(args):
     rep = out["report"]
     switched, why_not = _switch(args, control, out)
     if args.json:
-        _dump(dict({"ok": True, "id": doc["id"], "switched_on": switched, "not_switched_on": why_not}, **out))
+        done = bool(out["checks_ok"] and _switch_ok(args, switched))
+        _dump(dict({"ok": done, "id": doc["id"], "switched_on": switched, "not_switched_on": why_not}, **out))
         return 0 if out["checks_ok"] and _switch_ok(args, switched) else 1
     n = len(rep["add"]) + len(rep["change"]) + len(rep["remove"])
     print(f"  as {out['as']}; engine commit {out['commit']} (was {rep.get('was') or 'not recorded'})")
