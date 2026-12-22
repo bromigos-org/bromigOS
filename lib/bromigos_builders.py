@@ -52,13 +52,13 @@ import json
 import os
 import re
 import secrets
+import select
 import shlex
 import signal
 import socket
 import stat
 import shutil
 import subprocess
-import threading
 import time
 
 import bromigos_ownpath as ownpath
@@ -1115,6 +1115,8 @@ class Host:
         changed = []
         companies = self.check()
         for rec in self.registry.open():
+            if self._stopping():
+                break               # asked to stop: the next host follows the rest (a push or a pull request takes long)
             if rec.get("company") not in companies:
                 continue
             before = (rec.get("state"), rec.get("pr"), rec.get("line"))
@@ -1206,7 +1208,7 @@ class Host:
         if hasattr(self.store, "fresh"):
             self.store.fresh()
         companies = self.companies()
-        stopping = lambda: getattr(self, "_stop", None) is not None and self._stop.is_set()  # noqa: E731
+        stopping = self._stopping
         for company in companies:
             if stopping():
                 break
@@ -1254,20 +1256,64 @@ class Host:
         """Seconds before the next pass: 2, or while no asks can be read, twice as long each time up to BACKOFF_MAX_S."""
         return 2 if not self.failing else min(BACKOFF_MAX_S, 2 * 2 ** min(self.failing, 16))
 
+    def _stopping(self):
+        stop = getattr(self, "_stop", None)
+        return stop is not None and stop.is_set()
+
     def run(self, sleep=None, signals=signal):
         """Ticks until it is asked to stop. A stop (SIGTERM: systemd's restart, an upgrade's) lets the tick under way
         finish first, so a builder it started is in the registry before the host goes, and the next host follows it;
         a pause between passes ends at once, and the pass under way stops after the ask it is carrying out (the unit gives
         the host TimeoutStopSec for that one ask)."""
-        stop = self._stop = threading.Event()
-        signals.signal(signals.SIGTERM, lambda *_: stop.set())
+        stop = self._stop = StopFlag()
+        signals.signal(signals.SIGTERM, stop.set)
         wait = sleep or stop.wait
-        while not stop.is_set():
-            self.tick(wait=min(ASK_WAIT_S, int(self.cfg.get("poll_s") or 20)))
-            if stop.is_set():
-                break
-            wait(self.pause())
+        try:
+            while not stop.is_set():
+                self.tick(wait=min(ASK_WAIT_S, int(self.cfg.get("poll_s") or 20)))
+                if stop.is_set():
+                    break
+                wait(self.pause())
+        finally:
+            stop.close()
         self.log("stopped between passes: every builder it started is in its registry")
+
+
+class StopFlag:
+    """A stop asked for by a signal: a plain flag and one byte down a pipe. The handler takes no lock (a threading.Event
+    set from a handler can deadlock, when the signal lands while the main thread holds the Event's own lock), and a
+    wait on the pipe ends as soon as the byte arrives."""
+
+    def __init__(self):
+        self._set = False
+        self._read, self._write = os.pipe()
+        os.set_blocking(self._read, False)
+        os.set_blocking(self._write, False)
+
+    def set(self, *_):
+        self._set = True
+        try:
+            os.write(self._write, b"x")
+        except OSError:
+            pass            # the pipe is full (it was set already) or closed
+
+    def is_set(self):
+        return self._set
+
+    def wait(self, timeout):
+        if not self._set:
+            try:
+                select.select([self._read], [], [], max(0.0, float(timeout)))
+            except (OSError, ValueError):
+                pass
+        return self._set
+
+    def close(self):
+        for fd in (self._read, self._write):
+            try:
+                os.close(fd)
+            except OSError:
+                pass
 
 
 # ------------------------------------------------------------------ the systemd user unit

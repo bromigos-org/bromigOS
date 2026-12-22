@@ -1321,7 +1321,7 @@ class HostRestartsWithItsPackage(unittest.TestCase):
         host.asks = lambda company, wait: [{"ask_id": f"{company}-{n}", "op": "stop"} for n in range(3)]
         followed = []
         host.follow = lambda: followed.append(True)
-        host._stop = threading.Event()
+        host._stop = B.StopFlag()
 
         def carry(company, ask):
             carried.append(ask["ask_id"])
@@ -1452,6 +1452,45 @@ class HostRestartsWithItsPackage(unittest.TestCase):
         finally:
             child.kill()
             child.wait()
+
+    def test_a_stop_stops_following_before_the_next_builder(self):
+        """A push and a pull request take long: after a stop, the next builder is left for the next host."""
+        with tempfile.TemporaryDirectory() as tmp:
+            host = B.Host.__new__(B.Host)
+            host.registry = B.Registry(os.path.join(tmp, "builders.json"))
+            for n in "12":
+                host.registry.put({"builder_id": "bld_" + "0" * 25 + n, "company": "example-co", "card": f"EXA-{n}", "state": "working"})
+            host.check = lambda: ["example-co"]
+            host.log = lambda words: None
+            host._stop = B.StopFlag()
+            followed = []
+
+            def one(rec):
+                followed.append(rec["card"])
+                host._stop.set()
+            host._follow_one = one
+            host.post_state = lambda rec: None
+            host.clock = time.time
+            host.follow()
+            host._stop.close()
+        self.assertEqual(len(followed), 1, "the builder under way finished; the other waits for the next host")
+
+    def test_a_stop_from_a_real_signal_handler_ends_a_wait(self):
+        """The handler only sets a flag and writes a byte: nothing in it can deadlock against the main thread."""
+        flag = B.StopFlag()
+        before = B.signal.signal(B.signal.SIGALRM, flag.set)
+        try:
+            began = time.monotonic()
+            B.signal.setitimer(B.signal.ITIMER_REAL, 0.2)
+            self.assertTrue(flag.wait(10))
+            self.assertLess(time.monotonic() - began, 5)
+            flag.set()
+            flag.set()          # again: never blocks, whatever the pipe holds
+            self.assertTrue(flag.wait(0))
+        finally:
+            B.signal.setitimer(B.signal.ITIMER_REAL, 0)
+            B.signal.signal(B.signal.SIGALRM, before)
+            flag.close()
 
     def test_a_stop_ends_a_pause_at_once(self):
         class Signals:
