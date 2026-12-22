@@ -236,23 +236,25 @@ def use(need, account):
 
 def dry_run(script, folder):
     """(exit code, its lines), each shown as it comes. It can't ask: its input is closed."""
-    lines = []
+    lines, whole = [], False
     process = subprocess.Popen([script], cwd=folder, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                stderr=subprocess.STDOUT, text=True, errors="replace")
 
     def show():
+        nonlocal whole
         with process.stdout:
             for line in process.stdout:
                 line = labgatewaykeys.hide(line.rstrip())
                 print(("    " + line).rstrip(), flush=True)
                 if line.strip():
                     lines.append(line)
+        whole = True
     shown = threading.Thread(target=show, daemon=True)
     shown.start()
     code = process.wait()
     shown.join(5)
-    if shown.is_alive():   # its last words may be missing, so what it would do isn't known
-        raise Stop("its check left something running, so its answer can't be trusted")
+    if not whole:   # something it left running holds its output, or it couldn't be shown: what it would do isn't known
+        raise Stop("not all of its check could be shown, so it isn't offered")
     return code, list(lines)
 
 
@@ -446,6 +448,8 @@ def main(argv):
     if len(argv) != 1 or not NAME.fullmatch(argv[0]):
         print("bromigos owner-steps: give it one list's name: bromigos owner-steps NAME", file=sys.stderr)
         return BAD
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(errors="replace")   # a letter this terminal doesn't have stops nothing
     try:
         return run(argv[0])
     except Stop as stop:

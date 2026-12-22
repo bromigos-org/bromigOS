@@ -257,6 +257,13 @@ To go on with what is left, type: bromigos owner-steps first
         self.assertEqual((status, self.made()), (1, ["door"]), screen)
         self.assertIn("Make the lamp (it couldn't be started (No such file or directory))", screen)
 
+    def test_a_letter_the_terminal_does_not_have_stops_nothing(self):
+        self.step("lamp", dry='echo "a café"')
+        self.merge()
+        status, screen = self.run_it("y\n", PYTHONIOENCODING="ascii")
+        self.assertEqual((status, self.made()), (0, ["lamp"]), screen)
+        self.assertIn("a caf?", screen)
+
     def test_a_script_not_merged_yet_is_left_for_later(self):
         self.step("lamp")
         self.merge()
@@ -360,6 +367,10 @@ To go on with what is left, type: bromigos owner-steps first
         self.merge()   # on main, the default branch from now on; trunk is still there
         status, screen = self.run_it("n\ny\n")
         self.assertEqual((status, self.made()), (1, ["door"]), screen)
+        self.git("homelab", "branch", "--quiet", "-D", "trunk")
+        self.git("homelab", "branch", "--quiet", "-m", "main", "home")   # and one that is gone at the server
+        status, screen = self.run_it("y\n")
+        self.assertEqual((status, self.made()), (0, ["door", "lamp"]), screen)
 
     def test_an_old_copy_is_never_run(self):
         self.step("lamp")

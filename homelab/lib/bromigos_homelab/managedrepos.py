@@ -179,7 +179,8 @@ def _locked(root, name):
 
 def _default_branch(path, run):
     code, ref = run(["symbolic-ref", "--short", "refs/remotes/origin/HEAD"], cwd=path)
-    if code != 0 or not ref:
+    # unknown, or gone from the server (a renamed default branch)
+    if code != 0 or not ref or run(["rev-parse", "--verify", "--quiet", f"refs/remotes/{ref}"], cwd=path)[0] != 0:
         run(["remote", "set-head", "origin", "--auto"], cwd=path)
         code, ref = run(["symbolic-ref", "--short", "refs/remotes/origin/HEAD"], cwd=path)
     if code == 0 and ref.startswith("origin/"):
