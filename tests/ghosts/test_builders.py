@@ -1321,6 +1321,7 @@ class HostRestartsWithItsPackage(unittest.TestCase):
         runner = B.ShellRunner(clock=lambda: now[0], sleep=lambda s: now.__setitem__(0, now[0] + s))
         sent = []
         signal_ = lambda pid, start, sig: sent.append(pid)  # noqa: E731
+        runner.state_of = lambda pid: "S"           # still there, for this one: only the deleted scope ends the wait
         runner.cgroup_of = lambda pid: "/app.slice/bromigos-builder-x.scope (deleted)"
         runner._into_scope(4242, "bromigos-builder-x.scope", 77, signal_=signal_)     # its scope, collected already
         runner.cgroup_of = lambda pid: "/app.slice/bromigos-builders-host.service"
