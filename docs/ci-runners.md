@@ -49,7 +49,7 @@ workflows, because a test fails when it doesn't.
 | `assets.yml:31` | `blocked` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
 | `assets.yml:42` | `lab-only` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
 | `board-image.yml:54` | `test` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
-| `board-image.yml:73` | `publish` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
+| `board-image.yml:75` | `publish` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
 | `board-tests.yml:67` | `unit` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
 | `board-tests.yml:92` | `integration` | the paid runner `CI_RUNNER` names, else `ubuntu-24.04` | when private | unavailable |
 | `board-web.yml:55` | `web` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
@@ -99,7 +99,7 @@ workflows, because a test fails when it doesn't.
 | `main-watch.yml:27` | `watch` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
 | `manual.yml:43` | `manual` | `ubuntu-24.04` (`CI_RUNNER_PACKAGES`, `CI_RUNNER` only when private) | when private | unavailable |
 | `mcp-image.yml:45` | `test` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
-| `mcp-image.yml:70` | `publish` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
+| `mcp-image.yml:72` | `publish` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
 | `mcp-standalone.yml:50` | `linux` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
 | `mcp-standalone.yml:69` | `build` | `macos-latest` | no: fixed in the workflow | unavailable |
 | `mcp-standalone.yml:96` | `install` | `macos-latest`, `macos-15` | no: fixed in the workflow | unavailable |

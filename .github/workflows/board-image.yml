@@ -66,9 +66,11 @@ jobs:
 
   publish:
     name: Build, test and publish
+    # `branches: [main]` above is the branch's name alone: a fork's pull request from a branch it calls main passes it
     if: >-
       github.event_name == 'push' || github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success')
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event != 'pull_request' && github.event.workflow_run.head_repository.full_name == github.repository)
     # GitHub's hosted runner for now: a publish job stays there until a release on the paid runner is proven
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -78,6 +80,9 @@ jobs:
       packages: write
       id-token: write   # cosign's keyless signature
     steps:
+      - name: Main's scripts only, before any of them runs
+        # `if:` ignores capitals, and a branch may be called Main
+        run: '[ "$GITHUB_REF" = refs/heads/main ]'
       # A commit that changes the board and the image's files starts both `packages` and this
       # workflow. The image would then hold the packages from before the commit: this run stands
       # aside, and the one `packages` starts when it has published builds the image.
@@ -96,6 +101,12 @@ jobs:
         if: steps.wait.outputs.skip != 'true'
         with:
           sparse-checkout: board/container
+          fetch-depth: 0    # the next step reads main's history
+      - name: The commit is on main, before any of its scripts runs
+        if: steps.wait.outputs.skip != 'true'
+        run: |
+          git fetch -q origin refs/heads/main      # as it is now, whatever the checkout called origin/main
+          if ! git merge-base --is-ancestor HEAD FETCH_HEAD; then echo "::error::$(git rev-parse HEAD) isn't on main"; exit 1; fi
       - name: Build from the published packages
         id: build
         if: steps.wait.outputs.skip != 'true'
