@@ -115,6 +115,27 @@ class Classify(unittest.TestCase):
             with self.subTest(expr=expr):
                 self.assertEqual(ci_runners.classify(expr, None, []), ("unknown", "unknown"))
 
+    def test_a_private_guard_after_the_plain_guard_is_private_only(self):
+        # On a public repository the private guard is false, so the job gets its fallback:
+        # the table must not name the paid runner, wherever the guards stand.
+        plain, private = ci_runners.PLAIN_GUARD, ci_runners.PRIVATE_GUARD
+        want = ("`ubuntu-latest` (`CI_RUNNER` only when private)", "when private")
+        for expr in (
+            "${{ " + plain + private + "vars.CI_RUNNER || 'ubuntu-latest' }}",
+            "${{ " + private + plain + "vars.CI_RUNNER || 'ubuntu-latest' }}",
+            "${{ " + plain + "github.event_name != 'pull_request' && " + private + "vars.CI_RUNNER || 'ubuntu-latest' }}",
+        ):
+            with self.subTest(expr=expr):
+                self.assertEqual(ci_runners.classify(expr, None, []), want)
+
+    def test_the_plain_guard_after_another_condition_is_still_the_paid_runner(self):
+        expr = "${{ github.event_name != 'pull_request' && " + ci_runners.PLAIN_GUARD + "vars.CI_RUNNER || 'ubuntu-24.04' }}"
+        self.assertEqual(ci_runners.classify(expr, None, []), ("the paid runner `CI_RUNNER` names, else `ubuntu-24.04`", "when private"))
+
+    def test_a_condition_without_either_guard_is_unknown(self):
+        expr = "${{ github.event_name != 'pull_request' && vars.CI_RUNNER || 'ubuntu-24.04' }}"
+        self.assertEqual(ci_runners.classify(expr, None, []), ("unknown", "unknown"))
+
     def test_two_variables(self):
         expr = "${{ " + ci_runners.PRIVATE_GUARD + "!inputs.hosted && (vars.CI_RUNNER_PACKAGES || vars.CI_RUNNER) || 'ubuntu-24.04' }}"
         self.assertEqual(ci_runners.classify(expr, None, [])[0], "`ubuntu-24.04` (`CI_RUNNER_PACKAGES`, `CI_RUNNER` only when private)")

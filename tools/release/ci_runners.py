@@ -98,7 +98,9 @@ def guarded(expr):
 
     Only whole shapes are read: `<conditions> && <variable> || '<fallback>'`, where every
     condition is one of CONDITIONS and the variable is `vars.CI_RUNNER*` or a
-    parenthesised `||` of them. Anything else (another condition such as `false`, a
+    parenthesised `||` of them. A shape holding the private guard is private-only; one
+    holding the plain guard (and not the private one) on `vars.CI_RUNNER` is the paid
+    runner; one holding neither guard is unknown. Anything else (another condition such as `false`, a
     fallback that is not a quoted label) is unknown, so the test fails on it.
     """
     m = re.fullmatch(r"(.+?) \|\| '([A-Za-z0-9._-]+)'", expr)
@@ -116,10 +118,12 @@ def guarded(expr):
     if not names or not conditions or any(c not in CONDITIONS for c in conditions):
         return UNKNOWN, UNKNOWN
     variables = ", ".join(f"`{v}`" for v in names)
-    if conditions[0] == PLAIN_GUARD[:-4] and names == ["CI_RUNNER"]:
-        return f"the paid runner `CI_RUNNER` names, else {fallback}", "when private"
-    if conditions[0] == PRIVATE_GUARD[:-4] and PLAIN_GUARD[:-4] not in conditions:
+    # The conditions are joined by &&, so their order doesn't matter. The private guard is
+    # false on a public repository whatever stands beside it, so it wins over the plain one.
+    if PRIVATE_GUARD[:-4] in conditions:
         return f"{fallback} ({variables} only when private)", "when private"
+    if PLAIN_GUARD[:-4] in conditions and names == ["CI_RUNNER"]:
+        return f"the paid runner `CI_RUNNER` names, else {fallback}", "when private"
     return UNKNOWN, UNKNOWN
 
 
