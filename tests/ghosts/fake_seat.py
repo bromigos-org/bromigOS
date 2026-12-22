@@ -188,6 +188,7 @@ class StoreState:
         # The owner's VECTOR, by delegation (CONTRACT 2026-12-17): with `vouches` a set, a builder POST is the owner's own
         # only with a Vector-Evidence header the store holds a vouch for, one op per vouch; else 403 needs_person.
         self.vouches = None
+        self.vouched = set()     # the messages the bridge vouched for
         self.says_whose = False  # a store that says whether a message comes from one of the owner's (agents docs/sessions.md)
         self.evidence = []      # (method, path, the Vector-Evidence header or None) of every builder request
         self.ghost_owner = []   # (method, path, the Ghost-Owner header or None) of every builder request
@@ -450,7 +451,7 @@ class StoreHandler(BaseHTTPRequestHandler):
                 return self.send_json(403, {"schema": 1, "error": {"code": "forbidden", "message": "this is the owners'"}})
             with st.lock:
                 st.evidence.append(("POST", "/direction", self.headers.get("Vector-Evidence")))
-            return self.send_json(202, {"schema": 1, **({"owners_message": bool(self.headers.get("Vector-Evidence"))} if st.says_whose else {}),
+            return self.send_json(202, {"schema": 1, **({"owners_message": self.headers.get("Vector-Evidence") in st.vouched} if st.says_whose else {}),
                                         "status": "duplicate" if dup else "queued", "direction_id": "dir_1", "at": "2026-12-09T10:00:00Z",
                                         # A message sent again says what came of it (agents docs/sessions.md, "What came of a proposal").
                                         **({"state": "answered", "outcome": "not_filed", "line": "Not filed: why, and what next."}

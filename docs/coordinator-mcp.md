@@ -183,7 +183,7 @@ Each of the four also takes `owner_proof`: ghost's own signature on that one cal
 
 Each of the four takes `evidence: {room, event_id}`: only when the owner asked for this in a message, the room and event of the owner's message that asked for this, as the bridge gave them. It is sent as the header `Vector-Evidence: <room> <event_id>`, never in the body, the audit line or an answer; a wrong shape (a room `!…:server`, an event `$…`, no spaces) is refused before the store is asked.
 
-`tell_lead`, `propose_ticket` and a person's `file_ticket` take the same `evidence`, for the message in which the owner asked their own VECTOR for this. When the store finds that message as one the owner sent from a verified device in the last ten minutes, the lead counts the proposal as the owner's own ask, and the answer says `owners_message: true`. Otherwise it goes as before and says `false`; a store from before this says neither.
+`tell_lead`, `propose_ticket` and a person's `file_ticket` take the same `evidence`, for the message in which the owner asked their own VECTOR for this. When the store finds that message as one the owner sent from a verified device in the last ten minutes, the lead knows the proposal comes from the owner, and the answer says `owners_message: true`. It skips no look: VECTOR also reads other people's mail, notes and tickets, so the lead still judges it. Otherwise it goes as before and says `false`; `null` is refused like any wrong shape; a store from before this says neither.
 | `task` (a read) | this computer's task files | where a long write stands, by its `task_id` |
 
 ### Routing an owner's ask (`route_ask`)
