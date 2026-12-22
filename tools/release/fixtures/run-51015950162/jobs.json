@@ -1,0 +1,35 @@
+{
+  "total_count": 2,
+  "jobs": [
+    {
+      "id": 157503672040,
+      "run_id": 51015950162,
+      "run_attempt": 1,
+      "name": "check",
+      "status": "completed",
+      "conclusion": "failure",
+      "started_at": "2026-12-22T09:00:06Z",
+      "completed_at": "2026-12-22T09:10:46Z",
+      "labels": [
+        "ubuntu-latest"
+      ],
+      "runner_name": "GitHub Actions 1000031330",
+      "runner_group_name": "GitHub Actions"
+    },
+    {
+      "id": 157527027133,
+      "run_id": 51015950162,
+      "run_attempt": 2,
+      "name": "check",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-22T09:31:12Z",
+      "completed_at": "2026-12-22T09:41:31Z",
+      "labels": [
+        "ubuntu-latest"
+      ],
+      "runner_name": "GitHub Actions 1000031572",
+      "runner_group_name": "GitHub Actions"
+    }
+  ]
+}

@@ -24,9 +24,10 @@ workflows, because a test fails when it doesn't.
   - "no: fixed in the workflow": the runner is written into the workflow. Moving the job
     needs a change to the workflow. Many of these publish or release, and those stay on
     GitHub's runner by design.
-- **Billed minutes** is "unavailable" in every row. This page read no usage records from
+- **Billed minutes** is "unavailable" in every row. The table reads no usage records from
   GitHub or from the paid runner's provider, so it has no measured minutes. It doesn't
-  estimate them either. GitHub's own hosted runners don't charge a public repository
+  estimate them either. One run's billed minutes, read from GitHub's record, are in
+  [Billed minutes of one run](#billed-minutes-of-one-run). GitHub's own hosted runners don't charge a public repository
   ([public.md](public.md#the-github-repositories)). The paid runner does, and its
   provider's usage records are the place to read those minutes.
 
@@ -124,6 +125,66 @@ workflows, because a test fails when it doesn't.
 | `x11-session.yml:28` | `starts` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
 
 <!-- /ci-runners -->
+
+## Billed minutes of one run
+
+The table above has no billed minutes. This section reads them for one finished run, job
+attempt by job attempt, from GitHub's own billing record for that run. It was read on
+2026-12-22, without a token: bromigOS is public, so GitHub's run records are open to anyone.
+
+The run is `iso-check` run 51015950162, on a pull request. Its one job, `check`, failed on the
+first attempt and passed when it was run again, so it has two job attempts.
+
+<!-- run-minutes run-51015950162 (tools/release/run_minutes.py; don't edit by hand) -->
+Run 51015950162 (`iso-check`, pull_request, 2 attempts, success):
+
+| Attempt | Job | Job id | Runner label | Wall minutes | Billed minutes | Billable ms |
+|---|---|---|---|---|---|---|
+| 1 | `check` | 157503672040 | `ubuntu-latest` | 10.7 | 0 | 0 |
+| 2 | `check` | 157527027133 | `ubuntu-latest` | 10.3 | 0 | 0 |
+<!-- /run-minutes -->
+
+How to read it:
+
+- **Billed minutes** is what GitHub's record bills: whole minutes, rounded up from
+  **Billable ms**. Both attempts ran on GitHub's own runner (`ubuntu-latest`), which doesn't
+  charge a public repository, so GitHub billed 0 for each, though each ran about 10 minutes.
+- **Wall minutes** is from the job's start to its end. It is shown so the two can be compared.
+  It is never used as billed time.
+- A job missing from GitHub's record shows "unreported", never 0. A job on the paid runner
+  (`blacksmith-4vcpu-ubuntu-2404`) or a self-hosted one is billed outside GitHub, if at all.
+
+What this did not read, and what reading it needs:
+
+- **The paid runner's minutes.** No job in this run asked for the paid runner, so none of its
+  minutes are missing here. For a run that has such a job, the minutes are in Blacksmith's usage
+  records for the organisation. Reading them needs a sign-in to Blacksmith for the
+  organisation. This run had none, so those minutes stay unreported.
+- **GitHub's organisation-wide usage report.** It lists billed minutes by day and repository,
+  not by job attempt. It is `GET /organizations/{org}/settings/billing/usage`, and it needs a
+  token of an organisation owner or billing manager. This run had none, so it wasn't read.
+  The run's own record, which needs no token, already gives each job attempt.
+
+### Read another run
+
+Save GitHub's three answers for the run in one folder, then print its table. `RUN` is the run's
+number, from its page's address:
+
+```bash
+RUN=51015950162
+API=https://api.github.com/repos/bromigos-org/bromigOS/actions/runs/$RUN
+mkdir -p run-$RUN
+curl -s "$API" > run-$RUN/run.json
+curl -s "$API/jobs?filter=all&per_page=100" > run-$RUN/jobs.json
+curl -s "$API/timing" > run-$RUN/timing.json
+python3 tools/release/run_minutes.py run-$RUN
+```
+
+`filter=all` lists the jobs of every attempt, not only the last attempt's. The script refuses
+answers that don't fit together, for example a run that hasn't finished, a missing page of
+jobs, or a billed job that the jobs list doesn't have. It then exits 1 and says why. The test
+`tools/release/test_run_minutes.py` reads the recorded answers in
+`tools/release/fixtures/run-51015950162/` and checks that this table matches them.
 
 ## Making it again
 
