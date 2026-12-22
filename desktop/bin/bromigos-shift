@@ -28,7 +28,7 @@ and your words to VECTOR.
   bromigos shift status [--json]     the snapshot the bar, Peek and panels share
   bromigos shift doctor [--company NAME] [--run [--no-wait]] [--events N] [--json]
                                      the shift doctor: the lab's scheduled job that checks the
-                                     company's shift (agents' `shift-doctor`). Its newest
+                                     company's shift (`shift-doctor`). Its newest
                                      reports (--events, 10 by default, newest last). --run
                                      asks the lab to run its checks now, an owner's choice
                                      (`bromigos ghosts schedule run shift-doctor`), waits for
@@ -123,10 +123,8 @@ def status(args):
     return 0 if not snap.get("error") else (3 if snap.get("setup") and D.S is None else 4)
 
 
-# The shift doctor: the lab's scheduled job that runs every check of a company's shift (the agents
-# repository's `shift-doctor` job, docs/coordinator-mcp.md). It runs in the lab, so this computer
-# reaches it through the session store: its session's reports to read, and an owner's run-now
-# choice on the job, through `bromigos ghosts schedule run` (docs/ghosts.md).
+# Read the scheduled job's reports from the session store. Submit an owner's
+# run-now choice through `bromigos ghosts schedule run` (docs/ghosts.md).
 DOCTOR_JOB = "shift-doctor"
 DOCTOR_TITLE = "Shift doctor"
 

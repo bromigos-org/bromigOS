@@ -1,32 +1,21 @@
 """`bromigos shift doctor`: the shift doctor's newest reports, and a run of its checks now.
 
-The shift doctor is the lab's `shift-doctor` scheduled job (docs/coordinator-mcp.md, `run_job`).
-Its reports are read from a fixture (desktop/tests/fixtures/shift-doctor.json, shaped like the
-store's session and event answers, as homelab/tests/fixtures/shift/example-co.json is). A run
-now goes through `bromigos ghosts schedule run`, against the repository's stand-in store
-(tests/ghosts/fake.py and fake_command.py): it refuses an unknown job (404), a member who isn't
-an owner (403) and a paused job (409), as tests/ghosts/test_schedule_acts.py checks.
+The published v1 API description in docs/coordinator-mcp.md:176 identifies
+`shift-doctor` as the job ID. docs/ghosts.md:645 defines run-now as an
+owner-only choice on an existing job. Both describe
+`POST /v1/t/{company}/schedules/{id}/run` (read 2026-12-22).
 
-Where the real store's behaviour for this call is defined. The route is the session store's, in
-the private bromigos-org/agents repository (its docs/sessions.md, "Choices"), which this
-repository's tests can't read or call. What this repository records of it, and what the stand-in
-and RunRequest below are held to:
-  - docs/ghosts.md:645: `POST /v1/t/{company}/schedules/{id}/run` is "an owner's choice on the job";
-    the tick's refusal ends the command with exit 3.
-  - docs/coordinator-mcp.md:176: the same route; "an owners' choice"; the shift doctor's id is
-    `shift-doctor`.
-  - lib/bromigos_ghosts.py:2472-2478 (`schedule_run`): the body the real client sends, `schema` 1,
-    a 32-hex idempotency `key` and `device` {id, surface}; a 404 is "no job ... that you can see".
-  - bin/bromigos-ghosts:1637-1647: the real client's reading of the store's refusals: 403 (not an
-    owner; `scope_missing` a sign-in without the scope), 409 (`connect_error`).
-  - homelab/lib/bromigos_homelab/shift.py:862 (DECIDE_REFUSED) and board/tests/test_acting.py:650:
-    the store's choice refusals, `409 choice_not_offered` among them, and `403 forbidden`.
-The stand-in's run route (tests/ghosts/fake_command.py:1035-1048) answers 404 for a job or
-company the account can't see, 403 for a member, 409 `choice_not_offered` for a paused job and 202
-`queued` with a `choice_id`; fake.py:363 answers 401 to a token it doesn't know. It doesn't check
-the body, so RunRequest checks the body this command makes the real client send.
-Unverified: no response was recorded from a live store for this route; agents' own store tests,
-or one recorded `POST .../schedules/shift-doctor/run` from a lab, would check it.
+The production client maps a missing or invisible job's 404 to "no job ...
+that you can see" (lib/bromigos_ghosts.py:2472-2478). It maps a member's
+403 to "only an owner" and surfaces a 409 conflict (bin/bromigos-ghosts:1637-1647).
+The shared fixture in tests/ghosts/fake_command.py:1035-1048 uses those
+statuses for a missing job, a member and a paused job respectively. The
+tests exercise how the CLI handles those outcomes. The paused-job response
+is fixture coverage. The cited API description does not specify its error code.
+
+The shared fixture does not validate request bodies. RunRequest checks the
+exact body sent by the CLI against the v1 payload in
+lib/bromigos_ghosts.py:2472-2478. These tests run offline with fixtures.
 
     cd desktop && PYTHONPATH=lib python -m unittest discover -s tests -p 'test_shift_doctor.py'
 """
@@ -167,20 +156,23 @@ class Run(unittest.TestCase):
     def test_refusals_pass_through(self):
         r = self.doctor("--run", "--no-wait", "--company", "example-co")       # no such job in this lab
         self.assertEqual(r.returncode, 3, r.stderr)
+        self.assertIn("no job shift-doctor in example-co that you can see", r.stderr)
+        self.assertEqual(self.store.command.choices, {})
         self.store.command.schedules = [self.job]
         r = self.doctor("--run", "--no-wait", "--company", "example-co", token="member-token")
         self.assertEqual(r.returncode, 3)
         self.assertIn("only an owner", r.stderr)
+        self.assertEqual(self.store.command.choices, {})
         self.store.command.schedules = [dict(self.job, enabled=False)]
         r = self.doctor("--run", "--no-wait", "--company", "example-co")
         self.assertEqual(r.returncode, 4)
+        self.assertIn("does not offer", r.stderr)
         self.assertEqual(self.store.command.choices, {})
 
 
 @unittest.skipIf(D.S is None, "the shift's reader (homelab/lib) isn't in this checkout")
 class RunRequest(unittest.TestCase):
-    """What --run sends, and what the stand-in refuses beyond the owner and the job: the same refusals
-    the real store makes (sources in the module's docstring)."""
+    """The run request and isolation at the CLI boundary."""
 
     setUp, tearDown, doctor = Run.setUp, Run.tearDown, Run.doctor
 
@@ -207,9 +199,13 @@ class RunRequest(unittest.TestCase):
     def test_a_company_you_dont_belong_to_is_refused(self):
         self.store.command.schedules = [dict(self.job, company="no-such-co")]
         r = self.doctor("--run", "--no-wait", "--company", "no-such-co")
-        self.assertNotEqual(r.returncode, 0)
+        self.assertEqual(r.returncode, 3, r.stderr)
+        self.assertIn("no job shift-doctor in no-such-co that you can see", r.stderr)
         self.assertEqual(self.store.command.choices, {})
-        self.assertEqual([p for p in self.store.posts if "/schedules/" in p[1] and "example-co" in p[1]], [])
+        self.assertEqual(
+            [p[1] for p in self.store.posts if "/schedules/" in p[1]],
+            ["/v1/t/no-such-co/schedules/shift-doctor/run"],
+        )
 
 
 if __name__ == "__main__":
