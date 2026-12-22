@@ -1266,6 +1266,13 @@ another place, so a lost key isn't a lost backup. It never replaces a key unless
 twice.
 [docs/lab.md](https://github.com/bromigos-org/bromigOS/blob/main/docs/lab.md)
 
+**An app's earlier version, by hand.** When an app's newest version is broken and you can't
+repair it through your lab's repository, `bromigos lab rollback APP` lists the earlier versions
+your cluster still has. With `--apply` it runs the last different one again, and Argo CD leaves
+the app alone meanwhile. No update reaches the app until you hand it back with
+`--resume --apply`, so do that once the repair is in the repository. The lab doctor reminds you.
+[docs/lab.md](https://github.com/bromigos-org/bromigOS/blob/main/docs/lab.md#an-apps-earlier-version-by-hand)
+
 **Jobs only you can do.** Some changes in your lab need your own sign-in, such as making a
 backup key. Your lab's repository can keep them as a list, and `bromigos owner-steps NAME`
 goes through it with you:
