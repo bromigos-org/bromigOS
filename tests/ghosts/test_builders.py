@@ -32,6 +32,69 @@ try:
 except ImportError:
     jsonschema = None
 
+# 21 Dec 2026: a test here reached a real os.killpg(1, SIGKILL) (kill -9 -1: every process the owner had), and another
+# ran a real host whose "stop everything in my cgroup" stopped the owner's terminal. While this module runs, a real
+# signal (os.kill, os.killpg, signal.pidfd_send_signal; signal 0 too) reaches only a process this test process started:
+# a descendant of it. Anything else fails the test loudly and is never sent.
+_REAL = {}
+
+
+def _parent_of(pid):
+    try:
+        with open(f"/proc/{int(pid)}/stat", encoding="utf-8") as f:
+            return int(f.read().rsplit(")", 1)[1].split()[1])
+    except (OSError, ValueError, IndexError):
+        return None
+
+
+def _descendant(pid, me=None):
+    me = me or os.getpid()
+    for _ in range(64):
+        pid = _parent_of(pid)
+        if pid == me:
+            return True
+        if pid is None or pid <= 1:
+            return False
+    return False
+
+
+def _pidfd_pid(fd):
+    try:
+        with open(f"/proc/self/fdinfo/{int(fd)}", encoding="utf-8") as f:
+            return next((int(row.split()[1]) for row in f if row.startswith("Pid:")), None)
+    except (OSError, ValueError):
+        return None
+
+
+def _guard(name, real, target=lambda pid: pid, descendant=_descendant):
+    """`real`, sent only to a descendant of this test process; anything else raises AssertionError, never sent."""
+    def send(first, sig, *rest):
+        pid = target(first)
+        if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 1 or not descendant(pid):
+            raise AssertionError(f"a test sent a real {name} (pid {pid!r}, signal {sig!r}) to a process it didn't start")
+        return real(first, sig, *rest)
+    return send
+
+
+def setUpModule():
+    _REAL.update(kill=os.kill, killpg=os.killpg, pidfd_send_signal=B.signal.pidfd_send_signal)
+    os.kill = _guard("os.kill", _REAL["kill"])
+    os.killpg = _guard("os.killpg", _REAL["killpg"], descendant=lambda pid: False)     # never: a group may hold anyone
+    B.signal.pidfd_send_signal = _guard("pidfd_send_signal", _REAL["pidfd_send_signal"], target=_pidfd_pid)
+
+
+def tearDownModule():
+    os.kill, os.killpg, B.signal.pidfd_send_signal = _REAL["kill"], _REAL["killpg"], _REAL["pidfd_send_signal"]
+
+
+def needs_user_manager(test):
+    """A real systemd user manager, and only where asked for (CI's own job sets BROMIGOS_TEST_USER_MANAGER=1): never on a
+    person's computer by accident, even one with a user manager."""
+    asked = os.environ.get("BROMIGOS_TEST_USER_MANAGER") == "1"
+    return unittest.skipUnless(asked and B.has_user_manager(os.environ),
+                               "needs BROMIGOS_TEST_USER_MANAGER=1 and a systemd user manager: runs in CI's own job")(test)
+
+
 OWNER = "owner-sub-1"
 SYSTEM = {"by": "lead", "asked_by": None}       # an ask of the system's, on the owner's behalf
 GIT_ENV = {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"}
@@ -466,7 +529,6 @@ class OnlyTheOwners(Base):
         self.assertEqual(got.returncode, 2)
         self.assertIn("only narrows", got.stderr)
         self.assertIn("RestartPreventExitStatus=2", B.unit_text("x"))
-
 
     def test_install_again_with_the_same_values_changes_nothing_and_new_ones_restart_the_host(self):
         """`bromigos ghost setup coordinator` runs it on every setup: the same values keep the running host as it is."""
@@ -1147,10 +1209,565 @@ class BacksOff(Base):
             if len(slept) == 3:
                 raise KeyboardInterrupt
 
+        class Signals:
+            SIGTERM = 15
+
+            def signal(self, number, handler):
+                pass
         with self.assertRaises(KeyboardInterrupt):
-            host.run(sleep=sleep)
+            host.run(sleep=sleep, signals=Signals())
         self.assertEqual(slept, [4, 8, 16])
 
 
-if __name__ == "__main__":
-    unittest.main()
+class HostRestartsWithItsPackage(unittest.TestCase):
+    """21 Dec 2026: the host ran code from before two upgrades and refused the owner's ghost's first builder. An upgrade
+    of bromigos-core restarts it (restart.d), the restart stops it between passes, and its shell builders live in scopes
+    of their own, so they run on and the host alone is what the update judges old or new."""
+
+    def test_declared_and_installed(self):
+        import tomllib
+        root = pathlib.Path(__file__).resolve().parents[2]
+        declared = tomllib.loads((root / "packaging" / "bromigos-core" / "restart.d" / "bromigos-core.toml").read_text())
+        self.assertEqual(declared["package"], "bromigos-core")
+        self.assertEqual([u["name"] for u in declared["unit"]], ["bromigos-builders-host.service"])
+        self.assertNotIn("policy", declared["unit"][0], "restarted without asking")
+        pkgbuild = (root / "packaging" / "bromigos-core" / "PKGBUILD").read_text()
+        self.assertIn('"$pkgdir/usr/share/bromigos/restart.d/bromigos-core.toml"', pkgbuild)
+        shipped = (root / "packaging" / "bromigos-core" / "bromigos-builders-host.service").read_text()
+        keys = lambda text: [line for line in text.splitlines() if line and not line.startswith("#")]  # noqa: E731
+        self.assertEqual(keys(shipped), keys(B.unit_text("/usr/lib/bromigos/bin/bromigos-builders")), "the shipped unit is the one install writes")
+        drop_in = root / "packaging" / "bromigos-core" / "bromigos-builders-host.service.d" / "10-keep-builders.conf"
+        self.assertEqual(keys(drop_in.read_text()), ["[Service]", "KillMode=process", "TimeoutStopSec=1900"],
+                         "any copy of the unit, an older user-local one too, stops the host alone")
+        self.assertIn('"$pkgdir/usr/lib/systemd/user/bromigos-builders-host.service.d/"', pkgbuild)
+        self.assertIn("bromigos-builders-host.service.d/10-keep-builders.conf", pkgbuild)
+
+    def test_a_shell_builder_runs_in_a_scope_of_its_own(self):
+        started = []
+
+        class Proc:
+            pid = os.getpid()
+
+        def popen(argv, **kw):
+            started.append(argv)
+            return Proc()
+        with tempfile.TemporaryDirectory() as logs, tempfile.TemporaryDirectory() as tree:
+            rec = {"builder_id": "bld_" + "0" * 25 + "7", "card": "EXA-7", "worktree": tree}
+            unit = "bromigos-builder-bld_" + "0" * 25 + "7.scope"
+            in_scope = lambda pid: f"/user.slice/user@1000.service/app.slice/{unit}"  # noqa: E731
+            B.ShellRunner(log_dir=logs, popen=popen, scope=True, cgroup_of=in_scope).start(rec, "Do the card, with ${HOME} as written.")
+            B.ShellRunner(log_dir=logs, popen=popen, scope=False).start(rec, "Do the card, with ${HOME} as written.")
+        self.assertEqual(started[0][:7], ["systemd-run", "--user", "--scope", "--quiet", "--collect", "--expand-environment=no", f"--unit={unit}"])
+        self.assertEqual(started[0][7:], started[1], "the same job, only in its own scope")
+        self.assertIn("Do the card, with ${HOME} as written.", started[0], "the brief as written")
+        self.assertEqual(started[1][:2], ["sh", "-c"])
+        self.assertFalse(B.has_user_manager({"XDG_RUNTIME_DIR": tree, "PATH": os.environ.get("PATH", "")}), "no user manager's socket: no scope")
+        self.assertFalse(B.has_user_manager({"PATH": os.environ.get("PATH", "")}), "no runtime folder: no scope")
+
+    @needs_user_manager
+    def test_on_a_real_user_manager_the_job_is_in_its_own_scope(self):
+        with tempfile.TemporaryDirectory() as logs, tempfile.TemporaryDirectory() as tree:
+            rec = {"builder_id": B.new_id("bld_"), "card": "EXA-8", "worktree": tree}     # a unit name no other run has
+            got = B.ShellRunner(ghost="sh -c 'sleep 5' stand-in", log_dir=logs).start(rec, "x", env=dict(os.environ))
+            try:
+                for _ in range(40):
+                    cgroup = pathlib.Path(f"/proc/{got['pid']}/cgroup").read_text()
+                    if "bromigos-builder-" in cgroup:
+                        break
+                    time.sleep(0.05)
+                self.assertIn(f"bromigos-builder-{rec['builder_id']}.scope", cgroup, "its own scope, not the host's cgroup")
+            finally:
+                subprocess.run(["systemctl", "--user", "stop", f"bromigos-builder-{rec['builder_id']}.scope"], capture_output=True)
+
+    def test_it_waits_until_the_job_is_in_its_scope(self):
+        now = [0.0]
+        runner = B.ShellRunner(clock=lambda: now[0], sleep=lambda s: now.__setitem__(0, now[0] + s))
+        places = iter(["/app.slice/bromigos-builders-host.service"] * 3 + ["/app.slice/bromigos-builder-x.scope"])
+        sent = []
+        signal_ = lambda pid, start, sig: sent.append((pid, start, sig))  # noqa: E731
+        runner.cgroup_of = lambda pid: next(places)
+        runner._into_scope(4242, "bromigos-builder-x.scope", 77, signal_=signal_)
+        self.assertAlmostEqual(now[0], 0.06, msg="it waited three looks, then went on")
+        runner.cgroup_of = lambda pid: None
+        runner._into_scope(4242, "bromigos-builder-x.scope", 77, signal_=signal_)      # the job ended already: nothing to wait for
+        self.assertEqual(sent, [])
+        runner.cgroup_of = lambda pid: "/app.slice/bromigos-builders-host.service"
+        with self.assertRaises(B.BuilderError):
+            runner._into_scope(4242, "bromigos-builder-x.scope", 77, signal_=signal_)
+        self.assertEqual(sent, [(4242, 77, B.signal.SIGKILL)], "the launcher it started, by its start time, through the guard")
+        refused = lambda pid, start, sig: False  # noqa: E731
+        with self.assertRaises(B.BuilderError) as said:
+            runner._into_scope(4242, "bromigos-builder-x.scope", 77, signal_=lambda pid, start, sig: None)
+        self.assertIn("had ended", str(said.exception), "nothing there to stop")
+        with self.assertRaises(B.BuilderError) as said:
+            runner._into_scope(4242, "bromigos-builder-x.scope", 77, signal_=refused)
+        self.assertIn("stop it by hand", str(said.exception), "refused: never said to have ended")
+        mine = B._proc_start(os.getpid())
+        with self.assertRaises(B.BuilderError) as said:
+            runner._into_scope(os.getpid(), "bromigos-builder-x.scope", mine, signal_=refused)
+        self.assertIn("wasn't stopped: stop it by hand", str(said.exception), "a refused stop is said, never called a stop")
+        launcher = subprocess.Popen(["sleep", "30"], start_new_session=True)       # a real one: this test's own child
+        try:
+            with self.assertRaises(B.BuilderError) as said:
+                runner._into_scope(launcher.pid, "bromigos-builder-x.scope", B._proc_start(launcher.pid))
+            self.assertEqual(launcher.wait(timeout=5), -9, "the launcher was stopped: nothing runs that the registry doesn't know")
+            self.assertIn("launcher was stopped", str(said.exception))
+        finally:
+            if launcher.poll() is None:
+                launcher.kill()
+
+    def test_a_stop_ends_the_pass_after_the_ask_under_way(self):
+        carried, results = [], []
+        host = B.Host.__new__(B.Host)
+        host.store = object()
+        host._said = {}
+        host.failing = 0
+        host.log = lambda words: None
+        host.companies = lambda: ["one-co", "two-co"]
+        host.asks = lambda company, wait: [{"ask_id": f"{company}-{n}", "op": "stop"} for n in range(3)]
+        followed = []
+        host.follow = lambda: followed.append(True)
+        host._stop = B.StopFlag()
+
+        def carry(company, ask):
+            carried.append(ask["ask_id"])
+            host._stop.set()                     # the stop comes while the first ask is carried out
+            return "done", "stopped it", None
+        host.carry = carry
+        host.post_result = lambda company, ask_id, state, said, rec: results.append(ask_id)
+        host.tick()
+        self.assertEqual((carried, results), (["one-co-0"], ["one-co-0"]), "that ask finished and was answered; the rest go back to the store")
+        self.assertEqual(followed, [], "nor are the builders followed: the next host does")
+
+    def test_every_signal_goes_to_the_one_it_started_and_never_wider(self):
+        """Only through pidfds: the builder (by its start time, leading its own group) and the members of its group, each
+        shown still to be that process after its group was read. Never pid 1, this process or its group."""
+        procs = {500: (500, 55), 501: (500, 9), 502: (500, 9), 503: (777, 9), 600: (1, 55), 700: (777, 55)}
+        held, sent = {}, []
+
+        def send(pid, start, own_group=900, swap=None, gone=()):
+            def pidfd_open(p):
+                if p not in procs or p in gone:
+                    raise ProcessLookupError
+                fd = os.open(os.devnull, os.O_RDONLY)
+                held[fd] = p
+                return fd
+
+            def pidfd_signal(fd, sig):
+                p = held[fd]
+                if swap and p == swap[0] and sig == 0:
+                    raise ProcessLookupError      # the process read ended, and its pid may be another's by now
+                if sig:
+                    sent.append((p, sig))
+
+            def pgid_of(p):
+                return procs.get(p, (None,))[0]
+            return B.signal_group(pid, start, 15, pidfd_open=pidfd_open, pidfd_signal=pidfd_signal, pgid_of=pgid_of,
+                                  proc_start=lambda p: procs.get(p, (0, None))[1], all_pids=lambda: sorted(procs) + [1],
+                                  own_group=own_group)
+        for pid in [1, 0, -1, -500, True, "500", None, 1.0, os.getpid()]:
+            self.assertFalse(send(pid, 55), f"never pid {pid!r}")
+        self.assertEqual(held, {}, "refused before anything is held")
+        self.assertFalse(send(500, 55, own_group=500), "never this process's own group")
+        self.assertFalse(send(500, None), "no start time on the record: not provably the one it started")
+        self.assertFalse(send(404, 55), "gone")
+        self.assertFalse(send(600, 55), "never a process that doesn't lead its group")
+        self.assertFalse(send(700, 55))
+        self.assertFalse(send(500, 54), "a reused pid: another process")
+        self.assertFalse(send(500, 55, swap=(500,)), "it ended after it was read")
+        self.assertEqual(sent, [])
+        self.assertTrue(send(500, 55, swap=(502,)))
+        self.assertEqual(sent, [(501, 15), (500, 15)], "its group's members it could show, then itself; never 502 (gone "
+                                                       "after it was read), 503 (another group), 1 or this process")
+        for fd in held:
+            with self.assertRaises(OSError, msg="every pidfd closed"):
+                os.fstat(fd)
+
+    def test_a_builder_gone_mid_scan_ends_the_scan(self):
+        """After each member's group is read, the builder must still be there before that member is signalled: once it
+        is gone, its group's number may be another's."""
+        procs = {500: 500, 501: 500, 502: 500}
+        held, sent, looks = {}, [], []
+
+        def pidfd_open(p):
+            fd = os.open(os.devnull, os.O_RDONLY)
+            held[fd] = p
+            return fd
+
+        def pidfd_signal(fd, sig):
+            p = held[fd]
+            if p == 500 and sig == 0:
+                looks.append(p)
+                if len(looks) >= 3:             # gone while 502 was being read
+                    raise ProcessLookupError
+            elif sig:
+                sent.append(p)
+        got = B.signal_group(500, 55, 15, pidfd_open=pidfd_open, pidfd_signal=pidfd_signal, pgid_of=procs.get,
+                             proc_start=lambda p: 55, all_pids=lambda: [500, 501, 502], own_group=900)
+        self.assertFalse(got)
+        self.assertEqual(sent, [501], "502 never: the builder was gone by then")
+
+    def test_a_member_that_cant_be_reached_leaves_the_builder_unsignalled(self):
+        procs = {500: 500, 501: 500, 502: 500}
+        held, sent = {}, []
+
+        def pidfd_open(p):
+            if p == 502:
+                raise OSError(24, "Too many open files")
+            fd = os.open(os.devnull, os.O_RDONLY)
+            held[fd] = p
+            return fd
+
+        def pidfd_signal(fd, sig):
+            if sig:
+                sent.append(held[fd])
+        got = B.signal_group(500, 55, 15, pidfd_open=pidfd_open, pidfd_signal=pidfd_signal, pgid_of=procs.get,
+                             proc_start=lambda p: 55, all_pids=lambda: [500, 501, 502], own_group=900)
+        self.assertIs(got, False, "not stopped whole: said so")
+        self.assertNotIn(500, sent, "never the builder alone, leaving a member running")
+
+        def unreadable(p, calls=[]):
+            calls.append(p)
+            if p == 501 and calls.count(501) == 2:
+                raise OSError(24, "Too many open files")     # the second read of a confirmed member, once held
+            return procs.get(p)
+        sent.clear()
+        got = B.signal_group(500, 55, 15, pidfd_open=lambda p: os.open(os.devnull, os.O_RDONLY), pidfd_signal=lambda fd, sig: sig and sent.append(sig),
+                             pgid_of=unreadable, proc_start=lambda p: 55, all_pids=lambda: [500, 501], own_group=900)
+        self.assertIs(got, False, "a member that can't be read is never taken for no member")
+        self.assertEqual(sent, [])
+        alive_unreadable = {"n": 0}
+
+        def gone_from_proc(p):
+            alive_unreadable["n"] += 1
+            return None if (p == 501 and alive_unreadable["n"] > 2) else procs.get(p)
+        got = B.signal_group(500, 55, 15, pidfd_open=lambda p: os.open(os.devnull, os.O_RDONLY), pidfd_signal=lambda fd, sig: sig and sent.append(sig),
+                             pgid_of=gone_from_proc, proc_start=lambda p: 55, all_pids=lambda: [500, 501], own_group=900)
+        self.assertIs(got, False, "there (its pidfd answers) but unreadable: not whole")
+        self.assertEqual(sent, [])
+
+    def test_a_stop_that_isnt_whole_is_said_even_when_the_builder_is_gone_since(self):
+        runner = B.ShellRunner()
+        rec = {"pid": 4242, "pid_start": 77, "pid_boot": "b"}
+        real = B.signal_group
+        try:
+            for got, raises in [(False, True), (None, False), (True, False)]:
+                looks = iter([True, False])     # there when the stop begins; gone right after the signals
+                runner._alive = lambda rec: next(looks)
+                B.signal_group = lambda *a, got=got, **k: got
+                if raises:
+                    with self.assertRaises(B.BuilderError):
+                        runner.stop(rec)
+                else:
+                    runner.stop(rec)
+        finally:
+            B.signal_group = real
+
+    def test_a_member_forked_during_the_scan_is_found_by_the_next_pass(self):
+        held, sent = {}, []
+
+        def pidfd_open(p):
+            fd = os.open(os.devnull, os.O_RDONLY)
+            held[fd] = p
+            return fd
+
+        def pidfd_signal(fd, sig):
+            if sig:
+                sent.append(held[fd])
+        passes = iter([[500, 501], [500, 501, 502], [500, 501, 502]])
+        got = B.signal_group(500, 55, 15, pidfd_open=pidfd_open, pidfd_signal=pidfd_signal, pgid_of=lambda p: 500,
+                             proc_start=lambda p: 55, all_pids=lambda: next(passes), own_group=900)
+        self.assertIs(got, True)
+        self.assertEqual(sent, [501, 502, 500], "the one forked meanwhile too, and the builder last")
+        sent.clear()
+        count = iter(range(1000, 2000))
+        got = B.signal_group(500, 55, 15, pidfd_open=pidfd_open, pidfd_signal=pidfd_signal, pgid_of=lambda p: 500,
+                             proc_start=lambda p: 55, all_pids=lambda: [500, next(count)], own_group=900)
+        self.assertIs(got, False, "a group that keeps growing isn't stopped whole: said so")
+        self.assertNotIn(500, sent)
+
+    def test_a_process_that_cant_be_read_is_never_taken_for_gone(self):
+        rec = {"pid": os.getpid(), "pid_start": B._proc_start(os.getpid()), "pid_boot": B._boot_id()}
+
+        def emfile(*a, **k):
+            raise OSError(24, "Too many open files")
+        B.open = emfile         # the module's open, for this test only
+        try:
+            with self.assertRaises(OSError):
+                B._proc_start(os.getpid(), reap=False)
+            with self.assertRaises(OSError):
+                B._pgid_of(os.getpid())
+            self.assertTrue(B.ShellRunner()._alive(rec), "unreadable: counted as there, never as ended")
+        finally:
+            del B.open
+
+    def test_a_record_from_another_boot_names_no_process(self):
+        self.assertTrue(B.same_boot({"pid_boot": "b-1"}, boot_id="b-1"))
+        self.assertFalse(B.same_boot({"pid_boot": "b-0"}, boot_id="b-1"), "after a reboot its pid and start ticks are another's")
+        self.assertTrue(B.same_boot({"started_at": "2026-12-21T12:00:00Z"}, boot_time=1797800000 - 86400 * 365))
+        self.assertFalse(B.same_boot({"started_at": "2026-12-21T12:00:00Z"}, boot_time=1797800000 + 86400 * 365))
+        self.assertFalse(B.same_boot({}, boot_time=0), "unknown: no")
+        runner = B.ShellRunner()
+        me = {"pid": os.getpid(), "pid_start": B._proc_start(os.getpid())}
+        self.assertTrue(runner._alive(dict(me, pid_boot=B._boot_id())))
+        self.assertFalse(runner._alive(dict(me, pid_boot="another-boot")))
+        self.assertFalse(runner._alive({"pid": os.getpid(), "pid_start": None, "pid_boot": B._boot_id()}))
+
+    def test_no_signal_in_the_module_goes_by_number(self):
+        source = pathlib.Path(B.__file__).read_text()
+        code = [row for row in source.splitlines() if not row.strip().startswith("#")]
+        self.assertEqual([row for row in code if "kill" in row and "SIGKILL" not in row and "kill(-1" not in row], [],
+                         "no os.kill, killpg or systemctl kill")
+        self.assertEqual(sum("pidfd_send_signal(" in row for row in code), 1, "one way to signal: _pidfd_signal")
+
+    def test_a_shell_stop_is_guarded_too(self):
+        runner = B.ShellRunner()
+        for rec in [{"pid": 1, "pid_start": None}, {"pid": 0}]:
+            runner.stop(rec)        # nothing to show it started: nothing sent, nothing said
+        for pid in [1, os.getpid()]:
+            rec = {"pid": pid, "pid_start": B._proc_start(pid), "pid_boot": B._boot_id()}
+            self.assertTrue(runner._alive(rec), f"pid {pid} passes every check but signal_group's own")
+            with self.assertRaises(B.BuilderError) as said:
+                runner.stop(rec)    # signal_group refuses it; were it not, the module's guard would fail loudly
+            self.assertIn("wasn't stopped whole", str(said.exception))
+
+    def test_the_test_guard_is_loud(self):
+        """Over a stand-in backend: nothing real is sent, whatever the guard decides."""
+        sent = []
+        backend = lambda first, sig: sent.append((first, sig))  # noqa: E731
+        guard = B.signal.pidfd_send_signal
+        self.assertIsNot(guard, _REAL["pidfd_send_signal"], "the module's guard is in place")
+        mine = {4242}
+        fake = _guard("kill", backend, descendant=lambda pid: pid in mine)
+        for pid, sig in [(1, 9), (0, 9), (-1, 9), (os.getppid(), 0), (7, 15), (True, 9)]:
+            with self.assertRaises(AssertionError):
+                fake(pid, sig)
+        fake(4242, 15)
+        self.assertEqual(sent, [(4242, 15)])
+        self.assertFalse(_descendant(os.getppid()))
+        self.assertFalse(_descendant(1))
+        child = subprocess.Popen(["sleep", "5"])
+        try:
+            self.assertTrue(_descendant(child.pid))
+        finally:
+            child.kill()
+            child.wait()
+
+    def test_a_stop_stops_following_before_the_next_builder(self):
+        """A push and a pull request take long: after a stop, the next builder is left for the next host."""
+        with tempfile.TemporaryDirectory() as tmp:
+            host = B.Host.__new__(B.Host)
+            host.registry = B.Registry(os.path.join(tmp, "builders.json"))
+            for n in "12":
+                host.registry.put({"builder_id": "bld_" + "0" * 25 + n, "company": "example-co", "card": f"EXA-{n}", "state": "working"})
+            host.check = lambda: ["example-co"]
+            host.log = lambda words: None
+            host._stop = B.StopFlag()
+            followed = []
+
+            def one(rec):
+                followed.append(rec["card"])
+                host._stop.set()
+            host._follow_one = one
+            host.post_state = lambda rec: None
+            host.clock = time.time
+            host.follow()
+            host._stop.close()
+        self.assertEqual(len(followed), 1, "the builder under way finished; the other waits for the next host")
+
+    def test_a_state_the_store_wasnt_told_is_told_by_a_later_pass(self):
+        """A stop (or a store that is down) between states leaves them owed in the registry; the next pass says them."""
+        with tempfile.TemporaryDirectory() as tmp:
+            host = B.Host.__new__(B.Host)
+            host.registry = B.Registry(os.path.join(tmp, "builders.json"))
+            for n in "12":
+                host.registry.put({"builder_id": "bld_" + "0" * 25 + n, "company": "example-co", "card": f"EXA-{n}", "state": "working"})
+            host.check = lambda: ["example-co"]
+            host.log = lambda words: None
+            host.clock = time.time
+            host._stop = B.StopFlag()
+            told = []
+
+            def changes(rec):
+                rec["line"] = f"news of {rec['card']}"
+
+            def post(rec):
+                told.append(rec["card"])
+                host._stop.set()                # asked to stop while telling the store
+            host._follow_one = changes
+            host.post_state = post
+            host.follow()
+            self.assertEqual(told, ["EXA-1"], "one told; then the stop")
+            self.assertTrue(host.registry.get("bld_" + "0" * 25 + "2").get("unsaid"), "the other kept as owed")
+            self.assertFalse(host.registry.get("bld_" + "0" * 25 + "1").get("unsaid"))
+            host._stop.close()
+            host._stop = B.StopFlag()
+            host._follow_one = lambda rec: None     # nothing new
+            host.post_state = lambda rec: told.append(rec["card"])
+            host.follow()
+            host._stop.close()
+            self.assertEqual(told, ["EXA-1", "EXA-2"], "the next pass told the owed one")
+            self.assertFalse(host.registry.get("bld_" + "0" * 25 + "2").get("unsaid"))
+
+    def test_run_puts_back_the_handler_before_it_closes_its_pipe(self):
+        calls = []
+
+        class Signals:
+            SIGTERM = 15
+            SIG_DFL = 0
+
+            def signal(self, number, handler):
+                calls.append(("handler", handler))
+                return "the handler before"
+
+        class FakeHost:
+            cfg = {}
+
+            def tick(self, wait):
+                calls[0][1]()                # the stop
+
+            def pause(self):
+                return 0
+
+            def log(self, words):
+                pass
+        real_close = B.StopFlag.close
+
+        def close(flag):
+            calls.append(("pipe closed", None))
+            real_close(flag)
+        B.StopFlag.close = close
+        try:
+            B.Host.run(FakeHost(), signals=Signals())
+        finally:
+            B.StopFlag.close = real_close
+        self.assertEqual(calls[1:], [("handler", "the handler before"), ("pipe closed", None)], "the handler back, then the pipe closed")
+
+    def test_a_stop_from_a_real_signal_handler_ends_a_wait(self):
+        """The handler only sets a flag and writes a byte: nothing in it can deadlock against the main thread."""
+        flag = B.StopFlag()
+        before = B.signal.signal(B.signal.SIGALRM, flag.set)
+        try:
+            began = time.monotonic()
+            B.signal.setitimer(B.signal.ITIMER_REAL, 0.2)
+            self.assertTrue(flag.wait(10))
+            self.assertLess(time.monotonic() - began, 5)
+            flag.set()
+            flag.set()          # again: never blocks, whatever the pipe holds
+            self.assertTrue(flag.wait(0))
+        finally:
+            B.signal.setitimer(B.signal.ITIMER_REAL, 0)
+            B.signal.signal(B.signal.SIGALRM, before)
+            flag.close()
+
+    def test_a_stop_ends_a_pause_at_once(self):
+        class Signals:
+            SIGTERM = 15
+            handler = None
+
+            def signal(self, number, handler):
+                Signals.handler = handler
+
+        class FakeHost:
+            cfg = {}
+
+            def tick(self, wait):
+                threading.Timer(0.2, lambda: Signals.handler(15, None)).start()
+
+            def pause(self):
+                return 300
+
+            def log(self, words):
+                pass
+        began = time.monotonic()
+        B.Host.run(FakeHost(), signals=Signals())
+        self.assertLess(time.monotonic() - began, 5, "the 300 s pause ended when the stop came")
+
+    @needs_user_manager
+    def test_a_real_restart_of_the_host_leaves_its_builder_running(self):
+        """A stand-in host as a real user service with the shipped unit's KillMode starts two real shell builders: one in
+        a scope of its own (brief holding ${HOME}), one without (as an older host started them, in the host's cgroup),
+        and registers both. The host is stopped: both run on, the registry has both, and a new host's runner finds them
+        working. Every unit here has a name no other run has; cleanup stops those units by name, nothing else."""
+        with tempfile.TemporaryDirectory() as tmp:
+            ids = {"scoped": B.new_id("bld_"), "older": B.new_id("bld_")}
+            stand_in = "sh -c 'printf \"%s\\n\" \"$@\" > args-$PPID.txt; sleep 20' stand-in"     # $PPID: the registered launcher
+            registry = os.path.join(tmp, "builders.json")
+            host = pathlib.Path(tmp, "host.py")
+            host.write_text("\n".join([
+                "import os, sys, time",
+                f"sys.path.insert(0, {str(pathlib.Path(B.__file__).parent)!r})",
+                "import bromigos_builders as B",
+                f"reg = B.Registry({registry!r})",
+                f"for kind, bid, scope in [('scoped', {ids['scoped']!r}, None), ('older', {ids['older']!r}, False)]:",
+                f"    rec = {{'builder_id': bid, 'card': 'EXA-9', 'worktree': {tmp!r}, 'company': 'example-co', 'state': 'working'}}",
+                f"    rec.update(B.ShellRunner(ghost={stand_in!r}, log_dir={tmp!r}, scope=scope).start(rec, 'keep ${{HOME}} as written', env=dict(os.environ)))",
+                "    reg.put(rec)",
+                "time.sleep(120)",
+            ]))
+            unit = f"bromigos-test-host-{B.new_id('')}.service"
+            # the KillMode every copy of the unit gets: the shipped drop-in's
+            shipped = (REPO / "packaging" / "bromigos-core" / "bromigos-builders-host.service.d" / "10-keep-builders.conf").read_text()
+            kill_mode = next(row.split("=", 1)[1].strip() for row in shipped.splitlines() if row.startswith("KillMode="))
+            started = subprocess.run(["systemd-run", "--user", "--quiet", f"--unit={unit}", "-p", f"KillMode={kill_mode}", sys.executable, str(host)],
+                                     capture_output=True, text=True)
+            self.assertEqual(started.returncode, 0, started.stderr)
+            try:
+                for _ in range(200):
+                    recs = B.Registry(registry).load() if os.path.exists(registry) else {}
+                    if len(recs) == 2:
+                        break
+                    time.sleep(0.05)
+                self.assertEqual(set(recs), set(ids.values()), "both registered before the stop")
+                stopped = subprocess.run(["systemctl", "--user", "stop", unit], capture_output=True, text=True)
+                self.assertEqual(stopped.returncode, 0, stopped.stderr)
+                self.assertNotEqual(subprocess.run(["systemctl", "--user", "is-active", "--quiet", unit]).returncode, 0, "the host stopped")
+                time.sleep(0.3)
+                after = B.ShellRunner(log_dir=tmp)
+                for kind, bid in ids.items():
+                    rec = B.Registry(registry).load()[bid]
+                    self.assertEqual(after.poll(rec), ("working", "working"), f"the {kind} builder runs on and the next host finds it")
+                scoped = B.Registry(registry).load()[ids["scoped"]]
+                self.assertTrue(B._cgroup_of(scoped["pid"]).endswith(f"bromigos-builder-{ids['scoped']}.scope"))
+                args = pathlib.Path(tmp, f"args-{scoped['pid']}.txt")
+                for _ in range(40):
+                    if args.exists() and args.read_text():
+                        break
+                    time.sleep(0.05)
+                self.assertIn("keep ${HOME} as written", args.read_text().splitlines(), "the brief as written, after systemd")
+            finally:
+                # Only units this test made, under names no other run has: the scoped builder's scope is stopped by
+                # name; the stand-in host is stopped already, and the older builder left in its cgroup ends by itself
+                # (its sleep).
+                subprocess.run(["systemctl", "--user", "stop", unit, f"bromigos-builder-{ids['scoped']}.scope"], capture_output=True)
+
+    def test_a_stop_lets_the_pass_under_way_finish_then_ends(self):
+        class Signals:
+            SIGTERM = 15
+            handler = None
+
+            def signal(self, number, handler):
+                Signals.handler = handler
+
+        passes, slept, said = [], [], []
+
+        class FakeHost:
+            cfg = {}
+
+            def tick(self, wait):
+                passes.append("started")
+                if passes.count("started") == 2:
+                    Signals.handler(15, None)        # systemd's SIGTERM arrives mid-pass
+                if passes.count("started") > 5:
+                    raise AssertionError("the host never stopped")
+                passes.append("finished")
+
+            def pause(self):
+                return 0
+
+            def log(self, words):
+                said.append(words)
+        B.Host.run(FakeHost(), sleep=slept.append, signals=Signals())
+        self.assertEqual(passes, ["started", "finished", "started", "finished"], "the pass under way finished")
+        self.assertEqual(len(slept), 1, "no sleep after the stop")
+        self.assertIn("stopped between passes", said[-1])

@@ -1,0 +1,20 @@
+# What `bromigos update` (and `bromigos restart`) restarts after bromigos-core upgrades: installed as
+# /usr/share/bromigos/restart.d/bromigos-core.toml (core/crates/bromigos-core/src/restartd.rs). Each is
+# `try-restart`ed only when it's running and older than the package.
+#
+# These user services run this package's Python from /usr/lib/bromigos with the system's python3, so an
+# upgrade never replaces their program and nothing else would see they run old code. On 21 Dec 2026 the
+# builder host ran code from before two upgrades for hours, and refused the owner's ghost's first builder
+# ("the ask doesn't say it is from vector, lead, doctor or the owner"), until it was restarted by hand.
+package = "bromigos-core"
+
+# VECTOR's builder host (docs/builders.md). Safe to restart at any time (KillMode=process, from the unit and from the
+# drop-in bromigos-builders-host.service.d/10-keep-builders.conf, which pacman's user-manager reload loads first): a stop lets the pass under way finish (a
+# builder it started is in its registry first), its shell builders run in user scopes of their own and live on, and
+# the new host follows them again from its registry; the store hands an ask it took but never answered out again.
+# A builder started before scopes (an older host's) stays in the host's cgroup until it ends; until then an update may
+# restart the host again, which is harmless: the host is idempotent and picks up where it was. The first upgrade to
+# this ends a host with no stop handler yet at once; an ask it was starting in that instant is refused when offered
+# again (its worktree is there already), and the card says so.
+[[unit]]
+name = "bromigos-builders-host.service"

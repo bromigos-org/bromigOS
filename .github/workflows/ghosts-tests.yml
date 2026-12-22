@@ -23,6 +23,7 @@ on:
       - "desktop/bin/bromigos-*"
       - "packaging/*/PKGBUILD"
       - "packaging/bromigos-core/bromigos-builders-host.service"
+      - "packaging/bromigos-core/bromigos-builders-host.service.d/**"
       - "tests/ghosts/**"
       - "docs/ghosts.md"
       - "manual/src/ghosts.md"
@@ -63,6 +64,7 @@ on:
       - "desktop/bin/bromigos-*"
       - "packaging/*/PKGBUILD"
       - "packaging/bromigos-core/bromigos-builders-host.service"
+      - "packaging/bromigos-core/bromigos-builders-host.service.d/**"
       - "tests/ghosts/**"
       - "docs/ghosts.md"
       - "manual/src/ghosts.md"
@@ -116,6 +118,32 @@ jobs:
           chown -R builder "$GITHUB_WORKSPACE"
           # the whole folder, so a new test file runs without being named here
           su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python tools/ci/tmpguard.py --no-skips discover -s tests/ghosts"
+
+  builder-scopes:
+    # The builder host's shell builders in systemd user scopes of their own, and a real stop of a stand-in host that
+    # leaves them running: on the runner and not in a container, with the runner user's own systemd user manager. Only
+    # units the tests make, each with a name no other run has. Everywhere else (sealed runs, a package's check()) these
+    # tests are skipped.
+    name: Builders on a real systemd user manager
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: the runner user's systemd user manager
+        run: |
+          sudo loginctl enable-linger "$USER"
+          sudo systemctl start "user@$(id -u).service"
+          echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
+      - name: every real user-manager test runs and passes, by name (a skip fails here)
+        working-directory: tests/ghosts
+        env:
+          BROMIGOS_TEST_USER_MANAGER: "1"
+        run: |
+          systemctl --user is-system-running || true
+          for n in test_on_a_real_user_manager_the_job_is_in_its_own_scope test_a_real_restart_of_the_host_leaves_its_builder_running; do
+            PYTHONPATH=../../lib python3 -m unittest -v "test_builders.HostRestartsWithItsPackage.$n" 2>&1 | tee "$RUNNER_TEMP/$n.log"
+            grep -qx "OK" "$RUNNER_TEMP/$n.log" || { echo "::error::$n did not run and pass"; exit 1; }
+          done
 
   site-browser:
     # `bromigos connect site` against a real browser and a website on the runner itself: with no window, and with one on

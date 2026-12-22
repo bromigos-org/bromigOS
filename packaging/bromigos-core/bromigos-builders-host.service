@@ -10,6 +10,11 @@ ExecStart=/usr/lib/bromigos/bin/bromigos-builders host
 Restart=on-failure
 RestartSec=30
 RestartPreventExitStatus=2
+# A stop signals the host alone (its builders are in scopes of their own), which ends after the ask it is carrying
+# out. A builder from before scopes, still in this cgroup, is left running and followed by the next host.
+KillMode=process
+# One ask at most: a clone or fetch, a worktree and a push may each take GIT_TIMEOUT_S (600 s).
+TimeoutStopSec=1900
 
 [Install]
 WantedBy=default.target
