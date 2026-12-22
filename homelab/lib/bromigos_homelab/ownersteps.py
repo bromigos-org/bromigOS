@@ -340,10 +340,13 @@ def do_step(step, tty, fetch):
 
 def run(name, fetch=managedrepos.get, tty=None):
     tty = all(stream.isatty() for stream in (sys.stdin, sys.stdout, sys.stderr)) if tty is None else tty
-    # In every git call from here on, a commit is what its name says and no hook runs, whatever a copy was told.
-    count = int(os.environ.get("GIT_CONFIG_COUNT") or 0)
-    os.environ.update({"GIT_NO_REPLACE_OBJECTS": "1", "GIT_CONFIG_COUNT": str(count + 1),
-                       f"GIT_CONFIG_KEY_{count}": "core.hooksPath", f"GIT_CONFIG_VALUE_{count}": os.devnull})
+    # In every git call from here on, whatever a copy was told: a commit is what its name says, no hook runs,
+    # and a changed file is seen.
+    count, settings = int(os.environ.get("GIT_CONFIG_COUNT") or 0), {"core.hooksPath": os.devnull, "core.ignoreStat": "false",
+                                                                     "core.fsmonitor": "false"}
+    for number, (key, value) in enumerate(settings.items(), count):
+        os.environ.update({f"GIT_CONFIG_KEY_{number}": key, f"GIT_CONFIG_VALUE_{number}": value})
+    os.environ.update({"GIT_NO_REPLACE_OBJECTS": "1", "GIT_CONFIG_COUNT": str(count + len(settings))})
     say("Getting the newest list from your lab's repository.")
     with fresh_copy("homelab", fetch) as (folder, _commit):
         plan = read_list(folder, name)

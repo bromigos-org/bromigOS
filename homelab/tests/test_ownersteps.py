@@ -325,6 +325,9 @@ To go on with what is left, type: bromigos owner-steps first
     def test_a_change_while_the_question_waits_is_refused(self):
         self.step("lamp")
         self.merge()
+        self.run_it("n\n")
+        subprocess.run(["git", "config", "core.ignoreStat", "true"], check=True, env=self.env,
+                       cwd=os.path.join(self.home, ".cache/bromigos/repos/homelab"))
 
         def change(process):
             repos = os.path.join(self.home, ".cache/bromigos/repos")
