@@ -39,6 +39,7 @@ jobs:
       # the workflow's own ref: main on the schedule; a run with dry run off from any other ref pushes nothing
       - uses: actions/checkout@v5
         with:
+          fetch-depth: 0 # the whole history: the privacy check's author rules read it
           token: ${{ secrets.RELEASE_TOKEN || github.token }}
       # the PKGBUILD is changed in this checkout either way: a dry run shows the change and pushes nothing
       # ghost's history, for the privacy check's author rules on its notes (public; no token needed)
