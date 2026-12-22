@@ -413,6 +413,32 @@ def clean_crew(doc):
     return {"companies": companies, "since": _time(doc.get("since")), "crew": out, "any_ghost": shared}
 
 
+# A ghost at work that has said nothing for longer than this has gone quiet: its session looks
+# the same as one still moving, so the board names it. Longer than a usual checks run.
+QUIET_AFTER = timedelta(minutes=30)
+GHOST_STATES = ("working", "gone quiet", "idle", "unknown")
+
+
+def ghost_status(g, at=None, quiet_after=QUIET_AFTER):
+    """One word for a ghost of the cleaned crew (clean_crew): "idle" with nothing going on (`now`
+    0); with work going on, "gone quiet" when its last activity (`last_seen_at`) is older than
+    `quiet_after` at `at` (default: now), else "working". Running with no readable last activity
+    is "unknown", never a guess. Activity ahead of `at` (the store's clock ahead) is "working"."""
+    if not (isinstance(g.get("now"), int) and g["now"] > 0):
+        return "idle"
+    seen = S.moment(g.get("last_seen_at"))
+    if seen is None:
+        return "unknown"
+    return "gone quiet" if (at or datetime.now(timezone.utc)) - seen > quiet_after else "working"
+
+
+def crew_status(crew, at=None, quiet_after=QUIET_AFTER):
+    """[(ghost, status)] for each ghost of clean_crew()'s answer, in its order; [] without one."""
+    rows = crew.get("crew") if isinstance(crew, dict) and isinstance(crew.get("crew"), list) else []
+    at = at or datetime.now(timezone.utc)
+    return [(g, ghost_status(g, at, quiet_after)) for g in rows]
+
+
 # ------------------------------------------------------------------ connections
 # What each company has connected for its agents (the engine's docs/connections.md): one row per
 # thing the agents can use, connected or not, with how it stands. Never a value: the store has no
