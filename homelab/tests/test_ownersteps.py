@@ -503,7 +503,11 @@ To go on with what is left, type: bromigos owner-steps first
         self.step("lamp")
         self.merge()
         for args in ((), ("../first",), ("first", "--apply"), ("second",)):
-            self.assertEqual(self.run_it("y\n", args=args)[0], 2)
+            status, screen = self.run_it("y\n", args=args)
+            self.assertEqual(status, 2)
+            if args:
+                self.assertIn("so nothing was done", screen)
+        self.assertIn("your lab has no list called second, so nothing was done. The lists it has: first.", screen)
         good = dict(self.steps[0])
         for change in ({"script": "../lamp.sh"}, {"script": "/bin/true"}, {"repo": "../x"}, {"needs": ["root"]}, {"needs": [{}]},
                        {"title": ""}, {"why": "a\x1b[2J"}):
