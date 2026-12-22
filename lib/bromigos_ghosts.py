@@ -177,14 +177,15 @@ sleep = time.sleep
 
 # ------------------------------------------------------------------ text
 
-def clean(text, limit=200):
+def clean(text, limit=200, renamed=True):
     """Text someone else wrote, safe to print: one line, no escape sequence or control
-    character, nothing invisible, at most `limit` characters ("…" marks a cut)."""
+    character, nothing invisible, at most `limit` characters ("…" marks a cut). `renamed`: a ghost's
+    old callsign as its new name; not where the name is a person's or a record's."""
     if text is None or isinstance(text, (dict, list, bool)):
         return ""
     text = str(text)[:8 * max(1, int(limit)) + 64]
-    text = W.unlegacy(" ".join(_INVISIBLE.sub("", _BREAK.sub(" ", _ESCAPE.sub("", text))).split()))   # old callsigns: the new ghost
-    return cut(text, limit)
+    text = " ".join(_INVISIBLE.sub("", _BREAK.sub(" ", _ESCAPE.sub("", text))).split())
+    return cut(W.unlegacy(text) if renamed else text, limit)
 
 
 def cut(text, n):
@@ -217,6 +218,8 @@ def moment(v):
     if isinstance(v, bool) or v is None:
         return None
     if isinstance(v, (int, float)):
+        if not abs(v) < 1e15:           # no time there is, nor a number a clock takes
+            return None
         return v / 1000 if v > 1e11 else float(v)
     if not isinstance(v, str):
         return None
@@ -1718,6 +1721,75 @@ def yes_give(store, slug, what, holder):
 
 def yes_back(store, slug, yes_id):
     return store.send("POST", f"/v1/t/{q(slug)}/yeses/{q(yes_id)}/revoke", {})
+
+
+# What one company's lead may ask another's (the engine's docs/lead-questions.md), as an owner reads it.
+LEAD_FACTS = {"engine": "which version of the ghosts' engine you run, and since when",
+              "fleet": "whether your ghosts are on, and when they last looked for work",
+              "flow": "how many pieces of work your ghosts started, merged, and have stuck or blocked, today and over seven days"}
+LEAD_FACTS_ENDED = {"asked": "not ended yet", "given": "given", "not_open": "refused: not allowed", "stale": "not given: the facts were too old", "cap": "refused: too many that day"}
+
+
+_FACT = re.compile(r"[a-z][a-z0-9_]{0,31}")
+
+
+def lead_facts(store, slug):
+    """Which facts each other company may ask this one for, the changes of that, and the questions of either side.
+    A list this version cannot read is an error, never "nothing": a change is made from it."""
+    try:
+        doc = store.get(f"/v1/t/{q(slug)}/lead-questions", cached=False)
+    except NotFound:
+        raise NotFound(f"{slug} takes no part in facts between companies, or the store at {store.host} has them off.")
+    return _lead_facts_read(store, doc)
+
+
+def _lead_facts_read(store, doc):
+    def named(value):
+        return isinstance(value, str) and _SLUG.fullmatch(value)
+
+    def facts(value):
+        return isinstance(value, list) and all(isinstance(f, str) and _FACT.fullmatch(f) for f in value)
+    rows = [doc.get(k) for k in ("companies", "changes", "questions")] if isinstance(doc, dict) else [None]
+    if not all(isinstance(r, list) and all(isinstance(x, dict) and named(x.get("company")) and facts(x.get("facts")) for x in r) for r in rows) \
+            or len({x["company"] for x in rows[0]}) != len(rows[0]):
+        raise Unreachable(f"the store at {store.host} answered with something this version can't read. `bromigos ghosts facts` says how it stands.")
+    return doc
+
+
+def lead_facts_set(store, slug, other, facts, was):
+    """`was`: what this change was made from. The store refuses it when another owner changed it since (Conflict).
+    Said to be done only when the store's own list then says so."""
+    doc = _lead_facts_read(store, store.send("PUT", f"/v1/t/{q(slug)}/lead-questions", {"schema": STORE_SCHEMA, "company": other, "facts": list(facts), "was": list(was)}))
+    if [sorted(c["facts"]) for c in doc["companies"] if c["company"] == other] != [sorted(facts)]:
+        raise Unreachable(f"the store at {store.host} did not say it changed this. `bromigos ghosts facts --company {slug}` says how it stands.")
+    return doc
+
+
+def facts_named(facts):
+    """The facts by name; one this version does not know says so, whatever word it is."""
+    return ", ".join(f if f in LEAD_FACTS else f"`{f}` (a fact this version doesn't know)" for f in facts)
+
+
+def render_lead_facts(companies, t):
+    """`bromigos ghosts facts`: per company you own, what each other one may ask, then what was asked. `companies`: [(name, slug, the store's answer)]."""
+    out = []
+    for name, slug, doc in companies:
+        out.append(f"{slug}:" if name == slug else f"{clean(name, 40, renamed=False)} ({slug}):")
+        for c in doc["companies"]:
+            out += wrap(f"{c['company']} may ask for " + (facts_named(c["facts"]) if c["facts"] else "nothing") + ".", "    ", first="  ")
+            changed = max((x for x in doc["changes"] if x["company"] == c["company"]), key=lambda x: moment(x.get("at")) or 0, default=None)
+            if changed and sorted(changed["facts"]) == sorted(c["facts"]):          # the newest one, and it is what stands
+                out += wrap(f"Set by {clean(changed.get('by'), 60, renamed=False)} {_since(changed.get('at'), t)}.", "    ")
+            if not c["facts"]:
+                out.append(f"    bromigos ghosts facts allow {c['company']} engine --company {slug}")
+        for row in sorted(doc["questions"], key=lambda x: moment(x.get("at")) or 0, reverse=True)[:10]:
+            asked = {"in": f"{row['company']} asked you", "out": f"you asked {row['company']}"}.get(str(row.get("side")), f"a question with {row['company']}")
+            out += wrap(f"{asked} for {facts_named(row['facts'])}, {_since(row.get('at'), t)}: "
+                        f"{LEAD_FACTS_ENDED.get(str(row.get('state')), 'how it ended is not known here')}.", "    ", first="  - ")
+        if len(doc["questions"]) > 10:
+            out += wrap("Older questions are there too: add --json.", "    ", first="  ")
+        out.append("")
+    return "\n".join(out).rstrip()
 
 
 def _times(n):
