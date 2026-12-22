@@ -323,6 +323,12 @@ class FirstTake(unittest.TestCase):
         self.assertEqual((self.gh.variables, out["first"]["pushed"]), ({}, None))
         self.assertFalse([c for c in self.gh.calls if c[:3] in (["api", "-X", "PUT"], ["api", "-X", "POST"])])
 
+    def test_an_environment_with_no_name_refuses(self):
+        self.gh.other_environments = [""]
+        out = self.take()
+        self.assertFalse(out["checks_ok"])
+        self.assertEqual((out["first"]["pushed"], self.gh.variables), (None, {}))
+
     def test_a_name_listed_twice_refuses(self):
         self.gh.other_environments = [f"env-{n}" for n in range(100)] + ["env-7"] + [f"env-{n}" for n in range(100, 149)]
         out = self.take()

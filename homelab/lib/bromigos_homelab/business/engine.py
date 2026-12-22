@@ -172,7 +172,9 @@ def _environment_plans(control, base, run):
             first_total = total
         elif total != first_total:
             raise A.ReadError("failed", "GitHub's list of environments changed while it was read")
-        names += [n for n in found if isinstance(n, str)]
+        if not isinstance(found, list) or any(not isinstance(n, str) or not n for n in found):
+            raise A.ReadError("failed", "GitHub listed an environment with no name")      # it could be one of ours
+        names += found
         if len(set(names)) != len(names):
             # The same name twice (pages that overlap while the list changed): one could hide an environment.
             raise A.ReadError("failed", "GitHub listed an environment twice; its list changed while it was read")
