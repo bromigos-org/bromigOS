@@ -306,7 +306,8 @@ class WhatGitHubSays(unittest.TestCase):
                                                              "created_at": "2026-12-25T10:00:00Z", "updated_at": "2026-12-25T10:00:00Z",
                                                              "html_url": "u", "head_branch": "v0.1.9"}]} if "branch=v0.1.9&" in path else {"total_count": 0, "workflow_runs": []}
             return {"name": "r", "published_at": at_, "draft": draft}
-        with mock.patch.object(schedule, "gh_json", side_effect=lambda p, t=None: gh2(p, t, draft=True)):
+        with mock.patch.object(schedule, "gh_json", side_effect=lambda p, t=None: gh2(p, t, draft=True)), \
+                mock.patch.object(schedule.release, "tags", return_value=["v0.1.9", "v0.1.10-rc1"]):
             self.assertIsNone(schedule.refresh_last(dict(rc), "t")["published"])
         with mock.patch.object(schedule, "gh_json", side_effect=lambda p, t=None: gh2(p, t, at_="2026-12-24T20:00:00Z")), \
                 mock.patch.object(schedule.release, "tags", return_value=["v0.1.9", "v0.1.10-rc1"]):
