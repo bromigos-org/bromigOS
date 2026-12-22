@@ -359,11 +359,16 @@ def iso_red(runs, jobs_of):
         jobs = jobs_of(run)
         if jobs is None:
             return f"the ISO run {run.get('html_url')}'s jobs couldn't be read"
-        steps = published_steps(jobs)
-        if run.get("event") == "workflow_dispatch" and steps and all(c == "skipped" for c in steps) and run.get("conclusion") == "success":
-            continue  # a build by hand that published nothing says nothing about publishing
-        if run.get("conclusion") == "cancelled" and all(c in ("", "skipped") for c in steps):
-            continue  # cancelled before any medium's publish step started: it published nothing
+        # every attempt's jobs: an earlier attempt that published half counts even if a later one was cancelled early
+        latest_attempt = max((int(j.get("run_attempt") or 1) for j in jobs), default=1)
+        steps = published_steps([j for j in jobs if int(j.get("run_attempt") or 1) == latest_attempt])
+        ever = published_steps(jobs)
+        nothing_ever = all(c in ("", "skipped") for c in ever)
+        if run.get("event") == "workflow_dispatch" and steps and all(c == "skipped" for c in steps) and run.get("conclusion") == "success" \
+                and nothing_ever:
+            continue  # a build by hand that published nothing in any attempt says nothing about publishing
+        if run.get("conclusion") == "cancelled" and nothing_ever:
+            continue  # cancelled before any attempt's publish step started: it published nothing
         # a run cancelled after a medium published counts, as a half-published ISO
         if run.get("conclusion") == "success" and steps and all(c == "success" for c in steps):
             return ""  # every medium published
@@ -442,7 +447,7 @@ def candidate(now, vector_dir=None, vector_token=None, deep=True):
                 iso_runs += got.get("workflow_runs", [])
             def jobs_of(run):
                 try:
-                    return (gh_json(f"repos/{REPO}/actions/runs/{run['id']}/jobs?filter=latest&per_page=50") or {}).get("jobs")
+                    return (gh_json(f"repos/{REPO}/actions/runs/{run['id']}/jobs?filter=all&per_page=100") or {}).get("jobs")
                 except RuntimeError:
                     return None
             rc["iso_red"] = iso_red(iso_runs, jobs_of)

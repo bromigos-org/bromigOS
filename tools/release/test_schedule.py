@@ -226,6 +226,14 @@ class Stable(unittest.TestCase):
         self.assertIn("without its ISO", schedule.iso_red([iso("schedule", "success", "2026-12-22T11:00:00Z"),
                                                             iso("schedule", "cancelled", "2026-12-22T18:00:00Z")], jobs_of),
                       "a publish step that started and never concluded may have uploaded part of it")
+        two_attempts = [{"name": "ISO (profile)", "run_attempt": 1, "steps": [{"name": "Sign and publish", "conclusion": "success"}]},
+                        {"name": "ISO (fieldkit)", "run_attempt": 1, "steps": [{"name": "Sign and publish", "conclusion": "failure"}]},
+                        {"name": "ISO (profile)", "run_attempt": 2, "steps": [{"name": "Sign and publish", "conclusion": "skipped"}]},
+                        {"name": "ISO (fieldkit)", "run_attempt": 2, "steps": []}]
+        kinds["2026-12-22T19:00:00Z"] = two_attempts
+        self.assertIn("without its ISO", schedule.iso_red([iso("schedule", "success", "2026-12-22T11:00:00Z"),
+                                                            {**iso("schedule", "cancelled", "2026-12-22T19:00:00Z"), "run_attempt": 2}], jobs_of),
+                      "half published in attempt 1, attempt 2 cancelled early: still a half-published ISO")
         missing = [{"name": "ISO (profile)", "steps": [{"name": "Sign and publish", "conclusion": "success"}]}, {"name": "ISO (fieldkit)", "steps": []}]
         self.assertIn("without its ISO", schedule.iso_red([iso("schedule", "success", "2026-12-22T13:00:00Z")], lambda run: missing))
         self.assertIn("lately", schedule.iso_red([iso("push", "success")], jobs_of))
