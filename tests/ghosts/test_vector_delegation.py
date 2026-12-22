@@ -501,10 +501,15 @@ class AsThePerson(unittest.TestCase):
         act = next(t for t in self.T.listed("entry", person=True) if t["name"] == "act")
         self.assertFalse(set(act["inputSchema"]["properties"]["tool"]["enum"]) & set(self.T.SEAT_ONLY))
         for name in self.T.SEAT_ONLY:
-            failed, _ = self.tools.call("act", {"tool": name, "arguments": {"company": "example-co"}})
-            self.assertTrue(failed)
+            for asked in ({"arguments": {"company": "example-co"}}, {"describe": True}):
+                failed, answer = self.tools.call("act", {"tool": name, **asked})
+                self.assertEqual((failed, "definition" in answer), (True, False), (name, asked))
+        for whole in (("lab", {"company": "example-co", "what": "apps"}), ("documents", {"company": "example-co"})):       # nothing missing: refused for whose it is
+            self.assertTrue(self.tools.call(*whole)[0])
+            self.assertTrue(self.tools.call("act", {"tool": whole[0], "arguments": whole[1]})[0])
+        self.assertFalse(self.tools.call("act", {"tool": "file_ticket", "describe": True})[0], "one a person has is described")
         self.assertEqual(self.store.sent, [])
-        self.assertEqual({"meetings", "meeting", "documents", "document", "files_report", "archive_plan", "ticket", "label_item", "link_issue"},
+        self.assertEqual({"meetings", "meeting", "documents", "document", "files_report", "archive_plan", "ticket", "lab", "label_item", "link_issue"},
                          set(self.T.SEAT_ONLY), "every tool on a seat's route: a new one is added here on purpose")
         source = (REPO / "lib" / "bromigos_mcp.py").read_text()
         self.assertEqual(source.count("/seat/"), source.count("/seat/read") + source.count("/seat/tracker"), "a new kind of seat route")

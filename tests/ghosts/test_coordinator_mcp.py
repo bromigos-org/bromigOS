@@ -736,6 +736,24 @@ class CallsAndDocuments(Base):
         for name in ("files_report", "archive_plan"):
             self.assertNotIn(name, T.READS, "a company's documents are not the brain's")
 
+    def test_how_the_lab_is(self):
+        at = {"namespace": "git-mirror", "pod": "mirror-7d9f-abcde", "container": "mirror", "previous": False, "since_minutes": 30}
+        for what, more, field in (("apps", {}, "apps"), ("pods", {"namespace": "git-mirror"}, "pods"), ("events", {"namespace": "git-mirror"}, "events"), ("log", at, "lines")):
+            failed, got = self.call("lab", {"company": "example-co", "what": what, **more})
+            self.assertFalse(failed, got)
+            self.assertEqual((got["what"], got["by"], len(got[field]) > 0), (what, "vector", True))
+        self.assertEqual([(p["op"], p["args"]) for p in self.posted("/seat/read")],
+                         [("lab_apps", {}), ("lab_pods", {"namespace": "git-mirror"}), ("lab_events", {"namespace": "git-mirror"}), ("lab_log", at)])
+        for bad in ({"what": "secrets"}, {"what": "secrets", "namespace": "git-mirror"}, {"what": "pods"}, {"what": "log", "namespace": "git-mirror"}, {"what": "apps", "namespace": "git-mirror"},
+                    {"what": "pods", **at}, {"what": "log", **at, "since_minutes": 61}):
+            self.assertTrue(self.call("lab", {"company": "example-co", **bad})[0], bad)
+        self.assertEqual(len(self.posted("/seat/read")), 4, "refused here, never sent")
+        audit = (self.root / "state" / "bromigos" / "mcp-audit.jsonl").read_text()
+        self.assertEqual(json.loads(audit.splitlines()[3])["named"], {"what": "log", "namespace": "git-mirror", "pod": "mirror-7d9f-abcde", "container": "mirror"})
+        self.assertNotIn("no such ref", audit, "where it looked, never a word of the log")
+        self.assertTrue(T.TOOLS["lab"][3]["readOnlyHint"])
+        self.assertNotIn("lab", T.READS)
+
     def test_a_customer_file_is_refused_in_the_stores_words(self):
         failed, got = self.call("document", {"company": "example-co", "file_id": F.CUSTOMER_FILE})
         self.assertTrue(failed)
