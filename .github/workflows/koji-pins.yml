@@ -31,6 +31,12 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  # A newer push to a pull request cancels its older run, waiting or running. Never on main (each commit keeps its own
+  # run: a newer push must not cancel an older commit's only proof), in the merge line or by hand.
+  group: koji-pins-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   check:
     runs-on: ubuntu-24.04
