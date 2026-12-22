@@ -160,6 +160,15 @@ class Stable(unittest.TestCase):
                 mock.patch.object(schedule, "blockers", return_value=[]):
             rc = schedule.candidate(FRIDAY_STABLE, None, "t", deep=False)
         self.assertEqual(rc["published"], at("2026-12-24T20:00:00"))
+        self.assertEqual(rc["first_published"], at("2026-12-21T21:45:00"), "a rollback counts from the earlier of the two")
+        seen = []
+        with mock.patch.object(schedule, "gh_json", side_effect=gh), mock.patch.object(schedule, "rc_tags", return_value=["v0.1.10-rc1"]), \
+                mock.patch.object(schedule.release, "tags", return_value=["v0.1.9", "v0.1.10-rc1"]), \
+                mock.patch.object(schedule, "blockers", return_value=[]), mock.patch.object(schedule, "commit_red", return_value=[]), \
+                mock.patch.object(schedule.release, "git", return_value="a" * 40), \
+                mock.patch.object(schedule, "rollback", side_effect=lambda tag, since, token=None: seen.append(since) or ""):
+            schedule.candidate(FRIDAY_STABLE, None, "t")
+        self.assertEqual(seen, [at("2026-12-21T21:45:00")])
         due, reason = schedule.stable_decision(FRIDAY_STABLE, "schedule", {**rc, "rollback": "", "commit_red": [], "red": []})
         self.assertFalse(due)
         self.assertIn("has been out 22 hours", reason)

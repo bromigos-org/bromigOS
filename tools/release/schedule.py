@@ -345,10 +345,11 @@ def candidate(now, vector_dir=None, vector_token=None, deep=True):
         if why:
             rc.update(withdrawn=True, withdrawn_why=why)
         else:
+            rc["first_published"] = min(rc["published"], vpublished)  # rollbacks count from the earlier
             rc["published"] = max(rc["published"], vpublished)
     rc["blockers"] = blockers(vector_token)
     if deep and rc["published"]:
-        rc["rollback"] = rollback(tag, rc["published"], vector_token)
+        rc["rollback"] = rollback(tag, rc.get("first_published") or rc["published"], vector_token)
         rc["commit_red"] = commit_red(REPO, release.git(ROOT, "rev-parse", f"{tag}^{{commit}}"))
         if vector_dir:  # VECTOR's candidate is promoted with it: its own commit's CI counts too
             vsha = release.git(vector_dir, "rev-parse", "-q", "--verify", f"refs/tags/{tag}^{{commit}}", check=False)
