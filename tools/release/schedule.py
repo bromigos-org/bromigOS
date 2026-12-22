@@ -1,0 +1,444 @@
+#!/usr/bin/env python3
+"""Scheduled releases (docs/release.md, "The schedule"): whether today's scheduled run cuts a
+release candidate or promotes one to stable, and why not when it doesn't. The workflow
+(.github/workflows/release-schedule.yml) asks this, then starts the same release-prepare
+or release-promote anyone can start by hand, and posts the decision on the repository's
+release schedule issue. ghost-package.yml asks it whether bromigos-ghost is behind
+ghost's newest release, and moves the PKGBUILD when it is.
+
+  schedule.py rc       [--vector DIR] [--event EVENT] [--now ISO]
+  schedule.py stable   [--vector DIR] [--event EVENT] [--now ISO]
+  schedule.py status   --kind rc|stable --due 0|1 --reason TEXT [--run-url URL] [--dry-run]
+  schedule.py ghost-bump --pkgbuild FILE [--dry-run]
+
+`rc` and `stable` print `due=1` or `due=0`, `reason=…` (and `rc=…` for stable), to stdout
+and to $GITHUB_OUTPUT when it is set. A skip is not a failure: the exit is 0 either way.
+
+The network: GitHub, through gh with GH_TOKEN (VECTOR_GH_TOKEN for bromigos-org/vector).
+"""
+import argparse
+import datetime
+import json
+import os
+import re
+import subprocess
+import sys
+import urllib.request
+import hashlib
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, HERE)
+import release  # noqa: E402
+
+REPO = "bromigos-org/bromigOS"
+VECTOR = "bromigos-org/vector"
+GHOST = "bromigos-org/ghost"
+HOLD_HOURS = 48                 # a candidate is out this long before it may become stable
+# Friday's stable run, in UTC (release-schedule.yml: 30 18 * * 5): 10:30 PST, 11:30 PDT
+STABLE_WEEKDAY, STABLE_HOUR, STABLE_MINUTE = 4, 18, 30
+STATUS_LABEL = "release-schedule"
+BLOCKER_LABEL = "release-blocker"
+STATUS_TITLE = "Release schedule: what goes out next, and why not"
+RELEASE_SUBJECT = re.compile(r"^release: v\d+\.\d+\.\d+(?:-rc\d+)?\b")
+RC_TAG = re.compile(r"^v(\d+)\.(\d+)\.(\d+)-rc(\d+)$")
+
+
+def utc(s):
+    """An ISO time (GitHub's, with Z) as an aware datetime, or None."""
+    if not s:
+        return None
+    return datetime.datetime.fromisoformat(str(s).replace("Z", "+00:00")).astimezone(datetime.timezone.utc)
+
+
+def pacific(moment):
+    try:
+        from zoneinfo import ZoneInfo
+        return moment.astimezone(ZoneInfo(release.TZ))
+    except Exception:  # no tz database: eight hours back, near enough for a day's name
+        return moment - datetime.timedelta(hours=8)
+
+
+def say_time(moment):
+    p = pacific(moment)
+    zone = p.tzname() or "PT"
+    return f"{p.strftime('%A')} {p.day} {p.strftime('%B')}, {p.strftime('%H:%M')} {zone}"
+
+
+def next_stable_run(now):
+    """The next Friday stable run at or after `now`."""
+    days = (STABLE_WEEKDAY - now.weekday()) % 7
+    at = (now + datetime.timedelta(days=days)).replace(hour=STABLE_HOUR, minute=STABLE_MINUTE, second=0, microsecond=0)
+    return at if at >= now else at + datetime.timedelta(days=7)
+
+
+def hours(delta):
+    return delta.total_seconds() / 3600
+
+
+# ------------------------------------------------------------------ what main has
+
+def newest_tag(repo_dir, ref="origin/main"):
+    t = release.git(repo_dir, "describe", "--tags", "--abbrev=0", "--match", "v[0-9]*", ref, check=False)
+    return t if release.ANY_TAG.match(t or "") else None
+
+
+def unreleased(repo_dir, ref="origin/main"):
+    """(the newest release tag on main, the merges on main since it): first-parent commits'
+    subjects, the release commits themselves left out."""
+    tag = newest_tag(repo_dir, ref)
+    rng = f"{tag}..{ref}" if tag else ref
+    out = release.git(repo_dir, "log", "--first-parent", "--format=%s", rng, check=False)
+    return tag, [s for s in out.splitlines() if s.strip() and not RELEASE_SUBJECT.match(s)]
+
+
+def rc_tags(repo_dir):
+    return sorted((t for t in release.tags(repo_dir) if RC_TAG.match(t)),
+                  key=lambda t: tuple(int(x) for x in RC_TAG.match(t).groups()))
+
+
+def gh_json(path, token=None):
+    env = dict(os.environ, **({"GH_TOKEN": token} if token else {}))
+    r = subprocess.run(["gh", "api", "-H", "Accept: application/vnd.github+json", path],
+                       capture_output=True, text=True, env=env)
+    if r.returncode != 0:
+        raise RuntimeError(f"GitHub {path}: {r.stderr.strip()[-300:]}")
+    return json.loads(r.stdout or "null")
+
+
+def ci_red(repo, token=None):
+    """'' when main's CI is green (release.py ci-green, the release's own guard), else its words."""
+    env = dict(os.environ, **({"GH_TOKEN": token} if token else {}))
+    r = subprocess.run([sys.executable, os.path.join(HERE, "release.py"), "ci-green", "--repo", repo],
+                       capture_output=True, text=True, env=env)
+    sys.stderr.write(r.stderr)
+    if r.returncode == 0:
+        return ""
+    lines = [ln.strip() for ln in r.stderr.splitlines() if ln.strip()]
+    words = (lines[-1] if lines else f"{repo}: main's CI check failed").removeprefix("release: ")
+    words = words.split(". Fix main first", 1)[0].replace(": main's CI is red: ", ": ", 1)
+    return words[:600]
+
+
+# ------------------------------------------------------------------ decisions (pure)
+
+def rc_decision(now, event, merges, open_release_prs, running, red, hold):
+    """(due, reason) for a release candidate today.
+    merges: {repo name: (tag, [subjects])}; open_release_prs: [(number, branch)];
+    running: [run name with its link]; red: [reason]; hold: None or the candidate Friday's
+    stable run would promote, {"tag", "published", "friday"}."""
+    if event == "schedule" and pacific(now).weekday() >= 5:
+        return False, "it's the weekend in California: candidates are cut on weekdays"
+    if open_release_prs:
+        n, branch = open_release_prs[0]
+        return False, (f"the release PR #{n} ({branch}) is still open: the next candidate waits until it lands "
+                       "through the merge line or is closed")
+    if running:
+        return False, "a release is running now: " + "; ".join(running)
+    waiting = {name: subs for name, (_, subs) in merges.items() if subs}
+    if not waiting:
+        since = ", ".join(f"{name} {tag or '(no tag)'}" for name, (tag, _) in merges.items())
+        return False, f"nothing has merged since the last release ({since})"
+    if red:
+        return False, "main isn't green, and no release is cut from a red main: " + "; ".join(red)
+    if hold:
+        return False, (f"holding {hold['tag']} for Friday's stable run ({say_time(hold['friday'])}): it has been out since "
+                       f"{say_time(hold['published'])}, and a new candidate would replace it. What merged since goes into "
+                       "the next candidate, after the promotion")
+    counts = ", ".join(f"{len(s)} in {name}" for name, s in waiting.items())
+    return True, f"{counts} merged since the last release, and main is green"
+
+
+def promotable_by(rc, now):
+    """The candidate's hold: {"tag", "published", "friday"} when Friday's stable run comes within
+    HOLD_HOURS and the candidate will have been out HOLD_HOURS by then; else None."""
+    if not rc or rc.get("stable") or rc.get("withdrawn") or not rc.get("published") or rc.get("blockers"):
+        return None
+    friday = next_stable_run(now)
+    if hours(friday - now) > HOLD_HOURS or hours(friday - rc["published"]) < HOLD_HOURS:
+        return None
+    return {"tag": rc["tag"], "published": rc["published"], "friday": friday}
+
+
+def stable_decision(now, event, rc):
+    """(due, reason) for promoting the newest candidate. rc: {"tag", "stable" (its vX.Y.Z exists),
+    "published" (its GitHub Release, or None), "withdrawn", "rollback" (words or ''),
+    "commit_red" ([words]), "red" ([words]), "blockers" ([words])} or None."""
+    if event == "schedule" and pacific(now).weekday() != 4:
+        return False, "stable releases go out on Fridays"
+    if not rc:
+        return False, "there is no release candidate"
+    tag = rc["tag"]
+    if rc.get("stable"):
+        return False, f"{tag} is stable already: no newer candidate has been cut since"
+    if not rc.get("published"):
+        return False, f"{tag} has no GitHub Release: it was tagged but never published"
+    if rc.get("withdrawn"):
+        return False, f"{tag} was withdrawn (its GitHub Release says so)"
+    out = hours(now - rc["published"])
+    if out < HOLD_HOURS:
+        return False, (f"{tag} has been out {out:.0f} hours (since {say_time(rc['published'])}); "
+                       f"it needs {HOLD_HOURS} with no problems first")
+    if rc.get("rollback"):
+        return False, f"the rc channel was rolled back after {tag}: {rc['rollback']}"
+    if rc.get("blockers"):
+        return False, "open release blockers: " + "; ".join(rc["blockers"])
+    if rc.get("commit_red"):
+        return False, f"{tag}'s own commit has red CI: " + "; ".join(rc["commit_red"])
+    if rc.get("red"):
+        return False, "main isn't green: " + "; ".join(rc["red"])
+    return True, f"{tag} has been out {out:.0f} hours with no rollback, no red CI and no open blocker"
+
+
+# ------------------------------------------------------------------ what GitHub says
+
+def open_release_prs():
+    pulls = gh_json(f"repos/{REPO}/pulls?state=open&per_page=100") or []
+    return [(p["number"], p["head"]["ref"]) for p in pulls
+            if str(p.get("head", {}).get("ref", "")).startswith("release/v") and not p.get("draft")]
+
+
+def running_releases():
+    out = []
+    for wf in ("release.yml", "release-prepare.yml", "release-promote.yml"):
+        for status in ("in_progress", "queued"):
+            runs = (gh_json(f"repos/{REPO}/actions/workflows/{wf}/runs?status={status}&per_page=5") or {}).get("workflow_runs", [])
+            out += [f"{r['name']} ({r['html_url']})" for r in runs]
+    return out
+
+
+def blockers(vector_token=None):
+    out = []
+    for repo, token in ((REPO, None), (VECTOR, vector_token)):
+        try:
+            items = gh_json(f"repos/{repo}/issues?state=open&labels={BLOCKER_LABEL}&per_page=20", token) or []
+        except RuntimeError as e:
+            out.append(f"{repo}'s blockers couldn't be read ({e})")
+            continue
+        out += [f"{repo}#{i['number']} {i['title'][:120]}" for i in items]
+    return out
+
+
+def rollback(tag, published, vector_token=None):
+    """Words when packages.yml was run by hand on an older release's tag after `tag` went out
+    (the rollback in docs/release.md, "Withdrawing it"), else ''."""
+    mine = release.vtuple(tag)
+    for repo, token in ((REPO, None), (VECTOR, vector_token)):
+        since = published.strftime("%Y-%m-%dT%H:%M:%SZ")
+        try:
+            runs = (gh_json(f"repos/{repo}/actions/workflows/packages.yml/runs?event=workflow_dispatch"
+                            f"&created=%3E{since}&per_page=50", token) or {}).get("workflow_runs", [])
+        except RuntimeError:
+            continue
+        for r in runs:
+            ref = r.get("head_branch") or ""
+            if release.ANY_TAG.match(ref) and ref != tag and release.vtuple(ref) <= mine:
+                return f"packages.yml ran on {ref} in {repo} at {say_time(utc(r['created_at']))} ({r['html_url']})"
+    return ""
+
+
+def commit_red(sha):
+    runs = (gh_json(f"repos/{REPO}/actions/runs?head_sha={sha}&per_page=100") or {}).get("workflow_runs", [])
+    newest = {}
+    for r in runs:
+        if r["name"] in release.IGNORED_WORKFLOWS or r.get("status") != "completed":
+            continue
+        k = r["workflow_id"]
+        if k not in newest or (r["created_at"], r.get("run_attempt") or 1) > (newest[k]["created_at"], newest[k].get("run_attempt") or 1):
+            newest[k] = r
+    return [f"{r['name']} {r['conclusion']} ({r['html_url']})" for r in newest.values()
+            if r["conclusion"] not in release.GREEN | {"cancelled"}]
+
+
+def candidate(now, vector_dir=None, vector_token=None, deep=True):
+    """The newest release candidate and what holds it back, or None."""
+    tags = rc_tags(ROOT)
+    if not tags:
+        return None
+    tag = tags[-1]
+    version = tag.split("-rc")[0]
+    rc = {"tag": tag, "stable": version in release.tags(ROOT), "published": None, "withdrawn": False}
+    if rc["stable"]:
+        return rc
+    try:
+        rel = gh_json(f"repos/{REPO}/releases/tags/{tag}")
+    except RuntimeError:
+        rel = None
+    if rel and not rel.get("draft"):
+        rc["published"] = utc(rel.get("published_at"))
+        rc["withdrawn"] = "withdrawn" in str(rel.get("name") or "").lower()
+    rc["blockers"] = blockers(vector_token)
+    if deep and rc["published"]:
+        rc["rollback"] = rollback(tag, rc["published"], vector_token)
+        rc["commit_red"] = commit_red(release.git(ROOT, "rev-parse", f"{tag}^{{commit}}"))
+    return rc
+
+
+# ------------------------------------------------------------------ commands
+
+def emit(**kv):
+    lines = [f"{k}={str(v).replace(chr(10), ' ')}" for k, v in kv.items()]
+    print("\n".join(lines))
+    path = os.environ.get("GITHUB_OUTPUT")
+    if path:
+        with open(path, "a") as f:
+            f.write("\n".join(lines) + "\n")
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary:
+        with open(summary, "a") as f:
+            f.write(f"### {'Due' if kv.get('due') == '1' else 'Skipped'}\n\n{kv.get('reason', '')}\n\n")
+
+
+def now_of(a):
+    return utc(a.now) if a.now else datetime.datetime.now(datetime.timezone.utc)
+
+
+def rc_cmd(a):
+    now = now_of(a)
+    vtoken = os.environ.get("VECTOR_GH_TOKEN") or None
+    merges = {"bromigOS": unreleased(ROOT)}
+    if a.vector:
+        merges["VECTOR"] = unreleased(a.vector)
+    for name, (tag, subs) in merges.items():
+        print(f"schedule: {name}: {len(subs)} merged since {tag or '(no tag)'}", file=sys.stderr)
+    red = []
+    if any(s for _, s in merges.values()):
+        red = [w for w in (ci_red(REPO), ci_red(VECTOR, vtoken) if a.vector else "") if w]
+    hold = promotable_by(candidate(now, a.vector, vtoken, deep=False), now)
+    due, reason = rc_decision(now, a.event, merges, open_release_prs(), running_releases(), red, hold)
+    emit(due="1" if due else "0", reason=reason)
+
+
+def stable_cmd(a):
+    now = now_of(a)
+    vtoken = os.environ.get("VECTOR_GH_TOKEN") or None
+    rc = candidate(now, a.vector, vtoken)
+    if rc and not rc.get("stable") and rc.get("published"):
+        rc["red"] = [w for w in (ci_red(REPO), ci_red(VECTOR, vtoken) if a.vector else "") if w]
+    due, reason = stable_decision(now, a.event, rc)
+    emit(due="1" if due else "0", rc=(rc or {}).get("tag", ""), reason=reason)
+
+
+SECTION = {"rc": ("Next release candidate", "Every weekday morning, when something merged since the last release "
+                  "and main is green: release-prepare, then the release PR through the merge line."),
+           "stable": ("Next stable release", "Friday mornings: the newest candidate, once it has been out 48 hours "
+                      f"with no rollback, no red CI and no open issue labelled `{BLOCKER_LABEL}`.")}
+
+
+def status_body(old, kind, line):
+    """The status issue's text with `kind`'s section replaced by `line`."""
+    if not old or "<!-- rc -->" not in old:
+        old = ("The release schedule keeps this issue up to date with its latest decisions "
+               "([docs/release.md](https://github.com/bromigos-org/bromigOS/blob/main/docs/release.md#the-schedule)). "
+               f"Label an issue `{BLOCKER_LABEL}` to hold the next stable release.\n")
+        for k, (title, when) in SECTION.items():
+            old += f"\n## {title}\n\n{when}\n\n<!-- {k} -->\nNot run yet.\n<!-- /{k} -->\n"
+    return re.sub(rf"<!-- {kind} -->.*?<!-- /{kind} -->", lambda _: f"<!-- {kind} -->\n{line}\n<!-- /{kind} -->", old, flags=re.S)
+
+
+def status_line(kind, due, reason, run_url, now):
+    what = {"rc": ("Cutting a candidate", "No candidate"), "stable": ("Promoting", "Not promoted")}[kind]
+    head = what[0] if due else what[1]
+    link = f" ([the run]({run_url}))" if run_url else ""
+    return f"**{head}**, {say_time(now)}: {reason}.{link}"
+
+
+def status_cmd(a):
+    now = datetime.datetime.now(datetime.timezone.utc)
+    line = status_line(a.kind, a.due == "1", a.reason.rstrip("."), a.run_url, now)
+    if a.dry_run:
+        print(f"would post on the {STATUS_LABEL} issue: {line}")
+        return
+    def gh(*args):
+        return release.run(["gh", *args, "-R", REPO]).strip()
+    subprocess.run(["gh", "label", "create", STATUS_LABEL, "-R", REPO, "--color", "0E8A16",
+                    "--description", "The release schedule's decisions (one open issue)"], capture_output=True)
+    number = gh("issue", "list", "--label", STATUS_LABEL, "--state", "open", "--json", "number", "-q", ".[0].number // empty")
+    if number:
+        old = gh("issue", "view", number, "--json", "body", "-q", ".body")
+        body = status_body(old, a.kind, line)
+        if body != old:
+            release.run(["gh", "issue", "edit", number, "-R", REPO, "--body", body])
+    else:
+        number = gh("issue", "create", "--title", STATUS_TITLE, "--label", STATUS_LABEL,
+                    "--body", status_body("", a.kind, line)).rsplit("/", 1)[-1]
+    if a.kind == "stable":  # the week's one stable decision, where people watching it see it
+        release.run(["gh", "issue", "comment", number, "-R", REPO, "--body", line])
+    print(f"schedule: posted on #{number}: {line}")
+
+
+# ------------------------------------------------------------------ bromigos-ghost
+
+PKG_VER = re.compile(r"(?m)^pkgver=(\S+)$")
+
+
+def bump_pkgbuild(text, version, commit, digest, date):
+    """The PKGBUILD moved to ghost `version` at `commit`: _commit, pkgver, pkgrel 1, sha256sums."""
+    text = re.sub(r"(?m)^_commit=\S+(\s+#.*)?$", f"_commit={commit}   # v{version} ({date})", text, count=1)
+    text = PKG_VER.sub(f"pkgver={version}", text, count=1)
+    text = re.sub(r"(?m)^pkgrel=\S+$", "pkgrel=1", text, count=1)
+    text = re.sub(r"(?m)^sha256sums=\('[0-9a-f]{64}'\)$", f"sha256sums=('{digest}')", text, count=1)
+    return text
+
+
+def archive_sha256(commit):
+    url = f"https://github.com/{GHOST}/archive/{commit}.tar.gz"
+    with urllib.request.urlopen(url, timeout=120) as r:  # noqa: S310 (a fixed https URL)
+        return hashlib.sha256(r.read()).hexdigest()
+
+
+def ghost_bump_cmd(a):
+    with open(a.pkgbuild) as f:
+        text = f.read()
+    have = PKG_VER.search(text).group(1)
+    rel = gh_json(f"repos/{GHOST}/releases/latest")
+    tag = rel["tag_name"]
+    m = re.fullmatch(r"v(\d+\.\d+\.\d+)", tag)
+    if not m:
+        emit(due="0", reason=f"ghost's newest release {tag} isn't a version")
+        return
+    version = m.group(1)
+    if tuple(map(int, version.split("."))) <= tuple(map(int, have.split("."))):
+        emit(due="0", version=version, reason=f"bromigos-ghost is at {have}, ghost's newest release is {tag}")
+        return
+    commit = gh_json(f"repos/{GHOST}/commits/{tag}")["sha"]
+    first, second = archive_sha256(commit), archive_sha256(commit)
+    if first != second:
+        die(f"the archive of {commit[:7]} gave two checksums ({first[:12]}, {second[:12]}): not moving")
+    date = (utc(rel.get("published_at")) or datetime.datetime.now(datetime.timezone.utc)).date().isoformat()
+    new = bump_pkgbuild(text, version, commit, first, date)
+    if not a.dry_run:
+        with open(a.pkgbuild, "w") as f:
+            f.write(new)
+    emit(due="1", version=version, commit=commit, tag=tag, url=rel.get("html_url", ""),
+         reason=f"ghost {tag} is out; bromigos-ghost is at {have}")
+
+
+def die(msg):
+    print(f"schedule: {msg}", file=sys.stderr)
+    sys.exit(1)
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    sub = p.add_subparsers(dest="cmd", required=True)
+    for name in ("rc", "stable"):
+        s = sub.add_parser(name)
+        s.add_argument("--vector")
+        s.add_argument("--event", default="workflow_dispatch")
+        s.add_argument("--now")
+    s = sub.add_parser("status")
+    s.add_argument("--kind", required=True, choices=["rc", "stable"])
+    s.add_argument("--due", required=True, choices=["0", "1"])
+    s.add_argument("--reason", required=True)
+    s.add_argument("--run-url", default="")
+    s.add_argument("--dry-run", action="store_true")
+    s = sub.add_parser("ghost-bump")
+    s.add_argument("--pkgbuild", default=os.path.join(ROOT, "packaging/bromigos-ghost/PKGBUILD"))
+    s.add_argument("--dry-run", action="store_true")
+    a = p.parse_args()
+    {"rc": rc_cmd, "stable": stable_cmd, "status": status_cmd, "ghost-bump": ghost_bump_cmd}[a.cmd](a)
+
+
+if __name__ == "__main__":
+    main()

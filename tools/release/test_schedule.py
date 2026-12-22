@@ -1,0 +1,213 @@
+"""Tests for the release schedule (tools/release/schedule.py; docs/release.md, "The schedule"):
+when a candidate is due, when one is held for Friday, when stable is promoted and why not,
+the status issue's text, the merges since a release, and the bromigos-ghost PKGBUILD move.
+Nothing reaches a network: GitHub's answers are stand-ins.
+
+Run: python3 -m unittest discover -s tools/release -v
+"""
+import datetime
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import schedule  # noqa: E402
+
+UTC = datetime.timezone.utc
+
+
+def at(text):
+    return datetime.datetime.fromisoformat(text).replace(tzinfo=UTC)
+
+
+# 2026-12-21 is a Monday; 12-24 Thursday, 12-25 Friday
+MONDAY = at("2026-12-21T15:00:00")
+THURSDAY = at("2026-12-24T15:00:00")
+FRIDAY_STABLE = at("2026-12-25T18:30:00")
+SOME = {"bromigOS": ("v0.1.10-rc1", ["hw: detect GPUs (#727)"]), "VECTOR": ("v0.1.10-rc1", [])}
+NONE = {"bromigOS": ("v0.1.10-rc1", []), "VECTOR": ("v0.1.10-rc1", [])}
+
+
+class Candidate(unittest.TestCase):
+    def decide(self, **kw):
+        args = {"now": MONDAY, "event": "schedule", "merges": SOME, "open_release_prs": [], "running": [], "red": [], "hold": None}
+        args.update(kw)
+        return schedule.rc_decision(**args)
+
+    def test_due_when_merged_and_green(self):
+        due, reason = self.decide()
+        self.assertTrue(due)
+        self.assertIn("1 in bromigOS", reason)
+
+    def test_nothing_merged(self):
+        due, reason = self.decide(merges=NONE)
+        self.assertFalse(due)
+        self.assertIn("nothing has merged since the last release (bromigOS v0.1.10-rc1, VECTOR v0.1.10-rc1)", reason)
+
+    def test_red_main(self):
+        due, reason = self.decide(red=["bromigos-org/bromigOS: main's CI is red: packages: failure"])
+        self.assertFalse(due)
+        self.assertIn("main isn't green", reason)
+        self.assertIn("packages: failure", reason)
+
+    def test_open_release_pr_waits(self):
+        due, reason = self.decide(open_release_prs=[(730, "release/v0.1.10-rc2")])
+        self.assertFalse(due)
+        self.assertIn("#730", reason)
+
+    def test_a_release_running(self):
+        due, reason = self.decide(running=["release (https://example.invalid/run/1)"])
+        self.assertFalse(due)
+        self.assertIn("running", reason)
+
+    def test_weekend_schedule_skips_but_by_hand_decides(self):
+        saturday = at("2026-12-26T18:00:00")
+        self.assertFalse(self.decide(now=saturday)[0])
+        self.assertTrue(self.decide(now=saturday, event="workflow_dispatch")[0])
+
+    def test_held_for_friday(self):
+        rc = {"tag": "v0.1.10-rc2", "stable": False, "published": at("2026-12-22T16:30:00"), "withdrawn": False, "blockers": []}
+        hold = schedule.promotable_by(rc, THURSDAY)
+        self.assertIsNotNone(hold)
+        due, reason = self.decide(now=THURSDAY, hold=hold)
+        self.assertFalse(due)
+        self.assertIn("holding v0.1.10-rc2 for Friday's stable run", reason)
+
+    def test_no_hold_early_in_the_week(self):
+        rc = {"tag": "v0.1.10-rc2", "stable": False, "published": at("2026-12-21T16:30:00"), "withdrawn": False, "blockers": []}
+        self.assertIsNone(schedule.promotable_by(rc, MONDAY))
+        # Wednesday's run is more than 48 hours before Friday's stable run
+        self.assertIsNone(schedule.promotable_by(rc, at("2026-12-23T15:00:00")))
+
+    def test_no_hold_for_what_friday_could_not_promote(self):
+        late = {"tag": "v0.1.10-rc3", "stable": False, "published": at("2026-12-23T20:00:00"), "withdrawn": False, "blockers": []}
+        self.assertIsNone(schedule.promotable_by(late, THURSDAY))  # 46.5 hours by Friday's run
+        for change in ({"stable": True}, {"withdrawn": True}, {"blockers": ["x#1 broken"]}, {"published": None}):
+            rc = {"tag": "v0.1.10-rc2", "stable": False, "published": at("2026-12-22T16:30:00"), "withdrawn": False, "blockers": []}
+            rc.update(change)
+            self.assertIsNone(schedule.promotable_by(rc, THURSDAY), change)
+
+    def test_friday_afternoon_candidate_is_not_held(self):
+        rc = {"tag": "v0.1.10-rc2", "stable": False, "published": at("2026-12-22T16:30:00"), "withdrawn": False, "blockers": []}
+        self.assertIsNone(schedule.promotable_by(rc, at("2026-12-25T21:00:00")))
+
+    def test_next_stable_run(self):
+        self.assertEqual(schedule.next_stable_run(MONDAY), FRIDAY_STABLE)
+        self.assertEqual(schedule.next_stable_run(FRIDAY_STABLE), FRIDAY_STABLE)
+        self.assertEqual(schedule.next_stable_run(at("2026-12-25T18:31:00")), at("2027-01-01T18:30:00"))
+
+
+class Stable(unittest.TestCase):
+    def rc(self, **kw):
+        out = {"tag": "v0.1.10-rc1", "stable": False, "published": at("2026-12-21T21:45:00"), "withdrawn": False,
+               "rollback": "", "commit_red": [], "red": [], "blockers": []}
+        out.update(kw)
+        return out
+
+    def test_promotes_after_48_hours(self):
+        due, reason = schedule.stable_decision(FRIDAY_STABLE, "schedule", self.rc())
+        self.assertTrue(due, reason)
+        self.assertIn("v0.1.10-rc1 has been out 93 hours", reason)
+
+    def test_too_young(self):
+        due, reason = schedule.stable_decision(at("2026-12-23T18:30:00"), "workflow_dispatch", self.rc())
+        self.assertFalse(due)
+        self.assertIn("has been out 45 hours", reason)
+        self.assertIn("needs 48", reason)
+
+    def test_only_fridays_on_the_schedule(self):
+        self.assertFalse(schedule.stable_decision(at("2026-12-24T18:30:00"), "schedule", self.rc())[0])
+        self.assertTrue(schedule.stable_decision(at("2026-12-24T18:30:00"), "workflow_dispatch", self.rc())[0])
+
+    def test_every_reason_not_to(self):
+        cases = [({"stable": True}, "stable already"), ({"published": None}, "no GitHub Release"),
+                 ({"withdrawn": True}, "withdrawn"), ({"rollback": "packages.yml ran on v0.1.9"}, "rolled back"),
+                 ({"blockers": ["bromigos-org/bromigOS#800 boot loop"]}, "#800 boot loop"),
+                 ({"commit_red": ["packages failure"]}, "own commit has red CI"),
+                 ({"red": ["vector: main's CI is red"]}, "main isn't green")]
+        for change, words in cases:
+            due, reason = schedule.stable_decision(FRIDAY_STABLE, "schedule", self.rc(**change))
+            self.assertFalse(due, change)
+            self.assertIn(words, reason)
+        self.assertIn("no release candidate", schedule.stable_decision(FRIDAY_STABLE, "schedule", None)[1])
+
+
+class Status(unittest.TestCase):
+    def test_sections_are_replaced_one_at_a_time(self):
+        body = schedule.status_body("", "rc", "**No candidate**, Monday: nothing merged.")
+        self.assertIn("## Next release candidate", body)
+        self.assertIn("**No candidate**, Monday: nothing merged.", body)
+        self.assertIn("<!-- stable -->\nNot run yet.\n<!-- /stable -->", body)
+        body2 = schedule.status_body(body, "stable", "**Promoting**, Friday: v0.1.10-rc1.")
+        self.assertIn("**No candidate**, Monday: nothing merged.", body2)
+        self.assertIn("**Promoting**, Friday: v0.1.10-rc1.", body2)
+        self.assertNotIn("Not run yet", body2)
+
+    def test_line(self):
+        line = schedule.status_line("rc", False, "nothing has merged since the last release", "https://example.invalid/r", MONDAY)
+        self.assertTrue(line.startswith("**No candidate**, Monday 21 December, 07:00 PST: nothing has merged"), line)
+        self.assertTrue(line.endswith("([the run](https://example.invalid/r))"))
+
+
+PKGBUILD = """pkgname=bromigos-ghost
+_commit=bab9f4ed215b3812b4cadb74a306491dcec9e737   # v0.1.23 (2026-12-21)
+pkgver=0.1.23
+pkgrel=2
+source=("ghost-${_commit}.tar.gz::https://github.com/bromigos-org/ghost/archive/${_commit}.tar.gz")
+sha256sums=('846db5a1370af780a854ea679fb76852afd1910afb5485582e7132596beea84f')
+"""
+
+
+class GhostPackage(unittest.TestCase):
+    def test_bump(self):
+        out = schedule.bump_pkgbuild(PKGBUILD, "0.1.24", "a" * 40, "b" * 64, "2026-12-22")
+        self.assertIn(f"_commit={'a' * 40}   # v0.1.24 (2026-12-22)\n", out)
+        self.assertIn("pkgver=0.1.24\npkgrel=1\n", out)
+        self.assertIn(f"sha256sums=('{'b' * 64}')", out)
+        self.assertIn('source=("ghost-${_commit}.tar.gz::', out)
+
+    def test_the_real_pkgbuild_has_every_line_it_moves(self):
+        path = os.path.join(schedule.ROOT, "packaging/bromigos-ghost/PKGBUILD")
+        with open(path) as f:
+            text = f.read()
+        out = schedule.bump_pkgbuild(text, "9.9.9", "c" * 40, "d" * 64, "2027-01-01")
+        for line in (f"_commit={'c' * 40}   # v9.9.9 (2027-01-01)", "pkgver=9.9.9", "pkgrel=1", f"sha256sums=('{'d' * 64}')"):
+            self.assertIn(line + "\n", out)
+
+
+ENV = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.org", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.org"}
+
+
+class Unreleased(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.dir, True)
+        self.git("init", "-q", "-b", "main")
+
+    def git(self, *args):
+        return subprocess.run(["git", "-C", self.dir, *args], check=True, capture_output=True, text=True,
+                              env=dict(os.environ, **ENV)).stdout.strip()
+
+    def commit(self, subject):
+        self.git("commit", "-q", "--allow-empty", "-m", subject)
+
+    def test_merges_since_the_newest_tag(self):
+        self.commit("first (#1)")
+        self.git("tag", "-a", "v0.1.9", "-m", "v0.1.9")
+        self.commit("release: v0.1.10-rc1 (#720)")
+        self.git("tag", "-a", "v0.1.10-rc1", "-m", "rc1")
+        self.assertEqual(schedule.unreleased(self.dir, "main"), ("v0.1.10-rc1", []))
+        self.commit("hw: detect GPUs (#727)")
+        self.commit("release: v0.1.10-rc2 (#731)")
+        self.assertEqual(schedule.unreleased(self.dir, "main"), ("v0.1.10-rc1", ["hw: detect GPUs (#727)"]))
+
+    def test_no_tag_yet(self):
+        self.commit("first (#1)")
+        self.assertEqual(schedule.unreleased(self.dir, "main"), (None, ["first (#1)"]))
+
+
+if __name__ == "__main__":
+    unittest.main()

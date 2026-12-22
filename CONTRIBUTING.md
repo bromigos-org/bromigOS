@@ -237,9 +237,11 @@ or rollback steps when needed, and remove that section when it does not apply.
 | `activity tests` | changes to `bromigos activity`, the Server tour, or a command whose progress lines it reads | The activity tests, on a stand-in root |
 | `lab-catalog` | Mondays | Refreshes the lab model catalog's metadata and proposes new models for review |
 | `release-tools` | changes to the release tools or workflows | The release tool's tests, shellcheck, and the release workflows parsed |
-| `release-prepare` | by hand | Picks the version, drafts the notes and opens the release pull request |
+| `release-schedule` | weekday mornings; Fridays for stable | Starts `release-prepare` when something merged and main is green, and `release-promote` when the newest candidate is ready; says why not on the release schedule issue |
+| `release-prepare` | the schedule, or by hand | Picks the version, drafts the notes and opens the release pull request |
 | `release` | merging a release pull request | Tags bromigOS and VECTOR, publishes, and creates the GitHub Releases |
-| `release-promote` | by hand | Makes a release candidate the stable release, without rebuilding |
+| `release-promote` | the schedule, or by hand | Makes a release candidate the stable release, without rebuilding |
+| `ghost-package` | every three hours on weekdays | Opens the pull request that moves bromigos-ghost to ghost's newest release |
 
 Pushes to `main` publish to the `edge` channel. Version tags publish `stable` and `rc`.
 [packaging/README.md](packaging/README.md) explains publishing, and
