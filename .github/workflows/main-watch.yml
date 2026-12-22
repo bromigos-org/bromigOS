@@ -1,5 +1,5 @@
-# Keeps one issue, labelled main-broken, open while any workflow's latest run on the default
-# branch has failed, and closes it when they all pass again. A failed package build publishes
+# Keeps one issue, labelled main-broken, open while a workflow's failure on the default branch
+# hasn't been made good by a later pass, and closes it when all of them are. A failed package build publishes
 # nothing and says nothing: this is where it shows.
 #
 # A workflow that only runs when another calls it (`workflow_call`, perhaps also by hand) is
@@ -15,6 +15,7 @@ on:
 
 permissions:
   actions: read
+  contents: read   # each workflow's file: what starts it
   issues: write
 
 concurrency:
@@ -27,6 +28,8 @@ jobs:
     runs-on: ${{ (github.event.repository.private || !startsWith(vars.CI_RUNNER, 'homelab-')) && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     steps:
+      # some runner images leave it out
+      - run: python3 -c 'import yaml' 2>/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq python3-yaml; }
       - name: Open, update or close the main-broken issue
         env:
           GH_TOKEN: ${{ github.token }}
@@ -34,59 +37,97 @@ jobs:
           SELF: ${{ github.workflow }}
         run: |
           set -euo pipefail
+          shopt -s inherit_errexit   # a call that fails ends the run: the issue stays as it is, and this run is red
           branch=$(gh api "repos/$REPO" -q .default_branch)
           broken=""
-          # Only `workflow_call` (and `workflow_dispatch`) under `on:`: a workflow another calls.
-          called_only() {
-            gh api "repos/$REPO/contents/$1?ref=$branch" -q .content 2>/dev/null | base64 -d 2>/dev/null | python3 -c '
-          import re, sys
-          t = sys.stdin.read()
-          m = re.search(r"(?m)^(?:on|\"on\"|\x27on\x27):[ \t]*(.*)$", t)
-          if not m:
-              sys.exit(1)
-          inline = m.group(1).split("#")[0].strip()
-          if inline:
-              keys = re.findall(r"[a-z_]+", inline)
-          else:
-              keys, indent = [], None
-              for line in t[m.end():].splitlines():
-                  if not line.strip() or line.lstrip().startswith("#"):
-                      continue
-                  lead = len(line) - len(line.lstrip())
-                  if lead == 0:
-                      break
-                  indent = lead if indent is None else indent
-                  k = re.match(r"^\s*([a-z_]+):", line)
-                  if lead == indent and k:
-                      keys.append(k.group(1))
-          sys.exit(0 if "workflow_call" in keys and set(keys) <= {"workflow_call", "workflow_dispatch"} else 1)
+          # What starts a workflow: the events under `on:`, on one line. Nothing for a file that isn't YAML,
+          # or has none: not known. Every word stays text, so no odd value elsewhere in the file matters.
+          triggers() {
+            python3 -c '
+          import sys, yaml
+          try:
+              file = yaml.load(sys.stdin.read(), Loader=yaml.BaseLoader)
+          except yaml.YAMLError:
+              file = None
+          on = file.get("on") if isinstance(file, dict) else None
+          print(*([on] if isinstance(on, str) else on or []))
           '
           }
+          # The newest failure of workflow $1 that nothing has made good: "when<TAB>address<TAB>what", or nothing.
+          # $2: yes when it has a schedule. $3: what starts it now (nothing: not known). A failure of a
+          # trigger it no longer has counts no more: no run of that kind can ever make it good.
+          # - Only a pass or a failure is a result. iso.yml follows `packages`, and has a skipped run for
+          #   each of its runs: on 2026-12-21 they lay over the weekly ISO's failure, and nobody was told.
+          # - A scheduled run is made good by a later scheduled run or one by hand, not by a push,
+          #   which may only build (the ISO's do).
+          # One call, when its newest 100 runs hold the newest result that counts, of each kind. If not, one
+          # more for each way to end and each trigger it has: so no number of other runs hides one.
+          red() {
+            local runs="repos/$REPO/actions/workflows/$1/runs?branch=$branch" page more="" how
+            some() { gh api "$runs&$1" -q '.workflow_runs[] | {event, conclusion, created_at, id, html_url}'; }
+            page=$(some "status=completed&per_page=100")
+            how=$(jq -rs --arg timed "$2" --arg on "$3" '
+              ($on | split(" ")) as $on |
+              def failed: (.conclusion | IN("failure", "timed_out", "startup_failure")) and ($on == [] or (.event | IN($on[])));
+              def result: .conclusion == "success" or failed;
+              def timed: result and (.event == "schedule" or (.event == "workflow_dispatch" and .conclusion == "success"));
+              if length < 100 then empty else
+                (if any(.[]; result) then empty else "status=success",
+                  (("failure", "timed_out", "startup_failure") as $end | (if $on == [] then "" else "&event=" + $on[] end) as $by | "status=" + $end + $by) end),
+                (if $timed != "yes" or any(.[]; timed) then empty else
+                  "event=schedule&status=failure", "event=schedule&status=timed_out", "event=schedule&status=startup_failure",
+                  "event=schedule&status=success", "event=workflow_dispatch&status=success" end)
+              end' <<<"$page")
+            for how in $how; do more+=$(some "$how&per_page=5")$'\n'; done
+            jq -rs --arg timed "$2" --arg on "$3" '
+              def at: [.created_at, .id];      # two runs of one second: the higher number is the newer
+              def newest(f): map(select(f)) | max_by(at) // {created_at: "", id: 0};
+              ($on | split(" ")) as $on |
+              def failed: (.conclusion | IN("failure", "timed_out", "startup_failure")) and ($on == [] or (.event | IN($on[])));
+              [ {bad: newest(failed), good: newest(.conclusion == "success"), what: "failed"},
+                if $timed == "yes" then
+                  {bad: newest(failed and .event == "schedule"), good: newest(.conclusion == "success" and (.event | IN("schedule", "workflow_dispatch"))),
+                   what: "its scheduled run failed"} else empty end ]
+              | map(select((.bad | at) > (.good | at))) | max_by(.bad | at) // empty
+              | "\(.bad.created_at)\t\(.bad.html_url)\t\(.what)"' <<<"$page"$'\n'"$more"
+          }
+          workflows=$(gh api --paginate "repos/$REPO/actions/workflows" -q '.workflows[] | select(.state == "active") | "\(.id)\t\(.name)\t\(.path)"')
           while IFS=$'\t' read -r id name path; do
             [ "$name" = "$SELF" ] && continue
-            called_only "$path" && continue
-            line=$(gh api "repos/$REPO/actions/workflows/$id/runs?branch=$branch&status=completed&per_page=1" \
-              -q '.workflow_runs[0] | select(. != null) | select(.conclusion == "failure" or .conclusion == "timed_out" or .conclusion == "startup_failure") | "\(.created_at)\t\(.html_url)"' || true)
+            # GitHub's own (dynamic/…) have no file, and one deleted from the branch has none any more
+            text=""
+            if [[ $path == .github/workflows/* ]]; then
+              if text=$(gh api "repos/$REPO/contents/$path?ref=$branch" -q .content 2>"$RUNNER_TEMP/gh-said"); then text=$(base64 -d <<<"$text")
+              elif ! grep -q 'HTTP 404' "$RUNNER_TEMP/gh-said"; then cat "$RUNNER_TEMP/gh-said" >&2; exit 1; fi
+            fi
+            on=$(triggers <<<"$text")
+            # Only `workflow_call` (and `workflow_dispatch`): a workflow another calls.
+            if [[ " $on " == *" workflow_call "* ]] && ! grep -qvx 'workflow_call\|workflow_dispatch' <<<"${on// /$'\n'}"; then continue; fi
+            # Not known what starts it: perhaps a schedule, so a push doesn't make a scheduled failure good.
+            timed=no
+            if [[ -z $on || " $on " == *" schedule "* ]]; then timed=yes; fi
+            line=$(red "$id" "$timed" "$on")
             [ -z "$line" ] && continue
-            when=${line%%$'\t'*}; url=${line#*$'\t'}
+            IFS=$'\t' read -r when url what <<<"$line"
             since=$(gh api "repos/$REPO/actions/workflows/$id/runs?branch=$branch&status=success&per_page=1" \
-              -q '.workflow_runs[0].created_at // "never"' || echo unknown)
-            broken+="- **$name**: failed $when ([run]($url)); last passed: $since"$'\n'
-          done < <(gh api --paginate "repos/$REPO/actions/workflows" -q '.workflows[] | select(.state == "active") | "\(.id)\t\(.name)\t\(.path)"')
+              -q '.workflow_runs[0].created_at // "never"')
+            broken+="- **$name**: $what $when ([run]($url)); last passed: $since"$'\n'
+          done <<<"$workflows"
 
           gh label create main-broken --repo "$REPO" --color B60205 \
-            --description "A workflow's latest run on the default branch failed" --force >/dev/null
+            --description "A workflow failed on the default branch and hasn't passed since" --force >/dev/null
           issue=$(gh issue list --repo "$REPO" --label main-broken --state open --json number -q '.[0].number // empty')
           if [ -n "$broken" ]; then
-            body="The latest run of these workflows on \`$branch\` failed. Until they pass, what they build or publish is stale."$'\n\n'"$broken"$'\n'"This issue is kept by the \`main watch\` workflow and closes itself when they all pass."
+            body="These workflows failed on \`$branch\` and nothing since has made it good (a skipped run doesn't, nor a push after a failed scheduled run). Until they pass, what they build or publish is stale."$'\n\n'"$broken"$'\n'"This issue is kept by the \`main watch\` workflow and closes itself when they all pass."
             if [ -z "$issue" ]; then
-              gh issue create --repo "$REPO" --label main-broken --title "$branch is broken: a workflow's latest run failed" --body "$body"
-            elif [ "$(gh issue view "$issue" --repo "$REPO" --json body -q .body)" != "$body" ]; then
-              gh issue edit "$issue" --repo "$REPO" --body "$body" >/dev/null
+              gh issue create --repo "$REPO" --label main-broken --title "$branch is broken: a workflow failed and hasn't passed since" --body "$body"
+            else
+              now=$(gh issue view "$issue" --repo "$REPO" --json body -q .body)
+              if [ "$now" != "$body" ]; then gh issue edit "$issue" --repo "$REPO" --body "$body" >/dev/null; fi
             fi
             echo "$broken"
           elif [ -n "$issue" ]; then
-            gh issue close "$issue" --repo "$REPO" --comment "Every workflow's latest run on \`$branch\` passes again."
+            gh issue close "$issue" --repo "$REPO" --comment "Every failure on \`$branch\` has been made good."
           else
             echo "all pass"
           fi
