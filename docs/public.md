@@ -272,19 +272,21 @@ Once the variable is set, a failed exchange fails the job. It never falls back s
    the temporary credentials. Its secret isn't needed: don't save it.
 2. Under **My Profile**, **API Tokens**, create a custom token with **Account, Workers R2
    Storage, Edit** on the Bromigos account. This one is the Worker's `CF_API_TOKEN`.
-3. Deploy the Worker from `tools/pkgs-oidc`:
+   Create a second one with **Account, Workers Scripts, Edit**. It puts the Worker there, and
+   you can delete it afterwards.
+3. Put the Worker on Cloudflare. The command asks for the account's ID, step 1's key ID and
+   step 2's two tokens, and keeps none of them:
 
    ```bash
-   npx wrangler deploy --var ACCOUNT_ID:<account id> --var PARENT_ACCESS_KEY_ID:<step 1's key id>
-   npx wrangler secret put CF_API_TOKEN      # paste step 2's token
+   bromigos lab package-keys --forge https://<forge>            # says what it would do
+   bromigos lab package-keys --forge https://<forge> --apply    # does it, and names the Worker's address
    ```
 
-   For a private Forgejo as well, add these two to the first command. When that forge gets a
-   new signing key, deploy again, or its jobs are refused:
-
-   ```bash
-   --var FORGE_ISSUER:<forge>/api/actions --var FORGE_KEYS:"$(curl -fsS <forge>/api/actions/.well-known/keys)"
-   ```
+   Use `--no-forge` for GitHub's jobs only. The Worker can't reach a forge inside your network,
+   so the command reads the forge's address and public signing keys and puts them in the
+   Worker's settings. When the forge gets a new signing key, run it again with `--keys --apply`,
+   or its jobs are refused. That puts the Worker there again as the repository has it now, and
+   keeps its account, key ID and token.
 
 4. In GitHub, the repository's **Settings**, **Secrets and variables**, **Actions**,
    **Variables**, add `PKGS_OIDC_URL` with the Worker's address, for example
