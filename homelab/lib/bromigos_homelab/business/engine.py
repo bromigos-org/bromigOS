@@ -604,10 +604,11 @@ def take(control, engine, ref, check=False, run=subprocess.run, python=sys.execu
         if first or resumed:
             out["first"] = {"empty": first, "resumed": resumed, "variables": sorted(variables or {}), "pushed": None}
         changed = report.get("add") or report.get("change") or report.get("remove") or any(v["add"] for v in added.values()) or seeded
-        if resumed and changed and not _run(["git", "-C", ctl, "status", "--porcelain"], run=run).strip():
+        if not check and resumed and changed and not _run(["git", "-C", ctl, "status", "--porcelain"], run=run).strip():
             changed = False     # the engine counted files, but the clone already had them all
-        # Whether this take pushes or opens a pull request (the dry run's answer too, so --check judges the switch on it).
-        out["changed"] = bool(changed)
+        # Whether this take pushes or opens a pull request. A dry run of an unfinished setup cannot tell (nothing is
+        # written, so the clone says nothing): `changed_known` False, and --check promises no switch for it.
+        out["changed"], out["changed_known"] = bool(changed), not (check and resumed and changed)
         if check:
             if first or resumed:
                 # What the take would find: its environments read (only read), so --check says a refusal before the take.

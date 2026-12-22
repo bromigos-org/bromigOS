@@ -437,8 +437,8 @@ def cmd_engine(args):
     elif first and first.get("environment_ok") is False:
         pass                            # refused: the reason is said above, and nothing was pushed or set
     elif first and first.get("resumed"):
-        print(f"  {control}'s setup had not finished: this take pushes its commit to {out['base']} and sets "
-              f"{', '.join(first['variables']) or 'no variables'} and the agents and agents-write environments")
+        print(f"  {control}'s setup had not finished: this take finishes it, with anything it still lacks going onto {out['base']}, "
+              f"and sets {', '.join(first['variables']) or 'no variables'} and the agents and agents-write environments")
     elif first:
         print(f"  {control} is empty: the first take pushes one commit to {out['base']} and sets "
               f"{', '.join(first['variables']) or 'no variables'} and the agents and agents-write environments")
@@ -481,6 +481,9 @@ def _switch(args, control, out):
         first = out.get("first") or {}
         if would_change and not first:
             why = "the take would open a pull request; the default branch carries the engine only once it is merged"
+        elif not out.get("changed_known", True):
+            why = ("a dry run of an unfinished setup cannot tell whether its take pushes the tick; "
+                   "run it without --check to finish it and switch on")
         else:
             try:
                 why = E.switch_refusal(control, out["base"], would_make=bool(first),

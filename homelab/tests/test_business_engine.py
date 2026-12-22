@@ -579,20 +579,32 @@ class UnfinishedFirstTake(unittest.TestCase):
         self.assertEqual(theirs["state"], "OPEN", "nobody else's pull request is touched")
         self.assertFalse([c for c in self.gh.calls if c[:2] == ["pr", "create"]])
 
-    def test_check_of_an_unfinished_take_with_files_already_there_asks_for_the_tick(self):
+    def test_check_of_an_unfinished_take_promises_no_switch_it_cannot_judge(self):
         from types import SimpleNamespace
         self.take()
-        self.gh.has_tick = False
+        self.SETTINGS = dict(self.SETTINGS, **{"business.yml": self.SETTINGS["business.yml"] + "new_setting: true\n"})
         out = self.take(check=True)
-        self.assertFalse(out["changed"], "the clone already has every file: nothing would be pushed")
-        real = E.switch_refusal
-        E.switch_refusal = lambda control, base, **kw: real(control, base, run=self.gh, **kw)
-        try:
-            switched, why = cli._switch(SimpleNamespace(switch_on=True, check=True, wait=0), "example-org/agents", out)
-        finally:
-            E.switch_refusal = real
-        self.assertIn("tick.yml", why or "")
+        self.assertTrue(out["changed"], "a settings addition the real take would push")
+        self.assertFalse(out["changed_known"])
+        switched, why = cli._switch(SimpleNamespace(switch_on=True, check=True, wait=0), "example-org/agents", out)
+        self.assertIn("cannot tell", why)
         self.assertFalse(out["checks_ok"])
+
+    def test_check_of_an_unfinished_take_promises_no_commit(self):
+        self.take()
+        lab = Path(self.tmp.name, "lab")
+        (lab / "business" / "manifests").mkdir(parents=True)
+        text = (FIX / "own-account-co.yaml").read_text().replace("org: pat-example", "org: example-org").replace("name: own-ghosts", "name: agents")
+        (lab / "business" / "manifests" / "own-space.yaml").write_text(text)
+        real_take = E.take
+        E.take = lambda control, engine, ref, check=False, **kw: real_take(control, engine, ref, check=check, run=self.gh, **kw)
+        try:
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+                cli.main(["engine", "take", "own-space", "--lab-repo", str(lab), "--to", "main", "--check"])
+        finally:
+            E.take = real_take
+        self.assertNotIn("this take pushes its commit", out.getvalue())
 
     def test_a_run_with_nothing_left_to_push_still_closes_it(self):
         self.take()
