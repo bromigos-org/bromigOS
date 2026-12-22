@@ -166,7 +166,7 @@ class Stable(unittest.TestCase):
                 mock.patch.object(schedule.release, "tags", return_value=["v0.1.9", "v0.1.10-rc1"]), \
                 mock.patch.object(schedule, "blockers", return_value=[]), mock.patch.object(schedule, "commit_red", return_value=[]), \
                 mock.patch.object(schedule.release, "git", return_value="a" * 40), \
-                mock.patch.object(schedule, "rollback", side_effect=lambda tag, since, token=None: seen.append(since) or ""):
+                mock.patch.object(schedule, "rollback", side_effect=lambda tag, since, token=None, **kw: seen.append(since) or ""):
             schedule.candidate(FRIDAY_STABLE, None, "t")
         self.assertEqual(seen, [at("2026-12-21T21:45:00")])
         due, reason = schedule.stable_decision(FRIDAY_STABLE, "schedule", {**rc, "rollback": "", "commit_red": [], "red": []})
@@ -227,6 +227,18 @@ class WhatGitHubSays(unittest.TestCase):
             self.assertEqual(schedule.rollback("v0.1.10-rc2", published, "t", tags), "")
         with mock.patch.object(schedule, "gh_json", side_effect=lambda p, t=None: {"total_count": 150, "workflow_runs": [old]}):
             self.assertIn("than one read takes", schedule.rollback("v0.1.10-rc2", published, "t", tags))
+
+    def test_vector_tags_and_a_full_page_of_blockers(self):
+        from unittest import mock
+        published = at("2026-12-22T00:00:00")
+        asked = []
+        with mock.patch.object(schedule, "gh_json", side_effect=lambda p, t=None: asked.append(p) or {"total_count": 0, "workflow_runs": []}):
+            schedule.rollback("v0.1.10-rc1", published, "t", tags=["v0.1.9"], vector_tags=["v0.1.9", "v0.1.9-rc9"])
+        self.assertIn("repos/bromigos-org/vector/actions/workflows/packages.yml/runs?branch=v0.1.9-rc9&per_page=100", asked)
+        self.assertNotIn("repos/bromigos-org/bromigOS/actions/workflows/packages.yml/runs?branch=v0.1.9-rc9&per_page=100", asked)
+        full = [{"number": n, "pull_request": {}} for n in range(100)]
+        with mock.patch.object(schedule, "gh_json", side_effect=lambda p, t=None: full if "/bromigOS/" in p else []):
+            self.assertEqual(schedule.blockers("t"), ["bromigos-org/bromigOS has 100 or more open items labelled release-blocker"])
 
     def test_no_hold_for_a_candidate_friday_will_refuse(self):
         rc = {"tag": "v0.1.10-rc2", "stable": False, "published": at("2026-12-22T16:30:00"), "withdrawn": False, "blockers": []}

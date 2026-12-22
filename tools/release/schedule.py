@@ -230,6 +230,9 @@ def blockers(vector_token=None):
     for repo, token in ((REPO, None), (VECTOR, vector_token)):
         try:
             items = gh_json(f"repos/{repo}/issues?state=open&labels={BLOCKER_LABEL}&per_page=100", token) or []
+            if len(items) >= 100:  # a full page: what's past it can't be read here, so it holds
+                out.append(f"{repo} has 100 or more open items labelled {BLOCKER_LABEL}")
+                continue
         except RuntimeError as e:
             out.append(f"{repo}'s blockers couldn't be read ({e})")
             continue
@@ -260,13 +263,14 @@ def older_tags(tag, tags):
     return sorted(older, key=lambda t: (release.vtuple(t), "-rc" not in t, t), reverse=True)
 
 
-def rollback(tag, published, vector_token=None, tags=None):
+def rollback(tag, published, vector_token=None, tags=None, vector_tags=None):
     """rolled_back's words when packages.yml ran on one of older_tags in either repository after
     `tag` went out, by hand or a re-run of its tag's own run (read per tag, by when each run last
     moved), else ''. Unreadable counts as a rollback: the promotion waits rather than guess."""
     tags = release.tags(ROOT) if tags is None else tags
-    for repo, token in ((REPO, None), (VECTOR, vector_token)):
-        for old in older_tags(tag, tags):
+    # each repository's own tags: a cut that stopped half way can leave a tag in VECTOR alone
+    for repo, token, mine in ((REPO, None, tags), (VECTOR, vector_token, tags if vector_tags is None else vector_tags)):
+        for old in older_tags(tag, mine):
             try:
                 got = gh_json(f"repos/{repo}/actions/workflows/packages.yml/runs?branch={old}&per_page=100", token) or {}
             except RuntimeError as e:
@@ -359,7 +363,8 @@ def candidate(now, vector_dir=None, vector_token=None, deep=True):
             rc["published"] = max(rc["published"], vpublished)
     rc["blockers"] = blockers(vector_token)
     if deep and rc["published"]:
-        rc["rollback"] = rollback(tag, rc.get("first_published") or rc["published"], vector_token)
+        rc["rollback"] = rollback(tag, rc.get("first_published") or rc["published"], vector_token,
+                                  vector_tags=sorted(set(release.tags(ROOT)) | set(release.tags(vector_dir))) if vector_dir else None)
         rc["commit_red"] = commit_red(REPO, release.git(ROOT, "rev-parse", f"{tag}^{{commit}}"))
         if vector_dir:  # VECTOR's candidate is promoted with it: its own commit's CI counts too
             vsha = release.git(vector_dir, "rev-parse", "-q", "--verify", f"refs/tags/{tag}^{{commit}}", check=False)
