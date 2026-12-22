@@ -4,12 +4,15 @@
 //! on first start. The shipped copy must use no such key, so the person's file stays as
 //! it was seeded.
 //!
-//! `migrations` below is a stand-in for lazygit's migrations: the key paths lazygit
-//! v0.68.0, the version Arch Linux ships, migrates (`pkg/config/app_config.go`,
-//! `computeMigratedConfig`). `apps_lazygit/`, beside this file, holds files real lazygit
-//! v0.68.0 was given and `verdicts.txt`, what it did with each; the stand-in must agree
-//! with every verdict. `lazygit_itself_keeps_the_shipped_file` runs a real lazygit
-//! (`$LAZYGIT`, else `lazygit` on PATH) only when asked for with `--ignored`.
+//! `migrations` below is a stand-in for lazygit's migrations: each rule mirrors one step of
+//! `computeMigratedConfig` in lazygit v0.68.0, the version Arch Linux ships
+//! (`pkg/config/app_config.go`), with the value shape that step acts on. `apps_lazygit/`,
+//! beside this file, holds files real lazygit v0.68.0 was given and `verdicts.txt`, what
+//! it did with each, including files it keeps although they name an old key; the
+//! stand-in must agree with every verdict. `shipped.yml` there is the shipped file as real
+//! lazygit kept it, and the shipped file must be that file byte for byte, so a change to
+//! the shipped file needs a new recording. `lazygit_itself_keeps_the_shipped_file` runs a
+//! real lazygit (`$LAZYGIT`, else `lazygit` on PATH) only when asked for with `--ignored`.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -22,12 +25,10 @@ fn shipped() -> String {
     std::fs::read_to_string(repo().join("apps/lazygit/config.yml")).unwrap()
 }
 
-/// Key paths lazygit v0.68.0 renames, moves or rewrites whatever their value
-/// (`computeMigratedConfig`: `pathsToReplace`, `pathsToMove`, `migrateBranchColors`,
-/// `migratePaging`, `migratePagersToDiffRenderers`, `migrateSkipHookPrefix`,
-/// `migrateAllBranchesLogCmd`, `changeElementToSequence` on git.commitPrefix,
-/// `changeCommitPrefixesMap`).
-const MIGRATED: [&str; 18] = [
+/// Key paths lazygit v0.68.0 renames or moves whatever their value: `pathsToReplace` and
+/// `pathsToMove` in `computeMigratedConfig` (`pkg/config/app_config.go`, lines 313-357 at
+/// v0.68.0), plus `migrateAllBranchesLogCmd` (line 534), which acts on any value.
+const MOVED: [&str; 12] = [
     "gui.skipUnstageLineWarning",
     "keybinding.universal.executeCustomCommand",
     "keybinding.universal.cyclePagers",
@@ -39,24 +40,26 @@ const MIGRATED: [&str; 18] = [
     "keybinding.worktrees.viewWorktreeOptions",
     "gui.authorColors",
     "gui.branchColorPatterns",
-    "gui.branchColors",
-    "git.paging",
-    "git.pagers",
-    "git.skipHookPrefix",
     "git.allBranchesLogCmd",
-    "git.commitPrefix",
-    "git.commitPrefixes",
 ];
 
 /// Keys in a custom command lazygit v0.68.0 folds into `output`
-/// (`changeCustomCommandStreamAndOutputToOutputEnum`).
+/// (`changeCustomCommandStreamAndOutputToOutputEnum`, line 481).
 const CUSTOM_COMMAND_KEYS: [&str; 3] = ["subprocess", "stream", "showOutput"];
 
-/// What would make lazygit migrate `text`, read as block YAML: one finding per line.
-/// Also a keybinding set to null (`changeNullKeybindingsToDisabled`) and
-/// `git.log.order: default` (`migrateDefaultLogOrder`). Stricter than lazygit in one way:
-/// it names these keys whatever their value's shape.
-fn migrations(text: &str) -> Vec<String> {
+/// The shape of a value, as lazygit's YAML node kinds see it.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Kind {
+    Map,
+    Seq,
+    Str,
+    /// a plain number, bool or null: not tagged `!!str`
+    Other,
+}
+
+/// Every `key: value` in block YAML: (dotted path, raw value, its kind). A list item's
+/// keys sit under `[]`. Comments and blank lines are skipped.
+fn entries(text: &str) -> Vec<(String, String, Kind)> {
     let lines: Vec<(usize, &str)> = text
         .lines()
         .map(|l| l.split(" #").next().unwrap().trim_end())
@@ -64,7 +67,7 @@ fn migrations(text: &str) -> Vec<String> {
         .map(|l| (l.len() - l.trim_start().len(), l.trim_start()))
         .collect();
     let mut stack: Vec<(usize, String)> = Vec::new();
-    let mut found = Vec::new();
+    let mut out = Vec::new();
     for (i, &(indent, line)) in lines.iter().enumerate() {
         // a "- " list item opens a level of its own, two columns in
         let (indent, line) = match line.strip_prefix("- ") {
@@ -85,32 +88,116 @@ fn migrations(text: &str) -> Vec<String> {
         while stack.last().is_some_and(|(d, _)| *d >= indent) {
             stack.pop();
         }
-        let parents: Vec<&str> = stack.iter().map(|(_, k)| k.as_str()).collect();
-        let path = parents
+        let path = stack
             .iter()
-            .copied()
+            .map(|(_, k)| k.as_str())
             .chain([key])
             .collect::<Vec<_>>()
             .join(".");
-        let has_children = lines.get(i + 1).is_some_and(|(d, _)| *d > indent);
-        if MIGRATED.contains(&path.as_str()) {
-            found.push(path.clone());
-        }
-        if parents.first() == Some(&"customCommands") && CUSTOM_COMMAND_KEYS.contains(&key) {
-            found.push(path.clone());
-        }
-        if path.starts_with("keybinding.")
-            && !has_children
-            && (value.is_empty() || value == "null" || value == "~")
-        {
-            found.push(format!("{path} is null"));
-        }
-        if path == "git.log.order" && value.trim_matches('"').trim_matches('\'') == "default" {
-            found.push(format!("{path}: default"));
-        }
+        let next = lines.get(i + 1).filter(|(d, _)| *d > indent);
+        let kind = if value.starts_with('[') {
+            Kind::Seq
+        } else if value.starts_with('{') {
+            Kind::Map
+        } else if value.starts_with('"') || value.starts_with('\'') {
+            Kind::Str
+        } else if value.is_empty() {
+            match next {
+                Some((_, l)) if l.starts_with("- ") => Kind::Seq,
+                Some(_) => Kind::Map,
+                None => Kind::Other,
+            }
+        } else if value.parse::<f64>().is_ok() || ["null", "~", "true", "false"].contains(&value) {
+            Kind::Other
+        } else {
+            Kind::Str
+        };
+        out.push((path, value.to_owned(), kind));
         stack.push((indent, key.to_owned()));
     }
+    out
+}
+
+/// What would make lazygit v0.68.0 migrate `text`: one finding per reason, each rule
+/// mirroring a step of `computeMigratedConfig` (`pkg/config/app_config.go` at v0.68.0,
+/// the function and line named on each). Empty: lazygit keeps the file as it is.
+fn migrations(text: &str) -> Vec<String> {
+    let all = entries(text);
+    let kind = |path: &str| all.iter().find(|e| e.0 == path).map(|e| e.2);
+    let has = |path: &str| kind(path).is_some();
+    let mut found = Vec::new();
+    for (path, value, k) in &all {
+        let p = path.as_str();
+        if MOVED.contains(&p) {
+            found.push(format!("{p} is renamed or moved"));
+        }
+        // migrateBranchColors, line 741: an object
+        if p == "gui.branchColors" && *k == Kind::Map {
+            found.push(format!("{p} becomes branchColorPatterns"));
+        }
+        // migratePaging, line 579: an object, and no newer array beside it
+        if p == "git.paging" && *k == Kind::Map && !has("git.pagers") && !has("git.diffRenderers") {
+            found.push(format!("{p} becomes git.pagers"));
+        }
+        // migratePagersToDiffRenderers, line 612: an array, and no diffRenderers beside it
+        if p == "git.pagers" && *k == Kind::Seq && !has("git.diffRenderers") {
+            found.push(format!("{p} becomes git.diffRenderers"));
+        }
+        // migrateSkipHookPrefix, line 687: a string, and no skipHookPrefixes beside it
+        if p == "git.skipHookPrefix" && *k == Kind::Str && !has("git.skipHookPrefixes") {
+            found.push(format!("{p} becomes git.skipHookPrefixes"));
+        }
+        // changeElementToSequence on git.commitPrefix, line 440: an object
+        if p == "git.commitPrefix" && *k == Kind::Map {
+            found.push(format!("{p} becomes an array"));
+        }
+        // changeCommitPrefixesMap, line 460: an object whose elements are objects
+        if kind("git.commitPrefixes") == Some(Kind::Map)
+            && p.strip_prefix("git.commitPrefixes.")
+                .is_some_and(|rest| !rest.contains('.'))
+            && *k == Kind::Map
+        {
+            found.push(format!("{p} becomes an array"));
+        }
+        // changeCustomCommandStreamAndOutputToOutputEnum, line 481
+        if p.starts_with("customCommands.[].")
+            && CUSTOM_COMMAND_KEYS.contains(&p.rsplit('.').next().unwrap())
+        {
+            found.push(format!("{p} becomes output"));
+        }
+        // changeNullKeybindingsToDisabled, line 430: a null keybinding
+        if p.starts_with("keybinding.")
+            && *k == Kind::Other
+            && ["", "null", "~"].contains(&value.as_str())
+        {
+            found.push(format!("{p} is null"));
+        }
+        // migrateDefaultLogOrder, line 724
+        if p == "git.log.order" && value.trim_matches('"').trim_matches('\'') == "default" {
+            found.push(format!("{p}: default is removed"));
+        }
+    }
     found
+}
+
+/// The shipped file is the one real lazygit v0.68.0 was recorded keeping (`shipped kept`
+/// in `verdicts.txt`): a change to it needs a new recording.
+#[test]
+fn the_shipped_lazygit_settings_are_the_file_lazygit_was_recorded_keeping() {
+    let rec = recorded();
+    let (_, text, verdict) = rec
+        .iter()
+        .find(|r| r.0 == "shipped")
+        .expect("no shipped.yml recorded");
+    assert_eq!(
+        verdict, "kept",
+        "lazygit was recorded migrating the shipped file"
+    );
+    assert!(
+        shipped() == *text,
+        "apps/lazygit/config.yml is not the file lazygit was recorded keeping \
+         (tests/apps_lazygit/shipped.yml): record it again with real lazygit"
+    );
 }
 
 #[test]

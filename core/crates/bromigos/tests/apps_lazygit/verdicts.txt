@@ -5,7 +5,9 @@
 # kept: it printed neither and left the file byte for byte as it was.
 # Recorded with lazygit v0.68.0, the version Arch Linux's extra repository ships
 # (go install github.com/jesseduffield/lazygit@v0.68.0), on 2026-12-22.
-# shipped-before.yml is apps/lazygit/config.yml as it was before git.paging was taken out.
+# shipped-before.yml is apps/lazygit/config.yml as it was before git.paging was taken out;
+# shipped.yml is apps/lazygit/config.yml as it is now (the tests hold the two equal).
+# The cases from paging-pager down were recorded on 2026-12-23, the same way, with v0.68.0.
 # name verdict
 shipped-before migrated
 paging migrated
@@ -16,3 +18,12 @@ authorcolors migrated
 nullkey migrated
 renderers kept
 clean kept
+shipped kept
+paging-pager migrated
+paging-beside-renderers kept
+pagers-beside-renderers kept
+commitprefix-map migrated
+commitprefix-list kept
+skiphooks-list kept
+logorder-default migrated
+logorder-topo kept
