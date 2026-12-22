@@ -161,6 +161,11 @@ def first_settings(control, base, variables, run=subprocess.run):
                                     "--jq", "[.branch_policies[].name]"], run=run) or "[]")
             if base not in have:
                 _run(["gh", "api", "-X", "POST", f"repos/{control}/environments/{name}/deployment-branch-policies", "-f", f"name={base}"], run=run)
+                have = have + [base]
+            # The default branch alone: a wildcard, another branch or a tag of the same name kept from before is
+            # access this take never gives, and is refused rather than called made.
+            if have != [base]:
+                raise A.ReadError("refused", f"the {name} environment allows more than {base} ({', '.join(have)}); remove the others in Settings")
         env = "made"
     except A.ReadError as e:
         # A private repository on a plan without environments: nothing the first take needs lives

@@ -92,3 +92,10 @@ def test_every_read_names_github_com_whatever_gh_host_says(monkeypatch):
     monkeypatch.setattr(scheduler, 'run', lambda argv, timeout=15: seen.append(argv) or '{}')
     scheduler._api('repos/own/control/environments/agents-write/secrets?per_page=100')
     assert seen[0][:4] == ['gh', 'api', '--hostname', 'github.com']
+
+
+def test_activation_writes_name_github_com(monkeypatch):
+    import inspect
+    source = inspect.getsource(scheduler.activate)
+    assert "'--repo', reviewed.repository" not in source
+    assert source.count("'--repo', repo") == 3 and "repo = 'github.com/' + reviewed.repository" in source

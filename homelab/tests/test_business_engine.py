@@ -59,7 +59,7 @@ class FakeGh:
         self.root, self.push, self.calls, self.empty = root, push, [], empty
         self.variables, self.no_environments = {}, False
         self.has_tick, self.runs, self.dispatch_fails, self.mirror, self.polls, self.done_after = True, [1, 2], False, "success", 0, 2
-        self.policies, self.base, self.take = [], "main", None
+        self.policies, self.base, self.take = {}, "main", None       # each environment's own branch policies
         self.open_prs, self.close_fails = [], False
         self.log = "2026-12-15T07:30:00Z The status feed of 2026-12-15T07:29:58Z was left with the account broker, for screens inside the lab.\n"
         self.origin = os.path.join(root, "origin.git")
@@ -90,7 +90,7 @@ class FakeGh:
             self.variables[argv[3]] = argv[5]
             return ok()
         if argv[1:4] == ["api", "-X", "POST"] and not self.no_environments:
-            self.policies.append(argv[-1].split("=", 1)[1])
+            self.policies.setdefault(argv[4].split("/environments/")[1].split("/")[0], []).append(argv[-1].split("=", 1)[1])
         if argv[1:4] == ["api", "-X", "PUT"] or argv[1:4] == ["api", "-X", "POST"]:
             return subprocess.CompletedProcess(argv, 1, "", "HTTP 404: Not Found") if self.no_environments else ok("{}")
         if argv[1] == "api" and argv[2].startswith("repos/example-org/agents/commits?sha="):
@@ -98,7 +98,7 @@ class FakeGh:
             out = subprocess.run(["git", "--git-dir", self.origin, "log", "--format=%B%x00", branch], capture_output=True, text=True).stdout
             return ok(json.dumps([m.strip() for m in out.split("\x00") if m.strip()][:20]))
         if argv[1] == "api" and argv[2].endswith("/deployment-branch-policies") and "-X" not in argv:
-            return ok(json.dumps(self.policies))
+            return ok(json.dumps(self.policies.get(argv[2].split("/environments/")[1].split("/")[0], [])))
         if argv[1] == "api" and argv[2].endswith("/logs"):
             return ok(self.log)
         if argv[1] == "api" and "/commits/" in argv[2]:
@@ -230,8 +230,16 @@ class FirstTake(unittest.TestCase):
         self.assertEqual(json.loads(show(".engine.json"))["commit"], SHA)
         self.assertEqual(self.gh.variables, self.VARIABLES)
         self.assertEqual(out["first"]["environment"], "made")
-        self.assertIn(["api", "-X", "POST", "repos/example-org/agents/environments/agents/deployment-branch-policies", "-f", "name=main"], self.gh.calls)
+        for name in ("agents", "agents-write"):
+            self.assertIn(["api", "-X", "POST", f"repos/example-org/agents/environments/{name}/deployment-branch-policies", "-f", "name=main"], self.gh.calls)
+        self.assertEqual(self.gh.policies, {"agents": ["main"], "agents-write": ["main"]})
         self.assertFalse([c for c in self.gh.calls if c[:2] == ["pr", "create"]])
+
+    def test_a_wider_policy_kept_from_before_is_refused_not_made(self):
+        self.gh.policies = {"agents-write": ["main", "*"]}
+        out = self.take()
+        self.assertTrue(out["first"]["environment"].startswith("not made:"), out["first"]["environment"])
+        self.assertIn("agents-write environment allows more than main", out["first"]["environment"])
 
     def test_check_says_it_is_empty_and_changes_nothing(self):
         out = self.take(check=True)
@@ -303,7 +311,7 @@ class UnfinishedFirstTake(unittest.TestCase):
         git("push", "-q", self.gh.origin, "master")
         subprocess.run(["git", "--git-dir", self.gh.origin, "symbolic-ref", "HEAD", "refs/heads/master"], check=True)
         self.gh.empty = False
-        self.gh.policies.append("master")
+        self.gh.policies = {"agents": ["master"], "agents-write": ["master"]}
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -328,7 +336,7 @@ class UnfinishedFirstTake(unittest.TestCase):
         branches = subprocess.run(["git", "--git-dir", self.gh.origin, "branch", "--list", "--format=%(refname:short)"], capture_output=True, text=True).stdout.split()
         self.assertEqual(branches, ["master"], "--to names the engine's commit: no main, no engine/ branch")
         self.assertEqual(self.gh.variables, self.VARIABLES)
-        self.assertEqual(self.gh.policies, ["master"], "the environment's branch is not added twice")
+        self.assertEqual(self.gh.policies, {"agents": ["master"], "agents-write": ["master"]}, "each environment's branch is not added twice")
         self.assertEqual(out["first"]["environment"], "made")
 
     def test_a_third_run_has_nothing_to_push_and_sets_the_variables_again(self):

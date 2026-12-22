@@ -121,11 +121,12 @@ def activate(config: SetupConfig, expected: str) -> Result:
     branch = company['github']['control_repo']['default_branch']
     if _api(f'repos/{reviewed.repository}/commits/{quote(branch, safe='')}').get('sha') != reviewed.head:
         return Result(False, 'blocked', ('Control repository changed during review; refresh and review again.',))
-    run(['gh', 'variable', 'set', 'AGENTS_ENABLED', '--repo', reviewed.repository, '--body', 'true'])
+    repo = 'github.com/' + reviewed.repository      # by host, as every check read it: never another GH_HOST names
+    run(['gh', 'variable', 'set', 'AGENTS_ENABLED', '--repo', repo, '--body', 'true'])
     try:
-        run(['gh', 'workflow', 'run', 'heartbeat.yml', '--repo', reviewed.repository, '--ref', branch])
+        run(['gh', 'workflow', 'run', 'heartbeat.yml', '--repo', repo, '--ref', branch])
     except SetupError:
-        run(['gh', 'variable', 'set', 'AGENTS_ENABLED', '--repo', reviewed.repository, '--body', 'false'])
+        run(['gh', 'variable', 'set', 'AGENTS_ENABLED', '--repo', repo, '--body', 'false'])
         raise
     return replace(checked, ok=True, state='starting', can_activate=False,
                    blockers=('Scheduler dispatched; refresh status after its isolated worker completes the heartbeat.',))
