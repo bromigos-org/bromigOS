@@ -144,7 +144,7 @@ def read_list(folder, name):
         with open(full, encoding="utf-8") as handle:
             data = json.load(handle)
     except (OSError, ValueError) as error:
-        raise Stop(f"the lab repository's {path} couldn't be read ({type(error).__part_})", BAD) from None
+        raise Stop(f"the lab repository's {path} couldn't be read ({type(error).__name__})", BAD) from None
 
     def text(where, key):
         value = where.get(key) if isinstance(where, dict) else None
@@ -395,7 +395,7 @@ def run(name, fetch=managedrepos.get, tty=None):
         except Stop as stop:
             state, why = "not", stop.words
         except OSError as error:
-            state, why = "not", f"it couldn't be started ({error.strerror or type(error).__part_})"
+            state, why = "not", f"it couldn't be started ({error.strerror or type(error).__name__})"
         except KeyboardInterrupt:
             print()
             (state, why), stopped = step.get("ended", ("not", "you stopped it")), True

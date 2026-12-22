@@ -264,6 +264,14 @@ To go on with what is left, type: bromigos owner-steps first
         self.assertEqual((status, self.made()), (1, []), screen)
         self.assertNotIn("Do this now?", screen)
 
+    def test_a_script_that_cannot_start_stops_only_itself(self):
+        self.step("lamp", script="#!/no/such/program\n")
+        self.step("door")
+        self.merge()
+        status, screen = self.run_it("y\n")
+        self.assertEqual((status, self.made()), (1, ["door"]), screen)
+        self.assertIn("Make the lamp (it couldn't be started (No such file or directory))", screen)
+
     def test_a_script_not_merged_yet_is_left_for_later(self):
         self.step("lamp")
         self.merge()
@@ -499,6 +507,11 @@ To go on with what is left, type: bromigos owner-steps first
             self.merge()
             status, screen = self.run_it("y\n")
             self.assertEqual((status, self.made()), (2, []), screen)
+        self.write("origin/homelab.git/owner-steps/first.json", "{")
+        self.git("homelab", "commit", "--quiet", "-am", "not JSON")
+        status, screen = self.run_it("y\n")
+        self.assertEqual(status, 2, screen)
+        self.assertIn("couldn't be read (JSONDecodeError)", screen)
 
 
 if __name__ == "__main__":
