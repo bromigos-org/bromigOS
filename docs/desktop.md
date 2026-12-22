@@ -106,8 +106,11 @@ Run them from `desktop/`, the way CI does:
 PYTHONPATH=lib python ../tools/ci/tmpguard.py --no-skips -v tests/test_hyprlock_config.py
 ```
 
-They need hyprlang, `pkg-config` and a C++23 compiler (on Arch Linux: `hyprlang pkgconf gcc`).
-Without them the tests don't run, and `--no-skips` fails the run instead of passing it.
+They need a C++23 compiler: `g++`, or `clang++` with libc++. When `pkg-config` finds
+hyprlang (on Arch Linux: `hyprlang pkgconf gcc`), they build against it. Otherwise they
+build hyprlang 0.6.8's own source from `desktop/tests/vendor/`
+([its README](../desktop/tests/vendor/README.md)). Without a compiler that can build it,
+the tests don't run, and `--no-skips` fails the run instead of passing it.
 
 CI runs them in `.github/workflows/desktop-tests.yml`. Its tools step installs hyprlang,
 pkgconf and gcc. The step "the lock screen's config on the real hyprlang" runs this file
