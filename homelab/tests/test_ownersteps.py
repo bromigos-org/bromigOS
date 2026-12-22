@@ -519,6 +519,13 @@ To go on with what is left, type: bromigos owner-steps first
             self.assertIn("It has no lists at all yet. A list can be used once it's approved and in place, so try again later.", screen)
             self.git("homelab", "rm", "--quiet", "-r", "--ignore-unmatch", "owner-steps")   # and no folder either
             self.git("homelab", "commit", "--quiet", "--allow-empty", "-m", "no folder")
+        # nor is one read through a link to a folder elsewhere
+        os.makedirs(os.path.join(self.root, "elsewhere"))
+        self.write("elsewhere/first.json", "{}")
+        os.symlink(os.path.join(self.root, "elsewhere"), lists)
+        self.git("homelab", "add", "--all")
+        self.git("homelab", "commit", "--quiet", "-m", "a link")
+        self.assertIn("It has no lists at all yet.", self.run_it()[1])
 
     def test_a_wrong_name_or_list_is_said_and_runs_nothing(self):
         self.step("lamp")

@@ -140,9 +140,9 @@ def read_list(folder, name):
     path = os.path.join("owner-steps", f"{name}.json")
     full = inside(folder, path)
     if not full:
-        there = []
+        there, lists = [], os.path.join(os.path.realpath(folder), "owner-steps")
         with contextlib.suppress(OSError):
-            there = sorted(file[:-5] for file in os.listdir(os.path.join(folder, "owner-steps")) if file.endswith(".json")
+            there = sorted(file[:-5] for file in (os.listdir(lists) if os.path.realpath(lists) == lists else []) if file.endswith(".json")
                            and NAME.fullmatch(file[:-5]) and inside(folder, os.path.join("owner-steps", file)))
         raise Stop(f"your lab has no list called {name}, so nothing was done. " + (
             f"The lists it has: {', '.join(there)}." if there else
