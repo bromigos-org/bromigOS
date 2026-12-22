@@ -510,11 +510,31 @@ class WriteTools(Base):
 
     def test_a_tracker_write_on_an_owners_only_item_is_refused(self):
         self.store_state.seat = True
-        for tool, extra in (("label_item", {"label": "docs"}), ("link_issue", {"issue": "bromigos-org/agents#2482"})):
+        for tool, extra in (("label_item", {"label": "docs"}), ("link_issue", {"issue": "bromigos-org/agents#2482"}),
+                            ("set_priority", {"priority": "high", "reason": "A stranger can read it."})):
             failed, got = self.call(tool, {"company": "example-co", "ref": "EXA-9", **extra})
             self.assertTrue(failed, tool)
-            self.assertEqual(got["error"], "the store refused " + ("labelling" if tool == "label_item" else "linking")
-                             + " the item: an owners-only item is the owners' to change")
+            self.assertEqual(got["error"], "the store refused " + {"label_item": "labelling the item", "link_issue": "linking the item"}.get(
+                                 tool, "setting the item's priority") + ": an owners-only item is the owners' to change")
+
+    def test_set_priority_says_why_and_leaves_a_persons(self):
+        self.store_state.seat = True
+        args = {"company": "example-co", "ref": "EXA-8", "priority": "high", "reason": "A stranger can\nread the page."}
+        failed, got = self.call("set_priority", args)
+        self.assertFalse(failed, got)
+        self.assertEqual((got["ref"], got["priority"], got["result"], got["by"]), ("EXA-8", "high", "posted", "vector"))
+        body = self.posted("/seat/tracker")[-1]
+        self.assertEqual((body["op"], body["ref"], body["priority"], body["reason"]), ("priority", "EXA-8", "high", "A stranger can read the page."))
+        failed, got = self.call("set_priority", dict(args, priority="low"))
+        self.assertTrue(failed)
+        self.assertIn("nick set EXA-8's priority to high: it is theirs to change", got["error"])
+        failed, got = self.call("set_priority", dict(args, priority="medium"))      # an answer that says no priority
+        self.assertTrue(failed)
+        self.assertIn("read the item before you say it was", got["error"])
+        for bad in ({"reason": " "}, {"priority": "top"}):
+            self.assertTrue(self.call("set_priority", {**args, **bad})[0], bad)
+        self.assertEqual(len(self.posted("/seat/tracker")), 3, "neither reached the store")
+        self.assertNotIn("A stranger", json.dumps(self.audit()), "never the words")
 
     def test_link_issue_links_a_github_issue_or_pull_request(self):
         self.store_state.seat = True
@@ -557,7 +577,7 @@ class WriteTools(Base):
         self.assertEqual(self.audit()[0]["named"]["key"], "coord-2026-12-09-1")
         hints = {n: T.TOOLS[n][3]["idempotentHint"] for n in T.WRITES}
         self.assertEqual(sorted(n for n, h in hints.items() if h), ["answer_request", "close_card", "decide_proposal", "label_item", "link_issue",
-                                                                   "order_session", "queue_pr", "stop_builder"])
+                                                                   "order_session", "queue_pr", "set_priority", "stop_builder"])
 
     def test_a_job_run_now_is_a_task_followed_to_its_outcome(self):
         self.store_state.seat = True

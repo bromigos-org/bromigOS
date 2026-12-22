@@ -79,6 +79,7 @@ by the store under the seat's own account:
     close_card       POST /v1/t/{c}/cards/{ref}/close           close a ghost's ticket (GS-12) or a tracker item
                                                                (PROJ-5) as done or not planned, with a reason
     label_item       POST /v1/t/{c}/seat/tracker  label         put a tracker item's label (found, never made) on it
+    set_priority     POST /v1/t/{c}/seat/tracker  priority      set a tracker item's priority, never over a person's
     link_issue       POST /v1/t/{c}/seat/tracker  link          link a GitHub issue or pull request to a tracker item
     file_ticket      POST /v1/t/{c}/seat/tracker  file          file a decision-ready ticket in the company's tracker
                                                                directly (Plane or Linear), not through the lead
@@ -102,7 +103,7 @@ by the store under the seat's own account:
 decide_proposal, close_card and run_job are owners' choices in the store, which VECTOR's
 seat may also make once its member row says `seat: vector` (agents#2255); never for an
 owners-only job, an owners-only item or card, a founder's own card or anything a founder question
-is open on. A refusal says which. label_item, link_issue and file_ticket are the seat's alone: the
+is open on. A refusal says which. label_item, set_priority, link_issue and file_ticket are the seat's alone: the
 store asks the company's broker, which writes through its own Plane or Linear client, keyed by the
 call's key (agents docs/sessions.md, "The seat's tracker writes"); never on an owners-only item or
 one a founder question is open on, never a label that starts or holds work.
@@ -176,6 +177,7 @@ ITEM = {"type": "string", "pattern": "^((plane|linear):)?[A-Za-z][A-Za-z0-9]{0,1
         "description": "A tracker item: PROJ-5 (or plane:PROJ-5, linear:ENG-3)."}
 REASON = {"type": "string", "maxLength": 300, "description": "Why, in one line (at most 300 characters): the item's comment says it."}
 LABEL = {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9 ._:/-]{0,49}$", "description": "A label's name, as the tracker has it."}
+PRIORITIES = ("urgent", "high", "medium", "low", "none")
 # A GitHub issue or pull request link_issue links: its address, or org/repo#34.
 GITHUB = re.compile(r"https://github\.com/([A-Za-z0-9][A-Za-z0-9-]{0,38})/([A-Za-z0-9._-]{1,100})/(issues|pull)/([1-9][0-9]{0,8})")
 GITHUB_SHORT = re.compile(r"([A-Za-z0-9][A-Za-z0-9-]{0,38})/([A-Za-z0-9._-]{1,100})#([1-9][0-9]{0,8})")
@@ -413,6 +415,13 @@ WRITES = {
                    "shipping:…, kind:…), never an owners-only item or one a founder question is open on: a refusal says which. "
                    "Keyed: the same key again is the same write (`present`).",
                    _obj(["company", "ref", "label"], company=SLUG, ref=ITEM, label=LABEL, reason=REASON, key=KEY), SETTLES),
+    "set_priority": ("Set a tracker item's priority", "Set the priority of an item of the company's tracker, by its ref (PROJ-5), "
+                     "with why: a comment on it says VECTOR did it and the reason, and the work order uses it from the next pass. A "
+                     "priority a person set is theirs: it stays, and the refusal says who set it. Never an owners-only item or one a "
+                     "founder question is open on. Plane only: a company whose tickets live in Linear is told so. Keyed.",
+                     _obj(["company", "ref", "priority", "reason"], company=SLUG, ref=ITEM,
+                          priority={"type": "string", "enum": list(PRIORITIES)},
+                          reason={**REASON, "minLength": 1}, key=KEY), SETTLES),
     "link_issue": ("Link a GitHub issue to a tracker item", "Link a GitHub issue or pull request (its address, or "
                    "org/repo#34) to an item of the company's tracker, by its ref (PROJ-5): Plane's link, Linear's attachment, "
                    "with a comment that says so. Never an owners-only item or one a founder question is open on. Keyed.",
@@ -497,7 +506,7 @@ READS = ("flow", "search", "seat", "runs", "run", "tickets", "channel", "needs_y
 
 # What only VECTOR's seat may do in the store (`/seat/read`, `/seat/tracker`): never served over a person's
 # delegation. `file_ticket` is the seat's route too, and goes through the lead instead (t_file_ticket).
-SEAT_ONLY = ("label_item", "link_issue", *SEAT_READS)
+SEAT_ONLY = ("label_item", "set_priority", "link_issue", *SEAT_READS)
 # The asks of a company's builder host. Served over a person's delegation too since the owner's decision of 17 December:
 # the store takes a delegation's ask as the owner's own only with `evidence` from a device the bridge verified, and
 # refuses it otherwise (docs/builders.md, "Whose builders these are").
@@ -619,6 +628,7 @@ OUTPUTS = {
     "decide_proposal": _out(["company", "ref", "by"], company=_S, ref=_S, status=_SN, choice_id=_SN, by=_S),
     "close_card": _out(["company", "ref", "by"], company=_S, ref=_S, outcome=_S, status=_SN, choice_id=_SN, session_id=_SN, by=_S),
     "label_item": _out(["company", "ref", "result", "by"], company=_S, ref=_S, label=_S, tracker=_SN, project=_SN, result=_S, by=_S),
+    "set_priority": _out(["company", "ref", "priority", "result", "by"], company=_S, ref=_S, priority=_S, tracker=_SN, project=_SN, result=_S, by=_S),
     "link_issue": _out(["company", "ref", "linked", "result", "by"], company=_S, ref=_S, linked=_S, tracker=_SN, project=_SN, result=_S, by=_S),
     "file_ticket": _out(["company", "result", "by"], company=_S, ref=_SN, url=_SN, title=_S, tracker=_SN, project=_SN, result=_S,
                         direction_id=_SN, task_id=_S, owners_message=_B, by=_S),
@@ -1546,6 +1556,20 @@ class Tools:
         slug, got, data = self._seat_write(company, "labelling the item", body)
         return {"company": slug, "ref": item, "label": label, "tracker": got.get("tracker"), "project": got.get("project"),
                 "result": data.get("result") or "done", "key": body["key"]}
+
+    def t_set_priority(self, company, ref, priority, reason, key=None):
+        item, reason = self._item(ref), " ".join(reason.split())
+        if priority not in PRIORITIES:
+            raise Refused("priority: one of " + ", ".join(PRIORITIES))
+        if not reason:
+            raise Refused("reason: why it has this priority, in one line")
+        body = {"key": self._key("set_priority", [_slug(company), item, priority], key), "op": "priority", "ref": item, "priority": priority,
+                "reason": reason}
+        slug, got, data = self._seat_write(company, "setting the item's priority", body)
+        if data.get("priority") != priority or data.get("result") not in ("posted", "present"):
+            raise Refused(f"the store's answer doesn't say {item}'s priority was set: read the item before you say it was")
+        return {"company": slug, "ref": item, "priority": priority, "tracker": got.get("tracker"), "project": got.get("project"),
+                "result": data["result"], "key": body["key"]}
 
     def t_link_issue(self, company, ref, issue, reason=None, key=None):
         item = self._item(ref)

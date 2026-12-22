@@ -431,11 +431,13 @@ class StoreHandler(BaseHTTPRequestHandler):
             return self.send_json(403, {"schema": 1, "error": {"code": "forbidden",
                                                                 "message": "VECTOR's seat's tracker writes; a person edits the tracker directly"}})
         op, key = body.get("op"), body.get("key")
-        if body.get("schema") != 1 or op not in ("label", "link", "file") or not re.fullmatch(r"[0-9a-f]{32}", str(key)) \
-                or set(body) - {"schema", "key", "op", "ref", "label", "url", "reason", "title", "text", "project", "labels"}:
+        if body.get("schema") != 1 or op not in ("label", "link", "file", "priority") or not re.fullmatch(r"[0-9a-f]{32}", str(key)) \
+                or set(body) - {"schema", "key", "op", "ref", "label", "url", "reason", "title", "text", "project", "labels", "priority"}:
             return self.send_json(400, {"schema": 1, "error": {"code": "bad_request", "message": "bad request"}})
         if body.get("ref") == "EXA-9":
             return self.send_json(403, {"schema": 1, "error": {"code": "forbidden", "message": "an owners-only item is the owners' to change"}})
+        if op == "priority" and body.get("priority") == "low":      # one a person ranked, as the broker says it
+            return self.send_json(422, {"schema": 1, "error": {"code": "refused", "message": f"nick set {body['ref']}'s priority to high: it is theirs to change"}})
         if op == "label" and body.get("label") == "nope":
             return self.send_json(422, {"schema": 1, "error": {"code": "refused",
                                                                 "message": "no label named nope in EXA: labels are found, never made"}})
@@ -443,7 +445,8 @@ class StoreHandler(BaseHTTPRequestHandler):
             dup = ("tracker", key) in st.keys
             st.keys.add(("tracker", key))
         data = ({"result": "present" if dup else "created", "ref": "EXA-41", "url": "https://plane.example/EXA-41", "project": "EXA"}
-                if op == "file" else {"result": "present" if dup else "posted", "ref": body.get("ref")})
+                if op == "file" else {"result": "present" if dup else "posted", "ref": body.get("ref"),
+                      **({"priority": body["priority"]} if op == "priority" and body["priority"] != "medium" else {})})
         return self.send_json(200, {"schema": 1, "op": op, "by": "vector", "tracker": "plane", "project": "EXA",
                                     **({"ref": body["ref"]} if body.get("ref") else {}), "data": data})
 
