@@ -22,6 +22,7 @@ import unittest
 HERE = os.path.dirname(os.path.realpath(__file__))
 sys.path.insert(0, HERE)
 import test_tui  # noqa: E402,F401  (the fake store, back end and environment)
+from tuidrive import settled  # noqa: E402
 SERVER_PROBE = os.path.join(HERE, "fixtures/probe-server.json")
 sys.path.insert(0, os.path.join(HERE, "../../../homelab/lib"))      # bromigos_homelab.reach (the lab network's)
 ENV = {"BROMIGOS_HOMELAB_LIB": os.path.join(HERE, "../../../homelab/lib"),
@@ -1280,7 +1281,7 @@ class TextSteps(ServerProbe, unittest.TestCase):
                         seen = []
                         for sid in [x for x in server.STEP_IDS] + ["summary"]:
                             await app.show(sid)
-                            await pilot.pause(0.25)
+                            await settled(app, pilot, sid)
                             page = app.query_one("#page")
                             self.assertEqual(page.max_scroll_x, 0, f"{sid} runs off the side")
                             for b in app.query("#nav Button"):
