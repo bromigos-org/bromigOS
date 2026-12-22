@@ -201,8 +201,10 @@ class WhatGitHubSays(unittest.TestCase):
     def test_a_rollback_is_a_successful_publish_of_an_older_tag(self):
         tag = "v0.1.10-rc2"
         self.assertEqual(schedule.rolled_back(tag, [run("packages", branch="main"), run("packages", branch=tag),
-                                                    run("packages", "failure", branch="v0.1.9"), run("packages", branch="v0.1.11-rc1")]), "")
-        self.assertIn("published v0.1.9 again", schedule.rolled_back(tag, [run("packages", branch="v0.1.9")]))
+                                                    run("packages", "cancelled", branch="v0.1.9"), run("packages", branch="v0.1.11-rc1")]), "")
+        self.assertIn("ran on v0.1.9 again", schedule.rolled_back(tag, [run("packages", branch="v0.1.9")]))
+        self.assertIn("ran on v0.1.9 again", schedule.rolled_back(tag, [run("packages", "failure", branch="v0.1.9")]),
+                      "a run that published, then failed a later job, counts")
         self.assertIn("v0.1.10-rc1", schedule.rolled_back(tag, [run("packages", branch="v0.1.10-rc1")]))
 
     def test_no_hold_for_a_candidate_friday_will_refuse(self):

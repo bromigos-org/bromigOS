@@ -246,23 +246,22 @@ def rolled_back(tag, runs):
     mine = release.vtuple(tag)
     for r in runs:
         ref = r.get("head_branch") or ""
-        if r.get("conclusion") == "success" and release.ANY_TAG.match(ref) and ref != tag and release.vtuple(ref) <= mine:
-            return f"packages.yml published {ref} again ({say_time(utc(r['created_at']))}, {r['html_url']})"
+        # whatever its conclusion: a run can publish and still end red in a later job
+        if r.get("conclusion") not in ("cancelled", "skipped") and release.ANY_TAG.match(ref) and ref != tag and release.vtuple(ref) <= mine:
+            return f"packages.yml ran on {ref} again ({say_time(utc(r.get('updated_at') or r['created_at']))}, {r['html_url']})"
     return ""
 
 
 def rollback(tag, published, vector_token=None):
     """rolled_back's words for either repository since `tag` went out, else ''. Unreadable counts
     as a rollback: the promotion waits rather than guess."""
-    since = published.strftime("%Y-%m-%dT%H:%M:%SZ")
     for repo, token in ((REPO, None), (VECTOR, vector_token)):
-        try:
-            got = gh_json(f"repos/{repo}/actions/workflows/packages.yml/runs?event=workflow_dispatch"
-                          f"&created=%3E{since}&per_page=100", token) or {}
+        try:  # by when each run last moved, not when it was made: a run queued or re-run around the release counts
+            got = gh_json(f"repos/{repo}/actions/workflows/packages.yml/runs?event=workflow_dispatch&per_page=100", token) or {}
         except RuntimeError as e:
             return f"{repo}'s packages runs since {tag} couldn't be read ({str(e)[:160]})"
-        runs = got.get("workflow_runs", [])
-        if (got.get("total_count") or 0) > len(runs):
+        runs = [r for r in got.get("workflow_runs", []) if (utc(r.get("updated_at") or r.get("created_at")) or published) >= published]
+        if runs and len(runs) == len(got.get("workflow_runs", [])) and (got.get("total_count") or 0) > len(runs):
             return f"{repo} has more packages runs by hand since {tag} than one read takes ({got.get('total_count')})"
         words = rolled_back(tag, runs)
         if words:
