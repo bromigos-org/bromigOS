@@ -5,12 +5,16 @@ The published v1 API description in docs/coordinator-mcp.md:176 identifies
 owner-only choice on an existing job. Both describe
 `POST /v1/t/{company}/schedules/{id}/run` (read 2026-12-22).
 
-The production client maps a missing or invisible job's 404 to "no job ...
-that you can see" (lib/bromigos_ghosts.py:2472-2478). It maps a member's
-403 to "only an owner" and surfaces a 409 conflict (bin/bromigos-ghosts:1637-1647).
-The shared fixture in tests/ghosts/fake_command.py:1035-1048 answers a
-missing job with 404 and a member with 403, as those lines of the client
-expect. The tests check that `bromigos shift doctor --run` passes those
+The real store's refusals the stand-in mirrors are the documented ones:
+docs/ghosts.md:64-66 (the store's error model: `403` and `404` exit 3, and
+the store answers `404` alike for what does not exist and for a company the
+account is not a member of) and docs/ghosts.md:645 (run now is an owner's
+choice, so a member is refused). The shared stand-in,
+tests/ghosts/fake_command.py:1035-1048, answers a job that is not there or
+a company you are not in with 404, a member with 403, and an unknown
+sign-in with 401 (RunRequest below checks it queues nothing for those).
+The client's words for them are lib/bromigos_ghosts.py:2471-2478 and
+bin/bromigos-ghosts:1637-1647. The tests check that `bromigos shift doctor --run` passes those
 refusals on with the client's words and exit code. The command has no
 handling of its own for any other refusal: it passes on whatever
 `bromigos ghosts schedule run` prints and returns.
@@ -40,7 +44,7 @@ NO_DOCTOR = os.path.join(ROOT, "homelab", "tests", "fixtures", "shift", "example
 import bromigos_shiftdesk as D  # noqa: E402
 
 
-def run_bin(*args, env=None):
+def run_bin(*args, env=None, prog=BIN):
     tmp = tempfile.mkdtemp()
     e = dict(os.environ, XDG_RUNTIME_DIR=tmp, XDG_STATE_HOME=tmp, XDG_CONFIG_HOME=tmp, XDG_CACHE_HOME=tmp,
              HOME=tmp, BROMIGOS_GHOSTS_CONFIG=os.path.join(tmp, "none.toml"), TZ="UTC")
@@ -48,7 +52,7 @@ def run_bin(*args, env=None):
         e.pop(k, None)
     e.update(env or {})
     try:
-        return subprocess.run([sys.executable, BIN, *args], capture_output=True, text=True, env=e, timeout=120)
+        return subprocess.run([sys.executable, prog, *args], capture_output=True, text=True, env=e, timeout=120)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
@@ -165,6 +169,24 @@ class Run(unittest.TestCase):
         self.assertEqual(r.returncode, 3)
         self.assertIn("only an owner", r.stderr)
         self.assertEqual(self.store.command.choices, {})
+
+    def test_every_refusal_is_the_client_s_own(self):
+        """No handling of its own: for each refusal, the same stderr and exit code as
+        `bromigos ghosts schedule run shift-doctor` run by hand against the same store."""
+        ghosts = os.path.join(ROOT, "bin", "bromigos-ghosts")
+        env = {"BROMIGOS_GHOSTS_CONFIG": self.config, "XDG_CONFIG_HOME": self.tmp}
+        cases = (([], self.fake.TOKEN),                  # no such job in this lab: 404
+                 ([self.job], "member-token"))           # a member, not an owner: 403
+        for jobs, token in cases:
+            self.store.command.schedules = jobs
+            e = dict(env, BROMIGOS_TOKEN=token)
+            mine = run_bin("doctor", "--run", "--no-wait", "--company", "example-co", env=e)
+            theirs = run_bin("schedule", "run", "shift-doctor", "--company", "example-co", "--no-wait",
+                             env=e, prog=ghosts)
+            self.assertNotEqual(theirs.returncode, 0, theirs.stderr)
+            self.assertEqual((mine.returncode, mine.stderr), (theirs.returncode, theirs.stderr), token)
+            self.assertEqual(mine.stdout, theirs.stdout)
+            self.assertEqual(self.store.command.choices, {})
 
     def test_a_refusal_with_json_passes_through(self):
         r = self.doctor("--run", "--no-wait", "--json", "--company", "example-co")    # no such job in this lab
