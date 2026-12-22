@@ -75,6 +75,25 @@ class Choice(unittest.TestCase):
         self.assertEqual(choose([job(10, "Desktop", SHUTDOWN, conclusion="cancelled")])[0], "Desktop")
 
 
+class NeverAcquired(unittest.TestCase):
+    """2026-12-21 22:58 and 12-22 04:26 UTC: mcp standalone's macos-latest leg was
+    cancelled after 15 minutes with no runner and GitHub's annotation that no hosted
+    runner took it; main stayed red and no release candidate could be cut."""
+
+    NOT_TAKEN = [{"message": "The job was not acquired by Runner of type hosted even after multiple attempts"},
+                 {"message": "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."}]
+
+    def test_a_job_no_hosted_runner_took_is_re_run_once(self):
+        mac = job(20, "Install and use it (macos-latest)", "", runner="", conclusion="cancelled")
+        self.assertEqual(choose([mac], {20: self.NOT_TAKEN}), ("Install and use it (macos-latest)", "The job was not acquired by Runner of ty"))
+        self.assertIsNone(choose([{**mac, "run_attempt": 2}], {20: self.NOT_TAKEN}), "a second time is a person's question")
+
+    def test_only_that_words_and_only_with_no_runner(self):
+        self.assertIsNone(choose([job(21, "Install", "", runner="", conclusion="cancelled")], {21: [{"message": "The operation was canceled."}]}))
+        # a hosted runner that ran it and failed is the code's failure, whatever the annotations say
+        self.assertIsNone(choose([job(22, "Install", TEST_FAILED, runner="GitHub Actions 1000030125")], {22: self.NOT_TAKEN}))
+
+
 class WatchList(unittest.TestCase):
     """Every workflow that runs on the lab's runners is watched: the helper
     once missed a cut-off package publish (2026-11-30) because that workflow
