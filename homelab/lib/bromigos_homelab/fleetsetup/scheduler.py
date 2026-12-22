@@ -28,7 +28,8 @@ class Scheduler:
 
 
 def _api(path: str) -> dict:
-    value = json.loads(run(['gh', 'api', path], timeout=15))
+    # github.com by name, as every policy check reads it (repositoryapi): never another host GH_HOST names.
+    value = json.loads(run(['gh', 'api', '--hostname', 'github.com', path], timeout=15))
     if not isinstance(value, dict):
         raise SetupError('GitHub returned an invalid response.')
     return value

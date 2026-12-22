@@ -7,7 +7,8 @@
   "AGENT_BROKER_URL": "http://agent-broker.agent-broker.svc.cluster.local:8080"
  },
  "environments": [
-  "agents"
+  "agents",
+  "agents-write"
  ],
  "unmanaged": {
   "variables": [

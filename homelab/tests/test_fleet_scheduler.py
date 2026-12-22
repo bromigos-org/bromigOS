@@ -84,3 +84,11 @@ def test_reviewed_source_and_company_binding_reject_remote_drift(monkeypatch, tm
     next(row for row in tree if row['path'].endswith('heartbeat.yml'))['sha'] = git_blob(files['.github/workflows/heartbeat.yml'])
     next(row for row in tree if row['path'] == 'business.yml')['sha'] = 'd' * 40
     assert 'rendered company settings' in scheduler.inspect(config).blockers[0]
+
+
+def test_every_read_names_github_com_whatever_gh_host_says(monkeypatch):
+    seen = []
+    monkeypatch.setenv('GH_HOST', 'other.example')
+    monkeypatch.setattr(scheduler, 'run', lambda argv, timeout=15: seen.append(argv) or '{}')
+    scheduler._api('repos/own/control/environments/agents-write/secrets?per_page=100')
+    assert seen[0][:4] == ['gh', 'api', '--hostname', 'github.com']

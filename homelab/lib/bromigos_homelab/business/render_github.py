@@ -183,7 +183,7 @@ def render(doc, site=None):
                                            notes=NOTES, subset=True)}
     if doc["policy"]:
         files["policy.yml"] = yamltext.dump(doc["policy"], header=[h.format(name=doc["name"]) for h in HEADER], subset=True)
-    return {"files": files, "variables": variables(doc, site), "environments": ["agents"],
+    return {"files": files, "variables": variables(doc, site), "environments": ["agents", "agents-write"],
             "unmanaged": {"variables": list(UNMANAGED_VARIABLES), "environments": list(UNMANAGED_ENVIRONMENTS)}}
 
 

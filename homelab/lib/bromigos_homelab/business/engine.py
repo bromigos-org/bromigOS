@@ -145,19 +145,22 @@ def seed(ctl):
 
 
 def first_settings(control, base, variables, run=subprocess.run):
-    """The repository variables and the `agents` environment (deployment branch: the default
-    branch alone) of a control repository's first take. {"variables": [...], "environment": ok|why}."""
+    """The repository variables and the `agents` and `agents-write` environments (deployment branch:
+    the default branch alone) of a control repository's first take. {"variables": [...], "environment": ok|why}."""
     done = []
     for name in sorted(variables):
         _run(["gh", "variable", "set", name, "--body", str(variables[name]), "--repo", control], run=run)
         done.append(name)
     try:
-        _run(["gh", "api", "-X", "PUT", f"repos/{control}/environments/agents", "-F", "deployment_branch_policy[protected_branches]=false",
-              "-F", "deployment_branch_policy[custom_branch_policies]=true"], run=run)
-        have = json.loads(_run(["gh", "api", f"repos/{control}/environments/agents/deployment-branch-policies",
-                                "--jq", "[.branch_policies[].name]"], run=run) or "[]")
-        if base not in have:
-            _run(["gh", "api", "-X", "POST", f"repos/{control}/environments/agents/deployment-branch-policies", "-f", f"name={base}"], run=run)
+        # Both protected environments (fleetsetup.repositoryapi.ENVIRONMENTS): `agents`, and `agents-write` for the jobs
+        # that also write the fleet's records to its own store; each the default branch alone.
+        for name in ("agents", "agents-write"):
+            _run(["gh", "api", "-X", "PUT", f"repos/{control}/environments/{name}", "-F", "deployment_branch_policy[protected_branches]=false",
+                  "-F", "deployment_branch_policy[custom_branch_policies]=true"], run=run)
+            have = json.loads(_run(["gh", "api", f"repos/{control}/environments/{name}/deployment-branch-policies",
+                                    "--jq", "[.branch_policies[].name]"], run=run) or "[]")
+            if base not in have:
+                _run(["gh", "api", "-X", "POST", f"repos/{control}/environments/{name}/deployment-branch-policies", "-f", f"name={base}"], run=run)
         env = "made"
     except A.ReadError as e:
         # A private repository on a plan without environments: nothing the first take needs lives
