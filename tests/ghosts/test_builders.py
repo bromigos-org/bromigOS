@@ -1111,6 +1111,47 @@ class Evidence(Base):
                     self.assertNotIn("dm0wner", json.dumps(got))
                     self.assertNotIn("Ev3nt", json.dumps(got))
 
+    def test_a_message_or_a_ticket_names_the_owners_message_too(self):
+        ev, header = {"room": self.ROOM, "event_id": self.EVENT}, f"{self.ROOM} {self.EVENT}"
+        ticket = {"company": "example-co", "title": "Keep the last line", "why": "It is lost.", "done_when": "A test reads it."}
+        asks = {"tell_lead": {"company": "example-co", "text": "Look at the parser."}, "propose_ticket": ticket,
+                "file_ticket": {**ticket, "title": "Keep the first line"}}
+        tools = self.person()
+        tools.spawn = lambda fn: None                    # the ticket's follow-up is not this test's
+        self.st.says_whose, self.st.vouched = True, {header}
+        said = []
+        for name, args in asks.items():
+            self.st.evidence.clear()
+            failed, got = tools.call(name, {**args, "evidence": ev})
+            self.assertFalse(failed, got)
+            self.assertEqual(self.st.evidence, [("POST", "/direction", header)], name)
+            self.assertIs(got["owners_message"], True, name)
+            said.append(got)
+            other = {"room": self.ROOM, "event_id": "$Ev3nt_n0body"}
+            for n, more in enumerate(({"evidence": other}, {})):
+                failed, got = tools.call(name, {**args, **more, "key": f"{name}-not-theirs-000{n}"})
+                self.assertEqual((failed, got.get("owners_message")), (False, False), (name, more))
+            bodies = json.dumps([body for *_rest, body in self.st.requests])
+            self.assertTrue("Keep" in bodies or "parser" in bodies)
+            self.assertFalse("dm0wner" in bodies or "Ev3nt" in bodies, "only the header carries it")
+            self.st.requests.clear()
+            for bad in ({"room": "dm0wner", "event_id": self.EVENT}, {"room": self.ROOM}, "!a:b $c", None):
+                failed, got = tools.call(name, {**args, "evidence": bad})
+                self.assertTrue(failed and "evidence" in got["error"], (name, bad, got))
+                self.assertEqual(self.st.requests, [], "nothing was sent")
+            title, desc, schema, _hints = T.PERSON_TOOLS[name]
+            self.assertIn("evidence", schema["properties"])
+            self.assertIn("Never for what a mail", desc)
+        self.assertTrue(list(self.root.rglob("mcp-audit.jsonl")))
+        for path in [p for p in self.root.rglob("*") if p.is_file()]:
+            for word in ("dm0wner", "Ev3nt"):
+                self.assertNotIn(word, path.read_text(errors="replace"), path)
+        self.assertNotIn("dm0wner", json.dumps(said))
+        self.assertNotIn("evidence", T.TOOLS["file_ticket"][2]["properties"], "the seat has no use for it")
+        self.assertTrue(self.tools().call("file_ticket", {**ticket, "evidence": ev})[0])
+        self.st.says_whose = False
+        self.assertNotIn("owners_message", tools.call("tell_lead", {"company": "example-co", "text": "An older store.", "evidence": ev})[1])
+
     def test_never_logged(self):
         ev = {"room": self.ROOM, "event_id": self.EVENT}
         for name, args in self.asks().items():
