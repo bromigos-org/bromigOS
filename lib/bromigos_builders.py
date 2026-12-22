@@ -677,6 +677,20 @@ def signal_group(pid, pid_start, sig, *, pidfd_open=None, pidfd_signal=None, pro
     return True
 
 
+def _proc_state(pid):
+    """A process's state letter (/proc/<pid>/stat field 3: R, S, Z...), unreaped; None when it is gone. A read that
+    fails otherwise is raised."""
+    try:
+        with open(f"/proc/{int(pid)}/stat", encoding="latin-1") as f:
+            raw = f.read()
+    except (FileNotFoundError, ProcessLookupError, ValueError, TypeError):
+        return None
+    try:
+        return raw.rsplit(")", 1)[1].split()[0]
+    except IndexError:
+        return None
+
+
 def _proc_start(pid, reap=True, zombies=False):
     """The process's start time in clock ticks (/proc/<pid>/stat field 22), or None when it is gone (or a zombie,
     which this host reaps when it is its own child; `zombies`: a zombie counts, unreaped, since it still holds its
@@ -728,7 +742,7 @@ class ShellRunner:
     name = "shell"
 
     def __init__(self, ghost="ghost", job="builder", log_dir=None, popen=subprocess.Popen, scope=None, cgroup_of=None, clock=time.monotonic,
-                 sleep=time.sleep):
+                 sleep=time.sleep, state_of=None):
         self.ghost = ghost
         self.job = job
         self.log_dir = log_dir
@@ -741,6 +755,7 @@ class ShellRunner:
         self.cgroup_of = cgroup_of or _cgroup_of
         self.clock = clock
         self.sleep = sleep
+        self.state_of = state_of or _proc_state
 
     def available(self):
         return True
@@ -776,12 +791,21 @@ class ShellRunner:
     def _into_scope(self, pid, unit, pid_start, within=SCOPE_WAIT_S, signal_=None):
         """Until the job is in its own scope (systemd-run moves itself there, then execs the job), so it is never in
         the host's cgroup when the host is registered as having started it; a restart can't take it along. A job that
-        ended already, or a scope that never came: said, never waited on for ever."""
+        ended already, or a scope that never came: said, never waited on for ever.
+
+        A job that ends at once (ghost isn't there, say) is a zombie until it is reaped, and once --collect has removed
+        its scope its cgroup reads "<scope> (deleted)": ended, not a scope that never came, so poll reads its exit file
+        and says the real failure."""
         until = self.clock() + within
         while self.clock() < until:
             where = self.cgroup_of(pid)
-            if where is None or where.endswith("/" + unit):
+            if where is None or where.endswith("/" + unit) or where.endswith(f"/{unit} (deleted)"):
                 return
+            try:
+                if self.state_of(pid) in (None, "Z"):
+                    return                  # it ended already
+            except OSError:
+                pass
             self.sleep(0.02)
         # Never a builder running that the registry doesn't know: the launcher goes before the refusal is said, through
         # signal_group alone (the one it started, by its start time; never pid 1 or this host's own group).

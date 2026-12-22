@@ -1281,7 +1281,7 @@ class HostRestartsWithItsPackage(unittest.TestCase):
 
     def test_it_waits_until_the_job_is_in_its_scope(self):
         now = [0.0]
-        runner = B.ShellRunner(clock=lambda: now[0], sleep=lambda s: now.__setitem__(0, now[0] + s))
+        runner = B.ShellRunner(clock=lambda: now[0], sleep=lambda s: now.__setitem__(0, now[0] + s), state_of=lambda pid: "S")
         places = iter(["/app.slice/bromigos-builders-host.service"] * 3 + ["/app.slice/bromigos-builder-x.scope"])
         sent = []
         signal_ = lambda pid, start, sig: sent.append((pid, start, sig))  # noqa: E731
@@ -1315,6 +1315,30 @@ class HostRestartsWithItsPackage(unittest.TestCase):
         finally:
             if launcher.poll() is None:
                 launcher.kill()
+
+    def test_a_job_that_ends_at_once_is_ended_not_a_scope_that_never_came(self):
+        now = [0.0]
+        runner = B.ShellRunner(clock=lambda: now[0], sleep=lambda s: now.__setitem__(0, now[0] + s))
+        sent = []
+        signal_ = lambda pid, start, sig: sent.append(pid)  # noqa: E731
+        runner.cgroup_of = lambda pid: "/app.slice/bromigos-builder-x.scope (deleted)"
+        runner._into_scope(4242, "bromigos-builder-x.scope", 77, signal_=signal_)     # its scope, collected already
+        runner.cgroup_of = lambda pid: "/app.slice/bromigos-builders-host.service"
+        runner.state_of = lambda pid: "Z"
+        runner._into_scope(4242, "bromigos-builder-x.scope", 77, signal_=signal_)     # a zombie: it ended
+        self.assertEqual((sent, now[0]), ([], 0.0), "no wait, nothing stopped")
+        child = subprocess.Popen(["sh", "-c", "exit 3"])
+        try:
+            for _ in range(200):
+                if B._proc_state(child.pid) == "Z":
+                    break
+                time.sleep(0.01)
+            self.assertEqual(B._proc_state(child.pid), "Z", "a real child that ended, unreaped")
+            runner.state_of = B._proc_state
+            runner._into_scope(child.pid, "bromigos-builder-x.scope", B._proc_start(child.pid, reap=False, zombies=True), signal_=signal_)
+            self.assertEqual(sent, [])
+        finally:
+            child.wait()
 
     def test_a_stop_ends_the_pass_after_the_ask_under_way(self):
         carried, results = [], []
