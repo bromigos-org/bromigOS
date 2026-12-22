@@ -577,11 +577,16 @@ def same_boot(rec, boot_id=None, boot_time=None):
 
 
 def _pgid_of(pid):
-    """A process's group (/proc/<pid>/stat field 5), or None when it is gone."""
+    """A process's group (/proc/<pid>/stat field 5); None when it is gone or isn't this user's to read. Any other
+    failure (out of descriptors, an I/O error) is raised: a member that can't be read must not pass for no member."""
     try:
         with open(f"/proc/{int(pid)}/stat", encoding="utf-8") as f:
-            return int(f.read().rsplit(")", 1)[1].split()[2])
-    except (OSError, ValueError, IndexError):
+            raw = f.read()
+    except (FileNotFoundError, ProcessLookupError, PermissionError):
+        return None
+    try:
+        return int(raw.rsplit(")", 1)[1].split()[2])
+    except (ValueError, IndexError):
         return None
 
 
@@ -591,14 +596,17 @@ def _all_pids():
 
 def signal_group(pid, pid_start, sig, *, pidfd_open=None, pidfd_signal=None, proc_start=None, pgid_of=None, all_pids=None,
                  own_group=None):
-    """Signal a builder and the processes of the group it leads, and nothing else: True if the builder was signalled.
+    """Signal a builder and the processes of the group it leads, and nothing else. True: all of them were signalled.
+    None: the builder isn't there (nothing to stop). False: refused, or not stopped whole; then the builder itself is
+    never signalled, so a member is never left running behind a builder that is gone.
 
-    Refused (False) for a pid of 1 or less, this process, this process's own group, a process that doesn't lead its own
-    group (a builder is started with a session of its own), and a process whose start time isn't `pid_start` (None never
+    Refused for a pid of 1 or less, this process, this process's own group, a process that doesn't lead its own group (a
+    builder is started with a session of its own), and a process whose start time isn't `pid_start` (None never
     matches). The builder is held by a pidfd before it is looked at and stays held, so while it lives no other process
-    can have its pid or its group. Each other member is held by a pidfd of its own, its group read, then shown still to
-    be that process, then signalled through its pidfd: no step goes by number, so a pid reused at any moment is never
-    signalled."""
+    can have its pid or its group. Each other member is held by a pidfd of its own, its group read, shown still to be
+    that process, the builder shown still there, then signalled through its pidfd: no step goes by number, so a pid
+    reused at any moment is never signalled. A member that can't be opened, read or signalled (other than one that
+    ended) makes it False."""
     pidfd_open = pidfd_open or _pidfd_open
     pidfd_signal = pidfd_signal or _pidfd_signal
     proc_start = proc_start or _proc_start
@@ -609,36 +617,45 @@ def signal_group(pid, pid_start, sig, *, pidfd_open=None, pidfd_signal=None, pro
         return False
     try:
         leader = pidfd_open(pid)
+    except ProcessLookupError:
+        return None
     except OSError:
         return False
     try:
-        if pgid_of(pid) != pid or proc_start(pid) != pid_start:
+        started = proc_start(pid)
+        if started is None:
+            return None
+        if started != pid_start or pgid_of(pid) != pid:
             return False
-        pidfd_signal(leader, 0)                 # what was read was this process's: it is still there
+        try:
+            pidfd_signal(leader, 0)             # what was read was this process's: it is still there
+        except ProcessLookupError:
+            return None
         for other in all_pids():
             if other in (pid, os.getpid()) or other <= 1 or pgid_of(other) != pid:
                 continue
             try:
                 fd = pidfd_open(other)
             except ProcessLookupError:
-                continue                                # ended since: nothing to stop
-            # Any other failure (out of descriptors, not allowed) leaves a member that can't be stopped: say the whole
-            # group wasn't, and never signal the builder alone (OSError, below).
+                continue                        # ended since: nothing to stop
             try:
                 try:
-                    member = pgid_of(other) == pid      # read while held ...
-                    if member:
-                        pidfd_signal(fd, 0)             # ... and still that process
+                    group = pgid_of(other)      # read while held ...
+                    if group is None:
+                        pidfd_signal(fd, 0)     # gone (ProcessLookupError: skipped), or there and unreadable:
+                        raise OSError(f"a member of the builder's group (pid {other}) can't be read")
+                    if group != pid:
+                        continue                # it left the group
+                    pidfd_signal(fd, 0)         # ... and still that process
                 except ProcessLookupError:
-                    member = False
-                if member:
-                    # The builder still there (a zombie included) after that read: its group was the builder's then, not
-                    # a reused number. If it is gone, stop here (OSError).
-                    pidfd_signal(leader, 0)
-                    try:
-                        pidfd_signal(fd, sig)
-                    except ProcessLookupError:
-                        pass                            # it ended in between
+                    continue                    # the member ended while it was read
+                # The builder still there (a zombie included) after that read: its group was the builder's then, not a
+                # reused number. If it is gone, the stop isn't whole (ProcessLookupError, an OSError: False).
+                pidfd_signal(leader, 0)
+                try:
+                    pidfd_signal(fd, sig)
+                except ProcessLookupError:
+                    pass                        # it ended in between
             finally:
                 os.close(fd)
         pidfd_signal(leader, sig)
@@ -751,9 +768,10 @@ class ShellRunner:
             self.sleep(0.02)
         # Never a builder running that the registry doesn't know: the launcher goes before the refusal is said, through
         # signal_group alone (the one it started, by its start time; never pid 1 or this host's own group).
-        if (signal_ or signal_group)(pid, pid_start, signal.SIGKILL):
+        sent = (signal_ or signal_group)(pid, pid_start, signal.SIGKILL)
+        if sent is True:
             raise BuilderError(f"the builder's scope {unit} didn't come within {within} s; its launcher was stopped")
-        if _proc_start(pid) is not None:        # something runs with that pid: never said to have ended
+        if sent is False or _proc_start(pid) is not None:      # refused, or something runs with that pid
             raise BuilderError(f"the builder's scope {unit} didn't come within {within} s, and its launcher (pid {pid}) couldn't "
                                "be shown to be the one started, so it wasn't stopped: stop it by hand")
         raise BuilderError(f"the builder's scope {unit} didn't come within {within} s; its launcher had ended")
@@ -786,7 +804,8 @@ class ShellRunner:
         if not self._alive(rec):
             return
         # its own session: the group it leads, nothing else, and only the one this host started (its start time)
-        if not signal_group(rec.get("pid"), rec.get("pid_start"), signal.SIGTERM) and self._alive(rec):
+        # None: it ended meanwhile. False: refused or not whole; said, whatever the builder did since.
+        if signal_group(rec.get("pid"), rec.get("pid_start"), signal.SIGTERM) is False:
             raise BuilderError("that builder's processes couldn't all be shown to be the ones this host started, or one "
                                "couldn't be signalled, so it wasn't stopped whole (its state stays as it was): stop it by hand")
 

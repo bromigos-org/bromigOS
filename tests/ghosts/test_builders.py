@@ -1297,8 +1297,11 @@ class HostRestartsWithItsPackage(unittest.TestCase):
         self.assertEqual(sent, [(4242, 77, B.signal.SIGKILL)], "the launcher it started, by its start time, through the guard")
         refused = lambda pid, start, sig: False  # noqa: E731
         with self.assertRaises(B.BuilderError) as said:
-            runner._into_scope(4242, "bromigos-builder-x.scope", 77, signal_=refused)
+            runner._into_scope(4242, "bromigos-builder-x.scope", 77, signal_=lambda pid, start, sig: None)
         self.assertIn("had ended", str(said.exception), "nothing there to stop")
+        with self.assertRaises(B.BuilderError) as said:
+            runner._into_scope(4242, "bromigos-builder-x.scope", 77, signal_=refused)
+        self.assertIn("stop it by hand", str(said.exception), "refused: never said to have ended")
         mine = B._proc_start(os.getpid())
         with self.assertRaises(B.BuilderError) as said:
             runner._into_scope(os.getpid(), "bromigos-builder-x.scope", mine, signal_=refused)
@@ -1420,8 +1423,43 @@ class HostRestartsWithItsPackage(unittest.TestCase):
                 sent.append(held[fd])
         got = B.signal_group(500, 55, 15, pidfd_open=pidfd_open, pidfd_signal=pidfd_signal, pgid_of=procs.get,
                              proc_start=lambda p: 55, all_pids=lambda: [500, 501, 502], own_group=900)
-        self.assertFalse(got, "not stopped whole: said so")
+        self.assertIs(got, False, "not stopped whole: said so")
         self.assertNotIn(500, sent, "never the builder alone, leaving a member running")
+
+        def unreadable(p, calls=[]):
+            calls.append(p)
+            if p == 501 and calls.count(501) == 2:
+                raise OSError(24, "Too many open files")     # the second read of a confirmed member, once held
+            return procs.get(p)
+        sent.clear()
+        got = B.signal_group(500, 55, 15, pidfd_open=lambda p: os.open(os.devnull, os.O_RDONLY), pidfd_signal=lambda fd, sig: sig and sent.append(sig),
+                             pgid_of=unreadable, proc_start=lambda p: 55, all_pids=lambda: [500, 501], own_group=900)
+        self.assertIs(got, False, "a member that can't be read is never taken for no member")
+        self.assertEqual(sent, [])
+        alive_unreadable = {"n": 0}
+
+        def gone_from_proc(p):
+            alive_unreadable["n"] += 1
+            return None if (p == 501 and alive_unreadable["n"] > 2) else procs.get(p)
+        got = B.signal_group(500, 55, 15, pidfd_open=lambda p: os.open(os.devnull, os.O_RDONLY), pidfd_signal=lambda fd, sig: sig and sent.append(sig),
+                             pgid_of=gone_from_proc, proc_start=lambda p: 55, all_pids=lambda: [500, 501], own_group=900)
+        self.assertIs(got, False, "there (its pidfd answers) but unreadable: not whole")
+        self.assertEqual(sent, [])
+
+    def test_a_stop_that_isnt_whole_is_said_even_when_the_builder_is_gone_since(self):
+        runner = B.ShellRunner()
+        rec = {"pid": os.getpid(), "pid_start": B._proc_start(os.getpid()), "pid_boot": B._boot_id()}
+        real = B.signal_group
+        try:
+            for got, raises in [(False, True), (None, False), (True, False)]:
+                B.signal_group = lambda *a, got=got, **k: got
+                if raises:
+                    with self.assertRaises(B.BuilderError):
+                        runner.stop(rec)
+                else:
+                    runner.stop(rec)
+        finally:
+            B.signal_group = real
 
     def test_a_record_from_another_boot_names_no_process(self):
         self.assertTrue(B.same_boot({"pid_boot": "b-1"}, boot_id="b-1"))
@@ -1539,22 +1577,31 @@ class HostRestartsWithItsPackage(unittest.TestCase):
             SIG_DFL = 0
 
             def signal(self, number, handler):
-                calls.append(handler)
+                calls.append(("handler", handler))
                 return "the handler before"
 
         class FakeHost:
             cfg = {}
 
             def tick(self, wait):
-                calls[0]()                   # the stop
+                calls[0][1]()                # the stop
 
             def pause(self):
                 return 0
 
             def log(self, words):
                 pass
-        B.Host.run(FakeHost(), signals=Signals())
-        self.assertEqual(calls[-1], "the handler before")
+        real_close = B.StopFlag.close
+
+        def close(flag):
+            calls.append(("pipe closed", None))
+            real_close(flag)
+        B.StopFlag.close = close
+        try:
+            B.Host.run(FakeHost(), signals=Signals())
+        finally:
+            B.StopFlag.close = real_close
+        self.assertEqual(calls[1:], [("handler", "the handler before"), ("pipe closed", None)], "the handler back, then the pipe closed")
 
     def test_a_stop_from_a_real_signal_handler_ends_a_wait(self):
         """The handler only sets a flag and writes a byte: nothing in it can deadlock against the main thread."""
