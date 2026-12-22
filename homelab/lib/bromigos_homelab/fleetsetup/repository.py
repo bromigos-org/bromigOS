@@ -41,6 +41,9 @@ class Review:
     variables: dict[str, str]
     existing_variables: frozenset[str]
     source_commit: str
+    # The environments as this review read and judged them (repositoryapi.inventory): publication makes them from
+    # this reading, which the fingerprint covers, never from another.
+    environments: dict | None = None
 
     def result(self) -> Result:
         return Result(True, 'planned', fingerprint=self.fingerprint, control_repo=self.repository,
@@ -109,8 +112,9 @@ def review(config: SetupConfig) -> Review:
     if actual.get('AGENTS_ENABLED') not in (None, 'false'):
         raise SetupError('This control repository already has an active scheduler. Stop it explicitly before preparing publication.')
     # The fingerprint takes the very answers the environments were judged on (one reading, every answer checked).
+    found = api.inventory(repository, branch)
     settings = {name: None if state == 'missing' else {'environment': environment, 'policies': policies}
-                for name, (state, environment, policies) in api.inventory(repository, branch).items()}
+                for name, (state, environment, policies) in found.items()}
     environment, policies = settings['agents'] and settings['agents']['environment'], settings['agents'] and settings['agents']['policies']
     desired = {'AGENTS_ENABLED': 'false', **rendered['variables']}
     digest = hashlib.sha256(company_bytes + release_bytes)
@@ -121,7 +125,8 @@ def review(config: SetupConfig) -> Review:
     digest.update(json.dumps({'variables': {key: actual.get(key) for key in desired}, 'environment': environment, 'policies': policies,
                               'environments': settings}, sort_keys=True).encode())
     changed = tuple(file for file in files if remote.get(file.path, {}).get('sha') != file.digest() or remote.get(file.path, {}).get('mode') != file.mode)
-    return Review(repository, branch, base, api.sha(tree.get('sha')), digest.hexdigest(), source_digest, changed, desired, frozenset(actual), release.source_commit)
+    return Review(repository, branch, base, api.sha(tree.get('sha')), digest.hexdigest(), source_digest, changed, desired, frozenset(actual),
+                  release.source_commit, found)
 
 
 def publish(config: SetupConfig, expected: str) -> Result:
@@ -135,7 +140,7 @@ def publish(config: SetupConfig, expected: str) -> Result:
         method = 'PATCH' if name in checked.existing_variables else 'POST'
         endpoint = prefix + '/actions/variables' + ('/' + name if method == 'PATCH' else '')
         api.request(endpoint, method, {'name': name, 'value': value})
-    api.create_environments(checked.repository, checked.branch)
+    api.create_environments(checked.repository, checked.branch, checked.environments)
     if not checked.files:
         return Result(True, 'configured', control_repo=checked.repository,
                       actions=('The reviewed source is already published. Refresh status; the scheduler remains disabled.',))
@@ -192,7 +197,8 @@ def environments(repository: str, apply: bool) -> Result:
         states = {name: state for name, (state, _, _) in api.inventory(repository, branch).items()}
     actions = tuple(f'{name}: {state}' for name, state in states.items())
     ready = all(state == 'ready' for state in states.values())
-    return Result(True, 'configured' if ready else 'planned', control_repo=repository,
+    # With --apply, done only if every environment is ready when read again; otherwise not ok (a nonzero exit).
+    return Result(ready or not apply, 'configured' if ready else 'planned', control_repo=repository,
                   actions=actions + (() if ready else ('Run again with --apply to make the missing environments, default branch only.',)))
 
 

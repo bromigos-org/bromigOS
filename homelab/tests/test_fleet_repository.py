@@ -467,5 +467,28 @@ def test_apply_makes_from_the_reading_it_showed(prepared, monkeypatch):
         return answer
     monkeypatch.setattr(repositoryapi, 'document', document)
     before = len([c for c in github.calls if c[0] == 'PUT'])
-    repository.environments('example-org/agents', apply=True)
+    result = repository.environments('example-org/agents', apply=True)
     assert len([c for c in github.calls if c[0] == 'PUT']) == before, 'no PUT from a second reading'
+    assert not result.ok, 'a final reading that shows an environment missing is no success'
+
+
+def test_publish_makes_the_environments_its_review_read(prepared, monkeypatch):
+    config, github = prepared
+    repository.publish(config, repository.review(config).fingerprint)      # both made
+    fingerprint = repository.review(config).fingerprint
+    from bromigos_homelab.fleetsetup import repositoryapi
+    real, lists = repositoryapi.document, []
+
+    def document(path, method='GET', payload=None):
+        answer = real(path, method, payload)
+        if method == 'GET' and '/environments?per_page=100&page=' in path:
+            lists.append(path)
+            if len(lists) > 1:           # any reading after publication's own review leaves agents-write out
+                answer = dict(answer, environments=[e for e in answer['environments'] if e['name'] != 'agents-write'],
+                              total_count=answer['total_count'] - 1)
+        return answer
+    monkeypatch.setattr(repositoryapi, 'document', document)
+    before = len([c for c in github.calls if c[0] == 'PUT'])
+    repository.publish(config, fingerprint)          # its own review's reading: both ready, nothing to make
+    assert len([c for c in github.calls if c[0] == 'PUT']) == before, 'no PUT from a reading the review did not judge'
+    assert len(lists) == 1, 'publication read the environments once, in its own review'
