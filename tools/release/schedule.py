@@ -480,6 +480,10 @@ def refresh_last(rc, vector_token=None, vector_dir=None):
     either candidate release is still published and not withdrawn (and the later of their times),
     a rollback since, and the release blockers last. The newest word before a tag."""
     tag = rc["tag"]
+    if not rc.get("published") or rc.get("withdrawn"):
+        # not promotable from the first reads (whose CI checks then never ran): nothing to bring back
+        rc["blockers"] = blockers(vector_token)
+        return rc
     try:
         rel = gh_json(f"repos/{REPO}/releases/tags/{tag}")
     except RuntimeError:

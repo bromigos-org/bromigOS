@@ -311,6 +311,11 @@ class WhatGitHubSays(unittest.TestCase):
             out = schedule.refresh_last(dict(rc), "t")
         self.assertEqual(out["published"], at("2026-12-24T20:00:00"))
         self.assertIn("ran on v0.1.9 again", out["rollback"])
+        # a first read that failed is never brought back by the last one (its CI checks never ran)
+        with mock.patch.object(schedule, "gh_json", side_effect=lambda p, t=None: gh2(p, t)):
+            out = schedule.refresh_last({**rc, "published": None}, "t")
+        self.assertIsNone(out["published"])
+        self.assertFalse(schedule.stable_decision(FRIDAY_STABLE, "schedule", {**out, "rollback": "", "commit_red": [], "red": []})[0])
 
     def test_vector_tags_and_a_full_page_of_blockers(self):
         from unittest import mock
