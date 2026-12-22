@@ -124,6 +124,8 @@ class Managed(unittest.TestCase):
         sh("clone", "-q", "--bare", self.work, os.path.join(server, "platform.git"))
         sh("branch", "-m", "main", "trunk", cwd=os.path.join(server, "platform.git"))
         with unittest.mock.patch.object(R, "_overlay", lambda key: f"file://{server}" if key == "repos.default" else ""):
+            with self.assertRaises(R.RepoError):   # its default branch can't be learned: the next run asks again
+                self.get(run=lambda args, **kw: (1, "") if "set-head" in args else R.git(args, **kw))
             self.assertEqual(self.get(), path)
         self.assertEqual(sh("remote", "get-url", "origin", cwd=path), f"file://{server}/platform.git")
         self.assertEqual(sh("rev-parse", "HEAD", cwd=path), sh("rev-parse", "HEAD", cwd=self.work))

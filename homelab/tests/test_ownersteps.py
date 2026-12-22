@@ -219,9 +219,16 @@ To go on with what is left, type: bromigos owner-steps first
         self.assertIn("Make the door (it failed: refused [hidden])", self.result(screen))
 
     def test_something_left_running_does_not_hold_the_next_step(self):
-        self.step("lamp", dry="sleep 90 </dev/null &", apply="sleep 90 </dev/null >/dev/null &")
+        self.step("lamp", apply="sleep 90 </dev/null >/dev/null &")
         self.merge()
         self.assertEqual(self.run_it("y\n")[0], 0)   # run_it gives up, and kills it, after 60 seconds
+
+    def test_a_check_that_leaves_something_running_is_refused(self):
+        self.step("lamp", dry="sleep 90 </dev/null &\nprintf 'Already as wanted'")
+        self.merge()
+        status, screen = self.run_it("y\n")
+        self.assertEqual((status, self.made()), (1, []), screen)
+        self.assertNotIn("Do this now?", screen)
 
     def test_a_script_not_merged_yet_is_left_for_later(self):
         self.step("lamp")
@@ -322,6 +329,14 @@ To go on with what is left, type: bromigos owner-steps first
         status, screen = self.run_it("y\n")
         self.assertEqual((status, self.made()), (3, []), screen)
         self.assertIn("an old copy is never used", screen)
+
+    def test_a_new_server_that_cannot_be_reached_is_not_swapped_for_the_old_one(self):
+        self.step("lamp")
+        self.merge()
+        self.run_it("n\n")
+        self.write("overlay.json", json.dumps({"repos": {"default": f"file://{self.root}/elsewhere"}}))
+        status, screen = self.run_it("y\n")
+        self.assertEqual((status, self.made()), (3, []), screen)
 
     def test_a_sign_in_that_fails_stops_only_the_steps_that_need_it(self):
         self.step("door", needs=["vault"])

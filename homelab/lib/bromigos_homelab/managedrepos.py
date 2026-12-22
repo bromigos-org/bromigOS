@@ -234,8 +234,9 @@ def get(name, override="", env="", org=ORG, say=print, run=git, root=None, now=t
             say(f"{name}: couldn't reach GitHub; using the copy {how_old}")
             return path
         _mark(path)
-        if moved:
-            run(["remote", "set-head", "origin", "--auto"], cwd=path)   # the new server's default branch
+        if moved and run(["remote", "set-head", "origin", "--auto"], cwd=path)[0] != 0:   # the new server's default branch
+            run(["remote", "set-url", "origin", old], cwd=path)   # the next run moves it again, and asks again
+            raise RepoError(f"couldn't learn the {name} repository's default branch from its new address")
         branch = _default_branch(path, run)
         if not branch:
             say(f"{name}: origin has no default branch to follow; using the copy as it is")

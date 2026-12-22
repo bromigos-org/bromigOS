@@ -111,8 +111,10 @@ def fresh_copy(repo, fetch=managedrepos.get):
     except managedrepos.RepoError as error:
         raise Stop(str(error)) from None
     # managedrepos goes on with an old copy when the server is away. This asks the server itself, for its
-    # default branch as it is now, and without an answer nothing runs.
-    asked, _ = managedrepos.git(["fetch", "--quiet", "--no-tags", "origin", f"+HEAD:{NEWEST}"], cwd=kept, quiet=False)
+    # default branch as it is now, and without an answer nothing runs. By the overlay's address when it has
+    # one: a copy whose new server couldn't be reached still has the old one as its origin.
+    server = managedrepos.set_address(repo) or "origin"
+    asked, _ = managedrepos.git(["fetch", "--quiet", "--no-tags", server, f"+HEAD:{NEWEST}"], cwd=kept, quiet=False)
     code, commit = managedrepos.git(["rev-parse", "--verify", "--quiet", f"{NEWEST}^{{commit}}"], cwd=kept)
     if asked or code or not commit:
         raise Stop(f"the newest {repo} couldn't be fetched, and an old copy is never used")
@@ -229,7 +231,9 @@ def dry_run(script, folder):
     shown = threading.Thread(target=show, daemon=True)
     shown.start()
     code = process.wait()
-    shown.join(2)   # not for ever: something it left running may hold its output
+    shown.join(5)
+    if shown.is_alive():   # its last words may be missing, so what it would do isn't known
+        raise Stop("its check left something running, so its answer can't be trusted")
     return code, list(lines)
 
 
