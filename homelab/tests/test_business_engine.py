@@ -731,6 +731,7 @@ class SwitchOn(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(prefix="engine-switch-")
         self.gh = FakeGh(self.tmp.name, empty=True)
+        self.gh.policies = {"agents": ["main"], "agents-write": ["main"]}      # both protected environments ready
         self.slept = []
 
     def tearDown(self):
@@ -746,6 +747,17 @@ class SwitchOn(unittest.TestCase):
         self.assertEqual((out["status"], out["conclusion"], out["mirror"]), ("completed", "success", "success"))
         self.assertIn("/actions/runs/902", " ".join(" ".join(c) for c in self.gh.calls), "the run it started, not an older one")
         self.assertEqual(self.slept, [15], "polled until the run finished")
+
+    def test_an_environment_not_ready_switches_nothing_on(self):
+        # An established repository with nothing to take still never runs with agents-write missing or wider.
+        for policies in ({"agents": ["main"]}, {"agents": ["main"], "agents-write": ["main", "*"]}):
+            with self.subTest(policies=policies):
+                self.gh.policies, self.gh.calls = dict(policies), []
+                with self.assertRaises(E.A.ReadError) as e:
+                    self.switch()
+                self.assertIn("not switched on", str(e.exception))
+                self.assertEqual(self.gh.variables, {})
+                self.assertFalse([c for c in self.gh.calls if c[:2] == ["workflow", "run"]])
 
     def test_no_tick_on_the_branch_switches_nothing_on(self):
         self.gh.has_tick = False

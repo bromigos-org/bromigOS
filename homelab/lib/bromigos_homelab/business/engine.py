@@ -294,6 +294,11 @@ def switch_on(control, base, run=subprocess.run, wait=900, sleep=time.sleep, clo
     changed, when `base` carries no tick."""
     if not REPO.fullmatch(control or "") or not REF.fullmatch(base or ""):
         raise A.ReadError("unreadable", "the control repository is OWNER/NAME and its branch a plain name")
+    # Both protected environments as they must be, before the switch: whatever the take did (or had nothing to do), the
+    # fleet never runs with an environment missing or wider than the default branch. Refused, with nothing changed.
+    plans, why, refused = preflight(control, base, run)
+    if refused or any(plan != "ok" for plan in (plans or {}).values()) or plans is None:
+        raise A.ReadError("refused", f"not switched on: the protected environments are not ready ({why or ', '.join(f'{k}: {v}' for k, v in plans.items())})")
     try:
         _run(["gh", "api", f"repos/{control}/contents/{TICK}?ref={base}", "--jq", ".sha"], run=run)
     except A.ReadError:
