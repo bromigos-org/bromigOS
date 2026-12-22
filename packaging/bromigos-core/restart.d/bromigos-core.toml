@@ -11,5 +11,7 @@ package = "bromigos-core"
 # VECTOR's builder host (docs/builders.md). Safe to restart at any time: a stop lets the pass under way finish (a
 # builder it started is in its registry first), its shell builders run in user scopes of their own and live on, and
 # the new host follows them again from its registry; the store hands an ask it took but never answered out again.
+# A builder started before scopes (an older host's) stays in the host's cgroup until it ends; until then an update may
+# restart the host again, which is harmless: the host is idempotent and picks up where it was.
 [[unit]]
 name = "bromigos-builders-host.service"

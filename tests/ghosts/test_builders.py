@@ -1235,7 +1235,8 @@ class HostRestartsWithItsPackage(unittest.TestCase):
         host.log = lambda words: None
         host.companies = lambda: ["one-co", "two-co"]
         host.asks = lambda company, wait: [{"ask_id": f"{company}-{n}", "op": "stop"} for n in range(3)]
-        host.follow = lambda: None
+        followed = []
+        host.follow = lambda: followed.append(True)
         host._stop = threading.Event()
 
         def carry(company, ask):
@@ -1246,6 +1247,7 @@ class HostRestartsWithItsPackage(unittest.TestCase):
         host.post_result = lambda company, ask_id, state, said, rec: results.append(ask_id)
         host.tick()
         self.assertEqual((carried, results), (["one-co-0"], ["one-co-0"]), "that ask finished and was answered; the rest go back to the store")
+        self.assertEqual(followed, [], "nor are the builders followed: the next host does")
 
     def test_a_stop_ends_a_pause_at_once(self):
         class Signals:

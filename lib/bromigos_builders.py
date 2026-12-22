@@ -1110,7 +1110,8 @@ class Host:
                     self.log(f"{company} {ask['ask_id']}: the store didn't take the result ({getattr(e, 'words', None) or type(e).__name__}); "
                              "the store offers it again")
                 done.setdefault(company, []).append((ask["ask_id"], state))
-        self.follow()
+        if not stopping():
+            self.follow()                      # asked to stop: the next host follows them
         self.failing = self.failing + 1 if companies and all(c in self._said for c in companies) else 0
         return done
 
@@ -1169,7 +1170,8 @@ def unit_text(command):
         "# A stop signals the host alone (its builders are in scopes of their own), which ends after the ask it is carrying",
         "# out. A builder from before scopes, still in this cgroup, is left running and followed by the next host.",
         "KillMode=process",
-        "TimeoutStopSec=900",
+        "# One ask at most: a clone or fetch, a worktree and a push may each take GIT_TIMEOUT_S (600 s).",
+        "TimeoutStopSec=1900",
         "",
         "[Install]",
         "WantedBy=default.target",
