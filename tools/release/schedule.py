@@ -475,21 +475,35 @@ def rc_cmd(a):
     emit(due="1" if due else "0", version=next_version(ROOT, a.vector) if due else "", reason=reason)
 
 
-def refresh_last(rc, vector_token=None, with_vector=False):
-    """Read again, after the long reads and main's CI, what can change at any moment: the release
-    blockers and whether either candidate release was withdrawn. The newest word before a tag."""
-    rc["blockers"] = blockers(vector_token)
+def refresh_last(rc, vector_token=None, vector_dir=None):
+    """Read again, after the long reads and main's CI, what can change at any moment: whether
+    either candidate release is still published and not withdrawn (and the later of their times),
+    a rollback since, and the release blockers last. The newest word before a tag."""
     tag = rc["tag"]
     try:
         rel = gh_json(f"repos/{REPO}/releases/tags/{tag}")
-        if "withdrawn" in str((rel or {}).get("name") or "").lower():
-            rc.update(withdrawn=True, withdrawn_why="its GitHub Release says so")
     except RuntimeError:
+        rel = None
         rc.update(withdrawn=True, withdrawn_why=f"bromigOS's {tag} GitHub Release couldn't be read")
-    if with_vector and not rc.get("withdrawn"):
-        why, _ = vector_release(tag, vector_token)
+    if rel is not None:
+        published = utc(rel.get("published_at")) if not rel.get("draft") else None
+        if not published:
+            rc.update(published=None)
+        elif "withdrawn" in str(rel.get("name") or "").lower():
+            rc.update(withdrawn=True, withdrawn_why="its GitHub Release says so")
+        else:
+            rc["first_published"], rc["published"] = published, published
+    if vector_dir and rc.get("published") and not rc.get("withdrawn"):
+        why, vpublished = vector_release(tag, vector_token)
         if why:
             rc.update(withdrawn=True, withdrawn_why=why)
+        else:
+            rc["first_published"] = min(rc["published"], vpublished)
+            rc["published"] = max(rc["published"], vpublished)
+    if rc.get("published") and not rc.get("withdrawn"):
+        rc["rollback"] = rollback(tag, rc["first_published"], vector_token,
+                                  vector_tags=all_tags(ROOT, vector_dir) if vector_dir else None)
+    rc["blockers"] = blockers(vector_token)
     return rc
 
 
@@ -502,7 +516,7 @@ def stable_cmd(a):
     if rc:
         rc["running"] = running_releases()
         if not rc.get("stable"):
-            refresh_last(rc, vtoken, bool(a.vector))
+            refresh_last(rc, vtoken, a.vector)
     due, reason = stable_decision(now, a.event, rc)
     emit(due="1" if due else "0", rc=(rc or {}).get("tag", ""), reason=reason)
 

@@ -290,10 +290,27 @@ class WhatGitHubSays(unittest.TestCase):
             name = "VECTOR 0.1.10-rc1 (withdrawn)" if "/vector/" in path else "bromigOS 0.1.10-rc1"
             return {"name": name, "published_at": "2026-12-21T21:45:00Z", "draft": False}
         with mock.patch.object(schedule, "gh_json", side_effect=gh):
-            out = schedule.refresh_last(dict(rc), "t", True)
+            out = schedule.refresh_last(dict(rc), "t", "vec")
         self.assertTrue(out["withdrawn"])
         self.assertIn("VECTOR's v0.1.10-rc1 GitHub Release says so", out["withdrawn_why"])
         self.assertFalse(schedule.stable_decision(FRIDAY_STABLE, "schedule", {**out, "rollback": "", "commit_red": [], "red": []})[0])
+
+        # unpublished meanwhile; republished later (the 48 hours start again); a rollback meanwhile
+        def gh2(path, token=None, draft=False, at_="2026-12-21T21:45:00Z"):
+            if "/issues" in path:
+                return []
+            if "/actions/" in path:
+                return {"total_count": 1, "workflow_runs": [{"name": "packages", "workflow_id": 1, "status": "completed", "conclusion": "success",
+                                                             "created_at": "2026-12-25T10:00:00Z", "updated_at": "2026-12-25T10:00:00Z",
+                                                             "html_url": "u", "head_branch": "v0.1.9"}]} if "branch=v0.1.9&" in path else {"total_count": 0, "workflow_runs": []}
+            return {"name": "r", "published_at": at_, "draft": draft}
+        with mock.patch.object(schedule, "gh_json", side_effect=lambda p, t=None: gh2(p, t, draft=True)):
+            self.assertIsNone(schedule.refresh_last(dict(rc), "t")["published"])
+        with mock.patch.object(schedule, "gh_json", side_effect=lambda p, t=None: gh2(p, t, at_="2026-12-24T20:00:00Z")), \
+                mock.patch.object(schedule.release, "tags", return_value=["v0.1.9", "v0.1.10-rc1"]):
+            out = schedule.refresh_last(dict(rc), "t")
+        self.assertEqual(out["published"], at("2026-12-24T20:00:00"))
+        self.assertIn("ran on v0.1.9 again", out["rollback"])
 
     def test_vector_tags_and_a_full_page_of_blockers(self):
         from unittest import mock
