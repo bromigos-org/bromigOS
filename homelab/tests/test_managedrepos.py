@@ -117,6 +117,9 @@ class Managed(unittest.TestCase):
         path = self.get()
         server = os.path.join(self.tmp, "server")
         os.makedirs(server)
+        with unittest.mock.patch.object(R, "_overlay", lambda key: f"file://{server}" if key == "repos.default" else ""):
+            self.get()   # nothing there yet: the copy stays as it was
+        self.assertEqual(sh("remote", "get-url", "origin", cwd=path), self.origin)
         self.push("only on the new server")
         sh("clone", "-q", "--bare", self.work, os.path.join(server, "platform.git"))
         sh("branch", "-m", "main", "trunk", cwd=os.path.join(server, "platform.git"))

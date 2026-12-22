@@ -222,11 +222,14 @@ def get(name, override="", env="", org=ORG, say=print, run=git, root=None, now=t
         before = run(["rev-parse", "HEAD"], cwd=path)[1]
         at = _fetched_at(path)
         given = set_address(name)
-        moved = bool(given) and run(["config", "--get", "remote.origin.url"], cwd=path)[1] != given
+        old = run(["config", "--get", "remote.origin.url"], cwd=path)[1]
+        moved = bool(given) and old != given
         if moved:
             run(["remote", "set-url", "origin", given], cwd=path)
         code, _ = run(["fetch", "--quiet", "--prune", "origin"], cwd=path, quiet=False)
         if code != 0:
+            if moved:   # not reached: the next run moves it, and its default branch with it
+                run(["remote", "set-url", "origin", old], cwd=path)
             how_old = f"from {_age(now() - at)} ago" if at else "of unknown age"
             say(f"{name}: couldn't reach GitHub; using the copy {how_old}")
             return path

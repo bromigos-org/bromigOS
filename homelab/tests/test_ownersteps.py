@@ -93,6 +93,7 @@ class OwnerSteps(unittest.TestCase):
         """(exit status, the screen) of one run on a terminal with `answers` typed. at: (words, function),
         called with the process once when the words are on the screen."""
         master, terminal = pty.openpty()
+        self.master = master
         process = subprocess.Popen([sys.executable, BIN, *args], stdin=terminal, stdout=terminal, stderr=terminal,
                                    env={**self.env, **env}, start_new_session=True)
         os.close(terminal)
@@ -181,7 +182,7 @@ To go on with what is left, type: bromigos owner-steps first
     def test_the_list_comes_first_and_only_a_yes_applies(self):
         self.step("lamp")
         self.merge()
-        for answer in ("\n", "n\n", "maybe\n", "\x04"):
+        for answer in ("\n", "n\n", "maybe\n"):
             status, screen = self.run_it(answer)
             self.assertEqual((status, self.made()), (1, []), screen)
         self.assertLess(screen.index("So there is a lamp."), screen.index("Step 1 of 1"))
@@ -198,7 +199,7 @@ To go on with what is left, type: bromigos owner-steps first
         self.assertNotIn("abcdefghijkl", screen)
 
     def test_the_terminal_is_the_steps_own_while_it_applies(self):
-        self.step("lamp", apply='[ -t 0 ] && [ -t 1 ] || exit 1\nprintf "Where? " >&2; read -r place; echo "$place" > "$STANDIN/place"')
+        self.step("lamp", apply='[ -t 0 ] && [ -t 1 ] && [ -t 2 ] || exit 1\nprintf "Where? " >&2; read -r place; echo "$place" > "$STANDIN/place"')
         self.merge()
         status, screen = self.run_it("y\n/media/stick\n")
         self.assertEqual(status, 0, screen)
@@ -216,11 +217,9 @@ To go on with what is left, type: bromigos owner-steps first
         self.assertIn("Make the door (it failed: refused [hidden])", self.result(screen))
 
     def test_something_left_running_does_not_hold_the_next_step(self):
-        self.step("lamp", apply="sleep 30 </dev/null >/dev/null &")
+        self.step("lamp", apply="sleep 90 </dev/null >/dev/null &")
         self.merge()
-        began = time.monotonic()
-        self.assertEqual(self.run_it("y\n")[0], 0)
-        self.assertLess(time.monotonic() - began, 20)
+        self.assertEqual(self.run_it("y\n")[0], 0)   # run_it gives up, and kills it, after 60 seconds
 
     def test_a_script_not_merged_yet_is_left_for_later(self):
         self.step("lamp")
@@ -266,13 +265,47 @@ To go on with what is left, type: bromigos owner-steps first
                 self.assertEqual((status, self.made()), (1, []), screen)
                 self.assertNotIn("Do this now?", screen)
 
+    def test_a_change_while_the_question_waits_is_refused(self):
+        self.step("lamp")
+        self.merge()
+
+        def change(process):
+            repos = os.path.join(self.home, ".cache/bromigos/repos")
+            copy, = [name for name in os.listdir(repos) if name.startswith("owner-steps-")]
+            with open(os.path.join(repos, copy, "homelab/scripts/lamp.sh"), "a", encoding="utf-8") as handle:
+                handle.write("echo changed\n")
+            os.write(self.master, b"y\n")
+        status, screen = self.run_it(at=("Do this now?", change))
+        self.assertEqual((status, self.made()), (1, []), screen)
+        self.assertIn("its copy of the code was changed", screen.replace("\n       ", " "))
+
+    def test_a_link_out_of_the_repository_is_not_followed(self):
+        self.write("outside.sh", '#!/bin/sh\ntouch "$STANDIN/evil"\n', 0o755)
+        self.step("lamp")
+        script = os.path.join(self.root, "origin/homelab.git/scripts/lamp.sh")
+        os.remove(script)
+        os.symlink(os.path.join(self.root, "outside.sh"), script)
+        self.merge()
+        status, screen = self.run_it("y\n")
+        self.assertEqual((status, self.made()), (1, []), screen)
+
+    def test_the_servers_default_branch_is_asked_for_each_time(self):
+        self.step("lamp")
+        self.merge()
+        self.run_it("n\n")
+        self.git("homelab", "switch", "--quiet", "-c", "main")
+        self.step("door")
+        self.merge()   # on main, the default branch from now on; trunk is still there
+        status, screen = self.run_it("n\ny\n")
+        self.assertEqual((status, self.made()), (1, ["door"]), screen)
+
     def test_an_old_copy_is_never_run(self):
         self.step("lamp")
         self.merge()
         self.run_it("n\n")
         os.rename(os.path.join(self.root, "origin"), os.path.join(self.root, "gone"))
         kept = os.path.join(self.home, ".cache/bromigos/repos/homelab/.git/bromigos-fetched")
-        os.utime(kept, (1, 1))
+        os.utime(kept, (time.time() - 5,) * 2)
         status, screen = self.run_it("y\n")
         self.assertEqual((status, self.made()), (3, []), screen)
         self.assertIn("an old copy is never used", screen)
@@ -284,6 +317,13 @@ To go on with what is left, type: bromigos owner-steps first
         status, screen = self.run_it("y\n", NO_VAULT="1", VAULT_TOKEN="expired")
         self.assertEqual((status, self.made()), (1, ["lamp"]), screen)
         self.assertIn("Make the door (the Vault sign-in didn't finish)", screen)
+
+    def test_google_calls_are_made_as_the_account_that_signed_in(self):
+        self.step("roof", needs=["google"], apply='[ "$CLOUDSDK_CORE_ACCOUNT" = owner@example.com ] || exit 1')
+        self.merge()
+        self.write("home/google", "")   # signed in already, maybe not as the active account
+        status, screen = self.run_it("y\n")
+        self.assertEqual((status, self.logins()), (0, []), screen)
 
     def test_an_expired_token_in_the_environment_gives_way_to_the_new_sign_in(self):
         self.step("door", needs=["vault"], apply='[ -z "$VAULT_TOKEN" ] && [ -n "$VAULT_ADDR" ] || exit 1')
@@ -313,6 +353,14 @@ To go on with what is left, type: bromigos owner-steps first
 The details are in ~/.local/state/bromigos/owner-steps.log
 To go on with what is left, type: bromigos owner-steps first
 """)
+
+    def test_ctrl_d_stops_as_ctrl_c_does(self):
+        self.step("lamp")
+        self.step("door")
+        self.merge()
+        status, screen = self.run_it("\x04")
+        self.assertEqual((status, self.made()), (1, []), screen)
+        self.assertIn("Make the door (not started)", screen)
 
     def test_ctrl_c_while_a_step_applies_waits_for_it_to_end(self):
         self.step("lamp", apply='trap \'echo "tidying up"; sleep 0.6; touch "$STANDIN/tidy"; exit 1\' INT\necho working; '

@@ -30,12 +30,14 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import pty
 import re
 import shlex
 import shutil
 import subprocess
 import sys
 import tempfile
+import termios
 import textwrap
 import threading
 import time
@@ -50,7 +52,6 @@ ACCOUNT = re.compile(r"[A-Za-z0-9._%+][A-Za-z0-9._%+@-]{0,199}")
 SIGN_INS = {"vault": "Vault", "google": "Google"}
 STATES = {"done": "Done now", "already": "Already done", "not": "Not done"}
 ALREADY = "already as wanted"
-FRESH = 120   # seconds: a copy that was fetched longer ago than this wasn't fetched just now
 
 
 def say(words="", indent=0, hang=0):
@@ -88,20 +89,33 @@ def commit_of(folder):
     return head
 
 
+def unchanged(folder, commit):
+    if commit_of(folder) != commit:
+        raise Stop("its copy of the code moved to another commit")
+
+
+def inside(folder, path):
+    """The file at `path` in a copy, or "" when there is none or a link leads out of the copy."""
+    root, full = os.path.realpath(folder), os.path.realpath(os.path.join(folder, path))
+    return full if full.startswith(root + os.sep) and os.path.isfile(full) else ""
+
+
 @contextlib.contextmanager
 def fresh_copy(repo, fetch=managedrepos.get):
     """(folder, commit): the repository's merged default branch as its Git server has it now, in a folder made for
     this and deleted after. bromigos's own copy (managedrepos) is only what it is made from, so a changed
     file or a branch there is never used, and another command moving that copy doesn't move this one."""
+    began = time.time()
     try:
         kept = fetch(repo, say=lambda _line: None)
     except managedrepos.RepoError as error:
         raise Stop(str(error)) from None
-    if time.time() - (managedrepos._fetched_at(kept) or 0) > FRESH:
+    if (managedrepos._fetched_at(kept) or 0) < began - 1:   # a second for the file system's coarser clock
         raise Stop(f"the newest {repo} couldn't be fetched, and an old copy is never used")
-    branch = managedrepos._default_branch(kept, managedrepos.git)
-    code, commit = managedrepos.git(["rev-parse", "--verify", "--quiet", f"refs/remotes/origin/{branch}^{{commit}}"], cwd=kept)
-    if not branch or code or not commit:
+    # which branch is the default is asked each time too: the copy only remembers what it once was
+    asked, _ = managedrepos.git(["remote", "set-head", "origin", "--auto"], cwd=kept, quiet=False)
+    code, commit = managedrepos.git(["rev-parse", "--verify", "--quiet", "refs/remotes/origin/HEAD^{commit}"], cwd=kept)
+    if asked or code or not commit:
         raise Stop(f"{repo} has no merged branch to follow")
     with tempfile.TemporaryDirectory(prefix="owner-steps-", dir=os.path.dirname(kept), ignore_cleanup_errors=True) as root:
         folder = os.path.join(root, repo)
@@ -120,11 +134,12 @@ def fresh_copy(repo, fetch=managedrepos.get):
 def read_list(folder, name):
     """The steps of owner-steps/NAME.json in the lab repository."""
     path = os.path.join("owner-steps", f"{name}.json")
+    full = inside(folder, path)
+    if not full:
+        raise Stop(f"the lab repository has no list called {name} ({path})", BAD)
     try:
-        with open(os.path.join(folder, path), encoding="utf-8") as handle:
+        with open(full, encoding="utf-8") as handle:
             data = json.load(handle)
-    except FileNotFoundError:
-        raise Stop(f"the lab repository has no list called {name} ({path})", BAD) from None
     except (OSError, ValueError) as error:
         raise Stop(f"the lab repository's {path} couldn't be read ({type(error).__name__})", BAD) from None
 
@@ -182,12 +197,19 @@ def sign_in(need, account, tty):
     else:
         there, login = (lambda: labidentity.gcloud_signed_in(account)), (lambda: labidentity.gcloud_login(account))
     if there():
-        return
+        return use(need, account)
     if not tty:
         raise Stop(f"you aren't signed in to {SIGN_INS[need]}, and this isn't a terminal to do it on")
     say(f"{SIGN_INS[need]}: please sign in" + (f" as {account}." if need == "google" and account else "."), 2)
     if not login() or not there():
         raise Stop(f"the {SIGN_INS[need]} sign-in didn't finish")
+    use(need, account)
+
+
+def use(need, account):
+    """The steps' own gcloud calls are made as the account that was signed in, whichever is active."""
+    if need == "google" and account:
+        os.environ["CLOUDSDK_CORE_ACCOUNT"] = account
 
 
 # ------------------------------------------------------------------ one step
@@ -207,16 +229,27 @@ def dry_run(script, folder):
 
 def apply(script, folder):
     """(exit code, the last line it said on stderr, whether Ctrl+C was pressed). The terminal is the step's
-    own. Only its stderr passes through here, byte by byte as it comes, to repeat its reason at the end.
+    own. Only its stderr, a terminal too, passes through here as it comes, to repeat its reason at the end.
     Ctrl+C reaches the step, which ends as it sees fit; this waits for it, so no change is left half told."""
-    process, said, stopped = subprocess.Popen([script, "--apply"], cwd=folder, stderr=subprocess.PIPE), b"", False
+    here, its = pty.openpty()
+    with contextlib.suppress(OSError, ValueError, termios.error):
+        termios.tcsetwinsize(its, termios.tcgetwinsize(sys.stdout.fileno()))
+    try:
+        process, said, stopped = subprocess.Popen([script, "--apply"], cwd=folder, stderr=its), b"", False
+    except OSError:
+        os.close(here)
+        raise
+    finally:
+        os.close(its)
 
     def pass_on():
         nonlocal said
-        while chunk := os.read(process.stderr.fileno(), 65536):
-            said = (said + chunk)[-4000:]
-            sys.stderr.buffer.write(chunk)
-            sys.stderr.buffer.flush()
+        with contextlib.suppress(OSError):   # how a terminal says that everything using it has ended
+            while chunk := os.read(here, 65536):
+                said = (said + chunk)[-4000:]
+                sys.stderr.buffer.write(chunk)
+                sys.stderr.buffer.flush()
+        os.close(here)
     through = threading.Thread(target=pass_on, daemon=True)
     through.start()
     while True:
@@ -239,16 +272,15 @@ def reason(lines):
 def ask(question):
     try:
         return input(question).strip().lower() in ("y", "yes")
-    except EOFError:
-        print()
-        return False
+    except EOFError:   # Ctrl+D: nobody is answering any more
+        raise KeyboardInterrupt from None
 
 
 def do_step(step, tty, fetch):
     """("done" | "already" | "not", why not, whether you pressed Ctrl+C)."""
     with fresh_copy(step["repo"], fetch) as (folder, commit):
-        script = os.path.join(folder, step["script"])
-        if not os.path.isfile(script) or not os.access(script, os.X_OK):
+        script = inside(folder, step["script"])
+        if not script or not os.access(script, os.X_OK):
             return "not", "not ready yet: its script isn't merged", False
         log(f"{step['title']}: {step['repo']} {step['script']} at commit {commit}")
         say(f"Running the approved version from {step['repo']}. What it would do:", 2)
@@ -260,12 +292,12 @@ def do_step(step, tty, fetch):
         if any(line.lower().startswith(ALREADY) for line in lines):
             say("Nothing to do here.", 2)
             return "already", "", False
-        if commit_of(folder) != commit:
-            raise Stop("its copy of the code moved to another commit")
+        unchanged(folder, commit)
         if not tty:
             return "not", "only checked: run this in a terminal to do it", False
         if not ask("  Do this now? [y/N] "):
             return "not", "you said no", False
+        unchanged(folder, commit)
         print()
         code, last, stopped = apply(script, folder)
         print()
@@ -364,5 +396,5 @@ def main(argv):
         print(f"bromigos owner-steps: {stop.words}", file=sys.stderr)
         return stop.code
     except KeyboardInterrupt:
-        print("\nbromigos owner-steps: you stopped it; nothing was changed", file=sys.stderr)
+        print(f"\nYou stopped it. To go on with what is left, type: bromigos owner-steps {argv[0]}", file=sys.stderr)
         return FAILED
