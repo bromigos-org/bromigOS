@@ -210,7 +210,7 @@ class WhatGitHubSays(unittest.TestCase):
     def test_a_rollback_is_looked_for_on_each_older_release(self):
         from unittest import mock
         tags = ["v0.1.8", "v0.1.9-rc1", "v0.1.9", "v0.1.10-rc1", "v0.1.10-rc2", "v0.1.11-rc1"]
-        self.assertEqual(schedule.older_tags("v0.1.10-rc2", tags), ["v0.1.9", "v0.1.10-rc1"])
+        self.assertEqual(schedule.older_tags("v0.1.10-rc2", tags), ["v0.1.9-rc1", "v0.1.9", "v0.1.10-rc1"])
         published = at("2026-12-22T00:00:00")
         rerun = {**run("packages", "failure", branch="v0.1.9", created="2026-12-15T00:00:00Z"), "event": "push", "updated_at": "2026-12-22T03:00:00Z"}
         old = {**run("packages", branch="v0.1.9", created="2026-12-15T00:00:00Z"), "updated_at": "2026-12-15T01:00:00Z"}

@@ -253,14 +253,15 @@ def rolled_back(tag, runs):
 
 
 def older_tags(tag, tags):
-    """The releases a rollback would publish again: the last stable release before `tag` and
-    every candidate after it, older than `tag`."""
+    """The releases a rollback would publish again, older than `tag`: the last stable release
+    before it, that version's candidates, and every candidate after it."""
     mine = release.vtuple(tag)
     older = [t for t in tags if release.ANY_TAG.match(t) and t != tag and release.vtuple(t) <= mine]
     stable = [t for t in older if release.STABLE_TAG.match(t)]
     last = max(stable, key=release.vtuple) if stable else None
     floor = release.vtuple(last) if last else (-1, 0, 0)
-    return sorted((t for t in older if t == last or release.vtuple(t) > floor), key=lambda t: (release.vtuple(t), "-rc" in t, t))
+    # the last stable's own candidates too: re-running one of them publishes the rc channel back
+    return sorted((t for t in older if release.vtuple(t) >= floor), key=lambda t: (release.vtuple(t), "-rc" not in t, t))
 
 
 def rollback(tag, published, vector_token=None, tags=None):
