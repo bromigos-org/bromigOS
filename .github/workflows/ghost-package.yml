@@ -8,6 +8,8 @@
 name: ghost-package
 
 on:
+  push:  # TEMPORARY: registers the workflow so a branch run can be dispatched; removed before merge
+    branches: [ci/release-schedule]
   schedule:
     - cron: "40 */3 * * 1-5"
   workflow_dispatch:
@@ -27,6 +29,7 @@ permissions:
 jobs:
   bump:
     name: bromigos-ghost, at ghost's newest release
+    if: github.event_name != 'push'  # TEMPORARY, with the push trigger
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
