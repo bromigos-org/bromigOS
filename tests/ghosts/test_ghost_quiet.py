@@ -37,8 +37,8 @@ class GhostStatus(unittest.TestCase):
         self.assertEqual(O.ghost_status(ghost(1, ago(29)), AT), "working")
 
     def test_the_threshold_itself(self):
-        self.assertEqual(O.QUIET_AFTER, timedelta(minutes=30))
         self.assertEqual(O.ghost_status(ghost(1, ago(30)), AT), "working", "exactly at the threshold is not yet older")
+        self.assertEqual(O.ghost_status(ghost(1, ago(30.5)), AT), "gone quiet", "half a minute past it is")
         self.assertEqual(O.ghost_status(ghost(1, ago(10)), AT, quiet_after=timedelta(minutes=5)), "gone quiet")
 
     def test_a_ghost_with_nothing_running_is_idle_however_old(self):
