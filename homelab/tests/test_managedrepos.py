@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import unittest.mock
 
 from bromigos_homelab import managedrepos as R
 
@@ -112,6 +113,24 @@ class Managed(unittest.TestCase):
                                protocol=lambda: "", now=lambda: clock), path)
         self.assertEqual(self.said, ["platform: couldn't reach GitHub; using the copy from 3 hours ago"])
 
+    def test_a_copy_moves_with_the_overlays_server_and_its_default_branch(self):
+        path = self.get()
+        server = os.path.join(self.tmp, "server")
+        os.makedirs(server)
+        with unittest.mock.patch.object(R, "_overlay", lambda key: f"file://{server}" if key == "repos.default" else ""):
+            self.get()   # nothing there yet: the copy stays as it was
+        self.assertEqual(sh("remote", "get-url", "origin", cwd=path), self.origin)
+        self.push("only on the new server")
+        sh("clone", "-q", "--bare", self.work, os.path.join(server, "platform.git"))
+        sh("branch", "-m", "main", "trunk", cwd=os.path.join(server, "platform.git"))
+        with unittest.mock.patch.object(R, "_overlay", lambda key: f"file://{server}" if key == "repos.default" else ""):
+            with self.assertRaises(R.RepoError):   # its default branch can't be learned: the next run asks again
+                self.get(run=lambda args, **kw: (1, "") if "set-head" in args else R.git(args, **kw))
+            self.assertEqual(self.get(), path)
+        self.assertEqual(sh("remote", "get-url", "origin", cwd=path), f"file://{server}/platform.git")
+        self.assertEqual(sh("rev-parse", "HEAD", cwd=path), sh("rev-parse", "HEAD", cwd=self.work))
+        self.assertEqual(sh("branch", "--show-current", cwd=path), "trunk")
+
     def test_an_explicit_path_is_used_as_it_is(self):
         self.assertEqual(self.get(override=self.mine), self.mine)
         self.assertFalse(os.path.exists(self.root), "no copy made")
@@ -126,6 +145,16 @@ class Managed(unittest.TestCase):
 
 
 class Source(unittest.TestCase):
+    def overlay(self, **values):
+        return unittest.mock.patch.object(R, "_overlay", lambda key: values.get(key.removeprefix("repos."), ""))
+
+    def test_the_overlay_names_one_server_for_all_and_a_repository_may_have_its_own(self):
+        with self.overlay(default="https://git.example.net/lab/", platform="ssh://git@example.org/p.git"):
+            self.assertEqual(R.source("homelab", home="/nonexistent"), "https://git.example.net/lab/homelab.git")
+            self.assertEqual(R.source("platform", home="/nonexistent"), "ssh://git@example.org/p.git")
+        with self.overlay(default="https://git.example.net/lab", platform="someone/theirs"):
+            self.assertEqual(R.source("platform", home="/nonexistent", protocol=lambda: "https"), "https://github.com/someone/theirs.git")
+
     def test_without_a_checkout_github_by_the_users_protocol(self):
         home = self.enterContext(tempfile.TemporaryDirectory())
         self.assertEqual(R.source("homelab", home=home, protocol=lambda: "ssh"), "git@github.com:bromigos-org/homelab.git")

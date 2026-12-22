@@ -19,9 +19,15 @@ GitHub (SSH or HTTPS, their keys or credential helper).
 Where a repository comes from, first found:
   1. the private overlay's repos.<name>: OWNER/NAME, a git URL, or a path to a checkout (whose
      origin address is used; the checkout itself is not);
-  2. the origin address of ~/github.com/bromigos-org/<name>, when that checkout is there;
-  3. github.com/bromigos-org/<name>, over SSH when gh's git_protocol says ssh or there is an
+  2. the overlay's repos.default: the address of a Git server's folder of repositories, such as
+     https://git.example.net/my-lab, for every repository without a line of its own. A lab that
+     moves its repositories changes this one setting;
+  3. the origin address of ~/github.com/bromigos-org/<name>, when that checkout is there;
+  4. github.com/bromigos-org/<name>, over SSH when gh's git_protocol says ssh or there is an
      SSH key, else HTTPS.
+
+A copy that is already there follows 1 and 2 when they give a full address: its origin is moved to
+it on the next run.
 
 A command's own --<name> PATH (or its environment variable) is an explicit override: that
 folder is used as it is, untouched.
@@ -87,15 +93,28 @@ def _has_ssh_key(home):
         return False
 
 
+ADDRESS = re.compile(r"^(?:[a-z+]+://|[\w.-]+@[\w.-]+:)")
+
+
+def set_address(name):
+    """The full address the private overlay gives for `name` (repos.<name>, else repos.default), or ""."""
+    own = _overlay(f"repos.{name}").strip()
+    if own:
+        return own if ADDRESS.match(own) else ""
+    base = _overlay("repos.default").strip().rstrip("/")
+    return f"{base}/{name}.git" if ADDRESS.match(base) else ""
+
+
 def source(name, org=ORG, run=git, home=None, protocol=_gh_protocol):
     """Where to clone `name` from: the address the user's own git would use."""
     home = home or os.path.expanduser("~")
+    given = set_address(name)
+    if given:
+        return given
     own = _overlay(f"repos.{name}").strip()
     if own:
         if OWNER_NAME.fullmatch(own):
             org, name = own.split("/", 1)
-        elif re.match(r"^(?:[a-z+]+://|[\w.-]+@[\w.-]+:)", own):
-            return own
         else:
             code, url = run(["remote", "get-url", "origin"], cwd=os.path.expanduser(own))
             if code == 0 and url:
@@ -160,7 +179,8 @@ def _locked(root, name):
 
 def _default_branch(path, run):
     code, ref = run(["symbolic-ref", "--short", "refs/remotes/origin/HEAD"], cwd=path)
-    if code != 0 or not ref:
+    # unknown, or gone from the server (a renamed default branch)
+    if code != 0 or not ref or run(["rev-parse", "--verify", "--quiet", f"refs/remotes/{ref}"], cwd=path)[0] != 0:
         run(["remote", "set-head", "origin", "--auto"], cwd=path)
         code, ref = run(["symbolic-ref", "--short", "refs/remotes/origin/HEAD"], cwd=path)
     if code == 0 and ref.startswith("origin/"):
@@ -202,12 +222,24 @@ def get(name, override="", env="", org=ORG, say=print, run=git, root=None, now=t
             return path
         before = run(["rev-parse", "HEAD"], cwd=path)[1]
         at = _fetched_at(path)
+        given = set_address(name)
+        old = run(["config", "--get", "remote.origin.url"], cwd=path)[1]
+        moved = bool(given) and old != given
+        if moved:   # first, so a run stopped anywhere from here on leaves no default branch of the old server's
+            run(["remote", "set-head", "origin", "--delete"], cwd=path)
+        if moved and run(["remote", "set-url", "origin", given], cwd=path)[0] != 0:
+            raise RepoError(f"couldn't point {path} at the {name} repository's new address")
         code, _ = run(["fetch", "--quiet", "--prune", "origin"], cwd=path, quiet=False)
         if code != 0:
+            if moved:   # not reached: the next run moves it, and its default branch with it
+                run(["remote", "set-url", "origin", old], cwd=path)
             how_old = f"from {_age(now() - at)} ago" if at else "of unknown age"
             say(f"{name}: couldn't reach GitHub; using the copy {how_old}")
             return path
         _mark(path)
+        if moved and run(["remote", "set-head", "origin", "--auto"], cwd=path)[0] != 0:   # the new server's default branch
+            run(["remote", "set-url", "origin", old], cwd=path)   # the next run moves it again, and asks again
+            raise RepoError(f"couldn't learn the {name} repository's default branch from its new address")
         branch = _default_branch(path, run)
         if not branch:
             say(f"{name}: origin has no default branch to follow; using the copy as it is")

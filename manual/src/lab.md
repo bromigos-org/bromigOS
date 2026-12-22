@@ -1266,6 +1266,19 @@ another place, so a lost key isn't a lost backup. It never replaces a key unless
 twice.
 [docs/lab.md](https://github.com/bromigos-org/bromigOS/blob/main/docs/lab.md)
 
+**Jobs only you can do.** Some changes in your lab need your own sign-in, such as making a
+backup key. Your lab's repository can keep them as a list, and `bromigos owner-steps NAME`
+goes through it with you:
+
+- It shows every step first, with what it's for, and signs you in once.
+- Each step then shows what it would change, and asks. Nothing changes without your yes.
+- A step that fails, or that you say no to, doesn't stop the others.
+- Ctrl+C stops at any point. Steps that aren't done yet stay as they are.
+
+At the end it says what is done, what isn't, and why. Type the same command again to go on with
+what is left.
+[docs/lab.md](https://github.com/bromigos-org/bromigOS/blob/main/docs/lab.md#the-owners-steps)
+
 **The gateway's keys.** A new key for the lab's model gateway, named in the lab repository's
 `helm/litellm-wrapper/files/managed-keys.yaml`, is made by an owner with
 `bromigos lab gateway-keys --apply`. It runs the lab's own playbook with your Vault login,

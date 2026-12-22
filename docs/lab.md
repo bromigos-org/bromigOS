@@ -46,6 +46,7 @@ shows *unreachable*, and nothing crashes.
 | `bromigos lab sandbox setup [--apply] [--homelab PATH] [--gcloud-account NAME]` | The owner's steps for the sandbox VECTOR, the lab's test VECTOR whose one owner is the sandbox tester, in one command: the Vault tags `builders`, `vector-delegation` and `sandbox-vector-proof`, the gateway's keys, the sandbox VECTOR's Matrix account and the tester's BRODEC record, each with your own login. Without `--apply` it only checks and says. Again, it says what is already in place and changes nothing there ([below](#the-sandbox-vector)). |
 | `bromigos lab gateway-keys [--apply] [--homelab PATH]` | Make the model gateway's missing keys and set every key's model list: the lab repository's own playbook `ansible/playbooks/services/litellm-keys.yml`, with your own Vault login, from the lab repository's current master. Without `--apply` it runs the playbook's `--check` and lists which keys it would make or update, by alias. With `--apply` it runs the playbook, then checks again that every key is there by its alias. It never shows a key ([below](#the-gateways-keys)). |
 | `bromigos lab gateway-keys --rotate NAME \| --retire NAME [--now] [--apply] [--homelab PATH]` | Give one key a new value in two steps: `--rotate` makes it and puts it in Vault while the old key still works, `--retire` deletes the old one once nothing uses it. Without `--apply` each only says what it would do ([below](#a-new-value-for-a-key)). |
+| `bromigos owner-steps NAME` | Go through one of the lab's lists of jobs only its owner can do. Each step shows what it would change and asks first ([below](#the-owners-steps)). |
 | `bromigos lab router [--apply] [--homelab PATH] [--kubeconfig PATH]` | Put the lab's LAN names (the lab repository's `ansible/inventory/group_vars/gateway.yml`, `nginx_services:`) and its wildcard TLS certificates on the gateway: the lab repository's own playbook `ansible/playbooks/gateway/udm.yml`, with your own Vault login and the lab's kubeconfig. Without `--apply` it runs the playbook's `--check --diff` and lists the LAN names it would add, change or remove. With `--apply` it runs the playbook, checks again, and asks the gateway's DNS for every declared name. It never shows a key ([below](#the-gateways-lan-names)). |
 | `bromigos lab link` | Link this computer to your Bromigos account as a lab, from bromigos.org/link ([below](#link-this-computer-to-your-account)). |
 | `bromigos lab target …` | Run `bromigos target …`: choose where AI runs ([targets.md](targets.md)). |
@@ -1340,6 +1341,65 @@ bromigos lab gateway-keys --retire NAME --apply    # the old key is deleted
 - **Nothing is cut off in between.** `--rotate` renames the old key to `NAME-old`, and it works until `--retire`. If a step stops halfway, run the same command again: it goes on from there. Vault holds a working key throughout.
 - **`--retire` checks first.** It refuses while Vault doesn't hold the new key, until the new key has answered a model call (a setup that failed is easy to miss), and while the old one was used in the last ten minutes: something still runs on it. `--now` skips the last two checks, for a key somebody is misusing.
 - **Neither shows a value.**
+
+## The owner's steps
+
+Some jobs in a lab need its owner's own sign-in: making a key only Vault and the owner hold, or changing who may publish. The lab repository keeps them as short lists, and one command goes through a list:
+
+```
+bromigos owner-steps NAME
+```
+
+It shows the list, signs you in to Vault and Google once when a step needs it, then does each step: a dry run, your yes, and the change. The code is `homelab/lib/bromigos_homelab/ownersteps.py`.
+
+**The list** is `owner-steps/NAME.json` in the lab repository:
+
+```json
+{
+  "title": "Set up the backups",
+  "google_account": "you@example.com",
+  "steps": [
+    {
+      "title": "Make the backup key",
+      "why": "Without it nobody can read the backups when the lab is gone.",
+      "repo": "homelab",
+      "script": "scripts/backup-key.sh",
+      "needs": ["vault"]
+    }
+  ]
+}
+```
+
+| Field | What it is |
+|---|---|
+| `title`, `why` | What the owner reads. One plain sentence each. |
+| `repo`, `script` | The repository, and the script's path in it. The script is executable. |
+| `needs` | The sign-ins the step uses: `vault`, `google`, both, or left out. |
+| `google_account` | The Google account to sign in as. Left out, it's the active one. |
+
+**A script** keeps to this:
+
+- **With no arguments, it's a dry run.** It says what is there and what would change. It changes nothing and asks nothing, and its input is closed. It exits 0. When there is nothing to do, it prints a line that starts with `Already as wanted`. When it can't tell, it exits with another status, and its last line says why.
+- **With `--apply`, it makes the change.** It has the terminal to itself, so it may ask, and reads the answer from its standard input. It reads the change back, prints the command that undoes it, and exits 0 only when the change is there. When it fails, its last line on stderr says why: the end of the run repeats it. It's safe to run twice.
+- **It never prints a secret, starts a sign-in or writes into its own checkout.** That checkout is deleted after the step, so the undo command must work from any folder.
+
+**What runs is merged code only.** Each step gets a fresh copy of its repository's default branch at its newest commit, made for that step. A branch, or a changed file in bromigos's own copy, is never used. When the repository's server can't be reached, the step is refused rather than run from an old copy. A copy that changes between the dry run and your yes is refused too. A script that isn't merged yet is "not ready yet", and the other steps go on.
+
+Which commit each step ran, and how it ended, is in `~/.local/state/bromigos/owner-steps.log`.
+
+Without a terminal it does the dry runs only. Exit status: 0 everything is done, 1 something isn't, 2 a wrong name or list, 3 the list couldn't be fetched.
+
+### Where the repositories come from
+
+Every `bromigos lab` command that fetches a repository of the lab's asks one place for its address (`homelab/lib/bromigos_homelab/managedrepos.py`). It's GitHub unless your private overlay (`bromigos-private edit`) says otherwise:
+
+```yaml
+repos:
+  default: https://git.example.net/my-lab    # every repository, from this server
+  platform: https://git.example.org/me/platform.git    # one with an address of its own
+```
+
+A lab that moves its repositories to its own Git server changes `repos.default`. The copies already on this computer follow on the next run.
 
 ## The sandbox VECTOR
 
