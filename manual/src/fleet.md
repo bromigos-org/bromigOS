@@ -188,6 +188,16 @@ Use your own company ID in the installed path. App keys use `bromigos fleet
 github-app check`, followed by `import-runner` or `publish-agent`, with the
 reviewed fingerprint. Each command's `--help` lists its required inputs.
 
+Publication creates two protected environments in the control repository,
+each allowing only its default branch: `agents`, for every job that uses the
+agent App, and `agents-write`, for the jobs that also write the fleet's
+records to its own store. `publish-agent` checks both policies first, then
+publishes the App ID and key to both. Status refuses activation until both
+environments hold them. A fleet that already runs, where publication refuses
+an active scheduler, adds `agents-write` with `bromigos fleet repository
+environments --repo OWNER/NAME --apply` (your own login, administration access;
+it changes nothing else), then `publish-agent`.
+
 ## Installer and later changes
 
 Select **Fleet** in the installer's lab setup choices. This saves setup intent.

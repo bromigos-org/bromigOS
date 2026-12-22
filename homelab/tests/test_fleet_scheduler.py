@@ -30,12 +30,17 @@ def test_reviewed_source_and_company_binding_reject_remote_drift(monkeypatch, tm
     monkeypatch.setattr(scheduler, 'load', lambda path: SimpleNamespace(control_repo=repository, source_commit='a' * 40))
     runs = []
     secret_names = ['AGENT_APP_ID', 'AGENT_APP_PRIVATE_KEY']
+    write_secret_names = ['AGENT_APP_ID', 'AGENT_APP_PRIVATE_KEY']
     environment_ok = True
-    def require_environment(repository, branch):
+    checked = []
+    def require_environment(repository, branch, name='agents'):
+        checked.append(name)
         if not environment_ok:
             raise scheduler.SetupError('agents environment policy does not restrict the default branch')
     monkeypatch.setattr(scheduler, 'require_environment', require_environment)
     def api(path):
+        if '/environments/agents-write/secrets?' in path:
+            return {'total_count': len(write_secret_names), 'secrets': [{'name': name} for name in write_secret_names]}
         if '/environments/agents/secrets?' in path:
             return {'total_count': len(secret_names), 'secrets': [{'name': name} for name in secret_names]}
         if '/git/trees/' in path:
@@ -58,6 +63,11 @@ def test_reviewed_source_and_company_binding_reject_remote_drift(monkeypatch, tm
     secret_names.pop()
     assert 'protected agents environment' in scheduler.inspect(config).blockers[0]
     secret_names.append('AGENT_APP_PRIVATE_KEY')
+    # The writers' environment needs the App's secrets too, and its own default-branch policy checked.
+    assert {'agents', 'agents-write'} <= set(checked)
+    write_secret_names.pop()
+    assert 'protected agents-write environment' in scheduler.inspect(config).blockers[0]
+    write_secret_names.append('AGENT_APP_PRIVATE_KEY')
     environment_ok = False
     assert 'environment policy' in scheduler.inspect(config).blockers[0]
     environment_ok = True

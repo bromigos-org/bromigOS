@@ -2,6 +2,7 @@ import argparse
 import base64
 import hashlib
 import json
+import re
 import os
 from dataclasses import dataclass
 from pathlib import Path
@@ -107,16 +108,21 @@ def review(config: SetupConfig) -> Review:
     actual = {row['name']: row['value'] for row in variables}
     if actual.get('AGENTS_ENABLED') not in (None, 'false'):
         raise SetupError('This control repository already has an active scheduler. Stop it explicitly before preparing publication.')
-    environment_state = api.environments(repository, branch)
-    environment = None if environment_state == 'missing' else api.document(f'repos/{repository}/environments/agents')
-    policies = None if environment_state == 'missing' else api.document(f'repos/{repository}/environments/agents/deployment-branch-policies?per_page=100')
+    settings = {}
+    for name in api.ENVIRONMENTS:
+        state = api.environments(repository, branch, name)
+        settings[name] = None if state == 'missing' else {
+            'environment': api.document(f'repos/{repository}/environments/{name}'),
+            'policies': api.document(f'repos/{repository}/environments/{name}/deployment-branch-policies?per_page=100')}
+    environment, policies = settings['agents'] and settings['agents']['environment'], settings['agents'] and settings['agents']['policies']
     desired = {'AGENTS_ENABLED': 'false', **rendered['variables']}
     digest = hashlib.sha256(company_bytes + release_bytes)
     digest.update(json.dumps({'repo': repository, 'base': base, 'variables': desired, 'branch': branch}, sort_keys=True).encode())
     for file in files:
         digest.update(json.dumps([file.path, file.mode, file.content]).encode())
     source_digest = digest.hexdigest()
-    digest.update(json.dumps({'variables': {key: actual.get(key) for key in desired}, 'environment': environment, 'policies': policies}, sort_keys=True).encode())
+    digest.update(json.dumps({'variables': {key: actual.get(key) for key in desired}, 'environment': environment, 'policies': policies,
+                              'environments': settings}, sort_keys=True).encode())
     changed = tuple(file for file in files if remote.get(file.path, {}).get('sha') != file.digest() or remote.get(file.path, {}).get('mode') != file.mode)
     return Review(repository, branch, base, api.sha(tree.get('sha')), digest.hexdigest(), source_digest, changed, desired, frozenset(actual), release.source_commit)
 
@@ -132,7 +138,7 @@ def publish(config: SetupConfig, expected: str) -> Result:
         method = 'PATCH' if name in checked.existing_variables else 'POST'
         endpoint = prefix + '/actions/variables' + ('/' + name if method == 'PATCH' else '')
         api.request(endpoint, method, {'name': name, 'value': value})
-    api.create_environment(checked.repository, checked.branch)
+    api.create_environments(checked.repository, checked.branch)
     if not checked.files:
         return Result(True, 'configured', control_repo=checked.repository,
                       actions=('The reviewed source is already published. Refresh status; the scheduler remains disabled.',))
@@ -172,9 +178,33 @@ def publish(config: SetupConfig, expected: str) -> Result:
                            'Review and merge this pull request, then refresh fleet status. The scheduler is disabled.'))
 
 
+def environments(repository: str, apply: bool) -> Result:
+    """The control repository's protected environments (repositoryapi.ENVIRONMENTS): each one's state, and with `apply`
+    each missing one made, with its default-branch policy, before any secret can be published to it. For a fleet
+    that already runs, where publication refuses an active scheduler; changes nothing else. Your own GitHub login."""
+    if not re.fullmatch(r'[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}', repository or ''):
+        raise SetupError('Name the control repository as OWNER/NAME.')
+    repo = api.document('repos/' + repository)
+    branch = repo.get('default_branch')
+    if not isinstance(branch, str) or not branch or not repo.get('permissions', {}).get('admin'):
+        raise SetupError('Sign in with your own GitHub account with administration access to the control repository.')
+    states = {name: api.environments(repository, branch, name) for name in api.ENVIRONMENTS}
+    if apply:
+        api.create_environments(repository, branch)
+        states = {name: api.environments(repository, branch, name) for name in api.ENVIRONMENTS}
+    actions = tuple(f'{name}: {state}' for name, state in states.items())
+    ready = all(state == 'ready' for state in states.values())
+    return Result(True, 'configured' if ready else 'planned', control_repo=repository,
+                  actions=actions + (() if ready else ('Run again with --apply to make the missing environments, default branch only.',)))
+
+
 def add_parser(commands) -> None:
     parser = commands.add_parser('repository', help='Review and publish prepared fleet source to your own control repository')
     operations = parser.add_subparsers(dest='repository_operation', required=True)
+    envs = operations.add_parser('environments', help='Make the protected agents and agents-write environments, default branch only')
+    envs.add_argument('--repo', required=True)
+    envs.add_argument('--apply', action='store_true')
+    envs.add_argument('--json', action='store_true')
     links = operations.add_parser('app-links', help='Show GitHub creation and installation pages for your own App')
     for field in ('org', 'slug'):
         links.add_argument('--' + field, required=True)
@@ -190,6 +220,8 @@ def add_parser(commands) -> None:
 
 def run(args: argparse.Namespace) -> Result:
     try:
+        if args.repository_operation == 'environments':
+            return environments(args.repo, args.apply)
         if args.repository_operation == 'app-links':
             from .repositorylinks import links
             return links(args.org, args.slug, args.role)

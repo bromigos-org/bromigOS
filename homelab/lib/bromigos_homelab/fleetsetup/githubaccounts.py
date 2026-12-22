@@ -188,18 +188,23 @@ def publish_agent(request: AppKey, expected: str) -> Result:
     checked, credential = verify(request)
     if request.role != 'agent' or not expected or checked.fingerprint != expected:
         raise SetupError('Agent App inputs changed or were not reviewed; run github-app check --role agent again.')
-    from .repositoryapi import require_environment
+    from .repositoryapi import ENVIRONMENTS, create_environments, require_environments
     branch = _owner_read('repos/' + checked.control_repo).get('default_branch')
     if not isinstance(branch, str) or not branch:
         raise SetupError('Cannot verify the current repository default branch before publishing App keys.')
-    require_environment(checked.control_repo, branch)
-    for name, value in (('AGENT_APP_ID', str(credential['github_app_id'])), ('AGENT_APP_PRIVATE_KEY', credential['github_app_private_key'])):
-        try:
-            command_run(['/usr/bin/gh', 'secret', 'set', name, '--repo', checked.control_repo, '--env', 'agents'], str(value), timeout=30)
-        except SetupError as error:
-            raise SetupError('Agent App secret publication did not complete; review the selected agents environment secrets before retrying.') from error
+    # Both protected environments first (made, default branch only, where one is missing), then the secrets into each:
+    # never into one whose policy was not checked.
+    create_environments(checked.control_repo, branch)
+    require_environments(checked.control_repo, branch)
+    for environment in ENVIRONMENTS:
+        for name, value in (('AGENT_APP_ID', str(credential['github_app_id'])), ('AGENT_APP_PRIVATE_KEY', credential['github_app_private_key'])):
+            try:
+                command_run(['/usr/bin/gh', 'secret', 'set', name, '--repo', checked.control_repo, '--env', environment], str(value), timeout=30)
+            except SetupError as error:
+                raise SetupError(f'Agent App secret publication did not complete; review the {environment} environment secrets before retrying.') from error
     return Result(True, 'configured', control_repo=checked.control_repo,
-                  actions=('Verified agent App secrets published only to the protected agents environment; the scheduler remains unchanged.',))
+                  actions=('Verified agent App secrets published only to the protected agents and agents-write environments; '
+                           'the scheduler remains unchanged.',))
 
 def add_parser(commands) -> None:
     parser = commands.add_parser('github-app', help='Verify your own App PEM and import runner credentials')

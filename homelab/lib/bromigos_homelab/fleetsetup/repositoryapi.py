@@ -59,39 +59,61 @@ def sha(value: Json) -> str:
     return value
 
 
-def require_environment(repository: str, default_branch: str) -> None:
-    endpoint = f'repos/{repository}/environments/agents'
+# The control repository's protected environments, each allowing only the default branch and holding the agent
+# App's id and key: `agents`, every job that mints the App's tokens; `agents-write`, the jobs that also write the
+# fleet's ledger lines to its own store, by an identity token naming this environment (the engine's
+# docs/security.md, "The ledgers' writers"). No other job names `agents-write`.
+ENVIRONMENTS = ('agents', 'agents-write')
+
+
+def require_environment(repository: str, default_branch: str, name: str = 'agents') -> None:
+    if name not in ENVIRONMENTS:
+        raise SetupError('Unknown fleet environment.')
+    endpoint = f'repos/{repository}/environments/{name}'
     environment = document(endpoint)
     policy = environment.get('deployment_branch_policy')
-    if environment.get('name') != 'agents' or policy != {'protected_branches': False, 'custom_branch_policies': True}:
-        raise SetupError('The agents environment must allow only the default branch before App secrets are published.')
+    if environment.get('name') != name or policy != {'protected_branches': False, 'custom_branch_policies': True}:
+        raise SetupError(f'The {name} environment must allow only the default branch before App secrets are published.')
     policies = rows(document(endpoint + '/deployment-branch-policies?per_page=100'), 'branch_policies')
     if len(policies) != 1 or policies[0].get('name') != default_branch or policies[0].get('type') != 'branch':
-        raise SetupError('The agents environment must allow exactly the default branch, with no tag or wildcard policies.')
+        raise SetupError(f'The {name} environment must allow exactly the default branch, with no tag or wildcard policies.')
 
 
-def environments(repository: str, default_branch: str) -> str:
+def require_environments(repository: str, default_branch: str) -> None:
+    for name in ENVIRONMENTS:
+        require_environment(repository, default_branch, name)
+
+
+def environments(repository: str, default_branch: str, name: str = 'agents') -> str:
     values = rows(document(f'repos/{repository}/environments?per_page=100'), 'environments')
-    if any(row.get('name') == 'agents' for row in values):
-        endpoint = f'repos/{repository}/environments/agents'
+    if any(row.get('name') == name for row in values):
+        endpoint = f'repos/{repository}/environments/{name}'
         environment = document(endpoint)
         if environment.get('deployment_branch_policy') == {'protected_branches': False, 'custom_branch_policies': True}:
             policies = rows(document(endpoint + '/deployment-branch-policies?per_page=100'), 'branch_policies')
             if not policies:
                 return 'needs-branch'
-        require_environment(repository, default_branch)
+        require_environment(repository, default_branch, name)
         return 'ready'
     return 'missing'
 
 
-def create_environment(repository: str, default_branch: str) -> None:
-    endpoint = f'repos/{repository}/environments/agents'
-    state = environments(repository, default_branch)
+def create_environment(repository: str, default_branch: str, name: str = 'agents') -> None:
+    """One protected environment, created with its default-branch policy before any secret can be published to it."""
+    if name not in ENVIRONMENTS:
+        raise SetupError('Unknown fleet environment.')
+    endpoint = f'repos/{repository}/environments/{name}'
+    state = environments(repository, default_branch, name)
     if state == 'missing':
         document(endpoint, 'PUT', {'deployment_branch_policy': {'protected_branches': False, 'custom_branch_policies': True}})
     if state != 'ready':
         document(endpoint + '/deployment-branch-policies', 'POST', {'name': default_branch, 'type': 'branch'})
-    require_environment(repository, default_branch)
+    require_environment(repository, default_branch, name)
+
+
+def create_environments(repository: str, default_branch: str) -> None:
+    for name in ENVIRONMENTS:
+        create_environment(repository, default_branch, name)
 
 
 def head(repository: str, branch: str) -> str:

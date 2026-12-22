@@ -19,6 +19,8 @@ class GitHub:
         self.variables = {}
         self.environment = None
         self.policies = []
+        self.write_environment = None
+        self.write_policies = []
         self.refs = []
         self.pulls = []
         self.commits = {}
@@ -42,7 +44,17 @@ class GitHub:
                 self.variables[payload['name']] = payload['value']
                 return None
             case '/environments?per_page=100', 'GET':
-                return {'total_count': int(self.environment is not None), 'environments': [self.environment] if self.environment else []}
+                found = [env for env in (self.environment, self.write_environment) if env]
+                return {'total_count': len(found), 'environments': found}
+            case '/environments/agents-write', 'GET': return self.write_environment
+            case '/environments/agents-write', 'PUT':
+                self.write_environment = {'name': 'agents-write', **payload}
+                return self.write_environment
+            case '/environments/agents-write/deployment-branch-policies?per_page=100', 'GET':
+                return {'total_count': len(self.write_policies), 'branch_policies': self.write_policies}
+            case '/environments/agents-write/deployment-branch-policies', 'POST':
+                self.write_policies.append(payload)
+                return payload
             case '/environments/agents', 'GET': return self.environment
             case '/environments/agents', 'PUT':
                 self.environment = {'name': 'agents', **payload}
@@ -160,7 +172,10 @@ def test_interrupted_environment_and_pr_creation_retry_preserve_stricter_rules(p
     repository.publish(config, repository.review(config).fingerprint)
     assert len(github.refs) == len(github.commits) == len(github.pulls) == 1
     assert github.environment['protection_rules'][0]['reviewers'][0]['id'] == 77
-    assert sum(method == 'PUT' for method, _, _ in github.calls) == 1
+    puts = [path.rsplit('/', 1)[1] for method, path, _ in github.calls if method == 'PUT']
+    assert sorted(puts) == ['agents', 'agents-write'], 'each protected environment made once'
+    assert github.write_environment['deployment_branch_policy'] == {'protected_branches': False, 'custom_branch_policies': True}
+    assert github.write_policies == [{'name': 'main', 'type': 'branch'}], 'the writers environment allows the default branch only'
 
 
 def test_modified_review_branch_is_never_overwritten(prepared):
@@ -216,3 +231,17 @@ def test_large_inventory_composes_bounded_trees_and_failure_creates_no_branch(pr
     writes = [payload for method, path, payload in github.calls if method == 'POST' and path.endswith('/git/trees')]
     assert all(len(json.dumps(payload).encode()) <= 4 * 1024 * 1024 + 100 for payload in writes)
     assert len(github.refs) == len(github.pulls) == 1
+
+
+def test_environments_makes_both_on_a_running_fleet_and_changes_nothing_else(prepared):
+    config, github = prepared
+    github.repo = dict(github.repo, permissions={'admin': True})
+    github.variables['AGENTS_ENABLED'] = 'true'          # publication would refuse this repository
+    planned = repository.environments('example-org/agents', apply=False)
+    assert planned.state == 'planned' and github.write_environment is None
+    done = repository.environments('example-org/agents', apply=True)
+    assert done.state == 'configured' and done.actions == ('agents: ready', 'agents-write: ready')
+    assert github.write_policies == [{'name': 'main', 'type': 'branch'}]
+    assert not any(path.endswith('/actions/variables') or '/git/' in path for _, path, _ in github.calls if _ != 'GET')
+    with pytest.raises(SetupError, match='OWNER/NAME'):
+        repository.environments('not a repo', apply=True)

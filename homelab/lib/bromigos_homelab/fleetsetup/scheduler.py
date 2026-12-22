@@ -13,7 +13,7 @@ from .config import SetupConfig, SetupError
 from .githubaccounts import api_id
 from .operations import run
 from .release import load
-from .repositoryapi import require_environment
+from .repositoryapi import ENVIRONMENTS, require_environment
 from .result import Result
 from .snapshot import fingerprint
 
@@ -55,13 +55,14 @@ def inspect(config: SetupConfig) -> Scheduler:
             raise SetupError('The authenticated GitHub repository identity differs from the company manifest.')
         if not repo.get('permissions', {}).get('admin'):
             raise SetupError('Sign in with your own GitHub account with administration access to the selected control repository.')
-        require_environment(repository, repo['default_branch'])
-        secrets = _api(f'repos/{repository}/environments/agents/secrets?per_page=100')
-        if type(secrets.get('total_count')) is not int or not 0 <= secrets['total_count'] <= 100:
-            raise SetupError('Agent environment secret inventory exceeds the bounded verification limit or is invalid.')
-        names = {row['name'] for row in secrets['secrets']}
-        if not {'AGENT_APP_ID', 'AGENT_APP_PRIVATE_KEY'} <= names:
-            raise SetupError('Publish your agent App ID and private key to the protected agents environment before activation.')
+        for environment in ENVIRONMENTS:
+            require_environment(repository, repo['default_branch'], environment)
+            secrets = _api(f'repos/{repository}/environments/{environment}/secrets?per_page=100')
+            if type(secrets.get('total_count')) is not int or not 0 <= secrets['total_count'] <= 100:
+                raise SetupError('Agent environment secret inventory exceeds the bounded verification limit or is invalid.')
+            names = {row['name'] for row in secrets['secrets']}
+            if not {'AGENT_APP_ID', 'AGENT_APP_PRIVATE_KEY'} <= names:
+                raise SetupError(f'Publish your agent App ID and private key to the protected {environment} environment before activation.')
         branch = quote(repo['default_branch'], safe='')
         head = _api(f'repos/{repository}/commits/{branch}')['sha']
         tree = _api(f'repos/{repository}/git/trees/{head}?recursive=1')

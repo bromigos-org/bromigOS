@@ -85,14 +85,19 @@ def test_agent_secret_publication_requires_protected_environment(tmp_path: Path,
     monkeypatch.setattr(apps, '_owner_read', lambda path: {'default_branch': 'main'})
     writes = []
     monkeypatch.setattr(apps, 'command_run', lambda argv, data, timeout: writes.append((argv, data)))
-    def refused(repository, branch):
-        raise SetupError('Environment policy is too broad')
+    made = []
+    monkeypatch.setattr(repositoryapi, 'create_environments', lambda repository, branch: made.append((repository, branch)))
+    def refused(repository, branch, name='agents'):
+        if name == 'agents-write':
+            raise SetupError('Environment policy is too broad')
     monkeypatch.setattr(repositoryapi, 'require_environment', refused)
     with pytest.raises(SetupError, match='too broad'):
         apps.publish_agent(request, 'reviewed')
-    assert writes == []
-    monkeypatch.setattr(repositoryapi, 'require_environment', lambda repository, branch: None)
+    assert writes == [], 'both environments checked before any secret is written to either'
+    monkeypatch.setattr(repositoryapi, 'require_environment', lambda repository, branch, name='agents': None)
     assert apps.publish_agent(request, 'reviewed').ok
-    assert all(argv[-2:] == ['--env', 'agents'] for argv, _ in writes)
-    assert [argv[3] for argv, _ in writes] == ['AGENT_APP_ID', 'AGENT_APP_PRIVATE_KEY']
+    assert [argv[-1] for argv, _ in writes] == ['agents', 'agents', 'agents-write', 'agents-write']
+    assert made and made[-1] == ('own/control', 'main'), 'a missing environment is made before the secrets'
+    assert all(argv[-2] == '--env' for argv, _ in writes)
+    assert [argv[3] for argv, _ in writes] == ['AGENT_APP_ID', 'AGENT_APP_PRIVATE_KEY'] * 2
     assert all('synthetic-private-key' not in argv for argv, _ in writes)

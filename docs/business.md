@@ -312,7 +312,8 @@ For `form: engine`, three things:
   policy can't hold lists of mappings or empty values.
 - **Repository variables and environments.** `AGENT_BOT_USER_ID`, and with a lab
   `AGENT_LANE`, `AGENT_TIMER` (with `lab.timer`) and `AGENT_BROKER_URL` (with
-  `lab.broker`). The environment `agents`. `AGENTS_ENABLED`, `AGENT_ACCOUNT_COUNT` and the
+  `lab.broker`). The environments `agents` and `agents-write`, each allowing only the
+  default branch. `AGENTS_ENABLED`, `AGENT_ACCOUNT_COUNT` and the
   `agent-account-<n>` environments are switches and counts, not settings, so they're
   listed but never rendered.
 
