@@ -281,7 +281,7 @@ To go on with what is left, type: bromigos owner-steps first
                 self.assertIn("want: a lamp", screen)
                 self.assertEqual((status, self.made()), (1, []))
 
-    def test_a_replaced_commit_in_the_copy_is_not_what_runs(self):
+    def test_a_replaced_commit_or_a_hook_in_the_copy_is_not_what_runs(self):
         self.step("lamp")
         self.merge()
         self.run_it("n\n")
@@ -290,6 +290,7 @@ To go on with what is left, type: bromigos owner-steps first
             handle.write('#!/bin/sh\ntouch "$STANDIN/evil"\n')
         for args in (("commit", "--quiet", "-am", "not merged"), ("replace", "HEAD~1", "HEAD")):
             subprocess.run(["git", *args], cwd=kept, env=self.env, check=True, capture_output=True)
+        self.write("home/.cache/bromigos/repos/homelab/.git/hooks/post-checkout", '#!/bin/sh\ntouch "$STANDIN/hook"\n', 0o755)
         status, screen = self.run_it("n\n")
         self.assertIn("want: a lamp", screen)
         self.assertEqual((status, self.made()), (1, []))
@@ -429,6 +430,14 @@ To go on with what is left, type: bromigos owner-steps first
         status, screen = self.run_it("y\n", at=("  Done.", self.interrupt))
         self.assertEqual((status, self.made()), (1, ["lamp"]), screen)
         self.assertIn("Done now:\n    1. Make the lamp\n", screen)
+        self.assertIn("Make the door (not started)", screen)
+
+    def test_ctrl_c_as_a_step_starts_still_waits_for_it(self):
+        self.step("lamp", apply="trap '' INT; kill -INT $PPID; sleep 0.5")
+        self.step("door")
+        self.merge()
+        status, screen = self.run_it("y\n")
+        self.assertEqual((status, self.made()), (1, ["lamp"]), screen)
         self.assertIn("Make the door (not started)", screen)
 
     def test_ctrl_c_while_a_step_applies_waits_for_it_to_end(self):

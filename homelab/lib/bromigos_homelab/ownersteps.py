@@ -34,6 +34,7 @@ import pty
 import re
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -242,17 +243,7 @@ def apply(script, folder):
     """(exit code, the last line it said on stderr, whether Ctrl+C was pressed). The terminal is the step's
     own. Only its stderr, a terminal too, passes through here as it comes, to repeat its reason at the end.
     Ctrl+C reaches the step, which ends as it sees fit; this waits for it, so no change is left half told."""
-    here, its = pty.openpty()
-    before = termios.tcgetattr(sys.stdin.fileno())
-    with contextlib.suppress(OSError, ValueError, termios.error):
-        termios.tcsetwinsize(its, termios.tcgetwinsize(sys.stdout.fileno()))
-    try:
-        process, said, stopped = subprocess.Popen([script, "--apply"], cwd=folder, stderr=its), b"", False
-    except OSError:
-        os.close(here)
-        raise
-    finally:
-        os.close(its)
+    said, stopped = b"", False
 
     def pass_on():
         nonlocal said
@@ -262,16 +253,27 @@ def apply(script, folder):
                 sys.stderr.buffer.write(chunk)
                 sys.stderr.buffer.flush()
         os.close(here)
+
+    def noted(_signal, _frame):
+        nonlocal stopped
+        stopped = True
+    before = termios.tcgetattr(sys.stdin.fileno())
+    here, its = pty.openpty()
+    with contextlib.suppress(OSError, ValueError, termios.error):
+        termios.tcsetwinsize(its, termios.tcgetwinsize(sys.stdout.fileno()))
     through = threading.Thread(target=pass_on, daemon=True)
-    through.start()
-    while True:
+    usual = signal.signal(signal.SIGINT, noted)   # from before the step starts; the step itself has the usual one
+    try:
+        through.start()
         try:
-            code = process.wait()
-            through.join(2)   # not for ever: something it left running may hold its stderr
-            break
-        except KeyboardInterrupt:
-            stopped = True
-    termios.tcsetattr(sys.stdin.fileno(), termios.TCSADRAIN, before)   # a step stopped at a hidden prompt leaves it hidden
+            process = subprocess.Popen([script, "--apply"], cwd=folder, stderr=its)
+        finally:
+            os.close(its)
+        code = process.wait()
+        through.join(2)   # not for ever: something it left running may hold its stderr
+        termios.tcsetattr(sys.stdin.fileno(), termios.TCSADRAIN, before)   # a step stopped at a hidden prompt leaves it hidden
+    finally:
+        signal.signal(signal.SIGINT, usual)
     lines = [line.strip() for line in said.decode(errors="replace").splitlines() if line.strip()]
     return code, reason(lines), stopped
 
@@ -327,7 +329,10 @@ def do_step(step, tty, fetch):
 
 def run(name, fetch=managedrepos.get, tty=None):
     tty = (sys.stdin.isatty() and sys.stdout.isatty()) if tty is None else tty
-    os.environ["GIT_NO_REPLACE_OBJECTS"] = "1"   # a commit is what its name says, whatever a copy was told
+    # In every git call from here on, a commit is what its name says and no hook runs, whatever a copy was told.
+    count = int(os.environ.get("GIT_CONFIG_COUNT") or 0)
+    os.environ.update({"GIT_NO_REPLACE_OBJECTS": "1", "GIT_CONFIG_COUNT": str(count + 1),
+                       f"GIT_CONFIG_KEY_{count}": "core.hooksPath", f"GIT_CONFIG_VALUE_{count}": os.devnull})
     say("Getting the newest list from your lab's repository.")
     with fresh_copy("homelab", fetch) as (folder, _commit):
         plan = read_list(folder, name)
