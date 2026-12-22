@@ -231,13 +231,16 @@ class WhatGitHubSays(unittest.TestCase):
     def test_a_half_cut_newer_vector_candidate_holds(self):
         from unittest import mock
         bromigos = {"name": "bromigOS 0.1.10-rc1", "published_at": "2026-12-21T21:45:00Z", "draft": False}
-        for vector_tags, held in ((["v0.1.10-rc1", "v0.2.0-rc1"], True), (["v0.1.10-rc1", "v0.1.10-rc2"], True), (["v0.1.10-rc1"], False)):
-            def rcs(d, vt=vector_tags):
-                return vt if d == "vec" else ["v0.1.10-rc1"]
-            with mock.patch.object(schedule, "gh_json", return_value=bromigos), mock.patch.object(schedule, "rc_tags", side_effect=rcs), \
-                    mock.patch.object(schedule.release, "tags", return_value=["v0.1.9", "v0.1.10-rc1"]), \
+        for vector_tags, held in ((["v0.1.10-rc1", "v0.2.0-rc1"], True), (["v0.1.10-rc1", "v0.1.10-rc2"], True), (["v0.1.10-rc1"], False),
+                                  (["v0.1.10-rc1", "v0.2.0"], "superseded")):
+            def tags_of(d, vt=vector_tags):
+                return ["v0.1.9"] + (vt if d == "vec" else ["v0.1.10-rc1"])
+            with mock.patch.object(schedule, "gh_json", return_value=bromigos), mock.patch.object(schedule.release, "tags", side_effect=tags_of), \
                     mock.patch.object(schedule, "blockers", return_value=[]):
                 rc = schedule.candidate(FRIDAY_STABLE, "vec", None, deep=False)
+            if held == "superseded":
+                self.assertEqual(rc.get("superseded"), "v0.2.0", "a stable release in VECTOR alone supersedes it")
+                continue
             self.assertEqual(rc["withdrawn"], held, vector_tags)
             if held:
                 self.assertIn("cut stopped half way", rc["withdrawn_why"])
@@ -351,6 +354,21 @@ class Unreleased(unittest.TestCase):
         self.assertEqual(schedule.next_version(self.dir), "0.2.0")
         self.git("tag", "-a", "v0.2.0", "-m", "promoted")
         self.assertEqual(schedule.next_version(self.dir), "patch")
+
+    def test_vector_tags_count_too(self):
+        self.commit("first (#1)")
+        self.git("tag", "-a", "v0.1.9", "-m", "s")
+        self.git("tag", "-a", "v0.1.10-rc1", "-m", "rc")
+        vec = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, vec, True)
+        run = lambda *a: subprocess.run(["git", "-C", vec, *a], check=True, capture_output=True, env=dict(os.environ, **ENV))  # noqa: E731
+        run("init", "-q", "-b", "main")
+        run("commit", "-q", "--allow-empty", "-m", "v")
+        run("tag", "-a", "v0.2.0-rc1", "-m", "a cut that stopped after VECTOR")
+        self.assertEqual(schedule.next_version(self.dir, vec), "0.2.0")
+        run("tag", "-a", "v0.2.0", "-m", "straight to stable, stopped after VECTOR")
+        self.assertIn("v0.2.0", schedule.all_tags(self.dir, vec))
+        self.assertEqual(schedule.next_version(self.dir, vec), "patch")
 
     def test_no_tag_yet(self):
         self.commit("first (#1)")

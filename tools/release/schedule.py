@@ -92,9 +92,15 @@ def unreleased(repo_dir, ref="origin/main"):
     return tag, [s for s in out.splitlines() if s.strip() and not RELEASE_SUBJECT.match(s)]
 
 
-def rc_tags(repo_dir):
-    return sorted((t for t in release.tags(repo_dir) if RC_TAG.match(t)),
-                  key=lambda t: tuple(int(x) for x in RC_TAG.match(t).groups()))
+def all_tags(*repo_dirs):
+    """Both repositories' release tags together: a cut tags VECTOR first, so one that stopped half
+    way leaves a tag in VECTOR alone, and that release has started all the same."""
+    return sorted({t for d in repo_dirs if d for t in release.tags(d)})
+
+
+def rc_tags(repo_dir, tags=None):
+    tags = release.tags(repo_dir) if tags is None else tags
+    return sorted((t for t in tags if RC_TAG.match(t)), key=lambda t: tuple(int(x) for x in RC_TAG.match(t).groups()))
 
 
 def gh_json(path, token=None):
@@ -339,8 +345,9 @@ def candidate(now, vector_dir=None, vector_token=None, deep=True):
         return None
     tag = tags[-1]
     version = tag.split("-rc")[0]
-    rc = {"tag": tag, "stable": version in release.tags(ROOT), "published": None, "withdrawn": False}
-    newer = [t for t in release.tags(ROOT) if release.STABLE_TAG.match(t) and release.vtuple(t) > release.vtuple(tag)]
+    both = all_tags(ROOT, vector_dir)
+    rc = {"tag": tag, "stable": version in both, "published": None, "withdrawn": False}
+    newer = [t for t in both if release.STABLE_TAG.match(t) and release.vtuple(t) > release.vtuple(tag)]
     if newer:  # a later stable release went out without it: it's abandoned, never promoted over that
         rc.update(stable=True, superseded=max(newer, key=release.vtuple))
     if rc["stable"]:
@@ -356,7 +363,7 @@ def candidate(now, vector_dir=None, vector_token=None, deep=True):
     if vector_dir and not rc["withdrawn"]:
         # a cut tags VECTOR first: one that stopped half way leaves VECTOR a newer candidate alone
         key = lambda t: tuple(int(x) for x in RC_TAG.match(t).groups())  # noqa: E731
-        newer_v = [t for t in rc_tags(vector_dir) if key(t) > key(tag)]
+        newer_v = [t for t in rc_tags(None, both) if key(t) > key(tag)]
         if newer_v:
             rc.update(withdrawn=True, withdrawn_why=f"VECTOR has a newer candidate, {newer_v[-1]}, that bromigOS doesn't: a cut stopped half way")
     if vector_token and rc["published"] and not rc["withdrawn"]:
@@ -397,12 +404,13 @@ def now_of(a):
     return utc(a.now) if a.now else datetime.datetime.now(datetime.timezone.utc)
 
 
-def next_version(repo_dir):
+def next_version(repo_dir, vector_dir=None):
     """What the next candidate is of: the open candidate's version (one that isn't stable, newer
     than the last stable release), else the next patch. A minor or major started by hand goes on
     as its own next candidate instead of falling back to a patch beside it."""
-    tags = rc_tags(repo_dir)
-    stable = [t for t in release.tags(repo_dir) if release.STABLE_TAG.match(t)]
+    both = all_tags(repo_dir, vector_dir)
+    tags = rc_tags(None, both)
+    stable = [t for t in both if release.STABLE_TAG.match(t)]
     last = max(stable, key=release.vtuple) if stable else None
     if tags:
         version = tags[-1].split("-rc")[0]
@@ -427,7 +435,7 @@ def rc_cmd(a):
     if hold:
         hold = promotable_by(candidate(now, a.vector, vtoken), now)
     due, reason = rc_decision(now, a.event, merges, open_release_prs(), running_releases(), red, hold)
-    emit(due="1" if due else "0", version=next_version(ROOT) if due else "", reason=reason)
+    emit(due="1" if due else "0", version=next_version(ROOT, a.vector) if due else "", reason=reason)
 
 
 def stable_cmd(a):
