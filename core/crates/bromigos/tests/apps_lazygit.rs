@@ -6,7 +6,10 @@
 //!
 //! `migrations` below is a stand-in for lazygit's migrations: each rule mirrors one step of
 //! `computeMigratedConfig` in lazygit v0.68.0, the version Arch Linux ships
-//! (`pkg/config/app_config.go`), with the value shape that step acts on. `apps_lazygit/`,
+//! (`pkg/config/app_config.go`), with the value shape that step acts on. It reads the file
+//! with a real YAML parser (yaml-rust2), so a key written with quotes or escapes is its
+//! decoded name, as lazygit's yaml.v3 sees it, and it refuses what it cannot read the way
+//! lazygit does rather than call it kept. `apps_lazygit/`,
 //! beside this file, holds files real lazygit v0.68.0 was given and `verdicts.txt`, what
 //! it did with each, including files it keeps although they name an old key; the
 //! stand-in must agree with every verdict. `shipped.yml` there is the shipped file as real
@@ -47,136 +50,293 @@ const MOVED: [&str; 12] = [
 /// (`changeCustomCommandStreamAndOutputToOutputEnum`, line 481).
 const CUSTOM_COMMAND_KEYS: [&str; 3] = ["subprocess", "stream", "showOutput"];
 
-/// The shape of a value, as lazygit's YAML node kinds see it.
-#[derive(Clone, Copy, PartialEq, Debug)]
-enum Kind {
-    Map,
-    Seq,
-    Str,
-    /// a plain number, bool or null: not tagged `!!str`
-    Other,
+/// A YAML node as lazygit's `yaml.Node` tree holds it (gopkg.in/yaml.v3, which
+/// `computeMigratedConfig` parses the file with). Read with a real YAML parser, so a key is
+/// its decoded text however it is written (`"paging"` and `'paging'` are `paging`),
+/// and every block and flow form lazygit reads (an indentless list, `{a: b}`) is read
+/// the same way.
+#[derive(Debug)]
+enum Node {
+    /// Its pairs in file order: lazygit's `LookupKey` takes the first of a repeated key.
+    Map(Vec<(String, Node)>),
+    Seq(Vec<Node>),
+    /// The decoded text, and whether it was written plain (unquoted, no block style):
+    /// only a plain scalar can resolve to anything but a string in yaml.v3.
+    Scalar(String, bool),
 }
 
-/// Every `key: value` in block YAML: (dotted path, raw value, its kind). A list item's
-/// keys sit under `[]`. Comments and blank lines are skipped.
-fn entries(text: &str) -> Vec<(String, String, Kind)> {
-    let lines: Vec<(usize, &str)> = text
-        .lines()
-        .map(|l| l.split(" #").next().unwrap().trim_end())
-        .filter(|l| !l.trim().is_empty() && !l.trim_start().starts_with('#'))
-        .map(|l| (l.len() - l.trim_start().len(), l.trim_start()))
-        .collect();
-    let mut stack: Vec<(usize, String)> = Vec::new();
-    let mut out = Vec::new();
-    for (i, &(indent, line)) in lines.iter().enumerate() {
-        // a "- " list item opens a level of its own, two columns in
-        let (indent, line) = match line.strip_prefix("- ") {
-            Some(rest) => {
-                while stack.last().is_some_and(|(d, _)| *d >= indent) {
-                    stack.pop();
+impl Node {
+    /// `!!null` as yaml.v3 resolves it: a plain "", "~", "null", "Null" or "NULL".
+    fn is_null(&self) -> bool {
+        matches!(self, Node::Scalar(v, true) if ["", "~", "null", "Null", "NULL"].contains(&v.as_str()))
+    }
+}
+
+/// The events of `text`, or why the stand-in will not read it.
+fn events(text: &str) -> Result<Vec<yaml_rust2::Event>, String> {
+    struct Sink(Vec<yaml_rust2::Event>);
+    impl yaml_rust2::parser::EventReceiver for Sink {
+        fn on_event(&mut self, ev: yaml_rust2::Event) {
+            self.0.push(ev);
+        }
+    }
+    let mut sink = Sink(Vec::new());
+    yaml_rust2::parser::Parser::new_from_str(text)
+        .load(&mut sink, true)
+        .map_err(|e| format!("not YAML the stand-in can read: {e}"))?;
+    Ok(sink.0)
+}
+
+/// The first document of `text` as a tree; `Ok(None)` for an empty file. What the stand-in
+/// cannot read the way lazygit does is refused, never read as kept: an alias (lazygit's
+/// `Walk` fails on one), an explicit tag, a key that is not a plain or quoted scalar, and a
+/// second document.
+fn tree(text: &str) -> Result<Option<Node>, String> {
+    use yaml_rust2::Event;
+    use yaml_rust2::scanner::TScalarStyle;
+    fn node(evs: &mut std::slice::Iter<Event>) -> Result<Node, String> {
+        match evs.next() {
+            Some(Event::Scalar(v, style, _, None)) => {
+                Ok(Node::Scalar(v.clone(), *style == TScalarStyle::Plain))
+            }
+            Some(Event::SequenceStart(_, None)) => {
+                let mut items = Vec::new();
+                while !matches!(evs.as_slice().first(), Some(Event::SequenceEnd)) {
+                    items.push(node(evs)?);
                 }
-                stack.push((indent, "[]".into()));
-                (indent + 2, rest.trim_start())
+                evs.next();
+                Ok(Node::Seq(items))
             }
-            None => (indent, line),
-        };
-        let Some((key, value)) = line.split_once(':') else {
-            continue;
-        };
-        let key = key.trim().trim_matches('"').trim_matches('\'');
-        let value = value.trim();
-        while stack.last().is_some_and(|(d, _)| *d >= indent) {
-            stack.pop();
+            Some(Event::MappingStart(_, None)) => {
+                let mut pairs = Vec::new();
+                while !matches!(evs.as_slice().first(), Some(Event::MappingEnd)) {
+                    let key = match node(evs)? {
+                        Node::Scalar(k, _) => k,
+                        k => return Err(format!("a key that is not a scalar: {k:?}")),
+                    };
+                    pairs.push((key, node(evs)?));
+                }
+                evs.next();
+                Ok(Node::Map(pairs))
+            }
+            Some(Event::Alias(_)) => Err("an alias: lazygit's Walk refuses those".into()),
+            Some(
+                Event::Scalar(.., Some(_))
+                | Event::SequenceStart(_, Some(_))
+                | Event::MappingStart(_, Some(_)),
+            ) => Err("an explicit tag".into()),
+            ev => Err(format!("unexpected {ev:?}")),
         }
-        let path = stack
-            .iter()
-            .map(|(_, k)| k.as_str())
-            .chain([key])
-            .collect::<Vec<_>>()
-            .join(".");
-        let next = lines.get(i + 1).filter(|(d, _)| *d > indent);
-        let kind = if value.starts_with('[') {
-            Kind::Seq
-        } else if value.starts_with('{') {
-            Kind::Map
-        } else if value.starts_with('"') || value.starts_with('\'') {
-            Kind::Str
-        } else if value.is_empty() {
-            match next {
-                Some((_, l)) if l.starts_with("- ") => Kind::Seq,
-                Some(_) => Kind::Map,
-                None => Kind::Other,
-            }
-        } else if value.parse::<f64>().is_ok() || ["null", "~", "true", "false"].contains(&value) {
-            Kind::Other
-        } else {
-            Kind::Str
-        };
-        out.push((path, value.to_owned(), kind));
-        stack.push((indent, key.to_owned()));
     }
-    out
+    let evs = events(text)?;
+    let docs = evs.iter().filter(|e| **e == Event::DocumentStart).count();
+    if docs > 1 {
+        return Err("more than one document".into());
+    }
+    let mut it = evs.iter();
+    while let Some(ev) = it.next() {
+        if *ev == Event::DocumentStart {
+            return node(&mut it).map(Some);
+        }
+    }
+    Ok(None)
 }
 
-/// What would make lazygit v0.68.0 migrate `text`: one finding per reason, each rule
-/// mirroring a step of `computeMigratedConfig` (`pkg/config/app_config.go` at v0.68.0,
-/// the function and line named on each). Empty: lazygit keeps the file as it is.
-fn migrations(text: &str) -> Vec<String> {
-    let all = entries(text);
-    let kind = |path: &str| all.iter().find(|e| e.0 == path).map(|e| e.2);
-    let has = |path: &str| kind(path).is_some();
-    let mut found = Vec::new();
-    for (path, value, k) in &all {
-        let p = path.as_str();
-        if MOVED.contains(&p) {
-            found.push(format!("{p} is renamed or moved"));
-        }
-        // migrateBranchColors, line 741: an object
-        if p == "gui.branchColors" && *k == Kind::Map {
-            found.push(format!("{p} becomes branchColorPatterns"));
-        }
-        // migratePaging, line 579: an object, and no newer array beside it
-        if p == "git.paging" && *k == Kind::Map && !has("git.pagers") && !has("git.diffRenderers") {
-            found.push(format!("{p} becomes git.pagers"));
-        }
-        // migratePagersToDiffRenderers, line 612: an array, and no diffRenderers beside it
-        if p == "git.pagers" && *k == Kind::Seq && !has("git.diffRenderers") {
-            found.push(format!("{p} becomes git.diffRenderers"));
-        }
-        // migrateSkipHookPrefix, line 687: a string, and no skipHookPrefixes beside it
-        if p == "git.skipHookPrefix" && *k == Kind::Str && !has("git.skipHookPrefixes") {
-            found.push(format!("{p} becomes git.skipHookPrefixes"));
-        }
-        // changeElementToSequence on git.commitPrefix, line 440: an object
-        if p == "git.commitPrefix" && *k == Kind::Map {
-            found.push(format!("{p} becomes an array"));
-        }
-        // changeCommitPrefixesMap, line 460: an object whose elements are objects
-        if kind("git.commitPrefixes") == Some(Kind::Map)
-            && p.strip_prefix("git.commitPrefixes.")
-                .is_some_and(|rest| !rest.contains('.'))
-            && *k == Kind::Map
-        {
-            found.push(format!("{p} becomes an array"));
-        }
-        // changeCustomCommandStreamAndOutputToOutputEnum, line 481
-        if p.starts_with("customCommands.[].")
-            && CUSTOM_COMMAND_KEYS.contains(&p.rsplit('.').next().unwrap())
-        {
-            found.push(format!("{p} becomes output"));
-        }
-        // changeNullKeybindingsToDisabled, line 430: a null keybinding
-        if p.starts_with("keybinding.")
-            && *k == Kind::Other
-            && ["", "null", "~"].contains(&value.as_str())
-        {
-            found.push(format!("{p} is null"));
-        }
-        // migrateDefaultLogOrder, line 724
-        if p == "git.log.order" && value.trim_matches('"').trim_matches('\'') == "default" {
-            found.push(format!("{p}: default is removed"));
+/// lazygit's `LookupKey`: the value of the first `key` in a map; nothing in a scalar. A
+/// list has no keys, but `LookupKey` would read its items in pairs: refused.
+fn lookup<'a>(node: &'a Node, key: &str) -> Result<Option<&'a Node>, String> {
+    match node {
+        Node::Map(pairs) => Ok(pairs.iter().find(|(k, _)| k == key).map(|(_, v)| v)),
+        Node::Scalar(..) => Ok(None),
+        Node::Seq(_) => Err(format!("a list where lazygit looks up {key:?}")),
+    }
+}
+
+/// The node at `path` the way `TransformNode` gets there: missing on the way is nothing.
+fn at<'a>(root: &'a Node, path: &[&str]) -> Result<Option<&'a Node>, String> {
+    let mut node = root;
+    for key in path {
+        match lookup(node, key)? {
+            Some(n) => node = n,
+            None => return Ok(None),
         }
     }
+    Ok(Some(node))
+}
+
+/// Whether `renameYamlKey` (or `MoveYamlKey`'s lookup) finds `path`: it fails, and lazygit
+/// with it, when a node on the way is not a map, so that counts as found.
+fn renamed(root: &Node, path: &[&str]) -> bool {
+    let mut node = root;
+    for (i, key) in path.iter().enumerate() {
+        let Node::Map(_) = node else { return true };
+        match lookup(node, key) {
+            Ok(Some(_)) if i + 1 == path.len() => return true,
+            Ok(Some(n)) => node = n,
+            Ok(None) => return false,
+            Err(_) => return true,
+        }
+    }
+    false
+}
+
+/// lazygit's `Walk`: every node with its path, `a.b` below a map and `a[0]` below a list.
+fn walk(node: &Node, path: &str, f: &mut dyn FnMut(&Node, &str)) {
+    f(node, path);
+    match node {
+        Node::Map(pairs) => {
+            for (k, v) in pairs {
+                let child = if path.is_empty() {
+                    k.clone()
+                } else {
+                    format!("{path}.{k}")
+                };
+                walk(v, &child, f);
+            }
+        }
+        Node::Seq(items) => {
+            for (i, v) in items.iter().enumerate() {
+                walk(v, &format!("{path}[{i}]"), f);
+            }
+        }
+        Node::Scalar(..) => {}
+    }
+}
+
+/// What would make lazygit v0.68.0 migrate `text` (or fail on it): one finding per reason,
+/// each rule mirroring a step of `computeMigratedConfig` (`pkg/config/app_config.go` at
+/// v0.68.0, the function and line named on each), and one finding for a file the stand-in
+/// cannot read. Empty: lazygit keeps the file as it is.
+fn migrations(text: &str) -> Vec<String> {
+    let root = match tree(text) {
+        Ok(Some(root)) => root,
+        // an empty document: every step does nothing
+        Ok(None) => return Vec::new(),
+        Err(why) => return vec![why],
+    };
+    let Node::Map(_) = root else {
+        return vec!["the file is not a map: renameYamlKey fails on it".into()];
+    };
+    let mut found = Vec::new();
+    // changeNullKeybindingsToDisabled, line 430, and
+    // changeCustomCommandStreamAndOutputToOutputEnum, line 481: both test every node by
+    // the path `Walk` (`pkg/utils/yaml_utils/yaml_utils.go`) gives it, built the same way
+    walk(&root, "", &mut |node, path| {
+        if path.starts_with("keybinding.") && node.is_null() {
+            found.push(format!("{path} is null"));
+        }
+        if let Node::Map(pairs) = node
+            && path.starts_with("customCommands[")
+            && pairs
+                .iter()
+                .any(|(k, _)| CUSTOM_COMMAND_KEYS.contains(&k.as_str()))
+        {
+            found.push(format!(
+                "{path}: subprocess, stream or showOutput becomes output"
+            ));
+        }
+    });
+    let mut checked = |what: &str, r: Result<bool, String>| match r {
+        Ok(true) => found.push(what.to_owned()),
+        Ok(false) => {}
+        Err(why) => found.push(format!("{what}: {why}")),
+    };
+    for p in MOVED {
+        let path: Vec<&str> = p.split('.').collect();
+        checked(
+            &format!("{p} is renamed or moved"),
+            Ok(renamed(&root, &path)),
+        );
+    }
+    // migrateBranchColors, line 741: an object, unless branchColorPatterns is there and is
+    // neither an object nor null
+    checked(
+        "gui.branchColors becomes branchColorPatterns",
+        (|| {
+            let Some(gui) = at(&root, &["gui"])? else {
+                return Ok(false);
+            };
+            let colors = matches!(lookup(gui, "branchColors")?, Some(Node::Map(_)));
+            let blocked = lookup(gui, "branchColorPatterns")?
+                .is_some_and(|p| !matches!(p, Node::Map(_)) && !p.is_null());
+            Ok(colors && !blocked)
+        })(),
+    );
+    // changeElementToSequence on git.commitPrefix, line 440: an object
+    checked(
+        "git.commitPrefix becomes an array",
+        at(&root, &["git", "commitPrefix"]).map(|n| matches!(n, Some(Node::Map(_)))),
+    );
+    // changeCommitPrefixesMap, line 460: an object with an object among its nodes
+    checked(
+        "git.commitPrefixes elements become arrays",
+        at(&root, &["git", "commitPrefixes"]).map(|n| match n {
+            Some(Node::Map(pairs)) => pairs.iter().any(|(_, v)| matches!(v, Node::Map(_))),
+            _ => false,
+        }),
+    );
+    // changeCustomCommandStreamAndOutputToOutputEnum, line 481: any object below
+    // customCommands with one of these keys
+    fn custom_keys(node: &Node, below: bool) -> bool {
+        match node {
+            Node::Map(pairs) => {
+                (below
+                    && pairs
+                        .iter()
+                        .any(|(k, _)| CUSTOM_COMMAND_KEYS.contains(&k.as_str())))
+                    || pairs.iter().any(|(_, v)| custom_keys(v, true))
+            }
+            Node::Seq(items) => items.iter().any(|v| custom_keys(v, true)),
+            Node::Scalar(..) => false,
+        }
+    }
+    checked(
+        "a custom command's subprocess, stream or showOutput becomes output",
+        at(&root, &["customCommands"]).map(|n| n.is_some_and(|n| custom_keys(n, false))),
+    );
+    // migratePaging, line 579: an object, and no newer array beside it
+    checked(
+        "git.paging becomes git.pagers",
+        (|| {
+            let Some(git) = at(&root, &["git"])? else {
+                return Ok(false);
+            };
+            Ok(matches!(lookup(git, "paging")?, Some(Node::Map(_)))
+                && lookup(git, "pagers")?.is_none()
+                && lookup(git, "diffRenderers")?.is_none())
+        })(),
+    );
+    // migratePagersToDiffRenderers, line 612: an array, and no diffRenderers beside it
+    checked(
+        "git.pagers becomes git.diffRenderers",
+        (|| {
+            let Some(git) = at(&root, &["git"])? else {
+                return Ok(false);
+            };
+            Ok(matches!(lookup(git, "pagers")?, Some(Node::Seq(_)))
+                && lookup(git, "diffRenderers")?.is_none())
+        })(),
+    );
+    // migrateSkipHookPrefix, line 687: a `!!str` scalar, and no skipHookPrefixes beside it.
+    // Any scalar that does not resolve to null counts: a plain number or bool, which
+    // lazygit keeps, is refused too, never the other way round.
+    checked(
+        "git.skipHookPrefix becomes git.skipHookPrefixes",
+        (|| {
+            let Some(git) = at(&root, &["git"])? else {
+                return Ok(false);
+            };
+            Ok(lookup(git, "skipHookPrefix")?
+                .is_some_and(|v| matches!(v, Node::Scalar(..)) && !v.is_null())
+                && lookup(git, "skipHookPrefixes")?.is_none())
+        })(),
+    );
+    // migrateDefaultLogOrder, line 724: an order whose text is "default"
+    checked(
+        "git.log.order: default is removed",
+        at(&root, &["git", "log", "order"])
+            .map(|n| matches!(n, Some(Node::Scalar(v, _)) if v == "default")),
+    );
     found
 }
 
@@ -273,6 +433,27 @@ fn the_stand_in_agrees_with_lazygits_recorded_verdicts() {
             v => panic!("{name}: unknown verdict {v}"),
         }
     }
+}
+
+/// What the stand-in cannot read the way lazygit does is a finding, never "kept": an
+/// alias (lazygit's `Walk` fails on one, `pkg/utils/yaml_utils/yaml_utils.go`), an explicit
+/// tag, a key that is a list or a map, a second document, a file that is not a map, and
+/// text that is not YAML. An empty file is kept, as `TransformNode` does nothing with it.
+#[test]
+fn the_stand_in_refuses_what_it_cannot_read() {
+    for text in [
+        "git: &g\n  autoFetch: true\nother: *g\n",
+        "git:\n  autoFetch: !!bool true\n",
+        "? [a, b]\n: c\n",
+        "git:\n  autoFetch: true\n---\ngit:\n  autoFetch: false\n",
+        "- git\n",
+        "git: [unclosed\n",
+        "git:\n\tautoFetch: true\n",
+    ] {
+        assert!(!migrations(text).is_empty(), "read as kept: {text:?}");
+    }
+    assert!(migrations("").is_empty());
+    assert!(migrations("# only a comment\n").is_empty());
 }
 
 // ------------------------------------------------------------------ lazygit itself

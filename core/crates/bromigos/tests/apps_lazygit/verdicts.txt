@@ -27,3 +27,15 @@ commitprefix-list kept
 skiphooks-list kept
 logorder-default migrated
 logorder-topo kept
+# The cases from paging-escaped down were recorded on 2026-12-23, the same way, with v0.68.0:
+# keys spelled with escapes or quotes, flow and indentless forms, and steps of their own.
+paging-escaped migrated
+paging-single-quoted migrated
+paging-flow migrated
+paging-scalar kept
+pagers-indentless migrated
+pagers-indentless-beside-renderers kept
+skiphook-escaped migrated
+skiphook-null kept
+branchcolors migrated
+customcommand-stream migrated
