@@ -50,12 +50,13 @@ class Desktop(PV.Nested):
         self.asked.append(args)
         return ""
 
-    def run(self, argv, env):
-        """argv[0] as a script of that name that stays up, started as Nested._start does."""
+    def run(self, argv, env, body="/bin/sleep 60"):
+        """argv[0] as a script of that name that stays up, started as Nested._start does.
+        `body` is the script's one line (by default the shell stays: one exec, one environment)."""
         path = os.path.join(self.bin, argv[0])
         if not os.path.exists(path):
             with open(path, "w") as f:
-                f.write("#!/bin/sh\n/bin/sleep 60\n")      # the shell stays: one exec, one environment
+                f.write(f"#!/bin/sh\n{body}\n")
             os.chmod(path, 0o755)
         p = subprocess.Popen([path] + argv[1:], env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                              stderr=subprocess.DEVNULL, start_new_session=True)
@@ -115,17 +116,32 @@ class Offscreen(Case):
     def test_the_nested_desktop_as_started_is_offscreen(self):
         self.assertEqual(R.offscreen(self.started()), [])
 
-    def test_the_environment_is_read_back_from_the_process(self):
-        p = self.n.run(["kitty"], {"WAYLAND_DISPLAY": "wayland-1", "XDG_RUNTIME_DIR": self.n.rt})
-        env = R._environ(p.pid)
-        self.assertEqual(env["WAYLAND_DISPLAY"], "wayland-1")
-        self.assertNotIn("DISPLAY", env)
+    def test_a_wrapper_that_moves_its_socket_is_refused(self):
+        # started on the nested desktop's socket, then a wrapper (like the bar's `exec waybar`
+        # stub) points itself at my screen and execs: the check sees what it runs with now
+        n = self.started()
+        p = n.run(["bromigos-bar"], n.env,
+                  body=f"WAYLAND_DISPLAY=wayland-0 XDG_RUNTIME_DIR={self.mine} exec /bin/sleep 60")
+        for _ in range(500):                                  # until the kernel shows the exec's environment
+            with open(f"/proc/{p.pid}/environ", "rb") as f:
+                if b"WAYLAND_DISPLAY=wayland-0\0" in f.read():
+                    break
+            time.sleep(0.01)
+        wrong = R.offscreen(n)
+        self.assertEqual(len(wrong), 1, wrong)
+        self.assertRegex(wrong[0], r"^bromigos-bar \(pid \d+\): its Wayland socket .*my-runtime/wayland-0 is outside")
 
-    def test_the_boxs_environment_leaves_my_session_out(self):
-        base = self.n.base(self.box)
-        self.assertNotIn("DISPLAY", base)
-        self.assertNotIn("WAYLAND_DISPLAY", base)
-        self.assertEqual(base["XDG_RUNTIME_DIR"], self.n.rt)
+    def test_a_process_with_my_whole_environment_is_refused(self):
+        # what subprocess gives a child when a hook leaves env= out: my DISPLAY and my socket
+        n = self.started()
+        n.run(["rofi"], dict(os.environ))
+        wrong = R.offscreen(n)
+        self.assertEqual(len(wrong), 1, wrong)
+        self.assertRegex(wrong[0], r"^rofi \(pid \d+\): DISPLAY=:0 \(an X server\)$")
+        os.environ.pop("DISPLAY")                             # only Wayland: still my screen
+        n.run(["fuzzel"], dict(os.environ))
+        self.assertTrue(any(w.startswith("fuzzel ") and "my-runtime/wayland-0 is outside" in w
+                            for w in R.offscreen(n)), R.offscreen(n))
 
     def test_kwin_without_virtual_is_refused(self):
         wrong = R.offscreen(self.started(kwin=()))           # kwin's own choice: a window on my screen
