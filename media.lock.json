@@ -76,24 +76,24 @@
  },
  "den-colour-themes": {
   "by": "media run",
-  "commit": "35e79c9f1b5e0f24bddbd1e85e13ff397469aef8",
+  "commit": "968eaf6aea4d5a848a2a015f04e7898b82af3a52",
   "files": 201,
-  "made": "2026-12-12T00:46Z",
+  "made": "2026-12-23T05:42Z",
   "outs": {
-   "docs/images/den-colour-themes.webp": "ee8aec15d7158ac5e14e6989b67e3ddf69074eed"
+   "docs/images/den-colour-themes.webp": "8c8f1bf4f44fe9458971559823bbc01c0fe87f64"
   },
-  "sources": "65de8e00124215d95fc14d45e05ccaeff357ab6b5f172c4e51e070f0c3875d83"
+  "sources": "cdfc531e06059dae231ddfa68333968e1604b76084c2fe89a7a2a410c70086a3"
  },
  "den-tv": {
   "by": "media run",
-  "commit": "94f7bca2128bb8671af3586d99054437524d345e",
+  "commit": "968eaf6aea4d5a848a2a015f04e7898b82af3a52",
   "files": 61,
-  "made": "2026-12-11T19:49Z",
+  "made": "2026-12-23T05:42Z",
   "outs": {
-   "docs/images/den-tv.webp": "bb1787c20bc528a820530a33447f84db5b848663",
-   "manual/src/images/den-tv.webp": "bb1787c20bc528a820530a33447f84db5b848663"
+   "docs/images/den-tv.webp": "1817999b802409fd8d7556f5117850d560cf1962",
+   "manual/src/images/den-tv.webp": "1817999b802409fd8d7556f5117850d560cf1962"
   },
-  "sources": "8c7682cc7eee7dcc05f4831bff0527ac3156aae0640e4ab528ce75fc6384b767"
+  "sources": "6115a61d30f6a22b4609e10b2566f482de8a439b3f5d84356b570aaff0cad71d"
  },
  "den-tv-guide": {
   "by": "history",
