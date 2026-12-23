@@ -122,7 +122,7 @@ opens it (with `--company` when the account is in more than one company).
 - A child is read from its row in `children` (the list's row shape: `session_id`,
   `short_id`, `title`, `kind`, `snapshot`, `ghost`, `closed_at`). A child given only as a
   session id, or without a short name or title, is read once more the same way.
-- A linked session that answers `403` or `404` is printed as "a session you can't open",
+- A linked session that answers `400`, `403` or `404` is printed as "a session you can't open",
   and one the store didn't answer for and kept nothing of as "a session the store didn't
   send". Neither prints its id.
 - The page names at most 20 children, then "and N more". A session never links to itself,

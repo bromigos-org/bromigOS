@@ -718,8 +718,8 @@ def _read_link(store, slug, sid):
     """A linked session's row read from the store, or None when this account can't open it."""
     try:
         return _link_row(detail(store, slug, sid))
-    except Denied:                                  # 404 or 403: gone, or not this account's to see
-        return None
+    except (Denied, Bad):                           # 404 or 403: gone, or not this account's to see;
+        return None                                 # 400: an id the store doesn't take
     except Unreachable:                             # the store went quiet and kept nothing for it
         return {"unread": True}
 

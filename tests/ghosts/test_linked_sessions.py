@@ -2,23 +2,37 @@
 stretch an owner spent at a ghost's terminal (taking the wheel opens a child of the ghost's
 session).
 
-The store gives the parent as `parent_session_id` in the session detail and the children as
-`children`. The detail's other fields are the agents repository's sessions/sessions.py
-`Store.session`; `children` is read here as rows of the list's shape (`_session_row`: session_id,
-short_id, kind, title, snapshot, ghost, opened_at, closed_at) or as bare session ids. A session
-the account can't open answers 404, as the fake store's detail route does for an unknown id.
+What the real store does, read in bromigos-org/ghost-shift at d8328f0c (2026-12-11), the public
+copy of the session store, on 2026-12-23:
 
-    PYTHONPATH=lib python3 -m unittest tests.ghosts.test_linked_sessions
+- The detail read, `GET /v1/t/{tenant}/sessions/{id}` (sessions/sessions.py:11651-11664), answers
+  400 for an id that isn't `ses_` and 26 of `[0-9a-hjkmnp-tv-z]` (ids.ID_RE, sessions.py:260) and
+  for any query string, and 404 when `Store.session` finds no such session in the tenant (also
+  another company's). The fake store's own detail route answers 404 for an unknown id but takes any
+  id and any query, so `Strict` below puts the real refusals in front of it.
+- `Store.session` (sessions/sessions.py:3302-3330) answers the session row with `schema`, `anchor`,
+  `endpoint`, `parent_session_id`, `capabilities`, `work`, `attempts`, `provider_refs`,
+  `transcript` and `pages`; the route adds `edges`, `open_requests` and `seen_seq`. `detail()`
+  below carries the same keys.
+- `children` isn't in that copy: the store added it after 2026-12-11, and the issue names only the
+  field. It is read here as rows of the list's shape (`Store._session_row`, sessions.py:3184-3204:
+  session_id, short_id, kind, title, snapshot, ghost, opened_at, closed_at) or as bare session ids,
+  and both forms are tested. Unverified against the live store.
+
+    PYTHONPATH=lib python3 -m unittest discover -s tests/ghosts -p test_linked_sessions.py
 """
 import json
 import re
+import urllib.parse
 
 from test_ghosts import Base, G, fake
 
-GHOST = "ses_whee1parent000000000000000"     # GS-20: a ghost's fleet task
-WHEEL = "ses_whee1chi1db000000000000000"     # GS-21: the owner at its wheel
-LATER = "ses_whee1chi1dc000000000000000"     # GS-22: a second stretch at the wheel
-GONE = "ses_whee1gone0d000000000000000"      # a session this account can't open
+STORE_ID = re.compile(r"ses_[0-9a-hjkmnp-tv-z]{26}")     # ids.ID_RE with the ses_ prefix
+
+GHOST = "ses_0gh0st0parent0000000000000"     # GS-20: a ghost's fleet task
+WHEEL = "ses_0whee10chdb000000000000000"     # GS-21: the owner at its wheel
+LATER = "ses_0whee10chdc000000000000000"     # GS-22: a second stretch at the wheel
+GONE = "ses_0g0ne0d0000000000000000000"      # a session this account can't open (404)
 
 GHOST_ROW = {"session_id": GHOST, "short_id": "GS-20", "address": f"{fake.COMPANY}/{GHOST}", "kind": "fleet_task",
              "title": "Make the backup page say when the last backup ran",
@@ -35,14 +49,33 @@ LATER_ROW = dict(WHEEL_ROW, session_id=LATER, short_id="GS-22", address=f"{fake.
 
 
 def detail(row, parent=None, children=()):
-    return {"schema": 1, "session": dict(row, parent_session_id=parent, children=list(children),
-                                         capabilities={}),
-            "work": {"title": row["title"]}, "attempts": [], "provider_refs": []}
+    """A detail answer with the keys the real one has (Store.session and the route's additions)."""
+    return {"schema": 1, "session": dict(row, parent_session_id=parent, children=list(children), capabilities={},
+                                         anchor=None, endpoint=None),
+            "work": {"work_id": None, "title": row["title"], "origin": "owner", "goal_quote": None,
+                     "acceptance_ref": None, "origin_ref": None},
+            "attempts": [], "provider_refs": [], "transcript": None, "pages": [],
+            "edges": [], "open_requests": 0, "seen_seq": 0}
+
+
+def strict(handler):
+    """The fake's handler with the real detail route's refusals in front of it."""
+    class Strict(handler):
+        def do_GET(self):  # noqa: N802
+            u = urllib.parse.urlsplit(self.path)
+            parts = [urllib.parse.unquote(x) for x in u.path.split("/") if x]
+            if len(parts) == 5 and parts[:2] == ["v1", "t"] and parts[3] == "sessions":
+                if not STORE_ID.fullmatch(parts[4]) or u.query:
+                    self.store.log(self.path, self.headers)
+                    return self.send_json(400, {"schema": 1, "error": {"code": "bad_request", "message": "bad request"}})
+            return super().do_GET()
+    return Strict
 
 
 class Linked(Base):
     def setUp(self):
         super().setUp()
+        self.srv.RequestHandlerClass = strict(self.srv.RequestHandlerClass)
         self.store.sessions[GHOST] = detail(GHOST_ROW, children=[WHEEL_ROW])
         self.store.sessions[WHEEL] = detail(WHEEL_ROW, parent=GHOST)
         self.store.sessions[LATER] = detail(LATER_ROW, parent=GHOST)
@@ -129,14 +162,46 @@ class Linked(Base):
         self.assertNotIn("\x1b", part)
         self.assertIn("Fix the page", part)
 
+    def test_the_stand_in_refuses_what_the_store_refuses(self):
+        for sid in (GHOST, WHEEL, LATER, GONE):
+            self.assertTrue(STORE_ID.fullmatch(sid), sid)
+        bad = "ses_" + "i" * 26                     # i is not in the store's alphabet
+        self.store.sessions[bad] = detail(dict(GHOST_ROW, session_id=bad))
+        self.assertEqual(self.run_cli("show", bad)[0], 2)               # 400
+        self.assertEqual(self.run_cli("show", GONE)[0], 3)              # 404
+
+    def test_a_child_the_store_refuses_is_said_in_words(self):
+        """An id the store answers 400 for (outside its alphabet) costs one line, not the page."""
+        bad = "ses_" + "u" * 26
+        self.store.sessions[GHOST] = detail(GHOST_ROW, children=[bad, WHEEL_ROW])
+        part = self.section(self.show(GHOST))
+        self.assertIn("From here   a session you can't open", part)
+        self.assertIn("GS-21  At the wheel of GS-20", part)
+        self.assertNotIn("ses_", part)
+
+    def test_links_are_read_without_a_query(self):
+        """The real detail route refuses any query string: the client sends none on a linked read."""
+        self.store.sessions[GHOST] = detail(GHOST_ROW, children=[LATER])
+        self.show(GHOST)
+        reads = [p for p, _ in self.store.requests if "/sessions/" in p and p.split("?")[0].rsplit("/", 1)[1] == LATER]
+        self.assertEqual(reads and [p for p in reads if "?" in p], [])
+        self.assertEqual(len(reads), 1)
+
     def test_json_carries_the_links(self):
+        """The parent in --json is what the store answers for the parent now, not anything the child
+        holds: renaming the parent in the store renames it here; a refused one is only {"hidden": true}."""
+        self.store.sessions[GHOST] = detail(dict(GHOST_ROW, title="Say when the last backup ran"), children=[WHEEL_ROW])
         code, out, _ = self.run_cli("show", WHEEL, "--json")
         self.assertEqual(code, 0)
         d = json.loads(out)
         self.assertEqual(d["session"]["parent_session_id"], GHOST)
-        self.assertEqual(d["linked"]["parent"]["short_id"], "GS-20")
-        self.assertEqual(d["linked"]["children"], [])
-
+        parent = d["linked"]["parent"]
+        self.assertEqual(set(parent), {"session_id", "short_id", "title", "kind", "ghost", "phrase", "closed_at"})
+        self.assertEqual((parent["short_id"], parent["title"]), ("GS-20", "Say when the last backup ran"))
+        self.assertEqual((d["linked"]["children"], d["linked"]["more_children"]), ([], 0))
+        self.store.sessions[WHEEL] = detail(WHEEL_ROW, parent=GONE)
+        d = json.loads(self.run_cli("show", WHEEL, "--json")[1])
+        self.assertEqual(d["linked"]["parent"], {"hidden": True})
 
 if __name__ == "__main__":
     import unittest
