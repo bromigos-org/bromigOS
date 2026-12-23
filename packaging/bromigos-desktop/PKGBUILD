@@ -80,7 +80,10 @@ checkdepends=('desktop-file-utils'
              # compile dictation's literal Unicode keyboard map without a desktop
              'libxkbcommon'
              # the bar's Bluetooth against a stand-in bluez on a private bus (tests/fake_bluez.py)
-             'dbus')
+             'dbus'
+             # the theme switcher's offscreen render, in a headless weston of its own
+             # (tests/test_switcher_render.py, RenderLimitTest: it never skips)
+             'weston')
 options=('!debug')
 
 _root="${startdir%/packaging/*}"

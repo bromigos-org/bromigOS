@@ -42,6 +42,7 @@ test/vm/lab-provision-e2e.py: by hand, in a fresh virtual machine: a lab provisi
 iso/test/installer/erase-vm.py: by hand, in a virtual machine: it erases a disk and repartitions it under a real kernel
 homelab/tests/e2e_lab.py: by hand: it speaks and makes an image on a real lab
 homelab/tests/e2e_labnet.py: by hand: it needs Docker, and Headscale and Tailscale in containers
+desktop/tests/e2e_switcher_render.py: by hand (docs: docs/theming.md): it needs a built bromigos, weston, kitty and GTK 3 and 4, and takes minutes; its pieces run in desktop/tests/test_switcher_render.py
 
 # Nowhere in CI: by hand, in a nested Hyprland session with a GPU.
 desktop/tests/e2e_dictation_nested.py: by hand: it drives a real nested desktop session
