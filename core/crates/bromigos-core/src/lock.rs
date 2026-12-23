@@ -329,14 +329,42 @@ mod tests {
     /// child execs it holds the script open for writing, and running the script then
     /// fails with "text file busy" (the launcher sees exit 127), so the run is lost. A
     /// fake locker must run every time, whatever else forks.
+    ///
+    /// The fork storm runs in a test process of its own (this binary, running only
+    /// `fake_lockers_survive_a_fork_storm`): in this one it would widen the same window
+    /// for every other test that writes a script and runs it.
     #[test]
     fn a_fake_locker_runs_while_other_threads_fork() {
+        let out = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "lock::tests::fake_lockers_survive_a_fork_storm",
+                "--exact",
+                "--ignored",
+                "--test-threads=1",
+            ])
+            .output()
+            .unwrap();
+        let text = format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert!(out.status.success(), "{text}");
+        assert!(
+            text.contains("1 passed"),
+            "the fork storm didn't run: {text}"
+        );
+    }
+
+    #[test]
+    #[ignore = "run in a process of its own by a_fake_locker_runs_while_other_threads_fork"]
+    fn fake_lockers_survive_a_fork_storm() {
         use std::sync::Arc;
         use std::sync::atomic::{AtomicBool, Ordering};
-        const ROUNDS: usize = 100;
+        const ROUNDS: usize = 200;
         let d = tempfile::tempdir().unwrap();
         let stop = Arc::new(AtomicBool::new(false));
-        let forkers: Vec<_> = (0..4)
+        let forkers: Vec<_> = (0..8)
             .map(|_| {
                 let stop = Arc::clone(&stop);
                 std::thread::spawn(move || {
