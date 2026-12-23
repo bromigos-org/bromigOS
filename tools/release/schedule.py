@@ -104,7 +104,7 @@ def promote_due(repo, days, now, release_of, green):
         return False, f"{tags[-1]} is newer than {rc}", rc
     age = (now - tag_time(repo, rc)) / DAY
     if age < days:
-        return False, f"{rc} is {age:.1f} days old; it is promoted after {days}", rc
+        return False, f"{rc} is {age:.1f} days old; it is promoted after {days:g}", rc
     rel = release_of(rc)
     if rel is None or rel.get("isDraft"):
         return False, f"{rc} has no published GitHub Release: was it released?", rc
@@ -118,27 +118,61 @@ def promote_due(repo, days, now, release_of, green):
 
 # ------------------------------------------------------------------ GitHub
 
-def gh_json(*args):
-    r = subprocess.run(["gh", *args], capture_output=True, text=True)
-    if r.returncode != 0:
-        raise Unknown(f"gh {' '.join(args[:2])}: {r.stderr.strip()[-400:]}")
-    return json.loads(r.stdout or "null")
+# What gh prints, read the way gh defines it. gh 2.45's binary carries both messages used here
+# ("release not found", "Unknown JSON field: %q"); its manual lists the fields
+# (cli.github.com/manual/gh_pr_list and gh_release_view, "JSON Fields", read 2026-12-23).
+PR_FIELDS = "number,headRefName"
+RELEASE_FIELDS = "name,isDraft,isPrerelease"
+
+
+def release_prs_from(text):
+    """`gh pr list --json number,headRefName`'s output (a JSON array of objects with exactly
+    those fields) -> [(number, branch)] of the release/ branches. Anything else is Unknown."""
+    try:
+        prs = json.loads(text)
+    except ValueError as e:
+        raise Unknown(f"gh pr list printed no JSON: {e}")
+    if not isinstance(prs, list):
+        raise Unknown("gh pr list printed no list")
+    out = []
+    for p in prs:
+        if not isinstance(p, dict) or set(p) != set(PR_FIELDS.split(",")) \
+                or not isinstance(p["number"], int) or not isinstance(p["headRefName"], str):
+            raise Unknown(f"gh pr list: not a {PR_FIELDS} entry: {p!r}")
+        if p["headRefName"].startswith("release/"):
+            out.append((p["number"], p["headRefName"]))
+    return out
+
+
+def release_from(code, stdout, stderr, tag):
+    """`gh release view TAG --json name,isDraft,isPrerelease`'s answer -> its object, or None
+    when gh says the release doesn't exist (exit 1, "release not found")."""
+    if code != 0:
+        if "release not found" in stderr.lower():
+            return None
+        raise Unknown(f"gh release view {tag}: {stderr.strip()[-400:]}")
+    try:
+        rel = json.loads(stdout)
+    except ValueError as e:
+        raise Unknown(f"gh release view {tag} printed no JSON: {e}")
+    if not isinstance(rel, dict) or set(rel) != set(RELEASE_FIELDS.split(",")) \
+            or not isinstance(rel["name"], str) or not isinstance(rel["isDraft"], bool):
+        raise Unknown(f"gh release view {tag}: not a {RELEASE_FIELDS} object: {rel!r}")
+    return rel
 
 
 def open_release_prs():
-    prs = gh_json("pr", "list", "-R", REPO, "--state", "open", "--limit", "100",
-                  "--json", "number,headRefName")
-    return [(p["number"], p["headRefName"]) for p in prs if p["headRefName"].startswith("release/")]
+    r = subprocess.run(["gh", "pr", "list", "-R", REPO, "--state", "open", "--limit", "100",
+                        "--json", PR_FIELDS], capture_output=True, text=True)
+    if r.returncode != 0:
+        raise Unknown(f"gh pr list: {r.stderr.strip()[-400:]}")
+    return release_prs_from(r.stdout)
 
 
 def github_release(tag):
-    r = subprocess.run(["gh", "release", "view", tag, "-R", REPO, "--json", "name,isDraft,isPrerelease"],
+    r = subprocess.run(["gh", "release", "view", tag, "-R", REPO, "--json", RELEASE_FIELDS],
                        capture_output=True, text=True)
-    if r.returncode != 0:
-        if "not found" in r.stderr.lower():
-            return None
-        raise Unknown(f"gh release view {tag}: {r.stderr.strip()[-400:]}")
-    return json.loads(r.stdout)
+    return release_from(r.returncode, r.stdout, r.stderr, tag)
 
 
 def ci_green():

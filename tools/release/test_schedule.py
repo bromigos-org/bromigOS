@@ -1,8 +1,12 @@
 """Whether a scheduled release run is due (tools/release/schedule.py, docs/release.md,
-"Releases by themselves"): a real git repository with real tags; GitHub's answers are the
-shapes `gh release view --json name,isDraft,isPrerelease` prints (gh's manual,
-cli.github.com/manual/gh_release_view, read 2026-12-23: a missing release exits 1 with
-"release not found"), and main's CI is a stand-in for release.py ci-green's exit code.
+"Releases by themselves"): a real git repository with real tags. GitHub's answers go through
+the same readers the command uses (schedule.release_prs_from, schedule.release_from), fed what
+gh prints: `gh pr list --json number,headRefName` a JSON array of objects with exactly those
+fields, `gh release view TAG --json name,isDraft,isPrerelease` one such object, and a missing
+release exit 1 with "release not found" (gh's manual, cli.github.com/manual/gh_pr_list and
+cli.github.com/manual/gh_release_view, "JSON Fields", read 2026-12-23; the message is in gh
+2.45's binary). An answer of any other shape is refused, as gh refuses an unknown field
+("Unknown JSON field"). Main's CI is a stand-in for release.py ci-green's exit code.
 
 Run: python3 -m unittest discover -s tools/release -v
 """
@@ -10,6 +14,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -18,7 +23,8 @@ import schedule  # noqa: E402
 NOW = 1_800_000_000  # a fixed "now"
 GREEN = lambda: (True, "")  # noqa: E731
 RED = lambda: (False, "packages: failure on abc1234")  # noqa: E731
-PUBLISHED_RC = {"name": "bromigOS 0.1.2-rc1", "isDraft": False, "isPrerelease": True}
+PUBLISHED_RC = schedule.release_from(
+    0, '{"isDraft":false,"isPrerelease":true,"name":"bromigOS 0.1.2-rc1"}', "", "v0.1.2-rc1")
 
 
 class Repo:
@@ -84,7 +90,12 @@ class Prepare(unittest.TestCase):
 
     def test_an_open_release_pr_lands_first(self):
         self.r.commit("a")
-        due, why = self.due(prs=[(812, "release/v0.1.2-rc1")])
+        # what gh pr list prints: a dry run's branch and an ordinary PR don't hold it back
+        prs = schedule.release_prs_from('[{"headRefName":"release-dryrun/v0.1.2-rc1","number":811},'
+                                        '{"headRefName":"agent/issue-783","number":790},'
+                                        '{"headRefName":"release/v0.1.2-rc1","number":812}]')
+        self.assertEqual(prs, [(812, "release/v0.1.2-rc1")])
+        due, why = self.due(prs=prs)
         self.assertFalse(due)
         self.assertIn("release PR #812", why)
 
@@ -221,16 +232,22 @@ class Output(unittest.TestCase):
         self.assertEqual(self.read(self.out), "due=yes\nreason=v0.1.2-rc1 has been out 3.5 days\nrc=v0.1.2-rc1\n")
         self.assertIn("A release is due", self.read(self.summary))
 
-    def test_the_command_end_to_end_without_github(self):
+    def test_an_empty_days_setting_means_three(self):
+        # the workflow passes an unset RELEASE_RC_DAYS as ""; a 2.5-day-old rc then waits for 3,
+        # and --days 7 for 7: the setting reaches the decision (neither asks GitHub)
         r = Repo()
         self.addCleanup(r.tmp.cleanup)
         r.commit("first")
-        r.tag("v0.1.1", days_ago=1)
-        # promote touches GitHub only once an rc is old enough; with none, it never does
-        code = schedule.main(["promote", "--repo", r.path, "--main", "main", "--no-ci", "--days", "",
-                              "--output", self.out, "--summary", self.summary])
-        self.assertEqual(code, 0)
-        self.assertEqual(self.read(self.out), "due=no\nreason=no release candidate\nrc=\n")
+        r.git("tag", "-a", "v0.1.2-rc1", "-m", "rc", when=int(time.time() - 2.5 * schedule.DAY))
+        for days, waits in (("", "promoted after 3"), ("7", "promoted after 7")):
+            with self.subTest(days=days):
+                if os.path.exists(self.out):
+                    os.remove(self.out)
+                code = schedule.main(["promote", "--repo", r.path, "--no-ci", "--days", days, "--output", self.out])
+                self.assertEqual(code, 0)
+                out = self.read(self.out)
+                self.assertIn("due=no\n", out)
+                self.assertIn("v0.1.2-rc1 is 2.5 days old; it is " + waits, out)
 
     def test_a_question_it_cannot_answer_fails_the_run(self):
         code = schedule.main(["promote", "--repo", os.path.join(self.tmp.name, "nowhere"), "--no-ci",
@@ -243,6 +260,43 @@ class Output(unittest.TestCase):
         self.addCleanup(r.tmp.cleanup)
         r.commit("first")
         self.assertEqual(schedule.main(["promote", "--repo", r.path, "--no-ci", "--days", "-1"]), 1)
+
+
+class GhAnswers(unittest.TestCase):
+    """What gh prints, read as the command reads it; any other shape is refused."""
+
+    def test_release_prs_keeps_only_release_branches(self):
+        self.assertEqual(schedule.release_prs_from("[]"), [])
+        self.assertEqual(schedule.release_prs_from('[{"number":5,"headRefName":"release/v0.2.0"}]'),
+                         [(5, "release/v0.2.0")])
+
+    def test_release_prs_refuses_another_shape(self):
+        for text in ('{"number":5}', '[{"number":5}]', '[{"number":"5","headRefName":"release/x"}]',
+                     '[{"number":5,"headRefName":"release/x","url":"u"}]', "not json"):
+            with self.subTest(text=text), self.assertRaises(schedule.Unknown):
+                schedule.release_prs_from(text)
+
+    def test_a_missing_release_is_none_and_other_errors_are_unknown(self):
+        self.assertIsNone(schedule.release_from(1, "", "release not found\n", "v0.1.2-rc1"))
+        with self.assertRaises(schedule.Unknown):
+            schedule.release_from(1, "", "HTTP 401: Bad credentials\n", "v0.1.2-rc1")
+
+    def test_a_release_of_another_shape_is_refused(self):
+        for text in ('{"name":"x"}', '{"name":"x","isDraft":"no","isPrerelease":true}', "[]",
+                     '{"name":"x","isDraft":false,"isPrerelease":true,"tagName":"v1"}'):
+            with self.subTest(text=text), self.assertRaises(schedule.Unknown):
+                schedule.release_from(0, text, "", "v0.1.2-rc1")
+
+    def test_withdrawn_is_read_from_the_release_name(self):
+        r = Repo()
+        self.addCleanup(r.tmp.cleanup)
+        r.commit("first")
+        r.tag("v0.1.2-rc1", days_ago=5)
+        rel = schedule.release_from(0, '{"name":"bromigOS 0.1.2-rc1 (withdrawn)","isDraft":false,"isPrerelease":true}',
+                                    "", "v0.1.2-rc1")
+        due, why, _ = schedule.promote_due(r.path, 3, NOW, lambda tag: rel, GREEN)
+        self.assertFalse(due)
+        self.assertIn("withdrawn", why)
 
 
 if __name__ == "__main__":
