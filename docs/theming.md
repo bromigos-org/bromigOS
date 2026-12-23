@@ -1553,6 +1553,17 @@ bromigos-live world rollcall               # play the login roll call
 - **The render on a bare machine.** `test_switcher_render.py` in `desktop/tests` checks
   that `render.sh` hands `bromigos` the checkout's themes and templates, and that the
   switcher's `--screenshot` gives up with a message on a compositor that never answers.
+  It also checks that a preview piece that couldn't be drawn says why. The bar, for one,
+  needs GTK 3 and PyGObject's cairo support. Debian and Ubuntu ship that support apart,
+  as `python3-gi-cairo`. Without it the preview's notes say
+  "bar: the bar failed: the bar needs PyGObject's cairo support (…)", and the bar's step
+  stops at once instead of waiting 15 seconds per theme. The panels' notes name a missing
+  Python module the same way ("No module named 'psutil'").
+  `python3 desktop/tests/e2e_switcher_render.py` runs `render.sh OUTDIR --size 1366x768`
+  on a clean copy of the checkout with the built `bromigos`. It fails unless the run ends
+  within 10 minutes with `switcher-1366x768.png`, a PNG of 1366×768, and every preview has
+  its bar and terminal. It needs weston, kitty, GTK 3 and 4 for Python, Pillow and psutil,
+  so it runs by hand. Build `bromigos` first.
 - **Checking the renders.** `tools/theme-switcher/check.py` then checks that every
   shipped theme has a preview, drawn from every piece and not blank, and different from
   the others where the theme shows. A preview drawn in the nested desktop must have been
