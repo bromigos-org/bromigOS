@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # bromigos:summary=What your ghosts (AI coding agents) are doing and asking, across every company: the Command Center (what needs you, what's running, what's coming up, what finished), the calendar of scheduled jobs, the crew, the company's tracker, their sessions from your lab's session store, one in full, one live, their requests and your answers, and the BRODEC jobs and Claude Code sessions on this computer
-# bromigos:args=[--company NAME] [--json] | status [--company NAME] [--json] | schedule [status] [--company NAME] [--json] | schedule run ID [--company NAME] [--no-wait] [--json] | schedule add [--title T --does TEXT --when W --model local|claude|gateway] [--yes] [--company NAME] [--json] | acts [status] [--company NAME] [--json] | acts stop|start --company NAME [--no-wait|--check] | yes [list] [--company NAME] [--json] | yes give|back ACTION [--for WHOM] [--yes] [--company NAME] [--json] | calendar [--day|--week|--month] [--company NAME] [--json] | crew [--company NAME] [--json] | cast [--json] | tracker [--mine|--ghost ID|--assignee NAME] [--all] [--company NAME] [--json] | pages [WORDS] [--company NAME] [--json] | page WORDS [--company NAME] [--json] | feedback REF|--schedule ID|--ghost ID up|down|none [--comment TEXT] | direct TEXT [--company NAME] | list [--company NAME] [--limit N] [--all] [--json] | show REF [--company NAME] [--json] | watch REF [--after N] [--company NAME] [--json] | local [--limit N] [--json] | requests [show Q-n] [--state S] [--company NAME] [--json] | answer Q-n --choice ID [--note TEXT] [--company NAME] [--json] | answer --recommended [--company NAME] [--yes] [--json] | inbox [--company NAME] [--json] | seen REF [--seq N] [--company NAME] | notices [--follow] [--after N] [--json] | register [--engine claude|codex] [--session UUID] [--company NAME] [--again] [--no-hook] | send REF TEXT [--from REF|--as-me] [--reply-to MSG] [--expires 1h] | ask REF TEXT | messages REF | mailbox [REF] | mailbox accept off|preview|on [REF] [--from ghost,vector,person] | mailbox release|drop MSG | edition new|list|show|preview|seal|revoke|publish
-# bromigos:examples=bromigos ghosts; bromigos ghosts status; bromigos ghosts status --company example-co; bromigos ghosts schedule; bromigos ghosts schedule run morning-brief --company example-co; bromigos ghosts schedule add --company example-co; bromigos ghosts acts; bromigos ghosts acts stop --company example-co; bromigos ghosts yes; bromigos ghosts yes give act:publish --for schedule:blog-writer --company example-co; bromigos ghosts yes back act:publish --company example-co; bromigos ghosts calendar; bromigos ghosts calendar --month --company example-co; bromigos ghosts crew; bromigos ghosts tracker; bromigos ghosts tracker --mine; bromigos ghosts tracker --ghost builder --all; bromigos ghosts pages; bromigos ghosts page money; bromigos ghosts feedback GS-12 down --comment "too long"; bromigos ghosts direct "pause the research job" --company example-co; bromigos ghosts list; bromigos ghosts show GS-12; bromigos ghosts show my-org/widgets#34; bromigos ghosts watch GS-12 --after 40; bromigos ghosts local; bromigos ghosts --company example-co --json; bromigos ghosts requests; bromigos ghosts requests show Q-41; bromigos ghosts answer Q-41 --choice house; bromigos ghosts answer --recommended --company example-co; bromigos ghosts inbox; bromigos ghosts seen GS-12; bromigos ghosts notices --follow; bromigos ghosts register; bromigos ghosts mailbox accept preview; bromigos ghosts send GS-214 "the API moved to v2"; bromigos ghosts edition new GS-214 --to owner,member
+# bromigos:args=[--company NAME] [--json] | status [--company NAME] [--json] | schedule [status] [--company NAME] [--json] | schedule run ID [--company NAME] [--no-wait] [--json] | schedule add [--title T --does TEXT --when W --model local|claude|gateway] [--yes] [--company NAME] [--json] | acts [status] [--company NAME] [--json] | acts stop|start --company NAME [--no-wait|--check] | yes [list] [--company NAME] [--json] | yes give|back ACTION [--for WHOM] [--yes] [--company NAME] [--json] | facts [list] [--company NAME] [--json] | facts allow COMPANY FACT... [--yes] [--company NAME] [--json] | facts back COMPANY [FACT...] [--company NAME] [--json] | calendar [--day|--week|--month] [--company NAME] [--json] | crew [--company NAME] [--json] | cast [--json] | tracker [--mine|--ghost ID|--assignee NAME] [--all] [--company NAME] [--json] | pages [WORDS] [--company NAME] [--json] | page WORDS [--company NAME] [--json] | feedback REF|--schedule ID|--ghost ID up|down|none [--comment TEXT] | direct TEXT [--company NAME] | list [--company NAME] [--limit N] [--all] [--json] | show REF [--company NAME] [--json] | watch REF [--after N] [--company NAME] [--json] | local [--limit N] [--json] | requests [show Q-n] [--state S] [--company NAME] [--json] | answer Q-n --choice ID [--note TEXT] [--company NAME] [--json] | answer --recommended [--company NAME] [--yes] [--json] | inbox [--company NAME] [--json] | seen REF [--seq N] [--company NAME] | notices [--follow] [--after N] [--json] | register [--engine claude|codex] [--session UUID] [--company NAME] [--again] [--no-hook] | send REF TEXT [--from REF|--as-me] [--reply-to MSG] [--expires 1h] | ask REF TEXT | messages REF | mailbox [REF] | mailbox accept off|preview|on [REF] [--from ghost,vector,person] | mailbox release|drop MSG | edition new|list|show|preview|seal|revoke|publish
+# bromigos:examples=bromigos ghosts; bromigos ghosts status; bromigos ghosts status --company example-co; bromigos ghosts schedule; bromigos ghosts schedule run morning-brief --company example-co; bromigos ghosts schedule add --company example-co; bromigos ghosts acts; bromigos ghosts acts stop --company example-co; bromigos ghosts yes; bromigos ghosts yes give act:publish --for schedule:blog-writer --company example-co; bromigos ghosts yes back act:publish --company example-co; bromigos ghosts facts; bromigos ghosts facts allow other-co engine --company example-co; bromigos ghosts facts back other-co --company example-co; bromigos ghosts calendar; bromigos ghosts calendar --month --company example-co; bromigos ghosts crew; bromigos ghosts tracker; bromigos ghosts tracker --mine; bromigos ghosts tracker --ghost builder --all; bromigos ghosts pages; bromigos ghosts page money; bromigos ghosts feedback GS-12 down --comment "too long"; bromigos ghosts direct "pause the research job" --company example-co; bromigos ghosts list; bromigos ghosts show GS-12; bromigos ghosts show my-org/widgets#34; bromigos ghosts watch GS-12 --after 40; bromigos ghosts local; bromigos ghosts --company example-co --json; bromigos ghosts requests; bromigos ghosts requests show Q-41; bromigos ghosts answer Q-41 --choice house; bromigos ghosts answer --recommended --company example-co; bromigos ghosts inbox; bromigos ghosts seen GS-12; bromigos ghosts notices --follow; bromigos ghosts register; bromigos ghosts mailbox accept preview; bromigos ghosts send GS-214 "the API moved to v2"; bromigos ghosts edition new GS-214 --to owner,member
 """bromigos-ghosts (`bromigos ghosts`): what your ghosts are doing (docs/ghosts.md).
 
 A ghost is an AI coding agent that works for you. Each piece of its work is a session, kept
@@ -101,6 +101,18 @@ read place, your own coding sessions, your notes, your mailboxes and your editio
                                       is the whole lab, and only when you say it
       --yes                           give it without asking here
       --company NAME, --json          as above
+  bromigos ghosts facts               which facts another company's lead may ask yours for, who
+                                      set that, and what was asked last (owners only)
+      --company NAME[,NAME], --json   as above
+  bromigos ghosts facts allow COMPANY FACT...
+                                      let COMPANY's lead ask for these: engine (the version you
+                                      run), fleet (whether your ghosts are on), flow (how much
+                                      they start, merge and have stuck). Numbers, times and yes
+                                      or no only, never words. Nothing is given until you say so
+      --yes                           allow it without asking here
+      --company NAME, --json          the company that answers: yours
+  bromigos ghosts facts back COMPANY [FACT...]
+                                      take these back, or all of them; it stops at once
   bromigos ghosts feedback REF up|down
                                       thumbs up or down on a result (REF: GS-12 or ses_…).
                                       Owners only. It changes nothing by itself: when feedback
@@ -315,8 +327,9 @@ def number(got, name, low, high, default):
     return n
 
 
-def dump(doc):
-    print(json.dumps(dict({"schema": G.SCHEMA}, **doc), indent=1, ensure_ascii=False))
+def dump(doc, plain=False):
+    """`plain`: every character past ASCII written as an escape, for what another company's side can put a text in."""
+    print(json.dumps(dict({"schema": G.SCHEMA}, **doc), indent=1, ensure_ascii=plain))
 
 
 def store_for(cfg):
@@ -1932,6 +1945,87 @@ def yes_give(store, slug, what, holder, standing, wanted, as_json, sure):
     return G.OK
 
 
+def cmd_facts(args):
+    """Which facts another company's lead may ask this one's for, until an owner takes it back."""
+    verb = args[0] if args and not args[0].startswith("-") else "list"
+    rest_args = args[1:] if args and not args[0].startswith("-") else args
+    if verb not in ("list", "allow", "back"):
+        raise G.Bad(f"facts takes list, allow or back, not {G.clean(verb, 30)!r}")
+    got, rest = options(rest_args, ("--json",) if verb != "allow" else ("--json", "--yes"), ("--company",))
+    if "--company" in got and (rest_args.count("--company") > 1 or not (got["--company"] or "").replace(",", " ").strip()):       # a script's empty variable is no company, least of all the default one
+        raise G.Bad("say --company once, with a company's short name")
+    cfg = G.load_config()
+    if verb == "list":
+        if rest:
+            raise G.Bad(f"facts takes no {G.clean(rest[0], 30)!r}")
+        store = store_for(cfg)
+        wanted, found, off = narrow(got.get("--company")), [], []
+        me = store.get("/v1/me", cached=False)
+        tenants = me.get("tenants") if isinstance(me, dict) else None
+        mine = {c["slug"]: c for c in (tenants if isinstance(tenants, list) else [])
+                if isinstance(c, dict) and isinstance(c.get("slug"), str) and G._SLUG.fullmatch(c["slug"]) and c.get("role") == "owner"}
+        others = [n for n in wanted or [] if n not in mine]
+        if others or not mine:
+            raise G.Denied(f"you are no owner of {', '.join(others) or 'any company here'}: only its owners see what another company may ask it.")
+        for slug, c in mine.items():
+            if wanted is None or slug in wanted:
+                try:
+                    found.append((c.get("name") or slug, slug, G.lead_facts(store, slug)))
+                except G.NotFound:
+                    off.append(slug)            # it takes no part
+        if not found:
+            raise G.Denied(f"facts between companies are not on for {', '.join(off)}: the lab has them off, or names other companies.")
+        if "--json" in got:
+            dump({"kind": "ghosts.facts", "companies": [{**{k: v for k, v in doc.items() if k != "schema"}, "company": slug} for _n, slug, doc in found], "off": off}, plain=True)
+        else:
+            print(G.render_lead_facts(found, G.now()) + "".join(f"\n\n{slug}: takes no part, or the lab has this off." for slug in off))
+        return G.OK
+    facts = list(dict.fromkeys(rest[1:]))
+    if not rest or not G._SLUG.fullmatch(rest[0]) or any(f not in G.LEAD_FACTS for f in facts) or (verb == "allow" and not facts):
+        raise G.Bad(f"facts {verb} takes a company, then " + ("one or more of " if verb == "allow" else "nothing (all of them) or some of ") + ", ".join(G.LEAD_FACTS))
+    if "--company" not in got:          # whose facts open is said, never taken from a default or a list
+        raise G.Bad(f"say which company answers: bromigos ghosts facts {verb} {' '.join(rest)} --company NAME")
+    other, store, as_json = rest[0], store_for(cfg), "--json" in got
+    slug = one_company(store, cfg, got["--company"])
+    try:
+        held = next((c for c in G.lead_facts(store, slug)["companies"] if c["company"] == other), None)
+        if held is None:
+            raise G.Bad(f"{other} is no other company that takes part. `bromigos ghosts facts --company {slug}` lists them.")
+        had = held["facts"]                 # one a newer store has and this version does not know stays as it is
+        left = had + [f for f in facts if f not in had] if verb == "allow" else [f for f in had if facts and f not in facts]
+        if verb == "allow" and left != had:
+            if not as_json:
+                print("\n".join(G.wrap(f"{other}'s lead may ask {slug}'s for this, up to 20 times a day, until you take it back:", "")))
+                for f in left:
+                    print("\n".join(G.wrap(G.LEAD_FACTS.get(f, "a fact this version doesn't know; allowed before") + ("" if f in had else " (new)"), "    ", first=f"  {f:<7} ")))
+                print("\n".join(G.wrap(f"What it gets is shown to {other}'s owners. You see its newest questions in `bromigos ghosts facts`.", "")))
+            if "--yes" not in got:
+                if not interactive() or as_json:
+                    raise G.Bad("say --yes to allow it without being asked here")
+                if ask("Allow this? [y/N] ").strip().lower() not in ("y", "yes"):
+                    print("Nothing changed.")
+                    return G.OK
+        if left != had:
+            try:
+                G.lead_facts_set(store, slug, other, left, had)
+            except G.Conflict as e:
+                raise G.Conflict(f"another owner of {slug} changed what {other} may ask just now, so nothing was changed. "
+                                 f"Look at it and say it again: bromigos ghosts facts --company {slug}", e.status, e.body)
+    except G.Denied as e:
+        if e.status == 403 and e.reason == "scope_missing":
+            raise scope_words(e, "ghosts:answer", "say what another company may ask")
+        if e.status == 403:
+            raise G.Denied(f"only an owner of {slug}, signed in as themselves, says what another company may ask.")
+        raise
+    if as_json:
+        dump({"kind": "ghosts.facts_switch", "company": slug, "to": other, "facts": left, "changed": left != had})
+    else:
+        print(("" if left != had else "Nothing changed: ") + (f"{other}'s lead may ask {slug}'s for: {G.facts_named(left)}." if left else f"{other}'s lead may ask {slug}'s for nothing."))
+        if verb == "allow" and left != had:
+            print(f"Take it back any time:\n  bromigos ghosts facts back {' '.join([other, *(f for f in left if f not in had)])} --company {slug}")
+    return G.OK
+
+
 def cmd_direct(args):
     got, rest = options(args, ("--json",), ("--company",))
     text = message_text(rest) if rest else ""
@@ -1963,7 +2057,7 @@ VERBS = {"list": cmd_list, "show": cmd_show, "watch": cmd_watch, "local": cmd_lo
          "register": cmd_register, "hook": cmd_hook, "send": cmd_send, "ask": cmd_ask, "messages": cmd_messages,
          "mailbox": cmd_mailbox, "edition": cmd_edition, "command": cmd_command, "calendar": cmd_calendar,
          "crew": cmd_crew, "cast": cmd_cast, "tracker": cmd_tracker, "status": cmd_status, "feedback": cmd_feedback, "direct": cmd_direct}
-VERBS.update(schedule=cmd_schedule, acts=cmd_acts, yes=cmd_yes, pages=cmd_pages, page=cmd_page)
+VERBS.update(schedule=cmd_schedule, acts=cmd_acts, yes=cmd_yes, facts=cmd_facts, pages=cmd_pages, page=cmd_page)
 
 
 def main(argv):
