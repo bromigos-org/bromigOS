@@ -298,7 +298,7 @@ and nothing is written.
 | `waybar-markup.jsonc.tpl` | Colours in waybar's Pango markup | waybar's `config`, by `"include"` |
 | `startpage.css.tpl` | The start page's colours | the start page's `index.html` |
 | `btop.theme.tpl` | A btop theme | `~/.config/btop/themes/bromigos.theme` |
-| `lazygit.yml.tpl` | lazygit's `gui.theme` colours | `~/.config/lazygit/bromigos.yml`, a link the `apps` hook makes; `LG_CONFIG_FILE` lists it after `config.yml` |
+| `lazygit.yml.tpl` | lazygit's `gui.theme` colours | `~/.config/lazygit/bromigos.yml`, a link the `apps` hook makes; `LG_CONFIG_FILE`, set by `bromigos.zsh`, lists it after `config.yml` |
 | `tmux.conf.tpl` | tmux's status, pane and message colours | `tmux.conf`, by `source-file` |
 | `nvim.lua.tpl` | A Neovim colour scheme | `bromigos-apps`' `colors/bromigos.lua` |
 | `chromium.theme.tpl` | The browser frame colour, as `r,g,b` | the `apps` hook |
@@ -495,12 +495,28 @@ such as `style = "bold primary"`. Pick starship as your prompt with
 `bromigos shell prompt starship`.
 
 lazygit has no include, so it reads the theme through `LG_CONFIG_FILE`, a list of config
-files where a later file wins key by key. Put this in your shell's startup file:
+files where a later file wins key by key. bromigOS's zsh defaults (`zsh/bromigos.zsh`) set it
+for you, when it isn't set yet:
 
 ```sh
-# lazygit: your config.yml, then the theme's colours
 export LG_CONFIG_FILE="$HOME/.config/lazygit/config.yml,$HOME/.config/lazygit/bromigos.yml"
 ```
+
+They follow `XDG_CONFIG_HOME` when it's set, as the hook does. If you set `LG_CONFIG_FILE`
+yourself before the `source` line, even to an empty value, your value is kept as it is.
+They don't set the variable in these cases:
+
+- Either file is missing. lazygit won't start when a file in the list is missing.
+- The config folder's path has a comma in it. lazygit splits the list at every comma.
+- `CONFIG_DIR` is set, or a `jesseduffield/lazygit/config.yml` exists in
+  `~/.config` or a folder of `XDG_CONFIG_DIRS` (`/etc/xdg` when that's unset). lazygit
+  reads its `config.yml` from there instead, so the list would swap your config out.
+
+The theme's colours win over colours in your `config.yml`. To keep yours, put
+`unset LG_CONFIG_FILE` after the line that sources `bromigos.zsh`. In another shell, add
+the line above to its startup file yourself, or source
+`/usr/share/bromigos/default/zsh/lazygit.sh`. `bromigos.zsh` loads its lazygit setting from
+that file, which is plain POSIX sh, so bash and sh can load it too.
 
 The `apps` hook links `~/.config/lazygit/bromigos.yml` to `current/lazygit.yml`, when
 lazygit is installed and nothing is at that path yet. The file holds only `gui.theme`, so
