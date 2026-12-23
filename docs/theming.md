@@ -512,7 +512,9 @@ unset in these cases:
 
 The theme's colours win over colours in your `config.yml`. To keep yours, put
 `unset LG_CONFIG_FILE` after the line that sources `bromigos.zsh`. In another shell, add
-the line above to its startup file yourself.
+the line above to its startup file yourself, or source
+`/usr/share/bromigos/default/zsh/lazygit.sh`. `bromigos.zsh` loads its lazygit setting from
+that file, which is plain POSIX sh, so bash and sh can load it too.
 
 The `apps` hook links `~/.config/lazygit/bromigos.yml` to `current/lazygit.yml`, when
 lazygit is installed and nothing is at that path yet. The file holds only `gui.theme`, so

@@ -51,20 +51,8 @@ if [[ -o interactive && -t 1 && -z $NVIM && $BROMIGOS_BANNER != off ]]; then
   fi
 fi
 
-# lazygit has no include: it reads the world's colours (bromigos.yml, the apps hook's link)
-# only when LG_CONFIG_FILE lists them after your config.yml, and a later file wins key by
-# key. A value you set yourself (even empty) is kept. lazygit won't start when a listed
-# file is missing, so list them only when both exist, and only when ~/.config/lazygit is
-# where lazygit reads config.yml anyway (no CONFIG_DIR, no older jesseduffield folder).
-# To keep your own colours, put `unset LG_CONFIG_FILE` after the line that sources this.
-() {
-  (( ${+LG_CONFIG_FILE} )) && return
-  [[ -n ${CONFIG_DIR-} ]] && return
-  local cfg=${XDG_CONFIG_HOME:-$HOME/.config}
-  [[ -e $cfg/jesseduffield/lazygit/config.yml ]] && return
-  [[ -f $cfg/lazygit/config.yml && -f $cfg/lazygit/bromigos.yml ]] || return
-  export LG_CONFIG_FILE=$cfg/lazygit/config.yml,$cfg/lazygit/bromigos.yml
-}
+# lazygit: the world's colours through LG_CONFIG_FILE, unless you set it (lazygit.sh says how).
+[[ -r ${${(%):-%x}:A:h}/lazygit.sh ]] && source ${${(%):-%x}:A:h}/lazygit.sh
 
 # Frecent folders: `z <part>` jumps, `zi` picks with fzf. Its database also feeds the
 # WORKBENCH desktop panel (bromigos-widgets), so the folders you actually use show up there.

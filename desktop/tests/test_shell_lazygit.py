@@ -1,4 +1,4 @@
-"""bromigos.zsh points lazygit at the world's colours, in a temporary HOME.
+"""bromigos.zsh (through lazygit.sh) points lazygit at the world's colours, in a temporary HOME.
 
 lazygit has no include, so it reads the theme's bromigos.yml only through LG_CONFIG_FILE,
 a comma-separated list of files where a later file wins key by key. Every file in that
@@ -9,12 +9,15 @@ of jesseduffield/lazygit/config.yml and lazygit/config.yml under the XDG config 
 else ${XDG_CONFIG_HOME:-~/.config}/lazygit/config.yml (`findConfigFile`).
 """
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 ZSH = ROOT / 'desktop/zsh/bromigos.zsh'
+HELPER = ROOT / 'desktop/zsh/lazygit.sh'
+PATH = '/usr/bin:/bin'
 
 
 class LazygitTheme(unittest.TestCase):
@@ -25,7 +28,7 @@ class LazygitTheme(unittest.TestCase):
         # no XDG_CONFIG_HOME: lazygit and the apps hook both use ~/.config then
         self.env = dict(HOME=str(self.home), ZDOTDIR=str(self.home),
                         TERM='dumb', BROMIGOS_BANNER='off',
-                        BROMIGOS_SESSION_REFRESH='off', PATH='/usr/bin:/bin')
+                        BROMIGOS_SESSION_REFRESH='off', PATH=PATH)
 
     def bundle(self, config_home=None):
         """What bromigos-apps leaves: `bromigos apps setup`'s config.yml and the
@@ -39,27 +42,50 @@ class LazygitTheme(unittest.TestCase):
         (lg / 'bromigos.yml').symlink_to(theme / 'lazygit.yml')
         return lg
 
+    def shells(self):
+        """Each shell that loads the lazygit lines here, and the file it sources.
+
+        zsh sources bromigos.zsh, the file people source, which sources lazygit.sh
+        beside it; CI's desktop job installs zsh, so CI runs this way. lazygit.sh is
+        plain POSIX sh, so sh and bash source it directly, on any machine.
+        """
+        found = [(sh, HELPER) for sh in ('sh', 'bash') if shutil.which(sh, path=PATH)]
+        if shutil.which('zsh', path=PATH):
+            found.append(('zsh', ZSH))
+        self.assertTrue(found, 'no shell to test with')
+        return found
+
+    def run_shell(self, shell, path, code):
+        argv = [shell, '-f', '-i'] if shell == 'zsh' else [shell]
+        result = subprocess.run([*argv, '-c', code, shell, str(path)],
+                                env=self.env, capture_output=True, text=True, cwd=self.home,
+                                timeout=10)
+        self.assertEqual(result.returncode, 0, f'{shell}: {result.stderr}')
+        return result.stdout
+
+    def each_shell(self, code, prefix):
+        """The line starting with prefix that code prints, the same in every shell."""
+        said = {}
+        for shell, path in self.shells():
+            out = self.run_shell(shell, path, code)
+            line = [l for l in out.splitlines() if l.startswith(prefix)]
+            self.assertEqual(len(line), 1, f'{shell}: {out}')
+            said[shell] = line[0]
+        self.assertEqual(len(set(said.values())), 1, said)
+        return next(iter(said.values()))
+
     def lg_config_file(self, before=''):
-        """LG_CONFIG_FILE as a child process of an interactive shell sees it."""
-        code = before + '''source "$1"
+        """LG_CONFIG_FILE as a child process of the shell that sourced the file sees it."""
+        code = before + '''. "$1"
 /bin/sh -c 'if [ "${LG_CONFIG_FILE+set}" = set ]; then printf "LG:%s\\n" "$LG_CONFIG_FILE"; else echo LG-UNSET; fi'
 '''
-        result = subprocess.run(['zsh', '-f', '-i', '-c', code, 'zsh', str(ZSH)],
-                                env=self.env, capture_output=True, text=True, cwd=self.home,
-                                timeout=10)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        line = [l for l in result.stdout.splitlines() if l.startswith(('LG:', 'LG-UNSET'))]
-        self.assertEqual(len(line), 1, result.stdout)
-        return None if line[0] == 'LG-UNSET' else line[0][3:]
+        line = self.each_shell(code, ('LG:', 'LG-UNSET'))
+        return None if line == 'LG-UNSET' else line[3:]
 
     def in_shell(self, before=''):
-        """LG_CONFIG_FILE and its zsh type in the shell that sourced bromigos.zsh."""
-        code = before + 'source "$1"; print -r -- "IN:${LG_CONFIG_FILE-unset}|${(t)LG_CONFIG_FILE}"'
-        result = subprocess.run(['zsh', '-f', '-i', '-c', code, 'zsh', str(ZSH)],
-                                env=self.env, capture_output=True, text=True, cwd=self.home,
-                                timeout=10)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        return [l for l in result.stdout.splitlines() if l.startswith('IN:')][0][3:]
+        """LG_CONFIG_FILE in the shell that sourced the file itself."""
+        code = before + '. "$1"; printf "IN:%s\\n" "${LG_CONFIG_FILE-unset}"'
+        return self.each_shell(code, 'IN:')[3:]
 
     def test_unset_lists_config_then_theme(self):
         self.bundle()
@@ -77,13 +103,13 @@ class LazygitTheme(unittest.TestCase):
         # still not exported
         self.env.pop('LG_CONFIG_FILE')
         before = 'LG_CONFIG_FILE=/mine.yml; '
-        self.assertEqual(self.in_shell(before), '/mine.yml|scalar')
+        self.assertEqual(self.in_shell(before), '/mine.yml')
         self.assertIsNone(self.lg_config_file(before))
 
     def test_sourcing_again_keeps_one_value(self):
         self.bundle()
         once = self.lg_config_file()
-        self.assertEqual(self.lg_config_file('source "$1"; '), once)
+        self.assertEqual(self.lg_config_file('. "$1"; '), once)
 
     def test_missing_file_leaves_it_unset_so_lazygit_still_starts(self):
         lg = self.bundle()
