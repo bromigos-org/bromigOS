@@ -120,6 +120,10 @@ TRACKER = {"schema": 1, "items": [
                   "age_minutes": 4, "age": "4 minutes", "stale": False}]}
 CHANNEL = {"schema": 1, "items": [{"id": "dir_1", "kind": "message", "author": {"kind": "person", "name": "Coordinator"}, "text": "Status?",
                                    "state": "answered", "answers": [{"author": {"kind": "vector"}, "text": "On it"}]}]}
+ROUNDS = {"schema": 1, "company": COMPANY, "mode": "watch", "off_by_an_owner": False, "next": None, "asks": [], "record": [
+    {"n": 3, "at": "2026-12-08T17:00:00Z", "kind": "round", "line": "2 things stand still.", "ref": None, "title": None, "link": None, "ask": None, "model": None,
+     "mode": "watch", "lines": [{"n": 2, "at": "2026-12-08T17:00:00Z", "kind": "saw", "line": "I would ask the Lead to get PROJ-5 moving.", "ref": "PROJ-5",
+                                 "title": "The importer", "link": None, "ask": None, "model": None, "mode": "watch"}]}]}
 PAGES = {"schema": 1, "company": COMPANY, "pages": [{"page_id": "pg_abcd1234", "title": "How work flows", "pinned": True, "version": 3}]}
 PAGE = {"schema": 1, "page": {"page_id": "pg_abcd1234", "title": "How work flows"}, "version": 3, "declaration": {"widgets": []}, "versions": []}
 TRANSCRIPT = {"schema": 1, "lines": [{"n": 1, "role": "assistant", "text": "Reading the ticket."}], "next": 1}
@@ -290,6 +294,8 @@ class StoreHandler(BaseHTTPRequestHandler):
                 return self.send_json(200, dict({"schema": 1}, **found)) if found else self.send_json(404, {"schema": 1, "error": {"code": "not_found"}})
             if rest == ["directions"]:
                 return self.send_json(200, CHANNEL)
+            if rest == ["vector"]:
+                return self.send_json(200, ROUNDS)
             if rest == ["pages"]:
                 return self.send_json(200, PAGES)
             if rest == ["schedules", "shift-doctor"]:

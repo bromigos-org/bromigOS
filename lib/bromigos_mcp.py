@@ -39,6 +39,7 @@ Tools that read, and what each reads:
     usage         GET /v1/stats                               each model account's plan state, and which model
                                                               wrote the jobs' runs
     doctor        GET /v1/t/{c}/sessions (kind schedule)      the shift doctor's latest reports
+    rounds        GET /v1/t/{c}/vector                        what VECTOR did on its own rounds, and why
     builders      GET /v1/t/{c}/builders                      the company's builder sessions: card, state, pull
                                                               request (docs/builders.md)
     route_ask     GET /v1/stats, GET /v1/command (for a fleet   where one of the owner's asks is worked (fleet, a
@@ -285,6 +286,13 @@ TOOLS = {
     "doctor": ("The shift doctor", "The shift doctor's session in a company: its latest reports (findings that are new, "
                "changed or cleared, and what it did), newest last.",
                _obj(["company"], company=SLUG, events={"type": "integer", "minimum": 1, "maximum": 200}), READ),
+    "rounds": ("What VECTOR did", "VECTOR's own record of its rounds in a company, newest first: what stood still, what it asked "
+               "for and why, what moved afterwards and what did not. This is what answers \"what did you do today?\". `mode` "
+               "says whether it asks (`on`), only writes down what it would ask (`watch`) or rests (`off`). `folded` on a "
+               "round's summary counts the things it looked at one by one (`cut`: there were more); `things: true` gives them. `before` (the answer's "
+               "`next`) reads further back.",
+               _obj(["company"], company=SLUG, things={"type": "boolean"},
+                    before={"type": "integer", "minimum": 1, "maximum": 2 ** 53}), READ),
     "meetings": ("A company's calls", "A company's calls between two local dates (at most 14 days apart; `until` defaults to "
                  "today), oldest first, from its Google Meet through the company's own Google connection: each call's title, "
                  "start and end, `joined` (the names Meet shows for who joined, never an address; a phone line is counted in "
@@ -467,7 +475,7 @@ KINDS = ("tools", "tickets", "sessions", "pages")
 # (docs/coordinator-mcp.md, "VECTOR's reads in the lab"). Listed flat, each callable by its name, and
 # nothing else is: no write, no `act`, and not a company's calls or Drive documents.
 READS = ("flow", "search", "seat", "runs", "run", "tickets", "channel", "needs_you", "request", "sessions", "session",
-         "notes", "pages", "page", "usage", "doctor", "builders")
+         "notes", "pages", "page", "usage", "doctor", "rounds", "builders")
 
 
 # What only VECTOR's seat may do in the store (`/seat/read`, `/seat/tracker`): never served over a person's
@@ -566,6 +574,8 @@ OUTPUTS = {
     "page": _out(["company", "page_id"], company=_S, page_id=_S),
     "usage": _out(["accounts", "gateway"], accounts=_O, jobs_wrote=_ON, gateway=_O),
     "doctor": _out(["company", "session", "reports"], company=_S, session=_ON, reports=_rows(seq=_I, type=_S)),
+    "rounds": _out(["company", "mode", "record"], company=_S, mode=_S, off_by_an_owner=_B, next=_IN, say=_S,
+                   record=_rows(at=_SN, kind=_S, line=_S, ref=_SN, title=_SN, model=_SN, mode=_SN, folded=_I, cut=_B)),
     "meetings": _out(["company", "calls", "by"], company=_S, since=_S, until=_SN, more=_B, by=_S,
                      calls=_rows(record=_S, date=_S, title=_SN, started_at=_S, ended_at=_SN, joined={"type": ["array", "null"]},
                                  notes=_B, transcript=_B, customer_data=_B)),
@@ -1370,6 +1380,25 @@ class Tools:
                     "say": "the shift doctor has no session in this company yet (it opens on its first report)"}
         found = self.t_session(slug, rows[0]["session_id"], events=events)
         return {"company": slug, "session": {k: v for k, v in found.items() if k != "events"}, "reports": found["events"]}
+
+    def t_rounds(self, company, things=False, before=None):
+        slug = _slug(company)
+        try:
+            doc = self._get(f"/v1/t/{G.q(slug)}/vector", {"before": before})
+        except G.Problem as e:
+            if getattr(e, "status", None) != 404:
+                raise
+            return {"company": slug, "mode": "unknown", "record": [],
+                    "say": "nothing to read here: this company's session store keeps no record of VECTOR's rounds yet, or this seat is no member of the company"}
+
+        def said(row):
+            return {k: row.get(k) for k in ("at", "kind", "line", "ref", "title", "model", "mode")}
+
+        record = []
+        for row in [r for r in doc.get("record") or [] if isinstance(r, dict)]:
+            under = [r for r in row.get("lines") or [] if isinstance(r, dict)]
+            record.append({**said(row), **({"folded": len(under)} if under else {}), **({"cut": True} if row.get("lines_cut") else {}), **({"things": [said(r) for r in under]} if under and things else {})})
+        return {"company": slug, "mode": doc.get("mode") or "off", "off_by_an_owner": bool(doc.get("off_by_an_owner")), "record": record, "next": doc.get("next")}
 
     # ------------------------------------------------------------------ writes
 
