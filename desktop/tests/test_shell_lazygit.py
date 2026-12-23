@@ -143,5 +143,27 @@ class LazygitTheme(unittest.TestCase):
         self.assertIsNone(self.lg_config_file())
 
 
+class SourcedFromBromigosZsh(unittest.TestCase):
+    """Without zsh the tests above source lazygit.sh directly, so these show, on any
+    machine, that bromigos.zsh is what loads it and that the package ships it beside it."""
+
+    def test_bromigos_zsh_sources_the_helper_beside_itself(self):
+        # %x is the file being sourced; :A:h its real folder, so a link to bromigos.zsh
+        # (as in a user's ~/.zshrc) still finds lazygit.sh in /usr/share/bromigos/default/zsh
+        here = '${${(%):-%x}:A:h}/lazygit.sh'
+        lines = [l.strip() for l in ZSH.read_text().splitlines()
+                 if 'lazygit.sh' in l and not l.lstrip().startswith('#')]
+        self.assertEqual(lines, [f'[[ -r {here} ]] && source {here}'])
+
+    def test_package_installs_the_whole_zsh_folder(self):
+        pkgbuild = (ROOT / 'packaging/bromigos-desktop/PKGBUILD').read_text()
+        package = pkgbuild[pkgbuild.index('package() {'):]
+        # the defaults loop: every file under desktop/zsh goes to share/zsh, lazygit.sh too
+        self.assertIn('install -Dm0644 "$f" "$share/$f"', package)
+        finds = [l for l in package.splitlines() if '-type f -print0' in l]
+        self.assertEqual(len(finds), 1, finds)
+        self.assertIn(' zsh ', finds[0])
+
+
 if __name__ == '__main__':
     unittest.main()
