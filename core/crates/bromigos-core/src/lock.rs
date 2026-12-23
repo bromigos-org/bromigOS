@@ -332,7 +332,8 @@ mod tests {
     ///
     /// The fork storm runs in a test process of its own (this binary, running only
     /// `fake_lockers_survive_a_fork_storm`): in this one it would widen the same window
-    /// for every other test that writes a script and runs it.
+    /// for every other test that writes a script and runs it. `STORM` tells it that it is
+    /// in that process, so `--include-ignored` doesn't run the storm in this one.
     #[test]
     fn a_fake_locker_runs_while_other_threads_fork() {
         let out = Command::new(std::env::current_exe().unwrap())
@@ -341,7 +342,9 @@ mod tests {
                 "--exact",
                 "--ignored",
                 "--test-threads=1",
+                "--nocapture",
             ])
+            .env(STORM, "1")
             .output()
             .unwrap();
         let text = format!(
@@ -351,10 +354,13 @@ mod tests {
         );
         assert!(out.status.success(), "{text}");
         assert!(
-            text.contains("1 passed"),
+            text.contains("1 passed") && text.contains("fork storm ran:"),
             "the fork storm didn't run: {text}"
         );
     }
+
+    /// Set only in the child process `a_fake_locker_runs_while_other_threads_fork` starts.
+    const STORM: &str = "BROMIGOS_LOCK_FORK_STORM";
 
     #[test]
     #[ignore = "run in a process of its own by a_fake_locker_runs_while_other_threads_fork"]
@@ -362,15 +368,28 @@ mod tests {
         use std::sync::Arc;
         use std::sync::atomic::{AtomicBool, Ordering};
         const ROUNDS: usize = 200;
+        if std::env::var_os(STORM).is_none() {
+            eprintln!(
+                "fork storm skipped here: a_fake_locker_runs_while_other_threads_fork runs it in a process of its own"
+            );
+            return;
+        }
         let d = tempfile::tempdir().unwrap();
         let stop = Arc::new(AtomicBool::new(false));
+        // Each forker counts the processes it started; one that can't start a process
+        // stops and says why, so the storm can't quietly be no storm.
         let forkers: Vec<_> = (0..8)
             .map(|_| {
                 let stop = Arc::clone(&stop);
-                std::thread::spawn(move || {
+                std::thread::spawn(move || -> Result<usize, String> {
+                    let mut forks = 0;
                     while !stop.load(Ordering::Relaxed) {
-                        let _ = Command::new("true").status();
+                        match Command::new("true").status() {
+                            Ok(st) if st.success() => forks += 1,
+                            other => return Err(format!("starting true: {other:?}")),
+                        }
                     }
+                    Ok(forks)
                 })
             })
             .collect();
@@ -384,10 +403,17 @@ mod tests {
             }
         }
         stop.store(true, Ordering::Relaxed);
-        for f in forkers {
-            f.join().unwrap();
-        }
+        let forks: Vec<Result<usize, String>> =
+            forkers.into_iter().map(|f| f.join().unwrap()).collect();
+        assert!(
+            forks.iter().all(|f| matches!(f, Ok(n) if *n > 0)),
+            "a forker didn't keep forking: {forks:?}"
+        );
         assert!(lost.is_empty(), "fake lockers that didn't run: {lost:?}");
         assert_eq!(runs(d.path()).len(), ROUNDS);
+        let total: usize = forks.iter().flatten().sum();
+        println!(
+            "fork storm ran: {ROUNDS} fake lockers while other threads started {total} processes"
+        );
     }
 }
