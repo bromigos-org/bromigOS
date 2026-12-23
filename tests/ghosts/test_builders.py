@@ -309,8 +309,11 @@ class Base(unittest.TestCase):
         (self.root / "run" / "ghost-shift").mkdir(parents=True)
         self.ghost = FakeGhost(str(self.root / "run" / "ghost-shift" / "control.sock"))
         self.addCleanup(self.ghost.close)
-        stand_in = self.root / "ghost.sh"       # what the host starts: it only stays, the stand-in socket answers
-        stand_in.write_text("#!/bin/sh\necho \"$@\" > \"$0.args\"\nenv > \"$0.env\"\nexec sleep 60\n")
+        # What the host starts: it only stays, the stand-in socket answers. It starts no process of its own: one that ends
+        # while a test's clean-up looks at it (`env` was one) is no longer this test's child, and the guard above stops it.
+        stand_in = self.root / "ghost.sh"
+        stand_in.write_text("#!/bin/sh\necho \"$@\" > \"$0.args\"\n"
+                            "printf 'GHOST_MIRROR=%s\\nVAULT_CONFIG_PATH=%s\\n' \"$GHOST_MIRROR\" \"$VAULT_CONFIG_PATH\" > \"$0.env\"\nexec sleep 60\n")
         stand_in.chmod(0o755)
         self.cfg["ghost"] = str(stand_in)
         self.procs = []
