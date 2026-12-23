@@ -508,9 +508,10 @@ They don't set the variable in these cases:
 
 - Either file is missing. lazygit won't start when a file in the list is missing.
 - The config folder's path has a comma in it. lazygit splits the list at every comma.
-- `CONFIG_DIR` is set, or a `jesseduffield/lazygit/config.yml` exists in
-  `~/.config` or a folder of `XDG_CONFIG_DIRS` (`/etc/xdg` when that's unset). lazygit
-  reads its `config.yml` from there instead, so the list would swap your config out.
+- `CONFIG_DIR` is set, or a `jesseduffield/lazygit/config.yml` exists in `XDG_CONFIG_HOME`
+  (`~/.config` when that's unset) or in a folder of `XDG_CONFIG_DIRS` (`/etc/xdg` when
+  that's unset). lazygit reads its `config.yml` from there instead, so the list would swap
+  your config out.
 
 The theme's colours win over colours in your `config.yml`. To keep yours, put
 `unset LG_CONFIG_FILE` after the line that sources `bromigos.zsh`. In another shell, add

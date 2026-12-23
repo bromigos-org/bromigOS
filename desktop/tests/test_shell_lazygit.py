@@ -179,6 +179,42 @@ class LazygitTheme(unittest.TestCase):
                          f'{self.home}/.config/lazygit/config.yml,'
                          f'{self.home}/.config/lazygit/bromigos.yml')
 
+    def test_a_config_home_with_a_colon_is_one_folder(self):
+        # XDG_CONFIG_HOME is one path (adrg/xdg reads it whole); only XDG_CONFIG_DIRS is a
+        # colon list. A colon in it is fine for LG_CONFIG_FILE, which splits at commas.
+        config_home = self.home / 'cfg:old'
+        self.bundle(config_home)
+        self.env['XDG_CONFIG_HOME'] = str(config_home)
+        self.env['XDG_CONFIG_DIRS'] = str(self.home / 'sys')
+        self.assertEqual(self.lg_config_file(),
+                         f'{config_home}/lazygit/config.yml,{config_home}/lazygit/bromigos.yml')
+        # a legacy config in that one folder is where lazygit reads config.yml from
+        legacy = config_home / 'jesseduffield/lazygit'
+        legacy.mkdir(parents=True)
+        (legacy / 'config.yml').write_text('gui:\n  showIcons: true\n')
+        self.assertIsNone(self.lg_config_file())
+        # and from HOME when XDG_CONFIG_HOME is unset
+        self.env.pop('XDG_CONFIG_HOME')
+        home = self.home / 'me:too'
+        lg = self.bundle(home / '.config')
+        self.env['HOME'] = str(home)
+        self.assertEqual(self.lg_config_file(),
+                         f'{lg}/config.yml,{lg}/bromigos.yml')
+        legacy = home / '.config/jesseduffield/lazygit'
+        legacy.mkdir(parents=True)
+        (legacy / 'config.yml').write_text('gui:\n  showIcons: true\n')
+        self.assertIsNone(self.lg_config_file())
+        # the pieces of the path either side of the colon are not config folders: a
+        # legacy config in `cfg` is not where lazygit reads from, so the colours stay
+        config_home = self.home / 'cfg:new'
+        lg = self.bundle(config_home)
+        self.env['XDG_CONFIG_HOME'] = str(config_home)
+        decoy = self.home / 'cfg/jesseduffield/lazygit'
+        decoy.mkdir(parents=True)
+        (decoy / 'config.yml').write_text('gui:\n  showIcons: true\n')
+        self.assertEqual(self.lg_config_file(), f'{lg}/config.yml,{lg}/bromigos.yml')
+
+
 class SourcedFromBromigosZsh(LazygitTheme):
     """Every test above again, on what bromigos-desktop's own package() installs: zsh
     sources the installed bromigos.zsh through a link from another folder (so it must find
