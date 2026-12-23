@@ -321,7 +321,20 @@ bromigos connect google setup --company example-co --account admin@example.com -
 ```
 
 Here admin@example.com makes the project and the clients, then Google's page opens for the
-account named `sam` (sign in as it there), with its mailbox because of `--mail`.
+account named `sam` (sign in as it there), with its mailbox because of `--mail`. Every agent of
+the company may use `sam`, as for any account you connect with `--connection`.
+
+**An account just for meetings.** If you're setting up an account only so VECTOR can join your
+calls and read their notes, add `--use meeting`. That account is then the meeting agent's
+alone from its first sign-in, and no other agent of the company ever gets it:
+
+```
+bromigos connect google setup --company example-co --account admin@example.com --connection sam --use meeting
+```
+
+`--use` goes with `--connection`; without it the account is for every agent (`--use all`).
+Later, `bromigos connect google --company example-co --connection sam --change-use all` or
+`--change-use meeting` changes who may use it, with no new sign-in.
 
 Add `--mail` to turn on the Gmail API too, for a sign-in with `--mail`. `--project ID` uses
 another project id than `example-co-agents`. `--from DIR` looks for the files in another

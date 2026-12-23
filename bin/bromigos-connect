@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # bromigos:summary=What each of your companies has connected for its agents (Google Workspace, mail, the tracker, GitHub, the model accounts, its own tools, budgets and switches, social accounts) and how each stands, from your lab's session store
-# bromigos:args=[--company NAME] [--json] | github --company NAME [--events|--lab-pins|--schedule|--merge-queue] [--check] [--no-browser] | google --company NAME [--connection NAME [--use all|meeting] [--yes]] [--customer-data none|IDS] [--mail [--customer-mail none|LIST]] [--ask-again] [--no-browser] | google --company NAME --connection NAME --remove | google --company NAME --connection NAME --change-use all|meeting | google --clients FILE... --company NAME | google setup --company NAME [--account ADDRESS] [--project ID] [--mail] [--connection NAME] [--from DIR] [--check] [--yes] [--no-browser] | admin --company NAME [--name CONNECTION] [--no-wait] | token --company NAME --name CONNECTION [--project ID] [--no-wait] | token --company NAME --name notify_slack|notify_discord --test | gcloud --company NAME [--project ID] [--lab-repo DIR] [--check] [--yes] [--show] [--adopt NAME] [--jwks FILE] [--no-pr] | site --company NAME --site SITE --account ADDRESS [--check] | site --company NAME --site SITE --remove | claude [--label NAME] | claude --rotate N [--label NAME] | claude --number N --label NAME
-# bromigos:examples=bromigos connect; bromigos connect --company example-co; bromigos connect --json; bromigos connect github --company example-co; bromigos connect github --company example-co --check; bromigos connect github --company example-co --events; bromigos connect github --company example-co --lab-pins; bromigos connect github --company example-co --schedule; bromigos connect github --company example-co --merge-queue; bromigos connect google --company example-co --customer-data none; bromigos connect google --company example-co --customer-data none --mail --customer-mail none; bromigos connect google --company example-co --connection sam --use meeting; bromigos connect google --clients ~/Downloads/client_secret_web.json ~/Downloads/client_secret_desktop.json --company example-co; bromigos connect google setup --company example-co --account you@example.com; bromigos connect google setup --company example-co --account admin@example.com --mail --connection sam; bromigos connect google setup --company personal --account you@gmail.com --mail; bromigos connect admin --company example-co --name funnel; bromigos connect token --company example-co --name studio --project drafts; bromigos connect token --company example-co --name notify_slack; bromigos connect token --company example-co --name notify_slack --test; bromigos connect gcloud --company example-co; bromigos connect gcloud --company example-co --check; bromigos connect gcloud --company example-co --show; bromigos connect site --company example-co --site forum --account agent@example.com; bromigos connect site --company example-co --site forum --account agent@example.com --check; bromigos connect site --company example-co --site forum --remove; bromigos connect claude --label personal; bromigos connect claude --rotate 2; bromigos connect claude --number 1 --label personal
+# bromigos:args=[--company NAME] [--json] | github --company NAME [--events|--lab-pins|--schedule|--merge-queue] [--check] [--no-browser] | google --company NAME [--connection NAME [--use all|meeting] [--yes]] [--customer-data none|IDS] [--mail [--customer-mail none|LIST]] [--ask-again] [--no-browser] | google --company NAME --connection NAME --remove | google --company NAME --connection NAME --change-use all|meeting | google --clients FILE... --company NAME | google setup --company NAME [--account ADDRESS] [--project ID] [--mail] [--connection NAME [--use all|meeting]] [--from DIR] [--check] [--yes] [--no-browser] | admin --company NAME [--name CONNECTION] [--no-wait] | token --company NAME --name CONNECTION [--project ID] [--no-wait] | token --company NAME --name notify_slack|notify_discord --test | gcloud --company NAME [--project ID] [--lab-repo DIR] [--check] [--yes] [--show] [--adopt NAME] [--jwks FILE] [--no-pr] | site --company NAME --site SITE --account ADDRESS [--check] | site --company NAME --site SITE --remove | claude [--label NAME] | claude --rotate N [--label NAME] | claude --number N --label NAME
+# bromigos:examples=bromigos connect; bromigos connect --company example-co; bromigos connect --json; bromigos connect github --company example-co; bromigos connect github --company example-co --check; bromigos connect github --company example-co --events; bromigos connect github --company example-co --lab-pins; bromigos connect github --company example-co --schedule; bromigos connect github --company example-co --merge-queue; bromigos connect google --company example-co --customer-data none; bromigos connect google --company example-co --customer-data none --mail --customer-mail none; bromigos connect google --company example-co --connection sam --use meeting; bromigos connect google --clients ~/Downloads/client_secret_web.json ~/Downloads/client_secret_desktop.json --company example-co; bromigos connect google setup --company example-co --account you@example.com; bromigos connect google setup --company example-co --account admin@example.com --mail --connection sam; bromigos connect google setup --company example-co --account admin@example.com --connection sam --use meeting; bromigos connect google setup --company personal --account you@gmail.com --mail; bromigos connect admin --company example-co --name funnel; bromigos connect token --company example-co --name studio --project drafts; bromigos connect token --company example-co --name notify_slack; bromigos connect token --company example-co --name notify_slack --test; bromigos connect gcloud --company example-co; bromigos connect gcloud --company example-co --check; bromigos connect gcloud --company example-co --show; bromigos connect site --company example-co --site forum --account agent@example.com; bromigos connect site --company example-co --site forum --account agent@example.com --check; bromigos connect site --company example-co --site forum --remove; bromigos connect claude --label personal; bromigos connect claude --rotate 2; bromigos connect claude --number 1 --label personal
 """bromigos-connect (`bromigos connect`): your companies' connections for their agents (docs/ghosts.md).
 
 Your ghosts work through accounts their company connects: its Google Workspace, its tracker,
@@ -135,6 +135,9 @@ and the Lab board show the same list.
                                       main one: set up as one account, connect another. Without
                                       it, when the main one is another account's already, it
                                       stops there and prints both next commands
+      --use all|meeting               with --connection: who may use that account, every agent
+                                      of the company (all, the default) or only the meeting agent
+                                      (meeting), as `google --connection NAME --use`
       --from DIR                      look for the client files there instead of your downloads
       --check                         show what it would change, and change nothing
       --yes                           make the changes without asking
@@ -476,7 +479,7 @@ def google_setup(argv, run=None, login=None, folder=None):
     args, got = list(argv), {}
     while args:
         a = args.pop(0)
-        if a in ("--company", "--account", "--project", "--from", "--connection"):
+        if a in ("--company", "--account", "--project", "--from", "--connection", "--use"):
             if not args:
                 say(f"{a} needs a value")
                 return G.BAD
@@ -494,6 +497,13 @@ def google_setup(argv, run=None, login=None, folder=None):
     if connection and connection != "default" and not G.CONNECTION.fullmatch(connection):
         say("--connection is a short name for the account to sign in after: a-z, 0-9 and dashes, starting with a letter "
             "(at most 31), or default for the company's main one")
+        return G.BAD
+    use = got.get("--use", "")
+    if use and (not connection or connection == "default"):
+        say("--use is for another account of the company: name it with --connection")
+        return G.BAD
+    if use and use not in G.USES:
+        say("--use is all (every agent of the company) or meeting (only the meeting agent)")
         return G.BAD
     project = got.get("--project") or ""
     if project and not GS.PROJECT.fullmatch(project):
@@ -622,7 +632,7 @@ def google_setup(argv, run=None, login=None, folder=None):
                   + "    (sign the main connection in again)")
             print("\n".join(G.wrap("Or run this again with --connection NAME, and it goes on into that sign-in.", "")))
             return G.OK
-        nxt = ["--company", company] + (["--connection", connection] if connection else []) + tail
+        nxt = ["--company", company] + (["--connection", connection] if connection else []) + (["--use", use] if use else []) + tail
         if plan.personal:
             print("\n".join(G.wrap(GS.unverified_words(title), "")))
         if not tty:
