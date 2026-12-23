@@ -173,8 +173,11 @@ a window:
 | The boot menu, drawn by GRUB in a headless VM | `settings/grub/preview.py` |
 
 Each tool's header explains its options. `tools/screenshots/render.py` uses demo readings
-only, and reads every picture back with OCR to check that no private name shows. Images
-for the docs go in `docs/images/`, and each needs a row in [docs/ASSETS.md](docs/ASSETS.md).
+only, and reads every picture back with OCR to check that no private name shows. Before it
+takes a picture of the nested desktop, it also checks that nothing of that desktop is on your
+screen. kwin must run with `--virtual`, and no process may use your Wayland socket or an X
+display. If one does, the tool stops without the picture. Images for the docs go in
+`docs/images/`, and each needs a row in [docs/ASSETS.md](docs/ASSETS.md).
 
 ## Docs
 

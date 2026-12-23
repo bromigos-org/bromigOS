@@ -13,7 +13,9 @@ where the desktop puts them), the menu and Settings (run in the nested desktop),
 theme switcher (tools/theme-switcher/render.sh), `bromigos lab` (in the nested desktop's
 terminal, on the recorded lab of homelab/tests) and the boot menu (settings/grub/preview.py).
 Demo readings everywhere: no picture shows the machine it was drawn on, its network or
-a lab of yours. Nothing opens a window on the desktop you're on.
+a lab of yours. Nothing opens a window on the desktop you're on. Before each picture of
+the nested desktop, `offscreen` checks it: kwin runs with --virtual, and every process of it,
+grim included, is on a Wayland socket of its own, never yours. When one isn't, there's no picture.
 
   OUTDIR/masters/ID.png       the 2560x1440 master (lossless)
   OUTDIR/ID.webp              the master as WebP (2560 wide)
@@ -67,6 +69,76 @@ def scene(name):
     return os.path.join(SCENES, name + ".json")
 
 
+def _environ(pid):
+    """A running process's environment as it was started (/proc/PID/environ)."""
+    with open(f"/proc/{pid}/environ", "rb") as f:
+        raw = f.read()
+    return dict(e.decode(errors="replace").partition("=")[::2] for e in raw.split(b"\0") if b"=" in e)
+
+
+def _socket_outside(env, rt):
+    """Why env's Wayland connection isn't inside the runtime folder rt, or None when it is."""
+    if env.get("DISPLAY"):
+        return f"DISPLAY={env['DISPLAY']} (an X server)"
+    if env.get("WAYLAND_SOCKET"):
+        return "WAYLAND_SOCKET (a connection it was handed)"
+    wd = env.get("WAYLAND_DISPLAY")
+    if not wd:
+        return None
+    if not os.path.isabs(wd):
+        if not env.get("XDG_RUNTIME_DIR"):
+            return f"WAYLAND_DISPLAY={wd} with no XDG_RUNTIME_DIR"
+        wd = os.path.join(env["XDG_RUNTIME_DIR"], wd)
+    if not os.path.realpath(wd).startswith(os.path.realpath(rt) + os.sep):
+        return f"its Wayland socket {wd} is outside the nested desktop's {rt}"
+    return None
+
+
+def offscreen(n):
+    """What of the nested desktop `n` (bromigos_previews.Nested, started) could show on, or
+    read from, a real screen, as a list of sentences (empty: nothing). Every picture
+    ctx.desktop() takes, the desktop tour's included, is checked before it is taken:
+
+      - its host is kwin_wayland --virtual (a compositor with no screen), still running;
+        kwin without it opens a window on the screen of whoever runs this
+      - no process of it has DISPLAY, and each one's Wayland socket is inside the nested
+        desktop's own runtime folder (n.rt), never the caller's: what Hyprland, the bar,
+        the panels and kitty draw on is the nested desktop
+      - the same for n.env, what hyprctl and grim run with: grim's picture is the nested
+        desktop's, never the screen in front of you
+
+    The processes' environments are read from /proc, as they were started."""
+    out = []
+    kwins = []
+    for p in n.procs:
+        if p.poll() is not None:
+            continue                            # gone: draws nothing
+        argv = [str(a) for a in (p.args if isinstance(p.args, (list, tuple)) else [p.args])]
+        name = os.path.basename(argv[0]) if argv else "?"
+        try:
+            env = _environ(p.pid)
+        except OSError as e:
+            if p.poll() is not None:
+                continue
+            out.append(f"{name} (pid {p.pid}): can't read its environment ({e.strerror})")
+            continue
+        why = _socket_outside(env, n.rt)
+        if why:
+            out.append(f"{name} (pid {p.pid}): {why}")
+        if name == "kwin_wayland":
+            kwins.append(argv)
+    if not kwins:
+        out.append("no kwin_wayland is running to host the nested desktop")
+    for argv in kwins:
+        if "--virtual" not in argv:
+            out.append(f"kwin_wayland runs without --virtual ({' '.join(argv[1:]) or 'no options'}): "
+                       "it would open a window on a real screen")
+    why = _socket_outside(n.env or {}, n.rt)
+    if why:
+        out.append(f"hyprctl and grim: {why}")
+    return out
+
+
 # ------------------------------------------------------------------ the pieces
 class Ctx:
     def __init__(self, out, args):
@@ -82,8 +154,16 @@ class Ctx:
         shutil.rmtree(self.work, ignore_errors=True)
 
     def desktop(self, theme, scn, out, hook=None, size=(W, H)):
-        """The nested desktop wearing `theme`, the scene's panels and terminal, to `out`."""
-        r = PV.render([theme], out=out, size=size, scene=scn, hook=hook)[0]
+        """The nested desktop wearing `theme`, the scene's panels and terminal, to `out`.
+        Before anything is added to it or its picture is taken, offscreen() checks that
+        nothing of it is on a real screen; when something is, there's no picture."""
+        def first(n):
+            wrong = offscreen(n)
+            if wrong:
+                raise RuntimeError("not offscreen: " + "; ".join(wrong))
+            if hook:
+                hook(n)
+        r = PV.render([theme], out=out, size=size, scene=scn, hook=first)[0]
         if r.get("error"):
             raise RuntimeError(f"{theme}: {r['error']}")
         if r.get("desktop") != "nested":
