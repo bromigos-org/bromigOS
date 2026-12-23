@@ -92,11 +92,19 @@ needs = ["a GPU with EGL", "tesseract"]
 
 [jobs.manual-pictures]
 # The manual's pictures that used to be made by hand or in a VM (the launcher, the desktop
-# tour's callouts, the den's colours and TV, the snapshot list, Field Kit's boot menu): the
+# tour's callouts, the den in a world's colours, the snapshot list, Field Kit's boot menu): the
 # same renderer and check as render.py (tools/screenshots/manual-pictures.py imports it).
 run = "tools/screenshots/manual-pictures.py {out} --only {ids}"
 heavy = true
 needs = ["kwin_wayland", "Hyprland", "waybar", "grim", "kitty", "rofi", "qemu + OVMF", "a GPU with EGL", "libmpv", "ffmpeg", "tesseract"]
+
+[jobs.den-pictures]
+# The same script's two den pictures (den-tv, den-colour-themes): only the live layer's offscreen
+# renderer, no nested desktop and no VM, so they draw on a headless machine with software GL
+# (Mesa llvmpipe). Their own job so its needs say so.
+run = "tools/screenshots/manual-pictures.py {out} --only {ids}"
+heavy = true
+needs = ["a GPU with EGL (Mesa llvmpipe will do)", "python-opengl", "python-gobject with Rsvg and PangoCairo", "python-cairo", "python-psutil", "libmpv", "ffmpeg", "tesseract", "Geist Mono", "core/target/debug/bromigos (cargo build -p bromigos)"]
 
 [jobs.install-pictures]
 run = "tools/screenshots/install-pictures.sh {out}"
@@ -499,7 +507,7 @@ out = ["docs/images/den-tv.webp", "manual/src/images/den-tv.webp"]
 shows = "The den TV playing ffmpeg's test pattern, with its hint"
 shown_in = ["live/README.md", "manual/src/themes-and-worlds.md"]
 how = "render"
-job = "manual-pictures"
+job = "den-pictures"
 pick = "den-tv.webp"
 sources = ["live/live/", "live/tools/offscreen.py", "tools/screenshots/manual-pictures.py"]
 
@@ -529,7 +537,7 @@ out = ["docs/images/den-colour-themes.webp"]
 shows = "The den recoloured for the Wick, Cinder and Rime"
 shown_in = ["docs/theming.md"]
 how = "render"
-job = "manual-pictures"
+job = "den-pictures"
 pick = "den-colour-themes-1600.webp"
 sources = ["lib/bromigos_retint.py", "themes/cinder/", "themes/rime/", "live/live/", "themes/wick/", "tools/screenshots/manual-pictures.py"]
 
