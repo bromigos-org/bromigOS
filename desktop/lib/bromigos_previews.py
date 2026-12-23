@@ -270,6 +270,25 @@ def stale(names=None):
 
 
 # ------------------------------------------------------------------ the throwaway home
+def last_line(log, start=0, limit=200):
+    """The last line written to the log after byte `start` that isn't blank, at most
+    `limit` characters: what a failed piece says about why."""
+    try:
+        with open(log, "rb") as f:
+            f.seek(start)
+            text = f.read().decode("utf-8", "replace")
+    except OSError:
+        return ""
+    lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+    return lines[-1][:limit] if lines else ""
+
+
+def failed(what, r):
+    """A piece that failed, and why when its child said: "the bar failed: <its last line>"."""
+    why = getattr(r, "why", "")
+    return RuntimeError(f"{what}: {why}" if why else what)
+
+
 def _short_tmp(prefix):
     """A directory under /tmp with a short path: a Wayland socket's path must fit 108 bytes."""
     d = tempfile.mkdtemp(prefix=prefix, dir="/tmp")
@@ -335,11 +354,18 @@ class Box:
         return env
 
     def run(self, argv, timeout, log, **extra):
+        """argv in the box, its output in the log; the result's `why` is the last line it
+        wrote there (a child's error: "No module named 'psutil'"), or ""."""
         with open(log, "a") as lf:
             lf.write(f"$ {' '.join(argv)}\n")
             lf.flush()
-            return subprocess.run(argv, env=self.env(**extra), stdout=lf, stderr=subprocess.STDOUT, cwd=self.dir,
-                                  timeout=timeout, stdin=subprocess.DEVNULL)
+            start = lf.tell()
+            env = self.env(**extra)
+            env.setdefault("PYTHONUNBUFFERED", "1")     # a child's error is its last line, after what it printed
+            r = subprocess.run(argv, env=env, stdout=lf, stderr=subprocess.STDOUT, cwd=self.dir,
+                               timeout=timeout, stdin=subprocess.DEVNULL)
+        r.why = last_line(log, start)
+        return r
 
     def set_theme(self, log):
         r = self.run([SRC.bromigos, "theme", "set", self.name, "--no-reload"], 60, log)
@@ -439,7 +465,7 @@ def live_frame(box, log, out):
                 OFF_WORLD=box.current if world else "", OFF_SCRIPT=_world_script(box.current) if world else "",
                 PV_LIVE=SRC.live)
     if r.returncode != 0 or not os.path.exists(out):
-        raise RuntimeError("the live layer's frame failed")
+        raise failed("the live layer's frame failed", r)
     return "world" if world else "den"
 
 
@@ -562,7 +588,7 @@ def panels(box, log, scene):
     r = box.run([SYS_PY, __file__, "--child", "widgets", box.out] + names, 60, log, PV_WIDGETS=SRC.widgets,
                 BROMIGOS_WIDGETS_DEMO_LAB="1" if "lab" in names else "0", BROMIGOS_HOMELAB=homelab_dir() or "")
     if r.returncode != 0:
-        raise RuntimeError("the panels failed")
+        raise failed("the panels failed", r)
     with open(os.path.join(box.out, "panels.json")) as f:
         return json.load(f)
 
@@ -593,7 +619,7 @@ def bar(box, comp, log, gtk):
         extra["GTK_THEME"] = gtk
     r = box.run([SYS_PY, __file__, "--child", "bar", box.current, out, str(DESK_W)], 60, log, **extra)
     if r.returncode != 0 or not os.path.exists(out):
-        raise RuntimeError("the bar failed")
+        raise failed("the bar failed", r)
     return out
 
 
@@ -692,6 +718,7 @@ def terminal(box, comp, log, term=None):
     env = box.env(WAYLAND_DISPLAY=comp.socket, KITTY_CONFIG_DIRECTORY=kdir, LIBGL_ALWAYS_SOFTWARE="1",
                   PV_READY=ready)
     with open(log, "a") as lf:
+        start = lf.tell()
         proc = subprocess.Popen(["kitty", "--class", "bromigos-preview", "--title", "~/projects/drift-atlas", script],
                                 env=env, stdout=lf, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                                 cwd=box.home, start_new_session=True)
@@ -700,7 +727,8 @@ def terminal(box, comp, log, term=None):
         while time.time() < t_end and not os.path.exists(ready) and proc.poll() is None:
             time.sleep(0.1)
         if not os.path.exists(ready):
-            raise RuntimeError("the terminal never got ready")
+            why = last_line(log, start) if proc.poll() is not None else ""      # kitty's own last word
+            raise RuntimeError("the terminal never got ready" + (f": {why}" if why else ""))
         time.sleep(0.8)                 # kitty draws what was printed
         shot = comp.screenshot(os.path.join(box.dir, "shots"), box.env(WAYLAND_DISPLAY=comp.socket))
         if not shot:
@@ -1856,8 +1884,16 @@ def _child_bar(argv):
     buttons in box#workspaces."""
     cur, out, width = argv[0], argv[1], int(argv[2])
     import gi
-    gi.require_version("Gtk", "3.0")
-    gi.require_version("Gdk", "3.0")
+    # what it needs, before it waits on a display: a bare machine says which package is missing
+    try:
+        gi.require_version("Gtk", "3.0")
+        gi.require_version("Gdk", "3.0")
+    except ValueError:
+        sys.exit("the bar needs GTK 3 for Python (Arch: gtk3; Debian, Ubuntu: gir1.2-gtk-3.0)")
+    try:
+        gi.require_foreign("cairo")             # the window's surface and its own background
+    except ImportError:
+        sys.exit("the bar needs PyGObject's cairo support (Arch: python-cairo; Debian, Ubuntu: python3-gi-cairo)")
     from gi.repository import Gdk, GLib, Gtk
     waybar_dir = os.environ["PV_WAYBAR"]
     cfg, mods = bar_modules(cur, waybar_dir)

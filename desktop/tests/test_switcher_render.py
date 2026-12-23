@@ -282,5 +282,98 @@ class RenderLimitTest(unittest.TestCase):
             self.assertIn("theme list --json limit=45", f.read())
 
 
+class PreviewPiecesTest(unittest.TestCase):
+    """A preview drawn without its bar, panels or terminal says why (#771: on a bare Ubuntu,
+    every preview came out without a bar, with only "bar: the bar failed" in its notes).
+
+    The bar is waybar's widget tree in GTK 3, which needs PyGObject's cairo support. Ubuntu
+    ships that apart (python3-gi-cairo); without it the bar's child printed "TypeError:
+    Couldn't find foreign struct converter for 'cairo.Context'", waited 15 seconds and said
+    "the bar never laid out", every theme. The stand-in for a machine without it is a `cairo`
+    module that fails to import: the real `gi.require_foreign("cairo")` then refuses, as it
+    does when pycairo is missing ('PyCapsule_Import could not import module "cairo"')."""
+
+    def setUp(self):
+        import sys
+        if os.path.join(DESKTOP, "lib") not in sys.path:
+            sys.path.insert(0, os.path.join(DESKTOP, "lib"))
+        import bromigos_previews
+        self.PV = bromigos_previews
+        self.tmp = tempfile.mkdtemp()
+        self.log = os.path.join(self.tmp, "render.log")
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_the_bar_says_which_package_it_misses_and_does_not_wait(self):
+        # the bar's child as bar() runs it: a theme's folder (its waybar.css) and a real
+        # headless weston (the desktop tests' CI installs it), PyGObject without cairo
+        stub = os.path.join(self.tmp, "stub", "cairo")
+        os.makedirs(stub)
+        with open(os.path.join(stub, "__init__.py"), "w") as f:
+            f.write('raise ImportError("no pycairo here")\n')
+        cur = os.path.join(self.tmp, "current")
+        os.makedirs(cur)
+        with open(os.path.join(cur, "waybar.css"), "w") as f:
+            f.write("window#waybar { background-color: #101418; }\n")
+        rt = tempfile.mkdtemp(prefix="bts", dir="/tmp")             # a Wayland socket's path: 108 bytes
+        os.chmod(rt, 0o700)
+        weston = subprocess.Popen(["weston", "--backend=headless", "--renderer=pixman", "--shell=kiosk",
+                                   "--width=1920", "--height=200", "--socket=wl-bar", "--no-config",
+                                   "--idle-time=0"], env={"PATH": "/usr/bin:/bin", "HOME": rt, "XDG_RUNTIME_DIR": rt},
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+        try:
+            for _ in range(100):
+                if os.path.exists(os.path.join(rt, "wl-bar")):
+                    break
+                time.sleep(0.05)
+            self.assertTrue(os.path.exists(os.path.join(rt, "wl-bar")), "weston didn't start")
+            env = {"PATH": "/usr/bin:/bin", "HOME": self.tmp, "LANG": "C.UTF-8", "NO_AT_BRIDGE": "1",
+                   "PYTHONPATH": os.path.dirname(stub), "XDG_RUNTIME_DIR": rt,
+                   "WAYLAND_DISPLAY": "wl-bar", "GDK_BACKEND": "wayland",
+                   "PV_WAYBAR": os.path.join(DESKTOP, "waybar")}
+            start = time.monotonic()
+            r = subprocess.run(["python3", os.path.join(DESKTOP, "lib", "bromigos_previews.py"), "--child", "bar",
+                                cur, os.path.join(self.tmp, "bar.png"), "1920"],
+                               env=env, capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
+        finally:
+            weston.terminate()
+            weston.wait(10)
+            shutil.rmtree(rt, ignore_errors=True)
+        self.assertLess(time.monotonic() - start, 10, "the bar's child waited instead of saying what it misses")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        last = r.stderr.strip().splitlines()[-1]
+        # GTK 3 itself where it's missing (the desktop tests' CI), else its cairo support
+        self.assertIn(last, ("the bar needs GTK 3 for Python (Arch: gtk3; Debian, Ubuntu: gir1.2-gtk-3.0)",
+                             "the bar needs PyGObject's cairo support (Arch: python-cairo; Debian, Ubuntu: "
+                             "python3-gi-cairo)"))
+        self.assertFalse(os.path.exists(os.path.join(self.tmp, "bar.png")))
+
+    def test_a_failed_piece_carries_its_childs_last_line(self):
+        box = self.PV.Box(os.path.join(self.tmp, "box"), "wick")
+        r = box.run(["python3", "-c", "import sys; print('working'); sys.exit(\"No module named 'psutil'\")"],
+                    30, self.log)
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual(r.why, "No module named 'psutil'")
+        self.assertEqual(str(self.PV.failed("the panels failed", r)), "the panels failed: No module named 'psutil'")
+        quiet = box.run(["true"], 30, self.log)
+        self.assertEqual(quiet.why, "")                    # nothing written: only what it was
+        self.assertEqual(str(self.PV.failed("the bar failed", quiet)), "the bar failed")
+
+    def test_the_bar_piece_note_names_the_bar_childs_error(self):
+        # the real bar() and its real child, in a compositor that isn't there: whatever it
+        # stops on (no GTK 3, no display), the note says it, not only "the bar failed"
+        class NoCompositor:
+            socket = os.path.join(self.tmp, "wl-none")
+        box = self.PV.Box(os.path.join(self.tmp, "box"), "wick")
+        with self.assertRaises(RuntimeError) as cm:
+            self.PV.bar(box, NoCompositor(), self.log, None)
+        msg = str(cm.exception)
+        self.assertTrue(msg.startswith("the bar failed: "), msg)
+        why = msg[len("the bar failed: "):]
+        with open(self.log) as f:
+            self.assertIn(why, f.read())
+
+
 if __name__ == "__main__":
     unittest.main()
