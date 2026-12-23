@@ -18,14 +18,12 @@ The store's side (agents docs/sessions.md, "Builders"):
     POST /v1/t/{c}/builders/asks/{ask_id}/result     how one went, with the builder's state
     POST /v1/t/{c}/builders/{builder_id}/state       a state the follow loop saw, with no ask
 
-Two runners:
-
-  ghost   ghost's control socket ($XDG_RUNTIME_DIR/ghost-shift/control.sock; ghost docs/control-socket.md):
-          `session.start` with job `builder`, mode `auto`, the worktree as its folder; `events.read`
-          follows it; `steer` sends a message or stops it. Used whenever the socket answers `hello`.
-  shell   `ghost run --auto --agent builder --title T "<brief>"`, started here in the worktree in a
-          session of its own, its pid, start time and log kept; stop ends that process group only, and
-          only while /proc says it is still the process that was started. A steer can't reach it.
+Each builder is a session of a ghost of its own: `ghost serve`, started for it in an area of its own
+(lib/bromigos_area.py: its own processes, no way to the login, a memory limit, its own /tmp), never a session of
+the ghost the person has open. The host talks to it over that ghost's control socket (ghost
+docs/control-socket.md): `session.start` with job `builder`, mode `auto`, the worktree as its folder;
+`events.read` follows it; `steer` sends a message or stops it. A ghost whose turn ended and that stays quiet is
+closed; a steer opens it again on the same session. Where the area can't be made, no builder starts.
 
 Each builder's session works in a worktree of a clone the host keeps per repository (`root`), on the
 branch `builder/<card>`, and commits as the builders' identity (the clone's git config, from the
@@ -47,6 +45,7 @@ once. Standard library only.
 from __future__ import annotations
 
 import datetime as dt
+import errno
 import hashlib
 import json
 import os
@@ -57,10 +56,10 @@ import shlex
 import signal
 import socket
 import stat
-import shutil
 import subprocess
 import time
 
+import bromigos_area as areas
 import bromigos_ownpath as ownpath
 
 try:
@@ -96,6 +95,8 @@ ASK_WAIT_S = 20
 BACKOFF_MAX_S = 300
 SAID_EVERY_S = 600
 GH_TIMEOUT_S = 120
+GHOST_UP_S = 90           # how long a builder's own ghost may take to answer after it is started
+REST_S = 600              # a builder's ghost with no turn under way is closed after this long without a new event
 PR_CHECK_S = 300          # a queued pull request's state is asked of GitHub at most this often (the rate limit is shared)
 GIT_TIMEOUT_S = 600
 
@@ -106,7 +107,7 @@ DEFAULTS = {
     "remote": "https://github.com/{org}/{repo}.git",
     "repos": {"engine": "", "lab": ""},           # the repository for a card with no repo:<name> label
     "max_running": 3,
-    "ghost": "ghost",                             # the ghost command, for the shell runner
+    "ghost": "ghost",                             # the ghost command
     "job": "builder",                             # ghost's job a builder runs as
     "vault_config": "",                           # VAULT_CONFIG_PATH for the builders' narrow Vault token
     "companies": [],                              # the companies to take asks for (required: no default)
@@ -142,6 +143,9 @@ RULES = (
     "Ask GitHub about a check or a pull request at most every 2 minutes.",
     "Run the tests of what you change before you commit; in the lab repository (its base branch is master) run its chart "
     "and validate tests.",
+    "Run tests plainly, with a time limit and no wrapper: you and all you start are in an area of your own (own processes, own "
+    "/tmp, a memory limit: `Killed` means it was reached, so run fewer at once). The desktop, systemd and the person's login can't be "
+    "reached from it: what needs them is tested in CI or a container.",
     "A config change that needs new engine code says so on a `Needs agents#N` line in its commit message: it merges only "
     "after that engine code is pinned in the lab.",
     "Nothing you run may open a window on this computer's screen.",
@@ -490,27 +494,84 @@ class GhostSocket:
 
 
 class GhostRunner:
-    """A builder as a ghost session on this computer's ghost host."""
+    """A builder as a session of a ghost of its own: `ghost serve` in the builder's area, reached over that ghost's
+    control socket. A record with no `socket` is from before 23 December 2026, a session of the person's own running
+    ghost: followed, steered and stopped there to its end."""
     name = "ghost"
 
-    def __init__(self, sock, job="builder"):
-        self.sock = sock
+    def __init__(self, sock, job="builder", process=None, ghost="ghost", clock=time.monotonic, sleep=time.sleep):
+        self.sock = sock                    # the person's own ghost, for those older records alone
         self.job = job
+        self.process = process
+        self.ghost = ghost
+        self.clock = clock
+        self.sleep = sleep
 
-    def available(self):
-        return self.sock.available()
+    def _sock(self, rec):
+        return GhostSocket(rec["socket"]) if rec.get("socket") else self.sock
+
+    def awake(self, rec):
+        """Its ghost is running (an older record's is the person's own: always asked)."""
+        return not rec.get("socket") or self.process._alive(rec)
+
+    def _open(self, rec, env):
+        """The builder's own ghost, started in its area and answering: the record's fields for it."""
+        got = self.process.launch(rec, shlex.split(self.ghost) + ["serve"], env)
+        got["socket"] = os.path.join(self.process.area.ghost_dir(rec["builder_id"]), os.path.basename(SOCKET))
+        sock, until = GhostSocket(got["socket"]), self.clock() + GHOST_UP_S
+        while not sock.available():
+            alive = self.process._alive(got)
+            if not alive or self.clock() >= until:
+                self.close(got)
+                raise BuilderError(f"the builder's ghost {'did not answer within ' + str(GHOST_UP_S) + ' s' if alive else 'ended before it answered'} "
+                                   f"(log: {got['log']})")
+            self.sleep(0.2)
+        return got
+
+    def close(self, rec, within=10):
+        """End the builder's own ghost and everything it started, and wait until it has ended."""
+        self.process.stop(rec)
+        until = self.clock() + within
+        while self.process._alive(rec) and self.clock() < until:
+            self.sleep(0.05)
 
     def start(self, rec, text, env=None):
-        got = self.sock.call("session.start", {"folder": rec["worktree"], "job": self.job, "mode": "auto",
-                                               "title": line(f"Builder: {rec['card']} {rec.get('card_title') or ''}", 120),
-                                               "text": text})
-        if not got.get("session"):
-            raise BuilderError("ghost started no session")
-        return {"runner": "ghost", "ghost_session": got["session"], "seq": 0}
+        got = self._open(rec, env)
+        try:
+            session = GhostSocket(got["socket"]).call("session.start", {
+                "folder": rec["worktree"], "job": self.job, "mode": "auto",
+                "title": line(f"Builder: {rec['card']} {rec.get('card_title') or ''}", 120), "text": text}).get("session")
+            if not session:
+                raise BuilderError("ghost started no session")
+        except BuilderError:
+            self.close(got)
+            raise
+        return {"runner": "ghost", "ghost_session": session, "seq": 0, **got}
+
+    def rest(self, rec, now):
+        """Close the ghost of a builder with no turn under way once it has been quiet for REST_S: nothing in it works,
+        waits or watches. Its session is kept, and a steer opens it again. True: closed now."""
+        if not rec.get("socket") or not self.process._alive(rec):
+            return False
+        rows = self._sock(rec).call("sessions.list").get("sessions") or []
+        busy = any(_GHOST_STATES.get(r.get("state")) != "idle" or r.get("monitors") for r in rows)
+        seen = [rec.get("seq"), sum(int(r.get("last_seq") or 0) for r in rows)]
+        if busy or seen != rec.get("quiet"):
+            rec["quiet"], rec["quiet_at"] = seen, now
+            return False
+        if now - float(rec.get("quiet_at") or now) < REST_S:
+            return False
+        self.close(rec)
+        return True
 
     def poll(self, rec):
         """(state or None, line or None) from the session's events since the last read."""
-        got = self.sock.call("events.read", {"session": rec["ghost_session"], "after": int(rec.get("seq") or 0), "limit": 2000})
+        if not self.awake(rec):
+            if rec.get("state") in ("idle", "pr_open", "queued"):
+                return None, None           # resting, or ended by a restart of the computer: a steer opens it again
+            state, said = self.process.poll(rec)
+            return "failed", said if state == "failed" else f"its ghost ended before its turn did (log: {rec.get('log')})"
+        got = self._sock(rec).call("events.read", {"session": rec["ghost_session"], "after": int(rec.get("seq") or 0), "limit": 2000})
         state, said = None, None
         for ev in got.get("events") or []:
             data = ev.get("data") or {}
@@ -526,11 +587,21 @@ class GhostRunner:
         rec["seq"] = int(got.get("last_seq") or rec.get("seq") or 0)
         return state, said
 
-    def steer(self, rec, text):
-        self.sock.call("steer", {"session": rec["ghost_session"], "kind": "message", "text": text})
+    def steer(self, rec, text, env=None):
+        if not self.awake(rec):
+            rec.update(self._open(rec, env))
+        self._sock(rec).call("steer", {"session": rec["ghost_session"], "kind": "message", "text": text})
 
     def stop(self, rec):
-        self.sock.call("steer", {"session": rec["ghost_session"], "kind": "stop"})
+        if not self.awake(rec):
+            return
+        try:
+            self._sock(rec).call("steer", {"session": rec["ghost_session"], "kind": "stop"})
+        except GhostError:
+            if not rec.get("socket"):
+                raise
+        if rec.get("socket"):
+            self.close(rec)
 
 
 # Every signal this host sends goes through signal_group (21 Dec 2026: an unguarded os.killpg(1, SIGKILL) in a test was
@@ -728,65 +799,63 @@ def _cgroup_of(pid):
     return ""
 
 
-SHELL_SCRIPT = 'out="$1"; shift; "$@"; echo $? > "$out"'
-
-
-def has_user_manager(environ=os.environ):
-    """Whether this process can start a systemd user scope: systemd-run on PATH and the user manager's socket."""
-    runtime = environ.get("XDG_RUNTIME_DIR")
-    return bool(runtime) and shutil.which("systemd-run", path=environ.get("PATH")) is not None and os.path.exists(os.path.join(runtime, "systemd", "private"))
-
-
 class ShellRunner:
-    """A builder as `ghost run --auto --agent builder` started here: detached, its own session and log."""
+    """The process a builder's ghost runs in, in an area and a systemd user scope of its own: started, told from any
+    other by its start time, and stopped. A record whose runner is `shell` is from before 23 December 2026, one `ghost
+    run` with no area: followed and stopped the same way, never steered."""
     name = "shell"
 
-    def __init__(self, ghost="ghost", job="builder", log_dir=None, popen=subprocess.Popen, scope=None, cgroup_of=None, clock=time.monotonic,
-                 sleep=time.sleep, state_of=None):
-        self.ghost = ghost
-        self.job = job
+    def __init__(self, area=None, log_dir=None, state_home=None, keep=(), popen=subprocess.Popen, cgroup_of=None,
+                 clock=time.monotonic, sleep=time.sleep, state_of=None):
+        self.area = area
         self.log_dir = log_dir
+        self.state_home = state_home        # $XDG_STATE_HOME, where ghost keeps its sessions
+        self.keep = tuple(keep)             # what a builder needs even when it is under /tmp, which is its own
         self.popen = popen
-        # Each shell builder in a systemd user scope of its own, so it is never in the host's cgroup: restarting the
-        # host (an upgrade's, restart.d/bromigos-core.toml) leaves it running, and the host alone is what the update
-        # judges old or new. systemd-run execs the job, so the pid is the job's. Without a user manager in the job's
-        # environment: as before. None: decided per job, from that environment.
-        self.scope = scope
         self.cgroup_of = cgroup_of or _cgroup_of
         self.clock = clock
         self.sleep = sleep
         self.state_of = state_of or _proc_state
 
-    def available(self):
-        return True
-
-    def start(self, rec, text, env=None):
+    def launch(self, rec, argv, env=None):
+        """Run argv in the builder's area, detached, in its worktree: the record's fields for the process. The scope is
+        never the host's cgroup, so restarting the host (an upgrade's, restart.d/bromigos-core.toml) leaves it running, and
+        the host alone is what the update judges old or new. systemd-run execs the job, so the pid is the job's."""
+        name = rec["builder_id"]
+        unit = f"bromigos-builder-{name}.scope"
+        log, done = (os.path.join(self.log_dir, name + end) for end in (".log", ".exit"))
         at = folder(self.log_dir)
-        log = os.path.join(self.log_dir, f"{rec['builder_id']}.log")
-        done = os.path.join(self.log_dir, f"{rec['builder_id']}.exit")
-        argv = shlex.split(self.ghost) + ["run", "--auto", "--agent", self.job, "--title", line(f"Builder: {rec['card']}", 120), text]
-        # The exit status lands in a file of its own, so the follow loop can tell a finished run from a failed one.
-        script = SHELL_SCRIPT
         try:
             fd = os.open(os.path.basename(log), os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600, dir_fd=at)
+            try:
+                os.unlink(os.path.basename(done), dir_fd=at)        # its last run's
+            except FileNotFoundError:
+                pass
         finally:
             os.close(at)
-        command = ["sh", "-c", script, "sh", done] + argv
-        scoped = self.scope if self.scope is not None else has_user_manager(env if env is not None else os.environ)
-        unit = f"bromigos-builder-{rec['builder_id']}.scope"
-        if scoped:
-            # --expand-environment=no: the brief is passed as it is, never with the host's ${...} filled in.
-            command = ["systemd-run", "--user", "--scope", "--quiet", "--collect", "--expand-environment=no", f"--unit={unit}"] + command
         with os.fdopen(fd, "ab") as out:
+            try:
+                self.area.share()
+                # Its own ghost state: its sessions, never the person's monitors, sign-in key or other sessions.
+                command = self.area.scoped(unit, self.area.inside(name, argv, done, keep=(*self.keep, rec["worktree"]),
+                                                                  binds=[(os.path.join(self.log_dir, name + ".ghost"), os.path.join(self.state_home, "ghost-shift"))]))
+            except areas.NoArea as e:
+                raise BuilderError(f"the builder has no area of its own: {e}") from None
             proc = self.popen(command, cwd=rec["worktree"], stdin=subprocess.DEVNULL,
                               stdout=out, stderr=subprocess.STDOUT, start_new_session=True, env=env)
         try:
             started = _proc_start(proc.pid)
         except OSError:
             started = None          # unreadable now: never signalled by number later (no start time, no signal)
-        if scoped:
-            self._into_scope(proc.pid, unit, started)
-        return {"runner": "shell", "pid": proc.pid, "pid_start": started, "pid_boot": _boot_id(), "log": log, "exit_file": done}
+        self._into_scope(proc.pid, unit, started)
+        where = self.cgroup_of(proc.pid)
+        if where and not where.endswith(" (deleted)"):
+            try:
+                self.area.held(where)
+            except areas.NoArea as e:
+                signal_group(proc.pid, started, signal.SIGKILL)
+                raise BuilderError(f"the builder was stopped again: {e}") from None
+        return {"pid": proc.pid, "pid_start": started, "pid_boot": _boot_id(), "log": log, "exit_file": done}
 
     def _into_scope(self, pid, unit, pid_start, within=SCOPE_WAIT_S, signal_=None):
         """Until the job is in its own scope (systemd-run moves itself there, then execs the job), so it is never in
@@ -844,17 +913,39 @@ class ShellRunner:
             code = ""
         if code == "0":
             return "idle", "finished its turn"
-        return "failed", f"its run ended with {('exit status ' + code) if code else 'no exit status'} (log: {rec.get('log')})"
+        why = ": everything in its area was ended at once, by something it ran or at its memory limit" if code == "137" else ""
+        return "failed", f"its run ended with {('exit status ' + code) if code else 'no exit status'}{why} (log: {rec.get('log')})"
 
-    def steer(self, rec, text):
-        raise Refused("a shell builder can't be steered: stop it and start it again with the new words, or run ghost's host")
+    def steer(self, rec, text, env=None):
+        raise Refused("a shell builder can't be steered: stop it and start it again with the new words")
+
+    def _scope_ended(self, rec, where, within=SCOPE_WAIT_S):
+        """Whether nothing is left in the builder's own scope. Its first process ends by itself once its area is stopped,
+        sometimes before the signal to it is sent, which signal_group can't tell from a stop that isn't whole. The scope,
+        by its name, can: read, never signalled."""
+        if not where or not where.endswith(f"/bromigos-builder-{rec.get('builder_id')}.scope"):
+            return False
+        until = self.clock() + within
+        while True:
+            try:
+                with open(f"/sys/fs/cgroup{where}/cgroup.procs", encoding="utf-8") as f:
+                    if not f.read().strip():
+                        return True
+            except OSError as e:
+                if isinstance(e, FileNotFoundError) or e.errno == errno.ENODEV:
+                    return True             # gone: systemd removed it with its last process
+                return False
+            if self.clock() >= until:
+                return False
+            self.sleep(0.05)
 
     def stop(self, rec):
         if not self._alive(rec):
             return
         # its own session: the group it leads, nothing else, and only the one this host started (its start time)
         # None: it ended meanwhile. False: refused or not whole; said, whatever the builder did since.
-        if signal_group(rec.get("pid"), rec.get("pid_start"), signal.SIGTERM) is False:
+        where = self.cgroup_of(rec.get("pid"))
+        if signal_group(rec.get("pid"), rec.get("pid_start"), signal.SIGTERM) is False and not self._scope_ended(rec, where):
             raise BuilderError("that builder's processes couldn't all be shown to be the ones this host started, or one "
                                "couldn't be signalled, so it wasn't stopped whole (its state stays as it was): stop it by hand")
 
@@ -937,6 +1028,11 @@ class Git:
         os.makedirs(os.path.dirname(path), exist_ok=True)
         self.run(["git", "-C", clone, "worktree", "add", "-q", "-b", branch, path, f"origin/{base}"])
 
+    def drop_worktree(self, clone, branch, path):
+        """Take back a worktree and its branch that no session ever worked in, so the card can be started again."""
+        self.run(["git", "-C", clone, "worktree", "remove", "--force", path], check=False)
+        self.run(["git", "-C", clone, "branch", "-D", branch], check=False)
+
     def ahead(self, worktree, base):
         out = self.run(["git", "-C", worktree, "rev-list", "--count", f"origin/{base}..HEAD"], check=False).strip()
         return int(out) if out.isdigit() else 0
@@ -993,15 +1089,20 @@ class Host:
     """Takes the store's asks for this computer, carries them out, follows the builders it started."""
 
     def __init__(self, cfg, store, registry=None, git=None, ghost=None, shell=None, clock=time.time, environ=os.environ,
-                 host_name=None, log=None):
+                 host_name=None, log=None, area=None):
         self.cfg = cfg
         self.store = store                      # a bromigos_ghosts.Store signed in as VECTOR's seat
         self.environ = environ
         self.registry = registry or Registry(os.path.join(state_dir(environ), REGISTRY_FILE))
         self.git = git or Git(cfg, environ=environ)
-        self.ghost = ghost or GhostRunner(GhostSocket(os.path.join(runtime_dir(environ), SOCKET)), cfg.get("job") or "builder")
-        self.shell = shell or ShellRunner(cfg.get("ghost") or "ghost", cfg.get("job") or "builder",
-                                          os.path.join(state_dir(environ), LOG_DIR))
+        self.area = area or areas.Area(cfg["root"], environ)
+        home = os.path.expanduser("~")
+        self.shell = shell or ShellRunner(self.area, os.path.join(state_dir(environ), LOG_DIR), state_dir(environ),
+                                          keep=(home, cfg["root"], config_dir(environ), state_dir(environ), environ.get("XDG_DATA_HOME"),
+                                                environ.get("XDG_CACHE_HOME"), cfg.get("vault_config"),
+                                                *shlex.split(cfg.get("wrapper") or ""), *shlex.split(cfg.get("ghost") or "")))
+        self.ghost = ghost or GhostRunner(GhostSocket(os.path.join(runtime_dir(environ), SOCKET)), cfg.get("job") or "builder",
+                                          self.shell, cfg.get("ghost") or "ghost")
         self.clock = clock
         self.host_name = host_name or line(socket.gethostname(), 64)
         self.log = log or (lambda words: None)
@@ -1069,7 +1170,7 @@ class Host:
                 raise Refused(f"{rec['builder_id']} isn't a builder of {line(company, 63)}")
             if op == "steer":
                 rec = self._mine(rec, ask)
-                self.runner_of(rec).steer(rec, str(ask.get("text") or ""))
+                self.runner_of(rec).steer(rec, str(ask.get("text") or ""), self._builder_env())
                 rec["line"] = "steered: a message reached its session"
                 rec["updated_at"] = now_iso(self.clock)
                 self.registry.put(rec)
@@ -1106,6 +1207,16 @@ class Host:
             raise Refused(f"{rec['builder_id']} has ended ({rec['state']})")
         return rec
 
+    def _builder_env(self):
+        """What a builder's ghost starts with: this host's environment, no screen, the builders' Vault settings, and no
+        reading of the person's sessions with other tools."""
+        env = {k: v for k, v in self.environ.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY")}
+        env["GHOST_MIRROR"] = "off"
+        if self.cfg.get("vault_config"):
+            env["VAULT_CONFIG_PATH"] = self.cfg["vault_config"]
+            env.pop("VAULT_TOKEN", None)
+        return env
+
     def runner_of(self, rec):
         return self.ghost if rec.get("runner") == "ghost" else self.shell
 
@@ -1124,6 +1235,10 @@ class Host:
         if len(running) >= int(self.cfg["max_running"]):
             raise Refused(f"{len(running)} builders run on this computer already (at most {self.cfg['max_running']}): asked again later")
         repo = repo_for(ask, self.cfg)
+        try:
+            self.area.check()
+        except areas.NoArea as e:
+            raise Refused(f"no builder starts on this computer, since it can't have an area of its own here: {e}") from None
         builder_id = ask.get("builder_id") if _BUILDER.fullmatch(str(ask.get("builder_id") or "")) else new_id("bld_")
         clone = self.git.ensure_clone(repo)
         base = self.git.default_branch(clone)
@@ -1135,15 +1250,14 @@ class Host:
                "asked_by": ask.get("by"), **({"via": ask["via"]} if ask.get("via") in KNOWN_VIAS else {}), "started_at": now_iso(self.clock), "updated_at": now_iso(self.clock)}
         self.git.add_worktree(clone, branch, worktree, base)
         text = brief(ask, rec, self.cfg)
-        env = {k: v for k, v in self.environ.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY")}
-        if self.cfg.get("vault_config"):
-            env["VAULT_CONFIG_PATH"] = self.cfg["vault_config"]
-            env.pop("VAULT_TOKEN", None)
-        runner = self.ghost if self.ghost.available() else self.shell
-        rec.update(runner.start(rec, text, env))
+        try:
+            rec.update(self.ghost.start(rec, text, self._builder_env()))
+        except BuilderError:
+            self.area.tidy(builder_id)
+            self.git.drop_worktree(clone, branch, worktree)
+            raise
         rec["state"] = "working"
-        rec["line"] = (f"started as a {runner.name} session in {worktree} on {branch}"
-                       + (f" (ghost session {rec['ghost_session']})" if rec.get("ghost_session") else f" (pid {rec.get('pid')})"))
+        rec["line"] = f"started in an area of its own, in {worktree} on {branch} (ghost session {rec['ghost_session']})"
         self.registry.put(rec)
         self.log(f"{company} {card}: {rec['line']}")
         return rec
@@ -1220,7 +1334,34 @@ class Host:
                 continue
             rec.pop("unsaid", None)
             self.registry.put(rec)
+        self._sweep(companies)
         return changed
+
+    def _sweep(self, companies):
+        """Close the ghosts of builders that ended or rest, and remove what a builder that isn't running left in its /tmp."""
+        for rec in self.registry.load().values():
+            if self._stopping():
+                return
+            if rec.get("runner") != "ghost" or not rec.get("socket") or rec.get("company") not in companies:
+                continue
+            try:
+                if rec.get("state") in ENDED:
+                    if self.ghost.awake(rec):
+                        self.ghost.stop(rec)
+                elif rec.get("state") in ("idle", "pr_open", "queued"):
+                    if self.ghost.rest(rec, self.clock()):
+                        self.log(f"{rec['company']} {rec['builder_id']}: quiet, its ghost is closed until a steer")
+                    self.registry.put(rec)
+            except BuilderError as e:
+                self.log(f"{rec['company']} {rec['builder_id']}: {e}")
+        try:
+            left = os.listdir(os.path.join(self.cfg["root"], "tmp"))
+        except OSError:
+            return
+        for name in left:
+            rec = self.registry.get(name) if _BUILDER.fullmatch(name) else {}
+            if rec is None or (rec and not self.shell._alive(rec)):
+                self.area.tidy(name)
 
     def _follow_one(self, rec):
         if rec.get("state") == "queued" and rec.get("pr") and self.clock() - float(rec.get("pr_checked") or 0) >= PR_CHECK_S:

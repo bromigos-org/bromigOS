@@ -462,7 +462,7 @@ WRITES = {
                           parent={"type": "integer", "minimum": 1}, key=KEY), WRITE),
     "start_builder": ("Start a builder", "Start a builder session for a card on the builder lane: engine or lab work no ghost "
                       "can do (`kind` engine or lab; lab work gets the lab's access). The company's builder host starts it in a "
-                      "worktree of its own, as a ghost session (or a shell job where ghost's host isn't running), with the "
+                      "worktree and an area of its own on that computer (own processes, a memory limit), as a ghost session, with the "
                       "builders' rules: it commits, the host pushes as the builders' own GitHub identity and opens the pull "
                       "request, nothing merges by hand. It shows on the card, in the sessions list, in BRODEC and in `flow`. "
                       "Never for a founders' card (needs-owner, owners-only, a founder question open, or reserved words), and one "
@@ -470,7 +470,7 @@ WRITES = {
                       _obj(["company", "card"], company=SLUG, card=CARD_ANY, kind={"type": "string", "enum": ["engine", "lab"]},
                            text=TEXT, why=REASON, key=KEY, evidence=EVIDENCE, owner_proof=OWNER_PROOF), WRITE),
     "steer_builder": ("Steer a builder", "Send a running builder's session a message: what to change or look at next. It reaches "
-                      "the session between its steps (a ghost session; a shell job can't be steered: stop it and start again). " + EVIDENCE_SAYS,
+                      "the session between its steps. " + EVIDENCE_SAYS,
                       _obj(["company", "builder", "text"], company=SLUG, builder=BUILDER, text=TEXT, key=KEY, evidence=EVIDENCE,
                            owner_proof=OWNER_PROOF), WRITE),
     "stop_builder": ("Stop a builder", "Stop a builder's session now. Its worktree and its commits are kept; a pull request it "
