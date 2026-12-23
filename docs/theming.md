@@ -502,12 +502,14 @@ for you, when it isn't set yet:
 export LG_CONFIG_FILE="$HOME/.config/lazygit/config.yml,$HOME/.config/lazygit/bromigos.yml"
 ```
 
-They follow `XDG_CONFIG_HOME` when it's set, as the hook does. They leave the variable
-unset in these cases:
+They follow `XDG_CONFIG_HOME` when it's set, as the hook does. If you set `LG_CONFIG_FILE`
+yourself before the `source` line, even to an empty value, your value is kept as it is.
+They don't set the variable in these cases:
 
-- You set `LG_CONFIG_FILE` yourself before the `source` line, even to an empty value.
 - Either file is missing. lazygit won't start when a file in the list is missing.
-- `CONFIG_DIR` is set, or `~/.config/jesseduffield/lazygit/config.yml` exists. lazygit
+- The config folder's path has a comma in it. lazygit splits the list at every comma.
+- `CONFIG_DIR` is set, or a `jesseduffield/lazygit/config.yml` exists in
+  `~/.config` or a folder of `XDG_CONFIG_DIRS` (`/etc/xdg` when that's unset). lazygit
   reads its `config.yml` from there instead, so the list would swap your config out.
 
 The theme's colours win over colours in your `config.yml`. To keep yours, put

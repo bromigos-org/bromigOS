@@ -6,7 +6,9 @@ list must exist: lazygit 0.66.3 loads them with ConfigFilePolicyErrorIfMissing a
 when one is missing (pkg/config/app_config.go, `loadUserConfigWithDefaults` and
 `loadUserConfig`). Without the variable it reads $CONFIG_DIR/config.yml, else the first
 of jesseduffield/lazygit/config.yml and lazygit/config.yml under the XDG config dirs,
-else ${XDG_CONFIG_HOME:-~/.config}/lazygit/config.yml (`findConfigFile`).
+else ${XDG_CONFIG_HOME:-~/.config}/lazygit/config.yml (`findConfigFile`). The XDG config
+dirs are XDG_CONFIG_HOME, then XDG_CONFIG_DIRS (/etc/xdg when unset; adrg/xdg v0.5.3,
+paths_unix.go). The paths are read in lazygit v0.66.3's source.
 """
 from pathlib import Path
 import shutil
@@ -146,6 +148,36 @@ class LazygitTheme(unittest.TestCase):
         (legacy / 'config.yml').write_text('gui:\n  showIcons: true\n')
         self.assertIsNone(self.lg_config_file())
 
+
+    def test_a_path_with_a_comma_leaves_it_unset(self):
+        # lazygit splits LG_CONFIG_FILE on every comma (strings.Split, app_config.go:94),
+        # so a comma in the folder would list files that don't exist and lazygit won't start
+        config_home = self.home / 'cfg,old'
+        self.bundle(config_home)
+        self.env['XDG_CONFIG_HOME'] = str(config_home)
+        self.assertIsNone(self.lg_config_file())
+        self.env.pop('XDG_CONFIG_HOME')
+        home = self.home / 'me,too'
+        self.bundle(home / '.config')
+        self.env['HOME'] = str(home)
+        self.assertIsNone(self.lg_config_file())
+
+    def test_a_legacy_config_in_xdg_config_dirs_is_not_replaced(self):
+        # findConfigFile looks for jesseduffield/lazygit/config.yml in XDG_CONFIG_HOME and
+        # then XDG_CONFIG_DIRS (adrg/xdg: /etc/xdg when unset) before lazygit/config.yml
+        self.bundle()
+        system = self.home / 'sys'
+        other = self.home / 'other'
+        legacy = other / 'jesseduffield/lazygit'
+        legacy.mkdir(parents=True)
+        (legacy / 'config.yml').write_text('gui:\n  showIcons: true\n')
+        self.env['XDG_CONFIG_DIRS'] = f'{system}:{other}'
+        self.assertIsNone(self.lg_config_file())
+        # a dir list without one keeps the colours
+        self.env['XDG_CONFIG_DIRS'] = str(system)
+        self.assertEqual(self.lg_config_file(),
+                         f'{self.home}/.config/lazygit/config.yml,'
+                         f'{self.home}/.config/lazygit/bromigos.yml')
 
 class SourcedFromBromigosZsh(LazygitTheme):
     """Every test above again, on what bromigos-desktop's own package() installs: zsh

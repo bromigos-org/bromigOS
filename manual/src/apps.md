@@ -108,4 +108,5 @@ lazygit takes the theme's colours when your `~/.zshrc` sources bromigOS's shell 
 unset LG_CONFIG_FILE
 ```
 
-If you set `LG_CONFIG_FILE` yourself before that line, bromigOS leaves it as it is.
+If you set `LG_CONFIG_FILE` yourself, put that line before the `source` line: bromigOS
+then leaves your value as it is.
