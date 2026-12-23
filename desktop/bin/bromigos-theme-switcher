@@ -24,7 +24,8 @@ Ctrl+Tab (or Ctrl+1, Ctrl+2) changes tab; Esc closes a sheet, then the window.
   bromigos theme switcher --render [NAME…]     draw missing or stale previews (bromigos theme previews), no window
   bromigos theme switcher --screenshot OUT.png --size WxH [--select NAME] [--filter TEXT] [--backdrop IMG]
                                                draw the window as it opens on a WxH monitor to a PNG and
-                                               exit (needs a Wayland display: the tests use a headless one)
+                                               exit (needs a Wayland display: the tests use a headless one);
+                                               nothing drawn in BROMIGOS_SWITCHER_SHOT_SECONDS (120) fails
 
 The previews are drawn offscreen and cached (bromigos theme previews; docs/theming.md,
 "The previews"); one that is missing or out of date shows a placeholder in the theme's
@@ -897,7 +898,31 @@ def apply_entry(e):
 
 
 # ------------------------------------------------------------------ running it
+SHOT_SECONDS = 120        # a --screenshot that has drawn nothing by then gives up (BROMIGOS_SWITCHER_SHOT_SECONDS)
+
+
+def shot_watchdog(out):
+    """A --screenshot can't wait forever: a compositor that never answers blocks GTK before
+    its main loop runs, so a thread of its own ends the process, with a message, when the
+    picture isn't written within BROMIGOS_SWITCHER_SHOT_SECONDS (default 120)."""
+    try:
+        limit = float(os.environ.get("BROMIGOS_SWITCHER_SHOT_SECONDS") or SHOT_SECONDS)
+    except ValueError:
+        limit = SHOT_SECONDS
+
+    def give_up():
+        print(f"FAILED {out}: nothing drawn in {limit:g} s (the Wayland compositor didn't answer, "
+              "or the window never drew)", flush=True)
+        os._exit(1)
+
+    t = threading.Timer(limit, give_up)
+    t.daemon = True
+    t.start()
+    return t
+
+
 def run_window(shot=None, save_layout=False, tab=None):
+    watchdog = shot_watchdog(shot["out"]) if shot else None
     Gtk, Gdk, Gio, GLib, Pango, LS = load_gtk()
     if shot:
         os.environ.setdefault("GSK_RENDERER", "cairo")
@@ -993,6 +1018,7 @@ def run_window(shot=None, save_layout=False, tab=None):
         launch += (["--tab", tab] if tab else []) + (["--save-layout"] if save_layout else [])
     app.run(launch)
     if shot:
+        watchdog.cancel()
         return 0 if state.get("ok") else 1
     if app.chosen is not None:
         return apply_entry(app.chosen)

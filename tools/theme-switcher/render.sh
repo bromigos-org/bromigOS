@@ -13,13 +13,15 @@
 # `bromigos theme previews NAME --size WxH --out` picture; --tab: the Customize window's tab,
 # the widgets with demo readings)
 #
-# A throwaway home where this checkout's `bromigos` (core/target/debug, or $BROMIGOS;
-# build it first) sets the theme and `bromigos theme previews` draws every preview into
+# A throwaway home, and a share folder laid out from this checkout (no installed
+# /usr/share/bromigos needed), where this checkout's `bromigos` (core/target/debug, or
+# $BROMIGOS; build it first) sets the theme and `bromigos theme previews` draws every preview into
 # OUTDIR/previews (offscreen: the live layer on EGL, kitty and the bar in a headless
 # compositor of its own). Then, per size, a headless weston (kiosk shell, pixman) of that
 # size in a runtime directory of its own, the switcher in it drawn with GTK's own renderer
 # to OUTDIR/switcher-WxH.png, over the preview of the theme in force as the desktop behind
-# it. Nothing reaches the desktop you're on: no window, no screenshot of your screen.
+# it; a size not drawn within BROMIGOS_SWITCHER_SHOT_SECONDS (default 120) fails instead of
+# waiting forever. Nothing reaches the desktop you're on: no window, no screenshot of your screen.
 # Then (when it drew the previews) check.py: a preview for every theme, each different,
 # the switcher at every size. Exit status: the number of failures.
 #
@@ -48,6 +50,9 @@ while (($#)); do
   esac
 done
 ((${#sizes[@]})) || sizes=(1366x768 1920x1080 2560x1440 3440x1440)
+# the switcher gives up on a size it hasn't drawn by then; timeout ends it a minute later
+# whatever it is stuck in, so a run never waits forever on one size
+shot_seconds=${BROMIGOS_SWITCHER_SHOT_SECONDS:-120}
 bin=${BROMIGOS:-$root/core/target/debug/bromigos}
 [[ -x $bin ]] || { echo "render: no $bin (cargo build -p bromigos in core/)" >&2; exit 2; }
 mkdir -p "$out"
@@ -64,6 +69,11 @@ cleanup() {
 trap cleanup EXIT
 mkdir -p "$work/bin" "$work/home" "$work/config" "$work/state" "$work/data" "$work/run"
 chmod 700 "$work/run"
+# /usr/share/bromigos as the packages lay it out, from this checkout: the themes, their
+# templates and the live layer (a plain checkout has no installed share folder)
+share=$work/share
+mkdir -p "$share"
+for d in themes theme live; do ln -s "$root/$d" "$share/$d"; done
 # `bromigos` for everything here, except `bromigos session`: nothing in this run may find
 # the desktop's live session (a window or a reload could reach it)
 cat >"$work/bin/bromigos" <<EOF
@@ -84,9 +94,10 @@ fi
 run() {
   env -i HOME="$work/home" XDG_CONFIG_HOME="$work/config" XDG_STATE_HOME="$work/state" \
     XDG_CACHE_HOME="$work/cache" XDG_DATA_HOME="$work/data" XDG_RUNTIME_DIR="${RUNDIR:-$work/run}" \
+    BROMIGOS_SHARE_DIR="$share" \
     PATH="$work/bin:$root/desktop/bin:/usr/bin:/bin" LANG=C.UTF-8 TZ=UTC BROMIGOS="$work/bin/bromigos" \
     BROMIGOS_THEME_CATALOG="$catalog" NO_AT_BRIDGE=1 GSK_RENDERER=cairo BROMIGOS_PREVIEWS_HOLD="${BROMIGOS_PREVIEWS_HOLD:-}" \
-    BROMIGOS_PREVIEWS_NESTED="${BROMIGOS_PREVIEWS_NESTED:-1}" \
+    BROMIGOS_PREVIEWS_NESTED="${BROMIGOS_PREVIEWS_NESTED:-1}" BROMIGOS_SWITCHER_SHOT_SECONDS="$shot_seconds" \
     ${__EGL_VENDOR_LIBRARY_FILENAMES:+__EGL_VENDOR_LIBRARY_FILENAMES="$__EGL_VENDOR_LIBRARY_FILENAMES"} \
     "$@"
 }
@@ -117,7 +128,7 @@ for s in "${sizes[@]}"; do
   [[ -n $select ]] && args+=(--select "$select")
   [[ -n $filter ]] && args+=(--filter "$filter")
   [[ -n $catalog ]] && args+=(--catalog)
-  if ! RUNDIR=$rt run env WAYLAND_DISPLAY=wl-render GDK_BACKEND=wayland \
+  if ! RUNDIR=$rt run timeout --kill-after=10 $((${shot_seconds%.*} + 60)) env WAYLAND_DISPLAY=wl-render GDK_BACKEND=wayland \
        python3 "$root/desktop/bin/bromigos-theme-switcher" "${args[@]}" 2>>"$work/app.log"; then
     echo "FAILED $s"; tail -5 "$work/app.log"; fails=$((fails + 1))
   fi

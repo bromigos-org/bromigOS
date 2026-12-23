@@ -1540,11 +1540,18 @@ bromigos-live world rollcall               # play the login roll call
   so it runs by hand. Build `bromigos` first.
 - **The previews and the switcher, drawn.** `tools/theme-switcher/render.sh <outdir>`
   draws every preview with this checkout, in a throwaway home. Build `bromigos` first.
+  It needs no installed bromigOS: it lays out a share folder from the checkout's
+  `themes/`, `theme/` and `live/` and points `BROMIGOS_SHARE_DIR` at it.
   Then it draws the switcher offscreen at each size, in a headless weston of its own.
+  A size the switcher hasn't drawn in 120 seconds fails with a message instead of
+  waiting forever (`BROMIGOS_SWITCHER_SHOT_SECONDS` changes the limit).
   Nothing can reach the desktop you're on. Options:
   `[--size WxH]… [--theme NAME] [--filter TEXT] [--catalog FILE] [--previews DIR]
   [--backdrop IMAGE]`. `--backdrop` is the desktop behind the switcher, instead of the
   theme in force's preview: a full-size `bromigos theme previews … --size WxH --out` picture.
+- **The render on a bare machine.** `test_switcher_render.py` in `desktop/tests` checks
+  that `render.sh` hands `bromigos` the checkout's themes and templates, and that the
+  switcher's `--screenshot` gives up with a message on a compositor that never answers.
 - **Checking the renders.** `tools/theme-switcher/check.py` then checks that every
   shipped theme has a preview, drawn from every piece and not blank, and different from
   the others where the theme shows. A preview drawn in the nested desktop must have been
