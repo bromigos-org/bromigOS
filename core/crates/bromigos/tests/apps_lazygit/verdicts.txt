@@ -39,3 +39,10 @@ skiphook-escaped migrated
 skiphook-null kept
 branchcolors migrated
 customcommand-stream migrated
+# These four answer the review finding that the stand-in once only saw a list indented
+# past its key: real lazygit v0.68.0 was given each indentless and flow form of
+# git.pagers on 2026-12-23 and migrated every one.
+pagers-seq-quoted-key migrated
+pagers-seq-empty migrated
+pagers-flow migrated
+pagers-indentless-then-key migrated

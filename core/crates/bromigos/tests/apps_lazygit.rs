@@ -449,6 +449,12 @@ fn the_stand_in_refuses_what_it_cannot_read() {
         "- git\n",
         "git: [unclosed\n",
         "git:\n\tautoFetch: true\n",
+        // real lazygit v0.68.0 exits on these two with "failed to parse YAML" (recorded
+        // 2026-12-23): a mapping mixed into an indentless sequence, and a tab before an
+        // item. Neither is a file that gets migrated or kept, so the stand-in must not
+        // read either as kept.
+        "git:\n  pagers:\n    - mode: normal\n  - mode: files\n",
+        "git:\n  pagers:\n\t- pager: delta\n",
     ] {
         assert!(!migrations(text).is_empty(), "read as kept: {text:?}");
     }
