@@ -1544,7 +1544,8 @@ bromigos-live world rollcall               # play the login roll call
   `themes/`, `theme/` and `live/` and points `BROMIGOS_SHARE_DIR` at it.
   Then it draws the switcher offscreen at each size, in a headless weston of its own.
   A size the switcher hasn't drawn in 120 seconds fails with a message instead of
-  waiting forever (`BROMIGOS_SWITCHER_SHOT_SECONDS` changes the limit).
+  waiting forever. `BROMIGOS_SWITCHER_SHOT_SECONDS` changes the limit: whole seconds,
+  1 to 3600; any other value is 120.
   Nothing can reach the desktop you're on. Options:
   `[--size WxH]… [--theme NAME] [--filter TEXT] [--catalog FILE] [--previews DIR]
   [--backdrop IMAGE]`. `--backdrop` is the desktop behind the switcher, instead of the
