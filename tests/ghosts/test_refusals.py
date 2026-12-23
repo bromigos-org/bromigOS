@@ -29,7 +29,7 @@ PR = "example-co/widgets#35"
 ARGS = {
     "seat": {}, "runs": C, "run": {**C, "ref": "GS-12"}, "tickets": {}, "ticket": {**C, "ref": "EXA-7"}, "channel": C, "needs_you": {}, "request": {**C, "ref": "Q-7"},
     "sessions": C, "session": {**C, "ref": "GS-12"}, "transcript": {**C, "ref": "GS-12"}, "notes": {**C, "ref": "GS-12"}, "pages": C,
-    "page": {**C, "page_id": "pg_abcd1234"}, "usage": {}, "doctor": C, "builders": C, "task": {"task_id": "task_" + "0" * 26},
+    "page": {**C, "page_id": "pg_abcd1234"}, "usage": {}, "doctor": C, "rounds": C, "builders": C, "task": {"task_id": "task_" + "0" * 26},
     "meetings": {**C, "since": "2026-12-01"}, "meeting": {**C, "record": "rec-1"}, "documents": {**C, "words": TEXT},
     "document": {**C, "file_id": "file_0123456789"}, "files_report": C, "archive_plan": C,
     "tell_lead": {**C, "text": TEXT}, "propose_ticket": {**C, "title": TEXT, "why": TEXT, "done_when": TEXT},

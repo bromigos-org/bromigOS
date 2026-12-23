@@ -221,6 +221,15 @@ class ReadTools(Base):
         self.assertEqual(got["jobs_wrote"], {"claude": 4, "gateway": 9, "local": 20})
         self.assertEqual(got["gateway"]["state"], "unavailable")
 
+    def test_rounds_reads_what_vector_did(self):
+        failed, got = self.call("rounds", {"company": "example-co"})
+        self.assertFalse(failed, got)
+        self.assertEqual((got["mode"], got["record"][0]["line"], got["record"][0]["folded"]), ("watch", "2 things stand still.", 1))
+        self.assertNotIn("things", got["record"][0], "folded until asked for")
+        got = self.call("rounds", {"company": "example-co", "things": True, "before": 4})[1]
+        self.assertEqual(got["record"][0]["things"][0]["title"], "The importer")
+        self.assertEqual([q for _m, p, q in self.asked() if p == "/v1/t/example-co/vector"], [{}, {"before": "4"}])
+
     def test_doctor_reads_its_session(self):
         _f, got = self.call("doctor", {"company": "example-co"})
         self.assertEqual(got["session"]["title"], "Shift doctor")

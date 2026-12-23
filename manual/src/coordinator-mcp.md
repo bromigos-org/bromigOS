@@ -49,6 +49,7 @@ The session sees three tools first: `flow` (is work flowing), `search` (find a t
 | `pages`, `page` | your pages and Dossiers |
 | `usage` | each model account's week and five-hour use, and which model wrote your jobs' runs |
 | `doctor` | the shift doctor's latest reports |
+| `rounds` | what VECTOR did on its own rounds and why, in its own words: ask it "what did you do today?" |
 | `builders` | the builder sessions VECTOR started for engine and lab work: their card, state and pull request (`flow` shows the open ones too) |
 | `meetings`, `meeting` | a company's calls (title, times, who joined, whether notes and a transcript exist), and one call's notes and transcript, line by line, in parts |
 | `documents`, `document` | the company's Drive documents its Google connection sees, found by words or name, and one as text, in parts. A file named like a credential's is flagged and can't be opened |
