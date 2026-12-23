@@ -42,7 +42,7 @@ class SilentCompositor:
                 self.conns.append(self.sock.accept()[0])
             except socket.timeout:            # only the poll for stop; anything else is kept
                 continue
-            except OSError as e:
+            except Exception as e:            # kept for check(): it fails the test that met it
                 self.error = e
                 return
 
@@ -52,6 +52,13 @@ class SilentCompositor:
         for c in self.conns:
             c.close()
         self.sock.close()
+
+    def check(self):
+        """Raise what the accept loop met, other than its polling timeout. Call after close()."""
+        if self.thread.is_alive():
+            raise AssertionError("the silent compositor's accept loop didn't stop")
+        if self.error is not None:
+            raise AssertionError(f"the silent compositor's accept loop failed: {self.error!r}")
 
 
 class ShotWatchdogTest(unittest.TestCase):
@@ -64,6 +71,7 @@ class ShotWatchdogTest(unittest.TestCase):
     def tearDown(self):
         self.comp.close()
         shutil.rmtree(self.rt, ignore_errors=True)
+        self.comp.check()                       # every test, not only the one that asserts it
 
     def test_a_compositor_that_never_answers_ends_the_screenshot_with_a_message(self):
         out = os.path.join(self.rt, "switcher.png")
@@ -139,6 +147,39 @@ class ShotWatchdogTest(unittest.TestCase):
             self.assertTrue(self.comp.conns, "the switcher never connected to the silent compositor")
         finally:
             os.close(r_fd)                                          # the reader stayed open until here
+
+
+class AcceptLoopTest(unittest.TestCase):
+    """The silent compositor's accept loop ignores only its own polling timeout: any other
+    error it meets fails the watchdog test it happened in, whichever test that is. The
+    broken listener is a real one: a closed socket's accept refuses with OSError EBADF
+    ("Bad file descriptor"), as the kernel does for any accept on a closed descriptor."""
+
+    def run_one(self, body):
+        class One(ShotWatchdogTest):
+            def test_one(self):
+                body(self)
+        result = unittest.TestResult()
+        One("test_one").run(result)
+        return result
+
+    def test_an_accept_error_fails_the_test_that_met_it(self):
+        def body(t):
+            t.comp.sock.close()                  # the listener breaks under the loop
+            t.comp.thread.join(2)
+            self.assertFalse(t.comp.thread.is_alive())
+        result = self.run_one(body)
+        problems = result.failures + result.errors
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("Bad file descriptor", problems[0][1])
+
+    def test_the_polling_timeout_alone_fails_nothing(self):
+        def body(t):
+            time.sleep(0.7)                      # several 0.2 s polls go by with no connection
+            self.assertTrue(t.comp.thread.is_alive())
+        result = self.run_one(body)
+        self.assertEqual(result.failures + result.errors, [])
+        self.assertEqual(result.testsRun, 1)
 
 
 class ShotLimitTest(unittest.TestCase):
