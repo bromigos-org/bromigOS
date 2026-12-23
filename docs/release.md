@@ -26,9 +26,9 @@ Three workflows do it, all started from GitHub Actions; nothing is tagged by han
 
 | Workflow | Started by | What it does |
 |---|---|---|
-| **release-prepare** | you (Run workflow) | picks the version, drafts the notes, opens the release PR |
+| **release-prepare** | itself, daily; or you (Run workflow) | picks the version, drafts the notes, opens the release PR |
 | **release** | merging the release PR | checks the guard rails, tags both repositories, publishes, creates the GitHub Releases |
-| **release-promote** | you (Run workflow) | makes a release candidate the stable release, without rebuilding |
+| **release-promote** | itself, daily; or you (Run workflow) | makes a release candidate the stable release, without rebuilding |
 
 The channels themselves (stable, rc, edge, dev) are in [update.md](update.md): every push to
 main is on edge; a `vX.Y.Z-rcN` tag publishes the rc channel; a `vX.Y.Z` tag the stable one.
@@ -36,6 +36,42 @@ main is on edge; a `vX.Y.Z-rcN` tag publishes the rc channel; a `vX.Y.Z` tag the
 ![How a change reaches a machine: the channels, the ISO and rollback](diagrams/release-channels.svg)
 
 ([diagrams/release-channels.mmd](diagrams/release-channels.mmd))
+
+## Releases by themselves
+
+release-prepare and release-promote also run on a schedule, every day, so merged work
+reaches the rc channel and then stable without anyone pressing Run workflow. Each scheduled
+run first asks `tools/release/schedule.py` whether there is anything to do. When there
+isn't, the run ends green and its summary says why, under "No release today".
+
+| Run (UTC) | Does | Only when |
+|---|---|---|
+| release-promote, 16:00 | promotes the newest release candidate to stable | it has been out `RELEASE_RC_DAYS` days (3 when unset); its GitHub Release exists and isn't withdrawn; it has no stable tag yet; no newer candidate or stable release exists; main is green |
+| release-prepare, 17:00 | prepares the next candidate: kind `rc`, version `patch`, not a dry run, PRs opened | main is green; main has commits since the newest release tag (rc or stable); no release PR (a `release/` branch) is open |
+
+The release PR it opens still lands as any other (the merge queue), and the release
+workflow then tags and publishes, as in "Cutting a release candidate" below. A new candidate
+starts its own `RELEASE_RC_DAYS` count, so on a busy week a candidate is replaced before it
+is old enough: promote one by hand when it should go out sooner.
+
+To stop promoting by itself for a while, set `RELEASE_RC_DAYS` to a large number. A
+scheduled run that fails (it couldn't read git or GitHub, or the release itself failed) is
+red, and the main watch opens its `main-broken` issue.
+
+### For power users
+
+See what a scheduled run would decide, from a checkout of main, with `gh` signed in:
+
+```bash
+python3 tools/release/schedule.py prepare
+python3 tools/release/schedule.py promote --days 3
+```
+
+Each prints `release: prepare: due: …` or `release: prepare: not due: …`. `--no-ci` skips the
+green-main check, which is `release.py ci-green`, the one the release workflows run.
+`--output FILE` adds `due=yes|no`, `reason=…` (and for promote `rc=…`) to FILE, the way the
+workflows read it from `$GITHUB_OUTPUT`. It exits 0 whether or not a release is due, and 1
+only when it couldn't tell.
 
 ## Cutting a release candidate
 
@@ -355,6 +391,7 @@ Besides what packages.yml already has (packaging/README.md, "What CI needs"):
 | `RELEASE_TOKEN` | secret | a fine-grained token for bromigos-org/bromigOS and bromigos-org/vector: Contents, Pull requests and Actions read and write. It pushes the release branches and tags (a tag pushed with a workflow's own token starts no workflow, so packages.yml wouldn't run) and opens the PRs (the repositories don't let Actions open them) |
 | `LITELLM_API_KEY` | secret | a LiteLLM key that may use the `qwen3.8-flash-next` model |
 | `LITELLM_BASE_URL` | secret | the LiteLLM address the runners reach: the in-cluster one from the homelab's runners, the public one from GitHub's. A secret, because a variable's value is printed in the run's log, which anyone can read once the repository is public. A variable of the same name still works, for a fork |
+| `RELEASE_RC_DAYS` | variable | how many days a release candidate is out before the scheduled release-promote run promotes it (3 when unset) |
 | `PRIVACY_PATTERNS` | secret | the lab's own names, one regular expression per line: the dotfiles' list, plus anything else the notes must never say |
 
 The release runs on the homelab runners (`CI_RUNNER_SMOKE` for preparing, `CI_RUNNER_PACKAGES`
@@ -370,6 +407,7 @@ no PRs.
 |---|---|
 | `.github/workflows/release-prepare.yml`, `release.yml`, `release-promote.yml` | the three workflows |
 | `.github/workflows/release-tools.yml` | the tool's tests, on every change to it |
+| `tools/release/schedule.py`, `test_schedule.py` | whether a scheduled release-prepare or release-promote run is due, and its tests |
 | `tools/release/release.py` | the version, the notes, the files, the GitHub Release's text, the CI check |
 | `tools/release/prompt.md` | what the model is told |
 | `tools/release/cliff.toml` | git-cliff's grouping of our commit subjects |
