@@ -21,6 +21,10 @@ PATH = '/usr/bin:/bin'
 
 
 class LazygitTheme(unittest.TestCase):
+    # the files sourced: this checkout's (SourcedFromBromigosZsh uses the installed ones)
+    zsh_file = ZSH
+    helper = HELPER
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
@@ -49,9 +53,9 @@ class LazygitTheme(unittest.TestCase):
         beside it; CI's desktop job installs zsh, so CI runs this way. lazygit.sh is
         plain POSIX sh, so sh and bash source it directly, on any machine.
         """
-        found = [(sh, HELPER) for sh in ('sh', 'bash') if shutil.which(sh, path=PATH)]
+        found = [(sh, self.helper) for sh in ('sh', 'bash') if shutil.which(sh, path=PATH)]
         if shutil.which('zsh', path=PATH):
-            found.append(('zsh', ZSH))
+            found.append(('zsh', self.zsh_file))
         self.assertTrue(found, 'no shell to test with')
         return found
 
@@ -143,26 +147,30 @@ class LazygitTheme(unittest.TestCase):
         self.assertIsNone(self.lg_config_file())
 
 
-class SourcedFromBromigosZsh(unittest.TestCase):
-    """Without zsh the tests above source lazygit.sh directly, so these show, on any
-    machine, that bromigos.zsh is what loads it and that the package ships it beside it."""
+class SourcedFromBromigosZsh(LazygitTheme):
+    """Every test above again, on what bromigos-desktop's own package() installs: zsh
+    sources the installed bromigos.zsh through a link from another folder (so it must find
+    lazygit.sh beside its real file), sh and bash the installed lazygit.sh. These fail
+    without zsh too when the package leaves lazygit.sh out."""
 
-    def test_bromigos_zsh_sources_the_helper_beside_itself(self):
-        # %x is the file being sourced; :A:h its real folder, so a link to bromigos.zsh
-        # (as in a user's ~/.zshrc) still finds lazygit.sh in /usr/share/bromigos/default/zsh
-        here = '${${(%):-%x}:A:h}/lazygit.sh'
-        lines = [l.strip() for l in ZSH.read_text().splitlines()
-                 if 'lazygit.sh' in l and not l.lstrip().startswith('#')]
-        self.assertEqual(lines, [f'[[ -r {here} ]] && source {here}'])
-
-    def test_package_installs_the_whole_zsh_folder(self):
-        pkgbuild = (ROOT / 'packaging/bromigos-desktop/PKGBUILD').read_text()
-        package = pkgbuild[pkgbuild.index('package() {'):]
-        # the defaults loop: every file under desktop/zsh goes to share/zsh, lazygit.sh too
-        self.assertIn('install -Dm0644 "$f" "$share/$f"', package)
-        finds = [l for l in package.splitlines() if '-type f -print0' in l]
-        self.assertEqual(len(finds), 1, finds)
-        self.assertIn(' zsh ', finds[0])
+    def setUp(self):
+        super().setUp()
+        pkgdir = self.home / 'pkg'
+        # Arch's python is `python`; this machine may only have python3
+        shim = self.home / 'shim'
+        shim.mkdir()
+        (shim / 'python').symlink_to(shutil.which('python3') or shutil.which('python'))
+        result = subprocess.run(
+            ['bash', '-c', 'set -e; startdir="$1"; pkgdir="$2"; source "$startdir/PKGBUILD"; package',
+             'bash', str(ROOT / 'packaging/bromigos-desktop'), str(pkgdir)],
+            env=dict(PATH=f'{shim}:{PATH}'), capture_output=True, text=True, timeout=120)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        installed = pkgdir / 'usr/share/bromigos/default/zsh'
+        self.helper = installed / 'lazygit.sh'
+        # sourced through a link elsewhere, so the folder is bromigos.zsh's real one
+        self.zsh_file = self.home / 'dotfiles/bromigos.zsh'
+        self.zsh_file.parent.mkdir()
+        self.zsh_file.symlink_to(installed / 'bromigos.zsh')
 
 
 if __name__ == '__main__':
