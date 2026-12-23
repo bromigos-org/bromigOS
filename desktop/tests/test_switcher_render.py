@@ -3,6 +3,7 @@ picture can't wait forever, and the render needs no installed /usr/share/bromigo
 
     PYTHONPATH=lib python -m unittest discover -s tests -p test_switcher_render.py
 """
+import fcntl
 import os
 import shutil
 import socket
@@ -103,6 +104,41 @@ class ShotWatchdogTest(unittest.TestCase):
             self.fail("the watchdog didn't end the switcher once printing its message failed")
         self.assertEqual(rc, 1)
         self.assertTrue(self.comp.conns, "the switcher never connected to the silent compositor")
+
+    def test_the_watchdog_ends_the_process_when_stdout_is_full(self):
+        # stdout a pipe already full, its reader open and never reading: a blocking write of
+        # the message would wait forever, and the process must still end
+        env = {"PATH": "/usr/bin:/bin", "HOME": self.rt, "XDG_RUNTIME_DIR": self.rt, "LANG": "C.UTF-8",
+               "WAYLAND_DISPLAY": "wl-silent", "GDK_BACKEND": "wayland", "NO_AT_BRIDGE": "1",
+               "BROMIGOS_PREVIEWS_HOLD": "1", "BROMIGOS_SWITCHER_SHOT_SECONDS": "2"}
+        r_fd, w_fd = os.pipe()
+        try:
+            flags = fcntl.fcntl(w_fd, fcntl.F_GETFL)
+            fcntl.fcntl(w_fd, fcntl.F_SETFL, flags | os.O_NONBLOCK)
+            filled = 0
+            try:
+                while True:
+                    filled += os.write(w_fd, b"x" * 4096)
+            except BlockingIOError:
+                pass
+            fcntl.fcntl(w_fd, fcntl.F_SETFL, flags)                 # blocking again for the switcher
+            self.assertGreater(filled, 0)
+            try:
+                p = subprocess.Popen(["python3", SWITCHER, "--screenshot", os.path.join(self.rt, "s.png"),
+                                      "--size", "1366x768"], env=env, stdout=w_fd, stderr=subprocess.DEVNULL,
+                                     stdin=subprocess.DEVNULL)
+            finally:
+                os.close(w_fd)
+            try:
+                rc = p.wait(60)
+            except subprocess.TimeoutExpired:
+                p.kill()
+                p.wait()
+                self.fail("the watchdog didn't end the switcher while its stdout was full")
+            self.assertEqual(rc, 1)
+            self.assertTrue(self.comp.conns, "the switcher never connected to the silent compositor")
+        finally:
+            os.close(r_fd)                                          # the reader stayed open until here
 
 
 class ShotLimitTest(unittest.TestCase):

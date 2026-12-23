@@ -918,11 +918,18 @@ def shot_watchdog(out):
     picture isn't written within BROMIGOS_SWITCHER_SHOT_SECONDS (default 120)."""
     limit = shot_limit()
 
+    def say():
+        print(f"FAILED {out}: nothing drawn in {limit:g} s (the Wayland compositor didn't answer, "
+              "or the window never drew)", flush=True)
+
     def give_up():
+        # the message from a thread of its own, waited for at most a second: a full stdout
+        # (its reader not reading) blocks the write, a closed one raises; either way it ends
         try:
-            print(f"FAILED {out}: nothing drawn in {limit:g} s (the Wayland compositor didn't answer, "
-                  "or the window never drew)", flush=True)
-        finally:                  # a closed stdout must not keep the process alive
+            msg = threading.Thread(target=say, daemon=True)
+            msg.start()
+            msg.join(1)
+        finally:
             os._exit(1)
 
     t = threading.Timer(limit, give_up)
