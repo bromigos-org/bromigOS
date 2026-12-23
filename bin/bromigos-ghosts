@@ -402,16 +402,19 @@ def cmd_show(args):
                 print(G.render_local_job(job, G.now()))
             return G.OK
     store = store_for(cfg)
-    slug, sid = G.find_session(store, G.companies(store, cfg, got.get("--company")), ref)
+    slugs = G.companies(store, cfg, got.get("--company"))
+    slug, sid = G.find_session(store, slugs, ref)
     s = G.detail(store, slug, sid)
     events = G.events_after(store, slug, sid, 0)
+    links = G.linked(store, slug, s)
     stale_head = store.stale is not None
     if "--json" in got:
-        dump(dict({"kind": "ghosts.show", "company": slug, "session": s, "events": events}, **stale_fields(store)))
+        dump(dict({"kind": "ghosts.show", "company": slug, "session": s, "events": events, "linked": links},
+                  **stale_fields(store)))
     else:
         if stale_head:
             print(G.stale_head(store, G.now()))
-        print(G.render_show(slug, s, events, G.now()))
+        print(G.render_show(slug, s, events, G.now(), links, company_flag=len(slugs) > 1))
     return G.UNREACHABLE if stale_head else G.OK
 
 
@@ -423,15 +426,18 @@ def cmd_watch(args):
     after = number(got, "--after", 0, 10 ** 12, None)
     cfg = G.load_config()
     store = store_for(cfg)
-    slug, sid = G.find_session(store, G.companies(store, cfg, got.get("--company")), ref)
+    slugs = G.companies(store, cfg, got.get("--company"))
+    slug, sid = G.find_session(store, slugs, ref)
     s = G.detail(store, slug, sid)
     if store.stale is not None:                     # the store didn't answer: what was kept, then 4
         events = G.events_after(store, slug, sid, 0)
+        links = G.linked(store, slug, s)
         if "--json" in got:
-            dump(dict({"kind": "ghosts.show", "company": slug, "session": s, "events": events}, **stale_fields(store)))
+            dump(dict({"kind": "ghosts.show", "company": slug, "session": s, "events": events, "linked": links},
+                      **stale_fields(store)))
         else:
             print(G.stale_head(store, G.now()))
-            print(G.render_show(slug, s, events, G.now()))
+            print(G.render_show(slug, s, events, G.now(), links, company_flag=len(slugs) > 1))
         return G.UNREACHABLE
     if after is None:
         last = s.get("last_seq") if isinstance(s.get("last_seq"), int) else 0

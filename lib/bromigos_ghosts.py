@@ -700,6 +700,55 @@ def detail(store, slug, sid):
     return s
 
 
+LINKED_MOST = 20          # children named on a session page; the rest are counted
+
+
+def _link_row(s):
+    """What a linked session's line needs, from a store row or a session detail."""
+    w = s.get("work") if isinstance(s.get("work"), dict) else {}
+    snap = s.get("snapshot") if isinstance(s.get("snapshot"), dict) else {}
+    sid = s.get("session_id")
+    return {"session_id": sid if isinstance(sid, str) and _SES.fullmatch(sid) else None,
+            "short_id": s.get("short_id") if isinstance(s.get("short_id"), str) and _GS.fullmatch(s.get("short_id")) else None,
+            "title": s.get("title") or w.get("title"), "kind": s.get("kind"), "ghost": s.get("ghost"),
+            "phrase": snap.get("phrase") or snap.get("lane"), "closed_at": s.get("closed_at")}
+
+
+def _read_link(store, slug, sid):
+    """A linked session's row read from the store, or None when this account can't open it."""
+    try:
+        return _link_row(detail(store, slug, sid))
+    except Denied:                                  # 404 or 403: gone, or not this account's to see
+        return None
+    except Unreachable:                             # the store went quiet and kept nothing for it
+        return {"unread": True}
+
+
+def linked(store, slug, s):
+    """The session's parent and children, ready for a page: `parent` (a row, or {"hidden": True}
+    when the store names a parent this account can't open) and `children` (rows, newest last).
+    The store gives `parent_session_id` and `children` in the detail; a child given only by its
+    id, or without its name, is read once more."""
+    out = {"parent": None, "children": [], "more_children": 0}
+    pid = s.get("parent_session_id")
+    if isinstance(pid, str) and _SES.fullmatch(pid) and pid != s.get("session_id"):
+        out["parent"] = _read_link(store, slug, pid) or {"hidden": True}
+    kids = s.get("children") if isinstance(s.get("children"), list) else []
+    seen = set()
+    for k in kids:
+        row = _link_row(k) if isinstance(k, dict) else _link_row({"session_id": k})
+        if not row["session_id"] or row["session_id"] in seen or row["session_id"] == s.get("session_id"):
+            continue
+        seen.add(row["session_id"])
+        if len(out["children"]) >= LINKED_MOST:
+            out["more_children"] += 1
+            continue
+        if not (row["short_id"] and row["title"]):
+            row = _read_link(store, slug, row["session_id"]) or dict(row, hidden=True)
+        out["children"].append(row)
+    return out
+
+
 def events_after(store, slug, sid, after, pages=EVENT_PAGES):
     """Events after seq `after`, in seq order, paging until the store says there are no more."""
     out = []
@@ -884,7 +933,47 @@ def render_list(blocks, t):
     return "\n".join(out).rstrip()
 
 
-def render_show(slug, s, events, t):
+def link_lines(slug, links, company_flag=False):
+    """The "Linked sessions" section: where this session came from and what came from it, each
+    with the command that opens it. A session this account can't open is said in words, never by id."""
+    parent = links.get("parent") if isinstance(links, dict) else None
+    kids = links.get("children") or [] if isinstance(links, dict) else []
+    more = links.get("more_children") or 0 if isinstance(links, dict) else 0
+    if not parent and not kids:
+        return []
+    out = ["", "Linked sessions"]
+
+    def one(label, row):
+        if row.get("hidden"):
+            out.append(f"  {label:<12}a session you can't open")
+            return
+        if row.get("unread"):
+            out.append(f"  {label:<12}a session the store didn't send")
+            return
+        ref = row.get("short_id") or row.get("session_id")
+        title = clean(row.get("title"), 120) or "Unnamed session"
+        bits = [KINDS.get(row.get("kind"), clean(row.get("kind"), 30)),
+                W.ghost_name(row.get("ghost"), row.get("kind")),
+                "closed" if moment(row.get("closed_at")) else clean(row.get("phrase"), 40)]
+        lead = f"  {label:<12}"
+        head = f"{row.get('short_id')}  " if row.get("short_id") else ""
+        out.extend(wrap(title, " " * (len(lead) + len(head)), first=lead + head))
+        tail = " · ".join(b for b in bits if b)
+        if tail:
+            out.extend(wrap(tail, " " * len(lead)))
+        cmd = f"bromigos ghosts show {ref}" + (f" --company {slug}" if company_flag else "")
+        out.append(" " * len(lead) + cmd)
+
+    if parent:
+        one("Came from", parent)
+    for k, row in enumerate(kids):
+        one("From here" if k == 0 else "", row)
+    if more:
+        out.append(f"  {'':<12}and {more} more")
+    return out
+
+
+def render_show(slug, s, events, t, links=None, company_flag=False):
     """`bromigos ghosts show REF`: what the session is, where it lives, and what happened."""
     out = []
     sid = short_of(s)
@@ -911,6 +1000,8 @@ def render_show(slug, s, events, t):
     work = s.get("work") if isinstance(s.get("work"), dict) else {}
     if work.get("goal_quote"):
         out += wrap(f"“{clean(work.get('goal_quote'), 500)}”", "      ", first="Goal: ")
+
+    out += link_lines(slug, links, company_flag)
 
     refs = [r for r in s.get("provider_refs") or [] if isinstance(r, dict)]
     if refs:
