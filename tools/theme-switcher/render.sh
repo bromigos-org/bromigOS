@@ -51,8 +51,14 @@ while (($#)); do
 done
 ((${#sizes[@]})) || sizes=(1366x768 1920x1080 2560x1440 3440x1440)
 # the switcher gives up on a size it hasn't drawn by then; timeout ends it a minute later
-# whatever it is stuck in, so a run never waits forever on one size
+# whatever it is stuck in, so a run never waits forever on one size. Whole seconds, 1 to
+# 3600; anything else is the default, 120.
 shot_seconds=${BROMIGOS_SWITCHER_SHOT_SECONDS:-120}
+if [[ ! $shot_seconds =~ ^[0-9]{1,4}$ ]] || ((10#$shot_seconds < 1 || 10#$shot_seconds > 3600)); then
+  echo "render: BROMIGOS_SWITCHER_SHOT_SECONDS=$shot_seconds isn't 1 to 3600 seconds; 120 instead" >&2
+  shot_seconds=120
+fi
+shot_seconds=$((10#$shot_seconds))
 bin=${BROMIGOS:-$root/core/target/debug/bromigos}
 [[ -x $bin ]] || { echo "render: no $bin (cargo build -p bromigos in core/)" >&2; exit 2; }
 mkdir -p "$out"
@@ -128,7 +134,7 @@ for s in "${sizes[@]}"; do
   [[ -n $select ]] && args+=(--select "$select")
   [[ -n $filter ]] && args+=(--filter "$filter")
   [[ -n $catalog ]] && args+=(--catalog)
-  if ! RUNDIR=$rt run timeout --kill-after=10 $((${shot_seconds%.*} + 60)) env WAYLAND_DISPLAY=wl-render GDK_BACKEND=wayland \
+  if ! RUNDIR=$rt run timeout --kill-after=10 $((shot_seconds + 60)) env WAYLAND_DISPLAY=wl-render GDK_BACKEND=wayland \
        python3 "$root/desktop/bin/bromigos-theme-switcher" "${args[@]}" 2>>"$work/app.log"; then
     echo "FAILED $s"; tail -5 "$work/app.log"; fails=$((fails + 1))
   fi
