@@ -22,11 +22,10 @@ class Fallback(unittest.TestCase):
     def test_a_custom_fallback_is_not_described_as_github_hosted(self):
         for label in ("blacksmith-4vcpu-ubuntu-2404", "self-hosted", "homelab-build"):
             with self.subTest(label=label):
-                runner, lab = ci_runners.classify(private(label), None, [])
-                self.assertNotEqual(runner, f"`{label}` (`CI_RUNNER_SMOKE` only when private)")
-                self.assertIn("GitHub doesn't host", runner)
-                self.assertIn(f"`{label}`", runner)
-                self.assertEqual(lab, "when private")
+                self.assertEqual(
+                    ci_runners.classify(private(label), None, []),
+                    (f"`{label}`, a runner GitHub doesn't host (`CI_RUNNER_SMOKE` only when private)", "when private"),
+                )
 
     def test_a_github_hosted_fallback_keeps_its_wording(self):
         for label in ("ubuntu-latest", "ubuntu-24.04", "ubuntu-24.04-arm", "macos-15", "windows-latest"):
