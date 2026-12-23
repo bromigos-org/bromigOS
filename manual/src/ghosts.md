@@ -123,6 +123,48 @@ work lands (merged pull requests, or job runs that filed), what they cost to run
 tokens, a free local model, or a metered frontier model), and the tickets on each one's
 plate in the company's tracker.
 
+### The cast
+
+```bash
+bromigos ghosts cast            # every ghost: its job, its name, how to call it, what it does
+bromigos ghosts cast --json
+```
+
+Each ghost is its job plus a short name, such as Builder · Max, and you call it by its job
+(`@builder`). The newest is Artist · Iris, who makes the 3D models, technical art and Blender
+renders behind the pictures and clips bromigOS ships. Until her portrait is drawn, her job icon
+(a brush) and her letters show where a portrait would.
+
+| Ghost | Call it | What it does |
+|---|---|---|
+| Lead · VECTOR | `@lead` | Runs the shift: talks with you, sizes the work and hands it out. |
+| Builder · Max | `@builder` | Builds one ticket at a time in its own worktree and opens the pull request. |
+| Reviewer · Ruth | `@reviewer` | Reads every pull request a second time and names what is wrong. |
+| Gatekeeper · Grant | `@gatekeeper` | The gate review: nothing merges until it passes here. |
+| Tester · Tess | `@tester` | Runs the checks for real and writes the missing tests. |
+| Scout · Skye | `@scout` | Looks around our code and the outside world and reports what it found. |
+| Researcher · Ian | `@researcher` | Reads outside docs and projects and brings back linked answers. |
+| Writer · Paige | `@writer` | Writes the docs, the manual, the site and the briefs. |
+| Analyst · Nate | `@analyst` | Reads the numbers: cost, headroom, what worked and what to keep. |
+| Triage · Tom | `@triage` | Sorts, sizes and tidies new and stale tickets. |
+| Planner · Owen | `@planner` | Turns a goal into a plan with a clear done contract. |
+| Plan Reviewer · Lena | `@plan-reviewer` | Checks a plan and blocks it only on a real gap. |
+| Architect · Hugo | `@architect` | Settles the hard design calls before anyone builds. |
+| Risk Reviewer · Zoe | `@risk-reviewer` | A second look at anything touching money, sign-in or secrets. |
+| Verifier · Vera | `@verifier` | Matches every claim to what really ran. |
+| Design Judge · June | `@judge` | Scores renders against the approved design; never judges its own work. |
+| Designer · Diego | `@designer` | Builds screens to the approved design. |
+| Artist · Iris | `@artist` | Makes 3D models, technical art and renders in Blender, and turns them into the pictures and clips we ship. |
+| CI Doctor · Cole | `@ci-doctor` | Fixes red builds, one fix at a time. |
+| Shift Doctor · Nina | `@shift-doctor` | Watches the shift itself and unsticks stuck runs, queues and pipelines. |
+| Security · Kai | `@security` | Watches secrets, traffic and risky dependencies. |
+| Archivist · Ada | `@archivist` | Keeps handoffs, decisions and briefs filed and findable. |
+| Ops · Otto | `@ops` | Changes the lab through the repo and keeps the accounts and connections up. |
+| Release · Leo | `@release` | Ships releases and writes the changelog and release notes. |
+| Meeting Host · Mia | `@meeting-host` | Greets each company call, keeps the agenda and turns it into tickets. |
+| Desk · Ben | `@desk` | Answers at the founders' desk: pages, asks and quick lookups. |
+| Mail · Ellie | `@mail` | Triages the mail: labels, filters and threads that become work. |
+
 ### The tracker
 
 Your company's *tracker* is where its work is planned, in Plane or Linear. It holds the
@@ -1124,6 +1166,42 @@ ghost setup --claude --account ~/.claude-work
 Before ghost uses your Claude Code, it checks that the program keeps what ghost sends it as text, so that a file
 named with `@` in a message is not read into it. If the check fails, `ghost doctor --models` says why, usually that
 `claude update` is needed.
+
+### Keep ghost running with no screen
+
+`ghost run` ends when its first reply does, and takes any job it handed work to with it.
+For long work, or for a program that starts sessions by itself (BRODEC, a login service, a
+script), keep a ghost running with no terminal:
+
+```bash
+cd ~/work && ghost serve &
+ghost ctl hello                 # is it up: ghost's version and how many sessions it has
+```
+
+`ghost serve` is OpenCode's own server with ghost's jobs loaded, started in the folder you
+run it from. As soon as it listens, ghost's *control socket* is up: a local socket, only for
+your user, at `$XDG_RUNTIME_DIR/ghost-shift/control.sock`. Programs on this computer use it to
+list sessions, follow their events, start one, steer it and answer its questions. Each
+session started over it runs in the server until it ends, with the jobs it hands work to.
+
+To start a session from a script:
+
+```bash
+ghost ctl session.start '{"folder":"'"$PWD"'/app","job":"builder","mode":"ask","text":"fix the tests"}'
+```
+
+In `ask` mode, the default, every file edit and command waits for an answer. `auto` lets
+the job work within its own rules without asking. Push, merge, `commit --amend` and
+`reset --hard` are refused in both modes, with no question, unless the session is started
+with `"hard_denies":"ask"`: then each one asks you first.
+
+ghost picks the server's password and never prints it; set `OPENCODE_SERVER_PASSWORD` to
+choose your own. Stopping ghost stops the server too. `--port` and OpenCode's other `serve`
+flags pass through. To have it start when you log in, run `/usr/bin/ghost serve` from a user
+service (`ExecStart=/usr/bin/ghost serve`, with `WorkingDirectory=` set to your folder). For
+an untrusted repository, `ghost --sandbox serve` does the same in a box
+([below](#a-session-in-a-sandbox)). Every method of the socket is in ghost's
+[control socket guide](https://github.com/bromigos-org/ghost/blob/main/docs/control-socket.md).
 
 ### A session in a sandbox
 
