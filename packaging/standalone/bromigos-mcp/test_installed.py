@@ -261,7 +261,7 @@ class Installed(unittest.TestCase):
             self.assertTrue(tools["flow"]["annotations"]["readOnlyHint"] and tools["search"]["annotations"]["readOnlyHint"])
             allowed = tools["act"]["inputSchema"]["properties"]["tool"]["enum"]
             self.assertIn("file_ticket", allowed)
-            self.assertFalse({"label_item", "link_issue", "meetings", "document"} & set(allowed))
+            self.assertFalse({"label_item", "set_priority", "link_issue", "meetings", "document"} & set(allowed))
 
             bad, got = act("file_ticket", company="other-co", title="The sign-in page names the app", why="People ask which app it is.",
                            done_when="The page shows the app's name.", size="small")
