@@ -31,7 +31,7 @@ ARGS = {
     "sessions": C, "session": {**C, "ref": "GS-12"}, "transcript": {**C, "ref": "GS-12"}, "notes": {**C, "ref": "GS-12"}, "pages": C,
     "page": {**C, "page_id": "pg_abcd1234"}, "usage": {}, "doctor": C, "rounds": C, "builders": C, "task": {"task_id": "task_" + "0" * 26},
     "meetings": {**C, "since": "2026-12-01"}, "meeting": {**C, "record": "rec-1"}, "documents": {**C, "words": TEXT},
-    "document": {**C, "file_id": "file_0123456789"}, "files_report": C, "archive_plan": C,
+    "document": {**C, "file_id": "file_0123456789"}, "files_report": C, "archive_plan": C, "lab": {**C, "what": "apps"},
     "tell_lead": {**C, "text": TEXT}, "propose_ticket": {**C, "title": TEXT, "why": TEXT, "done_when": TEXT},
     "decide_proposal": {**C, "ref": "EXA-7", "choice": "accept", "reason": TEXT},
     "close_card": {**C, "ref": "EXA-8", "outcome": "done", "reason": TEXT}, "label_item": {**C, "ref": "EXA-8", "label": "docs", "reason": TEXT},
