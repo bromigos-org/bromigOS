@@ -1,7 +1,6 @@
 """Machine-readable setup operations used by both installer and desktop."""
 import argparse
 import json
-import os
 import sys
 from dataclasses import asdict
 from pathlib import Path
@@ -9,9 +8,10 @@ from pathlib import Path
 from bromigos_homelab.business.manifest import ManifestError
 
 from . import channel, cluster, githubaccounts, providers, repository
-from .config import DEFAULT_CONFIG, SetupConfig, SetupError, load, relay_address, save, set_relay
+from .config import DEFAULT_CONFIG, SetupConfig, SetupError, load, relay_address, save
 from .guided import STEPS, main as guided
 from .health import refresh_cluster, status
+from .relay import point_relay
 from .result import Result
 from .runtime import apply, plan
 
@@ -114,20 +114,6 @@ def main(argv: list[str] | None = None) -> int:
         if result.fingerprint:
             print(f"  Review fingerprint: {result.fingerprint}")
     return 0 if result.ok else 1
-
-
-def point_relay(request: Path, address: str) -> Result:
-    """`fleet setup --relay-url`: the request's event endpoint becomes this relay, reviewed at the next plan."""
-    address = relay_address(address)
-    if not request.exists():
-        return Result(False, "not-configured", (f"No fleet setup request at {request}; run bromigos fleet setup first, or name it with --request.",))
-    if not os.access(request, os.W_OK) or not os.access(request.parent, os.W_OK):
-        return Result(False, "blocked", (f"Changing {request} needs administrator privileges: sudo bromigos-fleet setup --relay-url {address}.",))
-    saved = set_relay(request, address)
-    return Result(True, "configured", actions=(
-        f"Event endpoint: {saved}.",
-        f"Review and apply it: bromigos fleet plan {request} --trust-local-bundle, then apply with its fingerprint.",
-        "bromigos fleet status shows whether the relay answers there."))
 
 
 if __name__ == "__main__":

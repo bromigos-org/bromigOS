@@ -8,13 +8,16 @@ refused"). Status asks the same route with no token: a relay that refuses it, or
 the pull's own shape, is there and answering; anything else is not.
 """
 import json
+import os
 import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Callable
+from pathlib import Path
 from typing import Literal
 
-from .config import relay_address
+from .config import relay_address, set_relay
+from .result import Result
 
 PROBE_SECONDS = 10
 
@@ -38,3 +41,18 @@ def probe(address: str, company: str,
         return "connected" if error.code in (401, 403) else "unreachable"
     except (urllib.error.URLError, OSError, ValueError):
         return "unreachable"
+
+
+def point_relay(request: Path, address: str) -> Result:
+    """`fleet setup --relay-url`: the request's event endpoint becomes this relay, reviewed at the next plan."""
+    address = relay_address(address)
+    if not request.exists():
+        return Result(False, "not-configured", (f"No fleet setup request at {request}; run bromigos fleet setup first, or name it with --request.",))
+    if not os.access(request, os.W_OK) or not os.access(request.parent, os.W_OK):
+        return Result(False, "blocked", (f"Changing {request} needs administrator privileges: sudo bromigos-fleet setup --relay-url {address}.",))
+    saved = set_relay(request, address)
+    return Result(True, "configured", actions=(
+        f"Event endpoint: {saved}.",
+        f"Review and apply it: bromigos fleet plan {request} --trust-local-bundle, then apply with its fingerprint.",
+        "bromigos fleet status shows whether the relay answers there."))
+
