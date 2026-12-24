@@ -86,6 +86,13 @@ SYSTEM_ASKERS = ("lead", "doctor")                  # who may ask with no person
 ENDED = ("merged", "stopped", "failed", "done")
 STATES = ("asked", "starting", "working", "needs_you", "idle", "pr_open", "queued") + ENDED
 REVIEW_LABEL = "builder-review"
+# A builder whose ghost ended in the middle of its turn (a restart, a power cut) is sent on by itself, at most this many
+# times before it ends a turn: one that brings the computer down each time stands still instead, and says so.
+CUT_OFF = "cut_off"
+SENT_ON_MOST = 3
+GO_ON = ("Your session was cut off: ghost ended in the middle of your turn (a restart). Your worktree and branch are as you left "
+         "them. Look first at what is there (git status, git log) and at whether the last command finished, then go on with the "
+         "card from there. Don't start over.")
 MAX_LINE = 300
 MAX_BRIEF = 12000
 ASK_WAIT_S = 20
@@ -569,14 +576,20 @@ class GhostRunner:
         if not self.awake(rec):
             if rec.get("state") in ("idle", "pr_open", "queued"):
                 return None, None           # resting, or ended by a restart of the computer: a steer opens it again
-            state, said = self.process.poll(rec)
-            return "failed", said if state == "failed" else f"its ghost ended before its turn did (log: {rec.get('log')})"
+            return CUT_OFF, None        # its ghost ended before its turn did
         got = self._sock(rec).call("events.read", {"session": rec["ghost_session"], "after": int(rec.get("seq") or 0), "limit": 2000})
-        state, said = None, None
+        state, said, cut = None, None, False
         for ev in got.get("events") or []:
             data = ev.get("data") or {}
             kind = ev.get("type")
-            if kind == "state.changed" and data.get("state") in _GHOST_STATES:
+            if kind == "run.ended" and data.get("reason") == "cut_off":
+                # ghost 0.1.28 says so once it is back. A builder with a ghost of its own was sent on when that ghost ended.
+                state, said, cut = None, None, not rec.get("socket")
+            elif kind == "state.changed" and data.get("why") == "cut off":
+                pass                    # the same, not a turn that ended
+            elif kind == "run.started":
+                cut = False             # it went on since
+            elif kind == "state.changed" and data.get("state") in _GHOST_STATES:
                 state = _GHOST_STATES[data["state"]]
                 said = {"working": "working", "needs_you": f"waiting for an answer at the machine ({line(data.get('why'), 80) or 'a question'})",
                         "idle": "finished its turn"}[state]
@@ -585,7 +598,7 @@ class GhostRunner:
             elif kind == "run.ended" and data.get("outcome") == "failed" and state != "working":
                 said = f"its run failed: {line(data.get('error') or data.get('reason'), 120)}"
         rec["seq"] = int(got.get("last_seq") or rec.get("seq") or 0)
-        return state, said
+        return (CUT_OFF, None) if cut else (state, said)
 
     def steer(self, rec, text, env=None):
         if not self.awake(rec):
@@ -1374,6 +1387,9 @@ class Host:
                 rec.update(state="done", line=f"{rec['pr']} was closed without a merge")
                 return
         state, said = self.runner_of(rec).poll(rec)
+        if state == CUT_OFF or rec.get("cut_off"):
+            self._send_on(rec)
+            return
         if state is None:
             return
         if state == "failed":
@@ -1384,6 +1400,7 @@ class Host:
                 rec.update(state=state, line=said)
             return
         # The turn ended.
+        rec.pop("sent_on", None)
         ahead = self.git.ahead(rec["worktree"], rec["base"])
         if ahead == 0:
             left = " (it left changes it didn't commit)" if self.git.dirty(rec["worktree"]) else ""
@@ -1402,6 +1419,20 @@ class Host:
         else:
             rec.update(state=rec["state"] if rec.get("state") == "queued" else "pr_open",
                        line=f"pushed {ahead} commit{'s' if ahead != 1 else ''} to {rec['pr']}")
+
+    def _send_on(self, rec):
+        """A builder cut off by a restart goes on where it was. Never "working" before its session has the message."""
+        times, resting = int(rec.get("sent_on") or 0), "queued" if rec.get("state") == "queued" else "idle"     # its pull request stays in the queue
+        if times >= SENT_ON_MOST:
+            rec.pop("cut_off", None)
+            rec.pop("sent_on", None)
+            rec.update(state=resting, line=f"cut off, and sent on {times} times in one turn: it stands still, and a steer can send it on (log: {rec.get('log')})")
+            return
+        rec.update(cut_off=True, sent_on=times + 1, state=resting, line="cut off when its ghost ended in the middle of its turn: it is sent on")
+        self.runner_of(rec).steer(rec, GO_ON, self._builder_env())
+        rec.pop("cut_off", None)
+        rec.update(state="queued" if resting == "queued" else "working", line="cut off by a restart, and sent on from where it was")
+        self.log(f"{rec['company']} {rec['card']}: {rec['line']}")
 
     def _pr_title(self, rec):
         title = rec.get("card_title") or f"Builder work for {rec['card']}"
