@@ -120,6 +120,10 @@ TRACKER = {"schema": 1, "items": [
                   "age_minutes": 4, "age": "4 minutes", "stale": False}]}
 CHANNEL = {"schema": 1, "items": [{"id": "dir_1", "kind": "message", "author": {"kind": "person", "name": "Coordinator"}, "text": "Status?",
                                    "state": "answered", "answers": [{"author": {"kind": "vector"}, "text": "On it"}]}]}
+EVALUATION = {"schema": 1, "generated_at": "2026-12-16T12:00:00Z", "companies": [{"slug": COMPANY}], "windows": {"day": 24, "week": 168},
+              "plans": [{"id": "plan-1", "state": "ok"}],
+              "by_company": [{"company": COMPANY, "state": "ok", "places": {"day": {"before": None, "now": {
+                  "places_h": 48.0, "ghost_h": 12.5, "other_steps_h": 10.5, "waiting_machine_h": 9.0, "empty_ready_h": 14.0}}}}]}
 ROUNDS = {"schema": 1, "company": COMPANY, "mode": "watch", "off_by_an_owner": False, "next": None, "asks": [], "record": [
     {"n": 3, "at": "2026-12-08T17:00:00Z", "kind": "round", "line": "2 things stand still.", "ref": None, "title": None, "link": None, "ask": None, "model": None,
      "mode": "watch", "lines": [{"n": 2, "at": "2026-12-08T17:00:00Z", "kind": "saw", "line": "I would ask the Lead to get PROJ-5 moving.", "ref": "PROJ-5",
@@ -264,6 +268,8 @@ class StoreHandler(BaseHTTPRequestHandler):
             return self.send_json(200, {"schema": 1, "sub": "seat-uid-1", "tenants": [{"slug": COMPANY, "role": st.role}]})
         if parts == ["v1", "stats"]:
             return self.send_json(200, STATS)
+        if parts == ["v1", "evaluation"] and EVALUATION:
+            return self.send_json(200, EVALUATION)
         if parts == ["v1", "command"]:
             return self.send_json(200, COMMAND)
         if parts == ["v1", "tracker"]:
