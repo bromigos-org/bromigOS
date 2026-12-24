@@ -7,6 +7,7 @@ and broker/relay.py at commit d8328f0c): `GET <relay>/pull/<company>` with a bea
 missing or wrong token refused with 401 or 403, and only `https://<host>` taken as an address.
 """
 import contextlib
+import hashlib
 import io
 import json
 import tempfile
@@ -15,14 +16,26 @@ import urllib.error
 import urllib.parse
 from pathlib import Path
 
-from bromigos_homelab.fleetsetup import relay
-from bromigos_homelab.fleetsetup.config import SetupConfig, SetupError, identity, load, relay_address, save
+from bromigos_homelab.fleetsetup import relay, snapshot
+from bromigos_homelab.fleetsetup.config import SetupConfig, SetupError, load, relay_address, save
 
 RELAY = "https://relay.example.invalid"
 
 
 class StandInRelay:
-    """Answers only `GET /pull/<company>`, refusing a missing or wrong token with 401, as the relay does."""
+    """The relay's pull route, as far as a tokenless probe can reach it.
+
+    What it mirrors, read 2026-12-24 in bromigos-org/ghost-shift at commit d8328f0c (MIT OR Apache-2.0):
+    - docs/events.md:172 ("Out, to the lab only"): the route is `GET /pull/<company>?after=<seq>&wait=<s>`
+      and it takes `Authorization: Bearer <pull token>`; nothing else is served to the lab.
+    - broker/tests/test_relay.py:67-81, the engine's own stand-in for the relay's pull: a request without
+      the company's pull token is answered `401` with the body `{}`.
+    - broker/relay.py:1004, the broker's follower: `401` or `403` from the relay means "the token is refused".
+    The Worker's own source is in the lab's private repository and could not be read here. Its answer
+    to a route other than the pull is not documented: this stand-in answers 404 there, which the probe
+    counts as unreachable, so any other refusal there reads as unreachable too. It never serves a pull
+    without a token, because the relay never does.
+    """
 
     def __init__(self, company: str = "example-co") -> None:
         self.company = company
@@ -31,15 +44,44 @@ class StandInRelay:
     def __call__(self, request, timeout):
         self.seen.append(request)
         url = urllib.parse.urlsplit(request.full_url)
-        if request.get_method() != "GET" or url.path != f"/pull/{self.company}":
+        query = urllib.parse.parse_qs(url.query)
+        if request.get_method() != "GET" or url.path != f"/pull/{self.company}" or set(query) - {"after", "wait"} or "after" not in query:
             raise urllib.error.HTTPError(request.full_url, 404, "Not Found", {}, io.BytesIO(b""))
-        if request.get_header("Authorization") != "Bearer right-token":
-            raise urllib.error.HTTPError(request.full_url, 401, "Unauthorized", {}, io.BytesIO(b""))
-        return contextlib.closing(io.BytesIO(b'{"events": [], "cursor": 0, "dropped": 0}'))
+        if request.get_header("Authorization") is None or not request.get_header("Authorization").startswith("Bearer "):
+            raise urllib.error.HTTPError(request.full_url, 401, "Unauthorized", {}, io.BytesIO(b"{}"))
+        raise AssertionError("the probe must never send a token")
+
+
+# A pull's answer in the shape docs/events.md:172 gives (`{"events": [...], "cursor": <seq>, "dropped": <n>}`),
+# for a relay that serves the pull without a token (none is documented; the probe still reads it as the relay).
+PULL_ANSWER = b'{"events": [], "cursor": 7, "dropped": 0}'
 
 
 def offline(*_args, **_kwargs):
     raise urllib.error.URLError("no route to host")
+
+
+def runtime_bundle(root: Path) -> Path:
+    """A minimal reviewed runtime the release loader takes: the shape of test_fleetsetup.py's runtime_bundle."""
+    bundle = root / "runtime"
+    chart = bundle / "charts" / "services"
+    (chart / "templates").mkdir(parents=True)
+    (chart / "Chart.yaml").write_text("apiVersion: v2\nname: fleet-test\nversion: 1.0.0\n")
+    (bundle / "values.yaml").write_text("{}\n")
+    image = "example.invalid/runtime@sha256:" + "b" * 64
+    roles = ("postgres", "session-store", "broker", "gateway", "worker-controller")
+    (chart / "templates" / "services.yaml").write_text("".join(
+        f"---\napiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: {role}\nspec:\n  template:\n    spec:\n"
+        f"      containers:\n        - name: service\n          image: {image}\n" for role in roles))
+    data = {"schema": 1, "source_commit": "a" * 40,
+            "files": {f.relative_to(bundle).as_posix(): hashlib.sha256(f.read_bytes()).hexdigest() for f in bundle.rglob("*") if f.is_file()},
+            "images": [image], "charts": [{"name": "fleet-test", "namespace": "fleet-system", "path": "charts/services", "values": "values.yaml"}],
+            "secrets": [], "generated_secrets": [],
+            "workloads": [{"name": role, "namespace": "fleet-system", "kind": "deployment", "role": role} for role in roles],
+            "persistent_claims": [{"name": "database", "namespace": "fleet-system"}],
+            "runner_namespace": "workers", "control_repo": "example-org/agents", "workflows": ["tick.yml"]}
+    (bundle / "release.json").write_text(json.dumps(data))
+    return bundle
 
 
 class SetupRelay(unittest.TestCase):
@@ -83,10 +125,21 @@ class SetupRelay(unittest.TestCase):
         with self.assertRaises(SetupError):
             load(self.request)
 
-    def test_fingerprint_fields_include_the_relay_only_when_set(self) -> None:
-        plain = SetupConfig(self.root / "company.yaml", self.root / "runtime")
-        self.assertNotIn("events_relay", identity(plain))
-        self.assertEqual(identity(SetupConfig(plain.company_manifest, plain.runtime_bundle, events_relay=RELAY))["events_relay"], RELAY)
+    def test_a_plan_reviewed_before_the_relay_was_set_no_longer_applies(self) -> None:
+        bundle = runtime_bundle(self.root)
+        (self.root / "company.yaml").write_text("id: example-co\n")
+        (self.root / "kubeconfig").write_text("{}")
+        self.request.unlink()
+        save(self.request, SetupConfig(self.root / "company.yaml", bundle, self.root / "kubeconfig"))
+        reviewed = snapshot.fingerprint(load(self.request))
+        self.assertEqual(snapshot.fingerprint(load(self.request)), reviewed)
+        relay.point_relay(self.request, RELAY)
+        with_relay = snapshot.fingerprint(load(self.request))
+        self.assertNotEqual(with_relay, reviewed)
+        with self.assertRaisesRegex(SetupError, "changed after review"):
+            snapshot.stage(load(self.request), reviewed)
+        relay.point_relay(self.request, "https://other.example.invalid")
+        self.assertNotEqual(snapshot.fingerprint(load(self.request)), with_relay)
 
     def test_broker_events_config_names_the_relay(self) -> None:
         self.assertEqual(relay.events_config(RELAY + "/"), {"relay": RELAY, "businesses": {}})
@@ -101,10 +154,12 @@ class StatusProbe(unittest.TestCase):
         self.assertIsNone(stand_in.seen[0].get_header("Authorization"))
 
     def test_status_probe_tells_a_relay_from_another_server(self) -> None:
-        self.assertEqual(relay.probe(RELAY, "example-co", opener=StandInRelay(company="other-co")), "unreachable")
+        not_a_relay = lambda request, timeout: (_ for _ in ()).throw(  # noqa: E731
+            urllib.error.HTTPError(request.full_url, 404, "Not Found", {}, io.BytesIO(b"<html>Not Found</html>")))
+        self.assertEqual(relay.probe(RELAY, "example-co", opener=not_a_relay), "unreachable")
         page = lambda request, timeout: contextlib.closing(io.BytesIO(b"<html>parked domain</html>"))  # noqa: E731
         self.assertEqual(relay.probe(RELAY, "example-co", opener=page), "unreachable")
-        served = lambda request, timeout: contextlib.closing(io.BytesIO(b'{"events": [], "cursor": 7, "dropped": 0}'))  # noqa: E731
+        served = lambda request, timeout: contextlib.closing(io.BytesIO(PULL_ANSWER))  # noqa: E731
         self.assertEqual(relay.probe(RELAY, "example-co", opener=served), "connected")
         self.assertEqual(relay.probe(RELAY, "example-co", opener=offline), "unreachable")
 

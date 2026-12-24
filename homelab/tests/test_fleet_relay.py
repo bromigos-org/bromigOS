@@ -18,9 +18,10 @@ from pathlib import Path
 import pytest
 import yaml
 from bromigos_homelab.fleetsetup import cli, health, relay, snapshot
-from bromigos_homelab.fleetsetup.config import SetupConfig, SetupError, identity, load, save
+from bromigos_homelab.fleetsetup.config import SetupConfig, SetupError, load, save
 from bromigos_homelab.fleetsetup.result import Result
 from bromigos_homelab.fleetsetup.scheduler import Scheduler
+from test_fleet_relay_core import PULL_ANSWER, StandInRelay
 from test_fleetsetup import runtime_bundle
 
 HERE = Path(__file__).resolve().parent
@@ -143,7 +144,6 @@ def test_fingerprint_reviews_the_relay_and_keeps_old_plans_without_one(tmp_path:
     kubeconfig = tmp_path / "kubeconfig"
     kubeconfig.write_text("{}")
     plain = SetupConfig(COMPANY, bundle, kubeconfig)
-    assert "events_relay" not in identity(plain)
     assert snapshot.fingerprint(plain) != snapshot.fingerprint(SetupConfig(COMPANY, bundle, kubeconfig, events_relay=RELAY))
     assert snapshot.fingerprint(SetupConfig(COMPANY, bundle, kubeconfig, events_relay=RELAY)) != snapshot.fingerprint(
         SetupConfig(COMPANY, bundle, kubeconfig, events_relay="https://other.example.invalid"))
@@ -161,23 +161,6 @@ def test_stage_carries_the_relay_into_the_installed_copy(tmp_path: Path, monkeyp
 
 
 # ── status ─────────────────────────────────────────────────────────────────────────────
-
-class StandInRelay:
-    """Answers only `GET /pull/<company>`, refusing a missing or wrong token with 401, as the relay does."""
-
-    def __init__(self, company: str = "example-co") -> None:
-        self.company = company
-        self.seen: list = []
-
-    def __call__(self, request, timeout):
-        self.seen.append(request)
-        url = urllib.parse.urlsplit(request.full_url)
-        if request.get_method() != "GET" or url.path != f"/pull/{self.company}":
-            raise urllib.error.HTTPError(request.full_url, 404, "Not Found", {}, io.BytesIO(b""))
-        if request.get_header("Authorization") != "Bearer right-token":
-            raise urllib.error.HTTPError(request.full_url, 401, "Unauthorized", {}, io.BytesIO(b""))
-        return contextlib.closing(io.BytesIO(b'{"events": [], "cursor": 0, "dropped": 0}'))  # pragma: no cover
-
 
 def offline(*_args, **_kwargs):
     raise urllib.error.URLError("no route to host")
@@ -223,9 +206,11 @@ def test_status_without_a_relay_shows_none(tmp_path: Path, monkeypatch: pytest.M
 
 def test_status_probe_tells_a_relay_from_another_server() -> None:
     assert relay.probe(RELAY, "example-co", opener=StandInRelay()) == "connected"
-    assert relay.probe(RELAY, "example-co", opener=StandInRelay(company="other-co")) == "unreachable"   # 404: no such route
+    not_a_relay = lambda request, timeout: (_ for _ in ()).throw(  # noqa: E731
+        urllib.error.HTTPError(request.full_url, 404, "Not Found", {}, io.BytesIO(b"<html>Not Found</html>")))
+    assert relay.probe(RELAY, "example-co", opener=not_a_relay) == "unreachable"
     html = lambda request, timeout: contextlib.closing(io.BytesIO(b"<html>parked domain</html>"))  # noqa: E731
     assert relay.probe(RELAY, "example-co", opener=html) == "unreachable"
-    served = lambda request, timeout: contextlib.closing(io.BytesIO(b'{"events": [], "cursor": 7, "dropped": 0}'))  # noqa: E731
+    served = lambda request, timeout: contextlib.closing(io.BytesIO(PULL_ANSWER))  # noqa: E731
     assert relay.probe(RELAY, "example-co", opener=served) == "connected"
     assert relay.probe(RELAY, "example-co", opener=offline) == "unreachable"
