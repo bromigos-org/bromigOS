@@ -88,6 +88,8 @@ by the store under the seat's own account:
     note_session     POST /v1/t/{c}/sessions/{id}/messages     a note or an ask to a session
     order_session    POST /v1/t/{c}/sessions/{id}/orders       stop, pause or resume (a member's is an ask an
                                                                owner's yes carries out)
+    put_first        POST /v1/t/{c}/tickets/{ref}/order        "this first" on a ticket: an owner's word alone, so
+                                                               only with their ghost's signature
     save_page        POST /v1/t/{c}/pages                      a new page, or a page's next version
     comment_page     POST /v1/t/{c}/pages/{id}/comments        a comment on a page or a widget, or a reply
     start_builder    POST /v1/t/{c}/builders  start            a builder session for a card on the builder lane, which
@@ -214,6 +216,12 @@ EVIDENCE = {"type": "object", "additionalProperties": False, "required": ["room"
 OWNER_PROOF_RE = re.compile(r"[A-Za-z0-9_-]{16,4000}\.[A-Za-z0-9_-]{86}")
 OWNER_PROOF = {"type": "string", "maxLength": 4096, "pattern": "^" + OWNER_PROOF_RE.pattern + "$",
                "description": "Leave out: ghost's own code fills it in on its Lead's calls, never you. A made-up one is refused."}
+# The same signature on three more calls, when the person said it themselves (docs/coordinator-mcp.md, "As the person, by
+# their ghost"): the store does it as them. Where the store does not take it as theirs, for one of these reasons, the call
+# goes as VECTOR's, as it did before, and the answer says so.
+NOT_AS_THEM = {"ghost_acts_off": "this company hasn't turned on acts by a person's own ghost",
+               "reserved": "it touches something only they do themselves (money, legal, secrets, sign-ins, roles, an approval, a founders' card)",
+               "too_many": "their ghost did many things in their name this hour"}
 TASK_ID = {"type": "string", "pattern": "^task_[0-9a-z]{26}$"}
 DATE = {"type": "string", "pattern": "^20[0-9]{2}-[0-9]{2}-[0-9]{2}$", "description": "A local date, YYYY-MM-DD."}
 OFFSET = {"type": "integer", "minimum": 1, "maximum": 1000000, "description": "The first line of the part (default 1)."}
@@ -379,9 +387,12 @@ TOOLS = {
 WRITES = {
     "tell_lead": ("Tell the lead", "Post a message in a company's channel as VECTOR: General (for the lead, VECTOR) by "
                   "default, a line of work or a goal; `to` names a ghost by its roster id instead. The lead reads it as a member's "
-                  "word: it answers in the channel and may file a proposal, never starts work on it alone. Recorded. " + MESSAGE_SAYS,
+                  "word: it answers in the channel and may file a proposal, never starts work on it alone. When the person at ghost says "
+                  "\"tell the lead …\", pass their own words on exactly, to the end, with no `line`, `goal`, `to` or `links`: "
+                  "then it can go as theirs (`as`). Recorded. " + MESSAGE_SAYS,
                   _obj(["company", "text"], company=SLUG, text=TEXT, line={"type": "string", "maxLength": 120},
-                       goal={"type": "string", "maxLength": 20}, to={"type": "string", "maxLength": 40}, links=LINKS, key=KEY, evidence=EVIDENCE), WRITE),
+                       goal={"type": "string", "maxLength": 20}, to={"type": "string", "maxLength": 40}, links=LINKS, key=KEY, evidence=EVIDENCE,
+                       owner_proof=OWNER_PROOF), WRITE),
     "propose_ticket": ("Propose a ticket", "Ask the lead, in the company's channel, to file a decision-ready ticket: a plain "
                        "title, why, what done looks like, its size. The lead files it as a proposal, which `decide_proposal` "
                        "accepts. This answer only says it was sent: `channel`, or the same call again with its `key`, says what came "
@@ -449,9 +460,15 @@ WRITES = {
                      _obj(["company", "ref", "text"], company=SLUG, ref=REF, text=TEXT,
                           kind={"type": "string", "enum": ["note", "ask"]}, reply_to={"type": "string", "pattern": "^msg_[0-9a-z]{26}$"}, key=KEY), WRITE),
     "order_session": ("Stop, pause or resume", "Stop, pause or resume a session's work, with a reason. The seat is a member, "
-                      "so the store records it as an ask that an owner's yes carries out.",
+                      "so the store records it as an ask that an owner's yes carries out. When the person at ghost names the session "
+                      "(\"stop GS-12\"), give that `ref`: then it can be their own order (`as`).",
                       _obj(["company", "ref", "order"], company=SLUG, ref=REF, order={"type": "string", "enum": ["stop", "pause", "resume"]},
-                           reason={"type": "string", "maxLength": 300}, key=KEY), STOPS),
+                           reason={"type": "string", "maxLength": 300}, key=KEY, owner_proof=OWNER_PROOF), STOPS),
+    "put_first": ("This ticket first", "Put a ticket first in the fleet's line, so its work starts next: an owner's word, never "
+                  "yours. It works only when the person at ghost names the ticket and says so in their own message (\"start "
+                  "PROJ-5 first\"), and the company has turned that on; then ghost signs it. Otherwise tell them to say it by name, or to "
+                  "press \"this first\" on the card.",
+                  _obj(["company", "ref"], company=SLUG, ref=ITEM, key=KEY, owner_proof=OWNER_PROOF), SETTLES),
     "save_page": ("Save a page", "Make a page or Dossier for the company's members, or write a page's next version (give its "
                   "`page` id, and `base`, the version you read, so a later change is not overwritten). `page` holds the "
                   "declaration as docs/pages.md has it: name or page, home, title, audience, why, layout, widgets.",
@@ -511,7 +528,7 @@ SEAT_ONLY = ("label_item", "set_priority", "link_issue", *SEAT_READS)
 # the store takes a delegation's ask as the owner's own only with `evidence` from a device the bridge verified, and
 # refuses it otherwise (docs/builders.md, "Whose builders these are").
 BUILDER_ASKS = ("start_builder", "steer_builder", "stop_builder", "queue_pr")
-NOT_DELEGATED = SEAT_ONLY
+NOT_DELEGATED = (*SEAT_ONLY, "put_first")          # a person's own words come through their ghost, not a delegation
 PERSON_FILES = ("File a decision-ready ticket in the company's tracker: a plain title, why, what done looks like, its size "
                 "(title, why and done when together at most 3,800 characters). Say the right company. It goes to the company's "
                 "lead, who files it within a few minutes as an ordinary item labelled agent-filed, never ready for a ghost: "
@@ -622,7 +639,7 @@ OUTPUTS = {
                          would_move=_I, moved=_I, by=_S, files=_rows(account=_S, name=_SN, folder=_S, why=_SN, would=_S, reason=_SN)),
     # The writes: each says `by: vector`, the store's `status` (queued, duplicate, …) and the handle of what it made.
     "tell_lead": _out(["company", "status", "by"], company=_S, status=_SN, direction_id=_SN, at=_SN, screened={}, say=_SN, state=_SN, outcome=_SN,
-                      line=_SN, owners_message=_B, by=_S),
+                      line=_SN, owners_message=_B, not_as_them=_S, by=_S, **{"as": _O}),
     "propose_ticket": _out(["company", "status", "proposed", "by"], company=_S, status=_SN, direction_id=_SN, proposed=_S, state=_SN, outcome=_SN,
                            line=_SN, owners_message=_B, by=_S),
     "decide_proposal": _out(["company", "ref", "by"], company=_S, ref=_S, status=_SN, choice_id=_SN, by=_S),
@@ -635,7 +652,8 @@ OUTPUTS = {
     "answer_request": _out(["company", "ref", "status", "by"], company=_S, ref=_S, status=_S, resolution=_ON, by=_S),
     "note_session": _out(["company", "session_id", "status", "by"], company=_S, session_id=_S, status=_SN, message_id=_SN,
                          state=_SN, by=_S),
-    "order_session": _out(["company", "session_id", "by"], company=_S, session_id=_S, status=_SN, by=_S),
+    "order_session": _out(["company", "session_id", "by"], company=_S, session_id=_S, status=_SN, not_as_them=_S, by=_S, **{"as": _O}),
+    "put_first": _out(["company", "ref", "by"], company=_S, ref=_S, order=_S, by=_S, **{"as": _O}),
     "save_page": _out(["company", "by"], company=_S, page_id=_SN, version=_IN, status=_SN, by=_S),
     "comment_page": _out(["company", "page_id", "by"], company=_S, page_id=_S, by=_S),
     "start_builder": _out(["company", "card", "status", "by"], company=_S, card=_S, status=_S, ask_id=_SN, builder_id=_SN, say=_SN, by=_S),
@@ -1480,24 +1498,46 @@ class Tools:
     def _send(self, path, body, headers=None):
         return self.store().send("POST", path, body, **({"headers": headers} if headers else {}))
 
+    def _as_them(self, what, path, body, owner_proof, headers=None, fallback=True):
+        """(the store's answer, {`as`} or {`not_as_them`} for the tool's own): `body` sent as the person's own, by their
+        ghost's signature. When the store does not take it as theirs (NOT_AS_THEM), it is sent as VECTOR's, if that is
+        possible at all (`fallback`)."""
+        if owner_proof is _ABSENT:
+            return self._send(path, body, headers), {}
+        signed = _owner_proof_header(owner_proof)
+        if not re.fullmatch(r"[0-9a-f]{32}", str(body["key"])):
+            raise Refused("key: with ghost's signature, the key as ghost signed it")
+        try:
+            got = self._refusing(what, lambda: self._send(path, body, signed))
+            return got, {"as": got["as"]} if isinstance(got.get("as"), dict) else {}
+        except StoreRefused as e:
+            why = NOT_AS_THEM.get(e.problem.reason)
+            if why is None or not fallback:
+                raise
+        return self._send(path, body, headers), {"not_as_them": f"Sent as VECTOR's, not as the person's own: {why}."}
+
+    def _act_key(self, tool, arguments, given, owner_proof):
+        """The key of one of these calls: as ghost signed it, else the usual one."""
+        return given if owner_proof is not _ABSENT and given is not None else self._key(tool, arguments, given)
+
     def _target(self, line, goal):
         if line and goal:
             raise Refused("a channel is a line or a goal, not both")
         return {"kind": "line", "line": line} if line else {"kind": "goal", "goal": goal} if goal else {"kind": "company"}
 
-    def t_tell_lead(self, company, text, line=None, goal=None, to=None, links=None, key=None, evidence=_ABSENT):
+    def t_tell_lead(self, company, text, line=None, goal=None, to=None, links=None, key=None, evidence=_ABSENT, owner_proof=_ABSENT):
         slug, headers = _slug(company), _message_header(evidence)
-        body = {"schema": 1, "key": self._key("tell_lead", [slug, text, line, goal, to, links], key), "text": text,
+        body = {"schema": 1, "key": self._act_key("tell_lead", [slug, text, line, goal, to, links], key, owner_proof), "text": text,
                 "target": self._target(line, goal), "links": links or [], "device": self._device()}
         if to:
             body["to"] = to
-        got = self._send(f"/v1/t/{G.q(slug)}/direction", body, headers)
+        got, whose = self._as_them("telling the lead", f"/v1/t/{G.q(slug)}/direction", body, owner_proof, headers)
         # Sent before (`duplicate`): what came of it, as the store has it now.
         came = {k: got[k] for k in ("state", "outcome", "line") if got.get(k)}
         if isinstance(got.get("owners_message"), bool):
             came["owners_message"] = got["owners_message"]
         return {"company": slug, "status": got.get("status"), "direction_id": got.get("direction_id"), "at": got.get("at"),
-                "screened": got.get("screened"), "say": got.get("say"), **came, "key": body["key"]}
+                "screened": got.get("screened"), "say": got.get("say"), **came, **whose, "key": body["key"]}
 
     def t_propose_ticket(self, company, title, why, done_when, size=None, line=None, links=None, key=None, evidence=_ABSENT):
         text = (f"Please file this as a proposal (from VECTOR).\nTitle: {title}\nWhy: {why}\n"
@@ -1722,13 +1762,22 @@ class Tools:
         return {"company": slug, "session_id": sid, "status": got.get("status"), "message_id": got.get("message_id"), "state": got.get("state"),
                 "key": k}
 
-    def t_order_session(self, company, ref, order, reason=None, key=None):
+    def t_order_session(self, company, ref, order, reason=None, key=None, owner_proof=_ABSENT):
         slug, sid = self._session(company, ref)
-        body = {"schema": 1, "key": self._key("order_session", [slug, sid, order], key), "order": order, "device": self._device()}
+        body = {"schema": 1, "key": self._act_key("order_session", [slug, sid, order], key, owner_proof), "order": order, "device": self._device()}
         if reason:
             body["reason"] = reason
-        got = self._send(f"/v1/t/{G.q(slug)}/sessions/{G.q(sid)}/orders", body)
-        return {"company": slug, "session_id": sid, **{k: v for k, v in got.items() if k != "schema"}, "key": body["key"]}
+        got, whose = self._as_them("that order", f"/v1/t/{G.q(slug)}/sessions/{G.q(sid)}/orders", body, owner_proof)
+        return {"company": slug, "session_id": sid, **{k: v for k, v in got.items() if k != "schema"}, **whose, "key": body["key"]}
+
+    def t_put_first(self, company, ref, key=None, owner_proof=_ABSENT):
+        slug, bare = _slug(company), ref.split(":", 1)[-1].upper()
+        if owner_proof is _ABSENT:
+            raise Refused(f"putting {bare} first is an owner's own word, and ghost signs it only when they say it themselves: ask them to "
+                          f"write \"start {bare} first\", or to press \"this first\" on the card")
+        body = {"schema": 1, "key": self._act_key("put_first", [slug, bare], key, owner_proof), "order": "this-first", "device": self._device()}
+        got, whose = self._as_them("putting that ticket first", f"/v1/t/{G.q(slug)}/tickets/{G.q(bare)}/order", body, owner_proof, fallback=False)
+        return {"company": slug, "ref": bare, **{k: v for k, v in got.items() if k in ("order",)}, **whose, "key": body["key"]}
 
     def t_save_page(self, company, page, key=None):
         slug = _slug(company)

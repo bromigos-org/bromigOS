@@ -577,7 +577,7 @@ class WriteTools(Base):
         self.assertEqual(self.audit()[0]["named"]["key"], "coord-2026-12-09-1")
         hints = {n: T.TOOLS[n][3]["idempotentHint"] for n in T.WRITES}
         self.assertEqual(sorted(n for n, h in hints.items() if h), ["answer_request", "close_card", "decide_proposal", "label_item", "link_issue",
-                                                                   "order_session", "queue_pr", "set_priority", "stop_builder"])
+                                                                   "order_session", "put_first", "queue_pr", "set_priority", "stop_builder"])
 
     def test_a_job_run_now_is_a_task_followed_to_its_outcome(self):
         self.store_state.seat = True

@@ -201,6 +201,7 @@ class StoreState:
         self.says_whose = False  # a store that says whether a message comes from one of the owner's (agents docs/sessions.md)
         self.evidence = []      # (method, path, the Vector-Evidence header or None) of every builder request
         self.ghost_owner = []   # (method, path, the Ghost-Owner header or None) of every builder request
+        self.acts = "ghost_acts_off"        # what a person's ghost's signed act gets beyond builders: a refusal's code, or None: taken as theirs
         self.results = []       # (ask_id, body) the host posted
         self.states = []        # (builder_id, body) the host's follow loop posted
 
@@ -457,6 +458,18 @@ class StoreHandler(BaseHTTPRequestHandler):
             return self._seat_read(body)
         if rest == ["seat", "tracker"]:
             return self._seat_tracker(body)
+        act = rest == ["direction"] or (len(rest) == 3 and (rest[0], rest[2]) in (("sessions", "orders"), ("tickets", "order")))
+        if act:
+            signed = self.headers.get("Ghost-Owner")
+            st.ghost_owner.append(("POST", "/".join(rest), signed))
+            if signed and st.acts:
+                status = 429 if st.acts == "too_many" else 403
+                return self.send_json(status, {"schema": 1, "error": {"code": st.acts, "message": st.acts}, "say": "Not done as you: it says why."})
+            if signed:
+                more = {"order": body["order"]} if "order" in body else {"status": "queued", "direction_id": "dir_1"}
+                return self.send_json(200 if rest[0] == "tickets" else 202, {"schema": 1, "status": "queued", **more, "as": {"name": "the owner", "by_ghost": True}})
+            if rest[0] == "tickets":
+                return self.send_json(403, {"schema": 1, "error": {"code": "forbidden", "message": "an owner says what goes first"}})
         with st.lock:
             dup = body.get("key") in st.keys or body.get("answer_key") in st.keys
             st.keys.add(body.get("key") or body.get("answer_key"))
