@@ -119,6 +119,7 @@ name, title, kind, ghost and state, then the `bromigos ghosts show GS-n` command
 opens it (with `--company` when the account is in more than one company).
 
 - The parent is read with one more `GET /v1/t/{tenant}/sessions/{id}`.
+- A store that sends no `children` (one older than the field) shows only "Came from".
 - A child is read from its row in `children` (the list's row shape: `session_id`,
   `short_id`, `title`, `kind`, `snapshot`, `ghost`, `closed_at`). A child given only as a
   session id, or without a short name or title, is read once more the same way.
