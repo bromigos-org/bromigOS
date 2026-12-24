@@ -135,7 +135,7 @@ class Controls(unittest.TestCase):
     def test_back_to_den_and_back_to_channel_from_a_command(self):
         tv = self.tv
         self.assertEqual(tv.command("close --screen big"), "Already in the den")
-        session = mock.Mock(screen="big"); session.proc.poll.return_value = None
+        session = mock.Mock(screen="big"); session.poll.return_value = None
         tv.full_session = session
         self.assertEqual(tv.command("close --screen wave"), "Already in the den")
         self.assertEqual(tv.command("close --screen big"), "big: back to the den")

@@ -358,6 +358,13 @@ Check the selected profile in Sonarr or Radarr. Changing the defaults does not r
 files you already downloaded. Pick the right profile and search again; keep the old
 files until you have checked the replacement.
 
+### The den TV's full-screen player closes by itself
+
+It opens again once on its own, at the same moment, in a safe mode without HDR. If that
+closes too, the TV in the den says so. Move the pointer over the TV to read why. The full
+messages are in `~/.local/state/bromigos-live/live.log`. A restart of the live layer
+(`bromigos-live restart`) turns safe mode off again.
+
 ### Jellyfin cannot play a file
 
 Check that Jellyfin can see the media folder, and that its container has the right

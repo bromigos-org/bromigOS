@@ -12,6 +12,7 @@ local x, y, w, h = -1, -1, 1280, 720
 local shown_at, expanded, dragging, menu = 0, false, nil, nil
 local buttons, menu_rows = {}, {}
 local draw, pointer, click
+-- quit 4: closed on purpose. tvfull.py starts a player that ends any other way once more.
 
 local function bgr(role)
     local c = assert(colors[role] or colors.phosphor, "Den TV palette is missing")
@@ -77,7 +78,7 @@ draw = function()
     local vx=w-240
     button(a,vx,h-44,80,property("mute",false) and "MUTE" or "VOL",function() mp.commandv("cycle","mute") end,"Hover for volume; wheel changes it; click mutes")
     text(a,vx+90,h-36,string.format("%d%%",vol),15,"soft")
-    button(a,w-116,h-44,100,"BACK",function() mp.commandv("quit") end,"Back to the den")
+    button(a,w-116,h-44,100,"BACK",function() mp.commandv("quit",4) end,"Back to the den")
     local vr={vx-4,h-284,88,284}
     expanded=inside(vr) or dragging=="volume"
     if expanded then
@@ -136,7 +137,7 @@ mp.add_forced_key_binding("MOUSE_LEAVE","den-leave",function() x,y=-1,-1; expand
 mp.add_forced_key_binding("MBTN_LEFT","den-click",click,{complex=true})
 mp.add_forced_key_binding("WHEEL_UP","den-volume-up",function() wheel(1) end,{repeatable=true})
 mp.add_forced_key_binding("WHEEL_DOWN","den-volume-down",function() wheel(-1) end,{repeatable=true})
-mp.add_forced_key_binding("ESC","den-back",function() mp.commandv("quit") end)
+mp.add_forced_key_binding("ESC","den-back",function() mp.commandv("quit",4) end)
 -- Deterministic input for the null-video and nested tests. They use their own mpv IPC.
 mp.register_script_message("den-pointer",function(nx,ny) pointer(tonumber(nx),tonumber(ny)) end)
 mp.register_script_message("den-click",function(event) click({event=event or "press"}) end)

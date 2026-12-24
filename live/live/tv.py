@@ -195,6 +195,7 @@ class TV(Controls, Bumps, Hold, Tracks, Links):
         self.last_slot = {}
         self.full_proc = None
         self.full_session = None
+        self.full_safe = False             # a full-screen player died early here: safe mode until the live layer restarts
         self.init_controls()
         self.init_bumps()
         self.init_hold()
@@ -417,7 +418,7 @@ class TV(Controls, Bumps, Hold, Tracks, Links):
             return False, 0
         s = self.screens[screen]
         from .sound import muted
-        fullscreen = self.full_session and self.full_session.screen == screen and self.full_session.proc.poll() is None
+        fullscreen = self.full_on(screen)
         on = s["sound"] and not self.quiet and not muted() and self.decks[screen].allowed and not fullscreen
         vol = s["volume"] * (float(self.conf().get("duck", 30)) / 100.0 if self.ducked else 1.0)
         return on, vol
@@ -959,10 +960,11 @@ class TV(Controls, Bumps, Hold, Tracks, Links):
             vol = self.screens[screen]["volume"]
         elif d.vol_osd:
             d.vol_osd = None
-        feedback = d.feedback[1] if d.feedback and now - d.feedback[0] < 1.5 else None
+        shown = d.feedback[2] if d.feedback and len(d.feedback) > 2 else 1.5
+        feedback = d.feedback[1] if d.feedback and now - d.feedback[0] < shown else None
         if d.feedback and not feedback:
             d.feedback = None
-        ages = [now - v for v in (d.tune[0] if d.tune else None, d.vol_osd, d.feedback[0] if d.feedback else None) if v is not None]
+        ages = [now - v for v in (d.tune[0] if d.tune else None, d.vol_osd, d.feedback[0] + shown - 1.5 if d.feedback else None) if v is not None]
         alpha = round(min(1., max(0., (1.5 - min(ages)) / .35)), 2) if ages and self.motion == "full" else 1.
         tag = None if screen in self.links else (
             self.hold_tag(screen) or self.overrides.get(screen, {}).get("reason"))
@@ -1462,7 +1464,7 @@ class TV(Controls, Bumps, Hold, Tracks, Links):
             s = None
         if not s:
             return f"nothing to open on {ch['name']} yet"
-        if self.full_session and self.full_session.proc.poll() is None:
+        if self.full_on():
             if self.full_session.screen == screen:
                 self.full_session.retune()
                 return f"full screen: {s['title']}"
@@ -1470,17 +1472,27 @@ class TV(Controls, Bumps, Hold, Tracks, Links):
         from .tvfull import Session
         try:
             self.full_session = Session(self, screen, s)
-            self.full_proc = self.full_session.proc
+            self.full_proc = self.full_session                     # it ends when no player is left (a restart isn't an end)
         except OSError as e:
             return f"mpv didn't start: {e}"
         self._apply_sound()
         self.log(f"tv: full screen: {s['title']}")
         return f"full screen: {s['title']}"
 
+    def full_on(self, screen=None):
+        """The full-screen player is up (on that screen, when one is named)."""
+        fs = self.full_session
+        return fs is not None and fs.poll() is None and (screen is None or fs.screen == screen)
+
+    def full_failed(self, screen, why):
+        """The player closed by itself, twice: on the TV, and in the hint for a while after."""
+        self.notes[self.channel(screen)[1]["key"]] = (_mono(), f"The player closed by itself: {why}")
+        self.feedback(screen, "THE PLAYER CLOSED BY ITSELF: " + why.upper(), seconds=8.0)
+
     def close_full(self, screen=None):
         """Back to the den: the full-screen player closes (on that screen, when one is named)."""
         fs = self.full_session
-        if fs is None or fs.proc.poll() is not None or (screen and fs.screen != screen):
+        if not self.full_on(screen):
             return "Already in the den"
         fs.close()
         self.feedback(fs.screen, "BACK TO DEN")
