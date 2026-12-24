@@ -498,11 +498,16 @@ keeping every key. Reset removes both files, or writes bromigOS's layout through
 
 - Do not disturb holds notifications back until you turn it off, and shows how many are
   waiting.
+- Pause everything does the same for half an hour, an hour or until 8 in the morning, and
+  ends by itself, with a timer of the user's systemd (`bromigos-notifications-resume`). A
+  pause that couldn't get its timer never starts.
 - A small screen picks the corner they appear in, and the gap from the edge.
 - Sliders set how long low, normal and critical notifications stay. Zero means until
   dismissed.
-- Every app seen lately gets Show, Quiet or Hide. Quiet sets low urgency, and Hide sends
-  them straight to the history.
+- Every app seen lately gets Banner, Brief banner, Quiet or Off. A brief banner has low
+  urgency: it goes sooner and is never in the alert colour. Quiet only goes to the history,
+  and Off shows and keeps nothing. (`show` and `hide`, the older words for Banner and Quiet,
+  still work in the command.)
 - Send a test, and Clear history, which asks first.
 
 The page keeps its choices in `~/.config/dunst/dunstrc.d/80-settings.conf`, which loads
