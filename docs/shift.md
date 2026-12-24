@@ -325,7 +325,7 @@ screen. Three views, as tabs:
 
 | View | Address | What it shows |
 |---|---|---|
-| Command Center | `#room` | The crew by face (each with its company's dot), then **Projects** (below), then four columns. **Needs you**: decisions, jobs VECTOR drafted (when it runs, what it reads, what it may write, its model, and its pull request), stuck work, failed runs, proposals, and proposals waiting in the company's tracker intake, the most urgent first. **Going on now**: who is at work, on what, for how long. **Coming up**: the rest of today, then a line a day for the week. **Done**: failures and merged changes first, then the doctor's findings, then the digests filed (a job's digests are one line a day, "10 digests filed today"), newest first within each. Each column shows its first few and a round **Show more** button with the number left ("+4"), which scrolls inside the column, so the page fits one screen. A ghost's question says what waits on the answer, and until when, in one short line ("The trailer's music waits on you · expires in 23h", from the request's `scope`, else its session), and its phone and terminal ways to answer are folded behind its **Details** (a phone icon) |
+| Command Center | `#room` | The crew by face (each with its company's dot), then **Projects** (below), then four columns. **Needs you**: decisions, jobs VECTOR drafted (when it runs, what it reads, what it may write, its model, and its pull request), stuck work, failed runs, proposals, and proposals waiting in the company's tracker intake, the most urgent first. **Going on now**: who is at work, on what, for how long. **Coming up**: the rest of today, then a line a day for the week. **Done**: failures and merged changes first, then the doctor's findings, then the digests filed (a job's digests are one line a day, "10 digests filed today"), newest first within each. Each column shows its first few and a round **Show more** button with the number left ("+4"), which scrolls inside the column, so the page fits one screen. A ghost's question says what waits on the answer, and until when, in one short line ("The trailer's music waits on you · expires in 23h", from the request's `scope`, else its session), and its phone and terminal ways to answer are folded behind its **Details** (a phone icon). Each Needs you card has a clock icon, **Snooze** (below) |
 | Calendar | `#room/calendar` | The week, Monday to Sunday, a column a day: every company's scheduled jobs (an hourly job is one line a day), the runs that happened with what they did, and deadlines (a request's expiry), and from the company's tracker each overdue ticket's due date ("EX-12 due: …", all day, in red), your own tickets apart ("Yours: EX-13 due: …", red while due; the board knows you by your Bromigos sign-in, and the store marks each member's tickets for it without ever learning who is looking), each ticket's own line a link to the ticket in the company's tracker (Plane or Linear, a new tab), the rest of a day's due dates, anyone else's included, as one line ("23 tickets due · EX-20, …") and each cycle's start and end with its progress ("5 of 12 done (42%)"). A line marks now. Below it, every job: when, next run, last run, what it reads, what it may write and its model (local, frontier or plan tokens) |
 | Station | `#room/station` | The same answer drawn: every company's ghosts at their work on a deck of its own (below, "The station") |
 | Flow | `#room/flow` | Every piece of work moving down its company's line, from picked up to live, with its GitHub Actions jobs running, the week's bursts and the runner queue (below, "Flow") |
@@ -354,6 +354,20 @@ route when the shift asked the question, an answer to a ghost's question, or els
 to VECTOR ([board.md](board.md#acting-from-the-board)). For anyone else it gives the words to
 tell VECTOR, and still says where to answer ("Answer on phone or CLI", with `bromigos ghosts
 answer Q-n`).
+
+**Snooze.** The clock icon on a Needs you card sets it aside until later: for 1 hour, for 4
+hours, until tomorrow 09:00, until Monday 09:00, or until a date and time you pick. It leaves
+the list, and the column counts it under the list ("1 snoozed"). Click the count to see each
+snoozed item with when it comes back; **Wake** (a back arrow) puts one back at once. When its
+time comes it comes back by itself, with no reload. A snooze never lasts past the item's own
+limit: a ghost's question comes back when it expires, and an item with a due date still ahead
+comes back when it is due. A later time is cut to that limit, the card says "until it
+expires", and a question that has already expired has no clock icon. The status line says it
+too ("5 need you · 1 snoozed"); a company's chip still counts all of its items.
+
+A snooze is kept in this browser only (its local storage, `board.overview.snoozed`), like the
+company chips: another screen still shows the item, the store never hears of it, and nothing is
+answered, dismissed or sent to VECTOR.
 
 **Where it comes from.** The follower reads each session store once for all of its
 companies, with the same reader token as the room, once a minute at most, on the store's
