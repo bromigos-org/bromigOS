@@ -34,12 +34,18 @@ permissions:
 jobs:
   check:
     name: Look for a new build
+    # main only: a run by hand on another branch would run that branch's scripts with the
+    # keys (docs/release.md, "Guard rails"; tools/release/test_workflow_keys.py)
+    if: github.ref == 'refs/heads/main'
     runs-on: ${{ (github.event.repository.private || !startsWith(vars.CI_RUNNER, 'homelab-')) && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     outputs:
       file: ${{ steps.staged.outputs.file }}
       channels: ${{ steps.missing.outputs.channels }}
     steps:
+      - name: Main's scripts only
+        # `if:` above ignores capitals, and a branch may be called Main
+        run: '[ "$GITHUB_REF" = refs/heads/main ]'
       - uses: actions/checkout@v5
         with:
           sparse-checkout: packaging/ci
@@ -75,13 +81,16 @@ jobs:
       contents: read
       id-token: write   # pkgs.bromigos.org's short-lived credentials (.github/actions/pkgs-credentials)
     needs: check
-    if: needs.check.outputs.channels != ''
+    if: github.ref == 'refs/heads/main' && needs.check.outputs.channels != ''
     # GitHub's hosted runner for now: a publish job stays there until a release on the paid runner is proven
     runs-on: ubuntu-latest
     container:
       image: ghcr.io/archlinux/archlinux:base-devel
     timeout-minutes: 45
     steps:
+      - name: Main's scripts only
+        # `if:` above ignores capitals, and a branch may be called Main
+        run: '[ "$GITHUB_REF" = refs/heads/main ]'
       - name: git
         run: pacman -Syu --noconfirm --needed git openssh >/dev/null
       - uses: actions/checkout@v5
