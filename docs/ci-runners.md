@@ -16,7 +16,9 @@ workflows, because a test fails when it doesn't.
     jobs use. A pull request from a fork, or a repository without the variable, gets the
     runner after "else" ([packaging/README.md](../packaging/README.md)).
   - A runner followed by a variable in brackets is GitHub's runner. The variable names a
-    lab runner, and it counts only while the repository is private.
+    lab runner, and it counts only while the repository is private. When the runner's
+    label is not one of GitHub's own, the row says "a runner GitHub doesn't host" after
+    it: a paid provider's runner or a self-hosted one.
 - **Back to the lab** says whether the job could run on the lab's runners again.
   - "when private": the line already reads a lab variable. The job goes back to the lab
     only if the repository becomes private again and the variable names a lab runner.
