@@ -155,7 +155,8 @@ and the Lab board show the same list.
                                       the project its drafts are filed into. Then waits the same,
                                       never past the limit it prints. A value nothing in the lab
                                       uses yet (its reader is switched off) is said to be stored,
-                                      not in use yet, with what will use it, and the wait ends
+                                      not in use yet, with what will use it, and the wait ends.
+                                      At the limit it says the value is stored, and exits 0
       --no-wait                       hand it over and stop: `bromigos connect` shows the row
                                       when the lab reports it
   bromigos connect token --company NAME --name notify_slack
