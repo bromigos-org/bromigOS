@@ -16,6 +16,11 @@ iso/fieldkit/test.py: iso.yml runs it through iso/ci-test.sh on pull requests th
 iso/test/server-data-checks.sh: iso.yml runs it through iso/ci-test.sh on pull requests that change iso/ and on main, in virtual machines; 40 minutes, too long for the queue
 iso/test/server-firewall-checks.sh: iso.yml runs it through iso/ci-test.sh on pull requests that change iso/ and on main, in virtual machines; 40 minutes, too long for the queue
 
+# In a package's check() on pull requests (packages.yml builds the packages a change touches), not in the merge queue,
+# until a workflow runs them: that is a person's edit, asked for with bromigOS#809.
+tests/theme-tools/test_glow_loop.py: bromigos-core's check() (it installs glow-loop.py) on a pull request that changes theme/ or packaging/bromigos-core; needs ffmpeg and numpy, which no workflow that runs on the merge queue installs with this folder
+tests/theme-tools/test_synth.py: bromigos-core's check() on a pull request that changes theme/ or packaging/bromigos-core; needs numpy, which no workflow that runs on the merge queue installs with this folder
+
 # Started by another test.
 iso/test/installer/render-gui.sh: test_guidance.py and test_server.py in the same folder run it, in iso-check.yml
 

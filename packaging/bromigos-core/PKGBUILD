@@ -34,7 +34,8 @@ checkdepends=('desktop-file-utils' 'rsync' 'npm' 'openssh' 'python-qrcode' 'pyth
               'zbar' 'zxing-cpp'
               'python-rich'    # tests/drift: the shapes come out as rich Text
               'python-mcp>=2.3'  # tests/ghosts: bromigos-ghosts-mcp over stdio, MCP 2026-07-28 and older
-              'i3-wm')         # tests/theme_i3: i3 -C checks the X11 session's config with each theme's colours
+              'i3-wm'          # tests/theme_i3: i3 -C checks the X11 session's config with each theme's colours
+              'ffmpeg')        # tests/theme-tools: glow-loop.py's loops are made and read back with it
 optdepends=('python-textual: the console welcome tour (bromigos welcome-console)'
             'python-rich: the console welcome tour (bromigos welcome-console)'
             'python-cryptography: lab jobs that act with a sealed token (bromigos activity), and the key of your VECTOR (bromigos vector connect)'
@@ -174,6 +175,9 @@ check() {
   # `bromigos assets`: the index's lines, a sync against a stand-in object storage that checks
   # every signature and has no delete, and the key that is never shown
   PYTHONPATH="$_root/lib" python -m unittest discover -s "$_root/tests/assets"
+  # theme/tools/glow-loop.py (installed here) and synth.py: a loop's edge fade on clips ffmpeg
+  # makes, and Cinder's sounds checked and under the size a binary file may be
+  python -m unittest discover -s "$_root/tests/theme-tools"
 }
 
 package() {

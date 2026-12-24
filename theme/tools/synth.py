@@ -8,7 +8,9 @@ rendered to WAV and checked, never played (docs/worlds.md, "Sounds").
 SOUND is one of: wind (gusting wind over ice), motor (a dish's slew motor), radio (a radio's
 hiss and squelch), grind (tracked feet on ice, far off), crack (ice settling); and for Sunder:
 sandwind (wind over sand, its grains hissing), cloth (an awning's sailcloth snapping), tick
-(hull metal ticking as it cools), creak (a crane cable creaking under load).
+(hull metal ticking as it cools), creak (a crane cable creaking under load); and for Cinder:
+furnace (a furnace's roar), hammer (drop hammers on iron, far off), chain (a crane's chain
+and cable running), crow (a cinder-crow's rasping call).
 The lab has no sound-effects model yet; these stand until it does.
 """
 import argparse
@@ -164,9 +166,71 @@ def creak(seconds, rng):
     return tone * env(n, 0.2, 0.5) * (0.6 + 0.4 * np.sin(2 * np.pi * t * 1.3))
 
 
+def furnace(seconds, rng):
+    n = int(seconds * RATE)
+    t = np.arange(n) / RATE
+    roar = lp_fast(rng.standard_normal(n), 220)                  # the fire's low roar
+    draught = 0.6 + 0.4 * np.sin(2 * np.pi * t / seconds * 3 + 0.7) * np.sin(2 * np.pi * t / seconds * 2)
+    crackle = np.zeros(n)
+    for _ in range(int(seconds * 6)):                           # sparks snapping in it
+        i, m = rng.integers(0, n - 200), 120
+        crackle[i:i + m] += rng.standard_normal(m) * np.exp(-np.linspace(0, 9, m)) * rng.uniform(0.2, 0.6)
+    return loop_fade(roar * draught + hp_fast(crackle, 1500) * 0.4)
+
+
+def hammer(seconds, rng):
+    n = int(seconds * RATE)
+    x = np.zeros(n)
+    at = 0.08
+    while at < seconds - 0.5:                                   # a drop hammer: a thud and a ring
+        i, m = int(at * RATE), int(0.45 * RATE)
+        t = np.arange(m) / RATE
+        f = rng.uniform(320, 420)
+        ring = sum(np.sin(2 * np.pi * f * k * t) / k for k in (1.0, 2.76, 5.4)) * np.exp(-t * 9)
+        thud = lp_fast(rng.standard_normal(m), 160) * np.exp(-t * 30) * 3.0
+        x[i:i + m] += (ring + thud) * rng.uniform(0.7, 1.0)
+        at += rng.uniform(0.7, 1.1)
+    return lp_fast(x, 2600)                                     # far off: the top rolled away
+
+
+def chain(seconds, rng):
+    n = int(seconds * RATE)
+    t = np.arange(n) / RATE
+    x = lp_fast(rng.standard_normal(n), 900) * 0.15 * env(n, 0.3, 0.6)   # the cable hissing on its drum
+    rate = 9.0
+    at = 0.15
+    while at < seconds - 0.4:                                   # links clinking over a sheave
+        i, m = int(at * RATE), int(0.06 * RATE)
+        tt = np.arange(m) / RATE
+        f = rng.uniform(2100, 3400)
+        x[i:i + m] += np.sin(2 * np.pi * f * tt) * np.exp(-tt * 70) * rng.uniform(0.3, 0.8)
+        at += 1.0 / rate * rng.uniform(0.7, 1.3)
+    return x * (0.7 + 0.3 * np.sin(2 * np.pi * t / seconds))
+
+
+def crow(seconds, rng):
+    n = int(seconds * RATE)
+    x = np.zeros(n)
+    for at in (0.05, 0.55):                                     # two rasping caws
+        m = int(0.32 * RATE)
+        i = int(at * RATE)
+        if i + m > n:
+            break
+        t = np.arange(m) / RATE
+        f = 520 - 140 * t / t[-1] + 20 * np.sin(2 * np.pi * 37 * t)
+        phase = 2 * np.pi * np.cumsum(f) / RATE
+        buzz = np.sign(np.sin(phase)) * (1 + 0.6 * rng.standard_normal(m))   # a harsh, noisy voice
+        caw = lp_fast(hp_fast(buzz, 500), 3200) * env(m, 0.02, 0.12)
+        x[i:i + m] += caw * rng.uniform(0.8, 1.0)
+    return x
+
+
 SOUNDS = {"wind": (wind, 12.0), "motor": (motor, 3.2), "radio": (radio, 6.0), "grind": (grind, 4.0),
           "crack": (crack, 2.4), "sandwind": (sandwind, 12.0), "cloth": (cloth, 1.2), "tick": (tick, 4.0),
-          "creak": (creak, 2.6)}
+          "creak": (creak, 2.6), "furnace": (furnace, 6.0), "hammer": (hammer, 4.0), "chain": (chain, 3.0),
+          "crow": (crow, 1.0)}
+# the furnace is 6 s, not 12 like the other worlds' winds: 12 s of it is 491 KiB, over the
+# 256 KiB a binary file committed to this repository may be
 
 
 def write(x, out, peak_db=-6.0):
