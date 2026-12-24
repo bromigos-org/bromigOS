@@ -1161,6 +1161,11 @@ mark, such as `▣ Builder · Max`, and you still call it by its job: `@builder`
 - Where your lab runs VECTOR's rounds, the Company block's top line is the newest line of
   VECTOR's record: what it did, and why. Click it, or type `/vector`, for the whole record,
   newest first; Enter opens the ticket a line is about (ghost 0.1.26).
+- When your ChatGPT plan runs out, the Lead goes on with your own signed-in Claude Code, then
+  with your lab's model (ghost 0.1.27).
+- `ghost evaluate`, or `/evaluate` in a session, draws a company's work and machines as
+  charts, with a reading in plain words. With a session store too old for it, it says so
+  (ghost 0.1.27).
 
 ghost has its own colours for dark and light terminals. To use another theme, pick one in
 the session, and ghost keeps your choice. To turn colour off in ghost's own messages, set
