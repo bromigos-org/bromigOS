@@ -274,8 +274,27 @@ prints, such as Chrome's "Opening in existing browser session.", lands in your t
 
 To connect your company's own tools, a founder runs `bromigos connect admin --company NAME`
 (its admin system's client) or `bromigos connect token --company NAME --name CONNECTION` (a
-product's token). It asks for the secret without showing it, and waits until your lab says it's
-connected, about seven minutes.
+product's token). It asks for the secret without showing it and stores it in your lab. Then it
+waits until your lab says it's connected, usually about seven minutes.
+
+The wait never goes past the limit the command prints, such as `at most 17 minutes`. Press
+Ctrl-C to stop waiting. The value stays stored. Add `--no-wait` to skip the wait.
+
+Your lab may hold the value with nothing using it yet, for example while the part of your lab
+that reads it is switched off. Then the wait ends at once. The command says the value is stored
+and not in use yet, and what will use it when your lab says:
+
+```
+Stored: the lab holds the studio connection of example-co, not in use yet. It is
+used once the part of the lab that reads it is switched on. `bromigos connect
+--company example-co` shows it as connected once it is.
+```
+
+`bromigos connect` lists such a value as `stored, not in use yet`.
+
+If the limit passes before your lab reports the value in use, the command says the same: the
+value is stored. It adds what your lab reports now, and that `bromigos lab doctor` checks why.
+It still exits with 0, because storing the value worked.
 
 To connect a company's Google Workspace the first time, a founder runs
 `bromigos connect google setup` ([below](#set-up-a-companys-google-sign-in)).
