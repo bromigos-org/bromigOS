@@ -150,6 +150,22 @@ class Cinder(unittest.TestCase):
         self.assertTrue(relay["states"]["off"]["hidden"])
         self.assertEqual(max(relay["states"], key=lambda k: relay["states"][k].get("bright", 0)), "speaking")
 
+    def test_the_widgets_keep_off_what_moves(self):
+        # themes/cinder/widgets/layout.toml's [[clear]] rects are fractions of the 2560x1440
+        # plate; Brask, the relay, the furnaces and the pours must stand inside one, or a
+        # widget may be placed over them (widgets/layouts.py)
+        with open(os.path.join(THEME, "widgets", "layout.toml"), "rb") as f:
+            clear = tomllib.load(f)["clear"]
+
+        def inside(x, y):
+            return any(r[0] <= x / 2560 <= r[0] + r[2] and r[1] <= y / 1440 <= r[1] + r[3]
+                       for r in (c["rect"] for c in clear))
+        for aid in ("brask", "relay", "furnace", "furnace-mid", "pour-hall", "pour-mid", "pour-far"):
+            x, y = self.actors[aid]["at"]
+            self.assertTrue(inside(x, y), f"{aid} at {x},{y} is under no clear rect")
+        bx, by, bw, bh = self.actors["brask"]["states"]["working"]["rect"]
+        self.assertTrue(inside(bx, by) and inside(bx + bw, by + bh))      # his whole window
+
     def test_notifications_fills_and_activity(self):
         events = {v["event"] for a in self.kinds("event") for v in a["on"]}
         self.assertTrue({"notify", "critical", "fill_win", "fill_loss"} <= events)
