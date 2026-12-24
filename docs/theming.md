@@ -34,7 +34,7 @@ There are three kinds of theme:
 | `tidewell` | world | The sea at night, split at the waterline. |
 | `rime` | world | An ice moon at night: Station Nine, the aurora and clear ice. |
 | `sunder` | colour | Sun-gold on scorched hull plate. |
-| `cinder` | colour | Ember orange on soot. |
+| `cinder` | world | The foundries at night: Brask's crane cab over the lava river. |
 | `lowtown` | colour | Neon on wet asphalt. |
 | `highwind` | colour | Kite-lantern gold on a dusk sky. |
 | `deepvein` | colour | Amethyst on cavern black. |
@@ -1316,7 +1316,10 @@ More about each kind:
   each with its own `sprite`, `emissive` and `lights`. An error shows as `needs_you` in
   `error_color`.
 - **`signal`**: the state is the signal's value, such as `"0"`, `"1"` and `"2"` for lab
-  health, or VECTOR's states. A state with `hidden = true` hides the actor.
+  health, or VECTOR's states. A state with `hidden = true` hides the actor. A reading
+  from 0 to 1, such as `cpu` or `net`, steps through states with `levels = [a, b, …]`:
+  `"0"` below `a`, `"1"` from `a`, `"2"` from `b`, and so on. Cinder's furnace and
+  pours work this way.
 - **`crowd`**: `spots` places it. `around` and `spread` make it circle, and a small
   spread keeps a school together. `croak` with `hop_every` makes frogs hop between spots, and
   `sound` plays at each croak.
