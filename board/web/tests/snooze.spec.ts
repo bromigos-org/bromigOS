@@ -19,49 +19,78 @@ const need = (kind: string) => contract.needs_you.find((n) => n.kind === kind)!;
 
 test.describe("lib/snooze", () => {
   test.beforeEach(({}, info) => test.skip(info.project.name !== "desktop", "no browser needed: once is enough"));
+  // These run in Node, not the browser, so the page's timezoneId doesn't reach them: pin the zone
+  // the expected instants below are written in, and put the runner's own back after.
+  let zone: string | undefined;
+  test.beforeAll(() => {
+    zone = process.env.TZ;
+    process.env.TZ = "America/Los_Angeles";
+  });
+  test.afterAll(() => {
+    if (zone === undefined) delete process.env.TZ;
+    else process.env.TZ = zone;
+  });
   const now = NOW.getTime();
+  const at = (iso: string) => Date.parse(iso);
+  // Every expected instant is written out by hand, from the fixture's text and the clock: never read
+  // back from lib/snooze.ts. The trailer question (Q-41) expires 2026-12-01T17:00:00Z, Tue 09:00 local.
+  const EXPIRY = at("2026-12-01T17:00:00Z");
 
   test("a request's expiry is the limit, and no choice reaches past it", () => {
     const q = need("request");
-    const limit = Date.parse(q.request!.expires_at!);
-    expect(limitOf(q, now)).toBe(limit);
+    expect(q.request!.short_id).toBe("Q-41");
+    expect(limitOf(q, now)).toBe(EXPIRY);
     const offer = choices(q, now);
-    // tomorrow 09:00 is the expiry itself and Monday 09:00 is after it: both give way to "Until it expires"
-    expect(offer.map((c) => c.label)).toEqual(["1 hour", "4 hours", "Until it expires"]);
-    expect(offer.at(-1)!.until).toBe(limit);
-    for (const c of offer) expect(c.until).toBeLessThanOrEqual(limit);
-    // a chosen time past it is cut to it
-    expect(clamp(q, now + 30 * 24 * HOUR, now)).toBe(limit);
-    expect(clamp(q, now + HOUR, now)).toBe(now + HOUR);
+    // 10:00 Monday local: tomorrow 09:00 is the expiry itself and Monday 09:00 a week on, both past it,
+    // so both give way to "Until it expires"
+    expect(offer.map((c) => [c.label, c.until])).toEqual([
+      ["1 hour", at("2026-11-30T19:00:00Z")],
+      ["4 hours", at("2026-11-30T22:00:00Z")],
+      ["Until it expires", EXPIRY],
+    ]);
+    expect(offer.map((c) => c.hint)).toEqual(["Snooze until 11:00", "Snooze until 14:00",
+      "Snooze until it expires, 1 Dec 09:00: a snooze never lasts past that"]);
+    // a chosen time past it is cut to it; one before it is kept
+    expect(clamp(q, at("2026-12-30T18:00:00Z"), now)).toBe(EXPIRY);
+    expect(clamp(q, at("2026-11-30T19:00:00Z"), now)).toBe(at("2026-11-30T19:00:00Z"));
     // never a time already gone
-    expect(clamp(q, now - 1, now)).toBeNull();
+    expect(clamp(q, at("2026-11-30T17:59:59Z"), now)).toBeNull();
   });
 
   test("an item with no expiry takes every choice; one already expired takes none", () => {
     const stuck = need("stuck");
+    expect(stuck.request).toBeNull();
+    expect(stuck.due_at).toBeNull();
     expect(limitOf(stuck, now)).toBeNull();
-    const offer = choices(stuck, now);
-    expect(offer.map((c) => c.label)).toEqual(["1 hour", "4 hours", "Tomorrow 09:00", "Monday 09:00"]);
-    // Monday 09:00 from a Monday is next week's
-    expect(new Date(offer[3].until).getDay()).toBe(1);
-    expect(offer[3].until - now).toBeGreaterThan(6 * 24 * HOUR);
-    expect(clamp(stuck, now + 30 * 24 * HOUR, now)).toBe(now + 30 * 24 * HOUR);
+    // Monday 09:00 from a Monday is next week's: 7 Dec 09:00 local (17:00Z)
+    expect(choices(stuck, now).map((c) => [c.label, c.until])).toEqual([
+      ["1 hour", at("2026-11-30T19:00:00Z")],
+      ["4 hours", at("2026-11-30T22:00:00Z")],
+      ["Tomorrow 09:00", at("2026-12-01T17:00:00Z")],
+      ["Monday 09:00", at("2026-12-07T17:00:00Z")],
+    ]);
+    expect(clamp(stuck, at("2026-12-30T18:00:00Z"), now)).toBe(at("2026-12-30T18:00:00Z"));
     const q = need("request");
-    const late = Date.parse(q.request!.expires_at!) + 1;
+    const late = at("2026-12-01T17:00:01Z");
     expect(choices(q, late)).toEqual([]);
-    expect(clamp(q, late + HOUR, late)).toBeNull();
+    expect(clamp(q, at("2026-12-01T18:00:00Z"), late)).toBeNull();
   });
 
   test("a due date ahead limits it; one already past doesn't", () => {
-    const due = { ...need("stuck"), due_at: new Date(now + 2 * HOUR).toISOString() };
-    expect(choices(due, now).map((c) => c.label)).toEqual(["1 hour", "Until it's due"]);
-    const overdue = { ...need("stuck"), due_at: new Date(now - HOUR).toISOString() };
+    const due = { ...need("stuck"), due_at: "2026-11-30T20:00:00Z" };
+    expect(choices(due, now).map((c) => [c.label, c.until])).toEqual([
+      ["1 hour", at("2026-11-30T19:00:00Z")],
+      ["Until it's due", at("2026-11-30T20:00:00Z")],
+    ]);
+    const overdue = { ...need("stuck"), due_at: "2026-11-30T17:00:00Z" };
     expect(limitOf(overdue, now)).toBeNull();
   });
 
   test("each item has its own key, and what the browser kept is read with care", () => {
-    const keys = contract.needs_you.map(needKey);
-    expect(new Set(keys).size).toBe(keys.length);
+    expect(contract.needs_you.map(needKey)).toEqual([
+      "example-co|request|Q-41", "example-labs|schedule_draft|Q-7", "example-co|failed_run|GS-12",
+      "example-co|stuck|GS-199", "example-labs|proposal|GS-29", "example-co|intake|EX-40",
+    ]);
     expect(alive({ a: now + 1, b: now - 1, c: "soon", d: null }, now)).toEqual({ a: now + 1 });
     expect(alive([1, 2], now)).toEqual({});
     expect(alive("x", now)).toEqual({});
