@@ -1019,8 +1019,8 @@ You can name a session in several ways:
 
 It shows:
 
-- the sessions it's linked to: the one it came from, and the ones that came from it, such
-  as the stretch you spent at a ghost's terminal after you took its wheel
+- the session it came from, if any: the stretch you spent at a ghost's terminal after you
+  took its wheel links back to the ghost's session
 - where the work lives: the issue, the pull request and every run, with their links
 - each attempt: a first try, then a fix if the checks failed
 - each review, and how many of the checks it covered
@@ -1039,18 +1039,18 @@ What you can do, and where
   Stop:        In GitHub: take the agent-ready label off to stop.
 ```
 
-Each linked session has its short name, its title, and the command that opens it. On a
-ghost's session you took the wheel of:
+The session it came from has its short name, its title, and the command that opens it.
+On the session of your stretch at a ghost's wheel:
 
 ```text
 Linked sessions
-  From here   GS-21  At the wheel of GS-20
-              interactive session · closed
-              bromigos ghosts show GS-21
+  Came from   GS-20  Make the backup page say when the last backup ran
+              fleet task · Fandroid · Writing the change
+              bromigos ghosts show GS-20
 ```
 
-GS-21's page links back the same way, under "Came from". A session you can't open is
-said as "a session you can't open".
+A session you can't open is said as "a session you can't open". The ghost's own page
+doesn't list the sessions that came from it.
 
 Some things aren't kept for every kind of work. Work that ended before your lab had a
 session store has no transcript and no recording of its screen. The line says so, and
