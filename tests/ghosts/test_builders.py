@@ -10,6 +10,7 @@ import json
 import os
 import pathlib
 import socket
+import stat
 import subprocess
 import sys
 import tempfile
@@ -22,6 +23,7 @@ REPO = HERE.parent.parent
 sys.path.insert(0, str(REPO / "lib"))
 sys.path.insert(0, str(HERE))
 
+import bromigos_area as A  # noqa: E402
 import bromigos_builders as B  # noqa: E402
 import bromigos_ghosts as G  # noqa: E402
 import bromigos_mcp as T  # noqa: E402
@@ -91,8 +93,18 @@ def needs_user_manager(test):
     """A real systemd user manager, and only where asked for (CI's own job sets BROMIGOS_TEST_USER_MANAGER=1): never on a
     person's computer by accident, even one with a user manager."""
     asked = os.environ.get("BROMIGOS_TEST_USER_MANAGER") == "1"
-    return unittest.skipUnless(asked and B.has_user_manager(os.environ),
+    manager = os.path.exists(os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/nowhere", "systemd", "private"))
+    return unittest.skipUnless(asked and manager,
                                "needs BROMIGOS_TEST_USER_MANAGER=1 and a systemd user manager: runs in CI's own job")(test)
+
+
+def needs_bubblewrap(test):
+    """Real walls: where bubblewrap can make them (not in a container that forbids user namespaces). CI's own job has it."""
+    try:
+        works = subprocess.run(["bwrap", "--unshare-pid", "--ro-bind", "/", "/", "--proc", "/proc", "true"], capture_output=True).returncode == 0
+    except OSError:
+        works = False
+    return unittest.skipUnless(works, "needs bubblewrap and user namespaces: runs in CI's own job")(test)
 
 
 OWNER = "owner-sub-1"
@@ -147,6 +159,33 @@ LABELLED = ["api", "-X", "POST", "repos/example-co/widgets/issues/35/labels", "-
             "--jq", ".[].name"]
 
 
+class PlainArea(A.Area):
+    """An area with no walls and no scope, so the host's own work is tested anywhere: the same calls, the same folders,
+    the job run as it is. Its ghost's socket is the stand-in ghost's. The walls and limits have tests of their own."""
+    refuses = None
+
+    def check(self):
+        if self.refuses:
+            raise A.NoArea(self.refuses)
+
+    def share(self):
+        pass
+
+    def held(self, cgroup):
+        raise AssertionError("no scope here")
+
+    def ghost_dir(self, name):
+        return os.path.join(self.runtime(), "ghost-shift")
+
+    def inside(self, name, argv, out, keep=(), binds=()):
+        A._private(self.tmp(name)), A._private(self.run_dir(name))
+        return ["sh", "-c", 'out="$1"; shift; "$@"; echo $? > "$out"', "sh", out, *argv]
+
+    @staticmethod
+    def scoped(unit, command):
+        return command
+
+
 class FakeGhost:
     """ghost's control socket, cut to what the host calls: hello, session.start, events.read, steer."""
 
@@ -196,6 +235,9 @@ class FakeGhost:
             evs = [e for e in self.events.get(p["session"], []) if e["seq"] > int(p.get("after") or 0)]
             last = max([e["seq"] for e in self.events.get(p["session"], [])] or [0])
             return ok({"events": evs, "last_seq": last, "more": False})
+        if m == "sessions.list":
+            return ok({"sessions": [{"session": sid, "state": [e["data"]["state"] for e in evs if e["type"] == "state.changed"][-1],
+                                     "last_seq": evs[-1]["seq"]} for sid, evs in self.events.items()]})
         if m == "steer":
             self.steers.append(p)
             return ok({"steer": "str_1"})
@@ -267,6 +309,24 @@ class Base(unittest.TestCase):
         (self.root / "run" / "ghost-shift").mkdir(parents=True)
         self.ghost = FakeGhost(str(self.root / "run" / "ghost-shift" / "control.sock"))
         self.addCleanup(self.ghost.close)
+        # What the host starts: it only stays, the stand-in socket answers. It starts no process of its own: one that ends
+        # while a test's clean-up looks at it (`env` was one) is no longer this test's child, and the guard above stops it.
+        stand_in = self.root / "ghost.sh"
+        stand_in.write_text("#!/bin/sh\necho \"$@\" > \"$0.args\"\n"
+                            "printf 'GHOST_MIRROR=%s\\nVAULT_CONFIG_PATH=%s\\n' \"$GHOST_MIRROR\" \"$VAULT_CONFIG_PATH\" > \"$0.env\"\nexec sleep 60\n")
+        stand_in.chmod(0o755)
+        self.cfg["ghost"] = str(stand_in)
+        self.procs = []
+        self.addCleanup(self.end_procs)
+
+    def end_procs(self):
+        for proc in self.procs:
+            B.signal_group(proc.pid, B._proc_start(proc.pid), B.signal.SIGKILL)
+            proc.wait(10)
+
+    def popen(self, *a, **kw):
+        self.procs.append(subprocess.Popen(*a, **kw))
+        return self.procs[-1]
 
     def set_pr(self, **kw):
         pr = {"number": 35, "state": kw.get("state", "OPEN"), "isDraft": kw.get("draft", False), "author": {"login": kw.get("author")},
@@ -280,7 +340,10 @@ class Base(unittest.TestCase):
         return s
 
     def host(self, **kw):
-        return B.Host(self.cfg, self.store(), environ=self.environ, host_name="workstation", **kw)
+        area = PlainArea(self.cfg["root"], self.environ)
+        state = str(self.root / "state")
+        shell = B.ShellRunner(area, os.path.join(state, B.LOG_DIR), state, popen=self.popen, cgroup_of=lambda pid: None)
+        return B.Host(self.cfg, self.store(), environ=self.environ, host_name="workstation", **{"area": area, "shell": shell, **kw})
 
     def tools(self):
         return T.Tools(lambda: (self.store(), {"url": self.url}), environ={"XDG_STATE_HOME": str(self.root / "state")})
@@ -324,7 +387,7 @@ class Guards(unittest.TestCase):
                                                                        "worktree": "/w", "branch": "builder/exa-7", "base": "main"},
                        dict(B.DEFAULTS, org="example-co"))
         for words in ("never push", "Never merge", "never `git stash`", "KUBECONFIG=~/.config/bromigos/builders.kubeconfig kubectl", "can't read a Secret",
-                      "No sudo", "owner's own sign-in", "every 2 minutes", "Needs agents#N", "builder/exa-7"):
+                      "No sudo", "owner's own sign-in", "every 2 minutes", "Needs agents#N", "builder/exa-7", "area of your own", "`Killed` means"):
             self.assertIn(words, text)
 
     def test_the_config_refuses_what_it_doesnt_know(self):
@@ -887,56 +950,340 @@ class QueueChecks(Base):
         self.assertIn("never yours", said)
 
 
-class HostOverShell(Base):
-    def setUp(self):
-        super().setUp()
-        self.ghost.close()
-        os.unlink(self.ghost.path)
-        fake = self.root / "fake-ghost.sh"
-        fake.write_text("#!/bin/sh\n"
-                        "echo \"$@\" > args.txt\n"
-                        "printf 'x\\n' > made.txt\n"
-                        "git add made.txt && git commit -q -m 'Made by the shell builder'\n")
-        fake.chmod(0o755)
-        self.cfg["ghost"] = str(fake)
+class OwnGhost(Base):
+    """Every builder has a ghost of its own, in an area of its own: never a session of the ghost the person has open."""
 
-    def wait_done(self, host, rec_id):
-        for _ in range(100):
-            rec = host.registry.get(rec_id)
-            if B._proc_start(rec["pid"]) is None:
-                return rec
-            time.sleep(0.05)
-        self.fail("the shell builder didn't finish")
-
-    def test_no_ghost_host_runs_it_as_a_shell_job_and_follows_it(self):
-        host = self.host()
-        state, said, rec = host.carry("example-co", {**SYSTEM, "ask_id": "a1", "op": "start", "card": "EXA-7", "card_title": "Ship it"})
+    def start(self, host, card="EXA-7"):
+        state, said, rec = host.carry("example-co", {**SYSTEM, "ask_id": "a1", "op": "start", "card": card})
         self.assertEqual(state, "done", said)
-        self.assertEqual(rec["runner"], "shell")
-        self.wait_done(host, rec["builder_id"])
-        args = (pathlib.Path(rec["worktree"]) / "args.txt").read_text()
-        self.assertIn("run --auto --agent builder --title", args)
-        changed = host.follow()
-        self.assertEqual([r["state"] for r in changed], ["pr_open"])
-        state, said, _ = host.carry("example-co", {**SYSTEM, "ask_id": "a2", "op": "steer", "builder_id": rec["builder_id"], "text": "x"})
-        self.assertEqual(state, "refused")
-        self.assertIn("can't be steered", said)
+        return rec
 
-    def test_stop_ends_only_the_process_it_started(self):
-        fake = self.root / "slow-ghost.sh"
-        fake.write_text("#!/bin/sh\nsleep 30\n")
-        fake.chmod(0o755)
-        self.cfg["ghost"] = str(fake)
-        bystander = subprocess.Popen(["sleep", "30"])
+    def test_it_runs_its_own_ghost_with_its_own_log_and_settings(self):
+        host = self.host()
+        rec = self.start(host)
+        self.assertEqual((rec["runner"], rec["ghost_session"], rec["pid"]), ("ghost", "ses_ghost1", self.procs[0].pid))
+        self.assertIn("in an area of its own", rec["line"])
+        self.assertTrue(rec["log"].endswith(f"{rec['builder_id']}.log"))
+        for _ in range(200):
+            if (self.root / "ghost.sh.env").exists() and "GHOST_MIRROR" in (self.root / "ghost.sh.env").read_text():
+                break
+            time.sleep(0.02)
+        self.assertEqual((self.root / "ghost.sh.args").read_text(), "serve\n")
+        env = (self.root / "ghost.sh.env").read_text().splitlines()
+        self.assertIn("GHOST_MIRROR=off", env, "it doesn't read the person's sessions with other tools")
+        self.assertIn("VAULT_CONFIG_PATH=/etc/vault-builders.hcl", env)
+
+    def test_no_area_no_builder_and_nothing_left_of_it(self):
+        host = self.host()
+        host.area.refuses = "it needs bwrap (the package bubblewrap)"
+        state, said, _ = host.carry("example-co", {**SYSTEM, "ask_id": "a1", "op": "start", "card": "EXA-7"})
+        self.assertEqual(state, "refused")
+        self.assertIn("no builder starts on this computer", said)
+        self.assertIn("bubblewrap", said)
+        self.assertEqual((self.procs, self.ghost.started, os.path.exists(self.cfg["root"])), ([], [], False))
+
+    def test_a_ghost_that_refuses_or_ends_leaves_the_card_free_to_start_again(self):
+        host = self.host()
+        self.ghost.refuse_start = "no live agent for the job builder"
+        state, said, _ = host.carry("example-co", {**SYSTEM, "ask_id": "a1", "op": "start", "card": "EXA-7"})
+        self.assertEqual(state, "failed")
+        self.assertIn("no live agent", said)
+        self.assertIsNotNone(self.procs[0].poll(), "its ghost was closed again")
+        self.assertEqual(os.listdir(os.path.join(self.cfg["root"], "tmp")), [])
+        # one that ends before it answers: said so, with its log
+        path, self.ghost.refuse_start = self.ghost.path, None
+        os.rename(path, path + ".away")
+        good, self.cfg["ghost"] = self.cfg["ghost"], "false"
+        state, said, _ = self.host().carry("example-co", {**SYSTEM, "ask_id": "a2", "op": "start", "card": "EXA-7"})
+        self.assertEqual(state, "failed")
+        self.assertIn("ended before it answered", said)
+        os.rename(path + ".away", path)
+        self.cfg["ghost"] = good
+        self.start(self.host())             # the same card, the same branch
+
+    def test_stop_ends_its_ghost_and_nothing_else(self):
+        bystander = subprocess.Popen(["sleep", "30"], start_new_session=True)
         self.addCleanup(bystander.wait)
         self.addCleanup(bystander.kill)
         host = self.host()
-        _state, _said, rec = host.carry("example-co", {**SYSTEM, "ask_id": "a1", "op": "start", "card": "EXA-7"})
-        self.assertIsNotNone(B._proc_start(rec["pid"]))
+        rec = self.start(host)
         state, said, rec2 = host.carry("example-co", {**SYSTEM, "ask_id": "a2", "op": "stop", "builder_id": rec["builder_id"]})
-        self.assertEqual((state, rec2["state"]), ("done", "stopped"))
-        self.wait_done(host, rec["builder_id"])
+        self.assertEqual((state, rec2["state"]), ("done", "stopped"), said)
+        self.assertEqual(self.ghost.steers, [{"session": "ses_ghost1", "kind": "stop"}], "its turn first")
+        self.assertFalse(host.shell._alive(rec))
+        self.assertTrue(os.path.isdir(host.area.tmp(rec["builder_id"])))
+        host.follow()
+        self.assertFalse(os.path.exists(host.area.tmp(rec["builder_id"])), "its /tmp is gone")
+        self.assertTrue(os.path.isdir(rec["worktree"]), "its work is kept")
         self.assertIsNone(bystander.poll(), "nothing else was touched")
+
+    def test_a_quiet_builder_rests_and_a_steer_opens_its_ghost_again(self):
+        now = [time.time()]
+        host = self.host(clock=lambda: now[0])
+        rec = self.start(host)
+        host.follow()
+        now[0] += B.REST_S + 1
+        host.follow()
+        self.assertTrue(host.shell._alive(rec), "a turn under way is never closed")
+        self.ghost.finish("ses_ghost1")
+        host.follow()                       # its turn ended: idle, quiet from here
+        now[0] += B.REST_S - 1
+        host.follow()
+        self.assertTrue(host.shell._alive(rec))
+        now[0] += 2
+        host.follow()
+        self.assertFalse(host.shell._alive(rec), "closed")
+        self.assertEqual(host.follow(), [], "resting: nothing new to say")
+        self.assertEqual(host.registry.get(rec["builder_id"])["state"], "idle")
+        self.assertFalse(os.path.exists(host.area.tmp(rec["builder_id"])))
+        state, said, rec2 = host.carry("example-co", {**SYSTEM, "ask_id": "a2", "op": "steer", "builder_id": rec["builder_id"], "text": "and the docs"})
+        self.assertEqual(state, "done", said)
+        self.assertNotEqual(rec2["pid"], rec["pid"])
+        self.assertEqual(self.ghost.steers[-1], {"session": "ses_ghost1", "kind": "message", "text": "and the docs"}, "the same session")
+        self.assertEqual(len(self.ghost.started), 1)
+
+    def test_a_ghost_gone_in_a_turn_is_a_failed_builder_and_after_one_is_not(self):
+        host = self.host()
+        first, second = self.start(host, "EXA-7"), self.start(host, "EXA-8")
+        self.ghost.finish("ses_ghost2")
+        host.follow()
+        for proc in self.procs:
+            B.signal_group(proc.pid, B._proc_start(proc.pid), B.signal.SIGKILL)
+            proc.wait(10)
+        host.follow()
+        self.assertEqual(host.registry.get(first["builder_id"])["state"], "failed")
+        self.assertIn(first["log"], host.registry.get(first["builder_id"])["line"])
+        self.assertEqual(host.registry.get(second["builder_id"])["state"], "idle", "a steer opens it again")
+
+    def test_builders_from_before_areas_are_followed_to_their_end(self):
+        """A session of the person's own running ghost, and a `ghost run` with no area: records an older host wrote."""
+        host = self.host()
+        worktree = self.start(host)["worktree"]
+        base = {"company": "example-co", "worktree": worktree, "base": "main", "repo": "widgets", "branch": "builder/exa-7", "state": "working"}
+        self.ghost.events["ses_old"] = [{"seq": 1, "type": "state.changed", "data": {"state": "working"}}]
+        old = host.registry.put(dict(base, builder_id=B.new_id("bld_"), card="EXA-1", runner="ghost", ghost_session="ses_old", seq=0))
+        proc = self.popen(["sleep", "30"], start_new_session=True)
+        shell = host.registry.put(dict(base, builder_id=B.new_id("bld_"), card="EXA-2", runner="shell", pid=proc.pid,
+                                       pid_start=B._proc_start(proc.pid), pid_boot=B._boot_id()))
+        self.assertEqual(host.runner_of(old).poll(old)[0], "working")
+        self.assertEqual(host.runner_of(shell).poll(shell), ("working", "working"))
+        state, said, _ = host.carry("example-co", {**SYSTEM, "ask_id": "a2", "op": "steer", "builder_id": shell["builder_id"], "text": "x"})
+        self.assertEqual(state, "refused")
+        self.assertIn("can't be steered", said)
+        for rec in (old, shell):
+            self.assertEqual(host.carry("example-co", {**SYSTEM, "ask_id": "a3", "op": "stop", "builder_id": rec["builder_id"]})[0], "done")
+        self.assertEqual(self.ghost.steers, [{"session": "ses_old", "kind": "stop"}])
+        self.assertEqual(proc.wait(10), -15)
+
+
+# Under a shell, as a test runs: killpg(1) is the C library's kill(-1), which reaches every process but the one that sends it.
+KILLERS = {what: ["sh", "-c", '"$0" -c "$1"; echo not reached', sys.executable, f"import os, signal; {call}"]
+           for what, call in (("group 1", "os.killpg(1, signal.SIGKILL)"), ("every process", "os.kill(-1, signal.SIGKILL)"),
+                              ("its own group", "os.kill(0, signal.SIGKILL)"))}
+EATER = "x = []\nwhile True: x.append(bytearray(b'x') * (16 << 20))"
+
+
+class TheArea(unittest.TestCase):
+    """lib/bromigos_area.py. 21 December 2026: a test's kill of group 1 ended a person's login, a script's 21 GB the desktop."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = os.path.realpath(tmp.name)
+        self.work = os.path.join(self.root, "work")
+        self.out = os.path.join(self.root, "exit")
+        os.mkdir(self.work)
+        os.mkdir(os.path.join(self.root, "run"), 0o700)
+        self.environ = {**os.environ, "XDG_RUNTIME_DIR": os.path.join(self.root, "run"), "DISPLAY": ":0", "SSH_AUTH_SOCK": "/x"}
+        self.environ.pop("DBUS_SESSION_BUS_ADDRESS", None)
+        self.area = A.Area(os.path.join(self.root, "builders"), self.environ)
+
+    def test_every_limit_is_a_share_of_this_computer(self):
+        big, small = A.limits(64 * A.GIB, 500000), A.limits(8 * A.GIB, 60000)
+        self.assertEqual([round(big[who]["MemoryMax"] / A.GIB, 1) for who in ("one", "all")], [12.8, 28.8])
+        self.assertEqual([round(small[who]["MemoryMax"] / A.GIB, 1) for who in ("one", "all")], [2.0, 3.6], "one builder has at least 2 GB")
+        self.assertEqual([big["one"]["TasksMax"], big["all"]["TasksMax"], small["one"]["TasksMax"]], [10000, 25000, 1200])
+        for size in (4 * A.GIB, 0):
+            with self.assertRaises(A.NoArea):
+                A.limits(size, 60000)
+        argv = A.Area.scoped("bromigos-builder-x.scope", ["sh", "-c", "echo ${HOME}"])
+        self.assertEqual(argv[:6], ["systemd-run", "--user", "--scope", "--quiet", "--collect", "--expand-environment=no"])
+        self.assertEqual(argv[-3:], ["sh", "-c", "echo ${HOME}"], "as written")
+        self.assertIn("--slice=bromigosbuilders.slice", argv)
+        for name in ("MemoryMax", "MemorySwapMax", "TasksMax", "OOMPolicy=continue"):
+            self.assertTrue([a for a in argv if a.startswith(name)], name)
+
+    def test_where_it_cant_be_made_it_says_why(self):
+        for environ, words in (({"PATH": "/nowhere"}, "bubblewrap"), ({"PATH": os.environ["PATH"], "XDG_RUNTIME_DIR": self.root}, "user manager")):
+            if words == "user manager" and not all(A.shutil.which(p) for p in ("bwrap", "systemd-run", "systemctl")):
+                continue
+            with self.assertRaises(A.NoArea) as said:
+                A.Area(self.root, environ).check()
+            self.assertIn(words, str(said.exception))
+
+    def test_a_limit_that_isnt_in_force_is_refused(self):
+        scope = os.path.join(self.root, "all.slice", "one.scope")
+        os.makedirs(scope)
+        for where in (scope, os.path.dirname(scope)):
+            for name in ("memory.max", "pids.max"):
+                pathlib.Path(where, name).write_text("1000\n")
+        A.Area.held("/all.slice/one.scope", self.root)
+        for where, value in ((scope, "max\n"), (os.path.dirname(scope), "max\n")):
+            pathlib.Path(where, "memory.max").write_text(value)
+            with self.assertRaises(A.NoArea):
+                A.Area.held("/all.slice/one.scope", self.root)
+            pathlib.Path(where, "memory.max").write_text("1000\n")
+
+    def test_tidy_removes_read_only_folders_and_follows_no_link(self):
+        kept = pathlib.Path(self.root, "kept")
+        kept.mkdir()
+        (kept / "file").write_text("x")
+        self.area.make("b1")
+        cache = pathlib.Path(self.area.tmp("b1"), "cache", "deep")
+        cache.mkdir(parents=True)
+        (cache / "f").write_text("x")
+        os.symlink(kept, cache / "link")
+        cache.chmod(0o555)
+        cache.parent.chmod(0o555)
+        self.area.tidy("b1")
+        self.assertFalse(os.path.exists(self.area.tmp("b1")) or os.path.exists(self.area.run_dir("b1")))
+        self.assertTrue((kept / "file").exists())
+
+    def inside(self, *argv, **kw):
+        """argv in a real area (no scope): (its output, its exit status as the area wrote it)."""
+        command = self.area.inside("b1", list(argv), self.out, keep=[self.work], **kw)
+        got = subprocess.run(command, cwd=self.work, env=self.environ, capture_output=True, text=True, start_new_session=True, timeout=60,
+                             umask=0o002)            # some systems' own default
+        with open(self.out, encoding="utf-8") as f:
+            return got.stdout + got.stderr, f.read().strip()
+
+    @needs_bubblewrap
+    def test_a_kill_of_everything_ends_the_builder_alone(self):
+        outside = subprocess.Popen(["sleep", "60"])     # in this test's own process group
+        try:
+            for what, argv in KILLERS.items():
+                said, status = self.inside(*argv)
+                self.assertNotIn("not reached", said, what)
+                self.assertEqual(status, "137", what)
+                self.assertEqual(stat.S_IMODE(os.stat(self.out).st_mode), 0o600, "the host reads no file the group may write")
+                self.assertIsNone(outside.poll(), f"a kill of {what} reached a process outside")
+        finally:
+            outside.kill()
+            outside.wait()
+
+    @needs_bubblewrap
+    def test_what_it_sees_and_what_it_doesnt(self):
+        ghost = os.path.join(self.root, "state", "ghost-shift")
+        look = """import json, os, subprocess
+runtime = os.environ["XDG_RUNTIME_DIR"]
+subprocess.Popen(["sleep", "300"], start_new_session=True)
+open("/tmp/mine", "w").close(); open("/var/tmp/too", "w").close(); open("made", "w").close(); open(%r + "/state", "w").close()
+def writes(path):
+    try:
+        open(path, "a").close(); return True
+    except OSError:
+        return False
+print(json.dumps({"runtime": os.listdir(runtime), "usual": os.path.isdir("/run/user/%%d" %% os.getuid()) and os.listdir("/run/user/%%d" %% os.getuid()),
+  "run": sorted(os.listdir("/run")), "systemd": os.path.exists("/run/systemd/private"), "bus": os.path.exists("/run/dbus"), "root": os.stat("/").st_uid,
+  "cgroup": writes("/sys/fs/cgroup/cgroup.procs"), "pids": len([p for p in os.listdir("/proc") if p.isdigit()]), "tmp": sorted(os.listdir("/tmp")),
+  "input": os.path.exists("/dev/input"), "env": {k: os.environ.get(k) for k in ("DISPLAY", "SSH_AUTH_SOCK", "DBUS_SESSION_BUS_ADDRESS", "TMPDIR")}}))""" % ghost
+        said, status = self.inside(sys.executable, "-c", look, binds=[(os.path.join(self.root, "own-ghost"), ghost)])
+        self.assertEqual(status, "0", said)
+        got = json.loads(said)
+        self.assertEqual(got["runtime"], ["ghost-shift"], "of the runtime folder, its own ghost's alone")
+        self.assertIn(got["usual"], ([], ["ghost-shift"]), "the login's own folder is empty")
+        self.assertLessEqual(set(got["run"]), {"user", "systemd", "docker.sock", "nscd"})
+        self.assertEqual((got["systemd"], got["bus"], got["cgroup"], got["input"]), (False, False, False, False))
+        self.assertEqual(got["root"], os.getuid())
+        self.assertLess(got["pids"], 6, "its own processes alone")
+        self.assertLessEqual({"mine", "too"}, set(got["tmp"]))
+        self.assertEqual(got["env"], {"DISPLAY": None, "SSH_AUTH_SOCK": None, "DBUS_SESSION_BUS_ADDRESS": None, "TMPDIR": "/tmp"})
+        self.assertFalse(os.path.exists("/tmp/mine"))
+        self.assertTrue(os.path.exists(os.path.join(self.area.tmp("b1"), "mine")), "on disk, in the builders' folder")
+        self.assertTrue(os.path.exists(os.path.join(self.work, "made")), "its work stays, though it is under /tmp here")
+        self.assertEqual((os.listdir(ghost), os.listdir(os.path.join(self.root, "own-ghost"))), ([], ["state"]), "a ghost state of its own")
+        time.sleep(0.2)
+        mine = [p for p in B._all_pids() if _descendant(p) and b"300" in pathlib.Path(f"/proc/{p}/cmdline").read_bytes()]
+        self.assertEqual(mine, [], "what it left running in a session of its own ended with it")
+
+    @needs_user_manager
+    @needs_bubblewrap
+    def test_on_a_real_user_manager_the_login_survives_and_the_builder_outlives_its_host(self):
+        """A stand-in login (a user service) beside a stand-in host with the shipped unit's KillMode, which starts real
+        builders in real areas: three that kill everything they can and one that eats memory. The login and the host
+        live; the eater's own shell goes on past its memory limit; the host is stopped and that builder runs on, is
+        found by the next host's runner, stopped by it, and leaves nothing. Every unit has a name no other run has."""
+        environ = dict(os.environ)
+        area = A.Area(os.path.join(self.root, "builders"), environ)
+        area.check()
+        mark = B.new_id("")
+        login, unit = f"bromigos-test-login-{mark}.service", f"bromigos-test-host-{mark}.service"
+        jobs = {B.new_id("bld_"): argv for argv in KILLERS.values()}
+        eater = B.new_id("bld_")
+        jobs[eater] = ["sh", "-c", f"{sys.executable} -c \"$1\"; echo \"$? ${{2}}\" > eaten; exec sleep 100", "sh", EATER, "keep ${HOME} as written"]
+        host = pathlib.Path(self.root, "host.py")
+        host.write_text("\n".join([
+            "import os, sys, time",
+            f"sys.path.insert(0, {str(pathlib.Path(B.__file__).parent)!r})",
+            "import bromigos_area as A, bromigos_builders as B",
+            "real = A.limits()",
+            "real['one'].update(MemoryMax=256 << 20, MemorySwapMax=0)      # small, so the test is quick",
+            "A.limits = lambda: real",
+            f"area = A.Area({area.root!r})",
+            f"reg = B.Registry({os.path.join(self.root, 'builders.json')!r})",
+            f"runner = B.ShellRunner(area, {self.root!r}, {os.path.join(self.root, 'state')!r}, keep=[{self.root!r}])",
+            f"for bid, argv in {jobs!r}.items():",
+            f"    rec = {{'builder_id': bid, 'card': 'EXA-9', 'worktree': {self.work!r}, 'company': 'example-co', 'state': 'working'}}",
+            "    rec.update(runner.launch(rec, argv, dict(os.environ)))",
+            "    reg.put(rec)",
+            "time.sleep(120)",
+        ]))
+        shipped = (REPO / "packaging" / "bromigos-core" / "bromigos-builders-host.service.d" / "10-keep-builders.conf").read_text()
+        kill_mode = next(row.split("=", 1)[1].strip() for row in shipped.splitlines() if row.startswith("KillMode="))
+        user = lambda *a: subprocess.run(a, capture_output=True, text=True)  # noqa: E731
+        active = lambda name: user("systemctl", "--user", "is-active", "--quiet", name).returncode == 0  # noqa: E731
+        try:
+            self.assertEqual(user("systemd-run", "--user", "--quiet", f"--unit={login}", "sleep", "300").returncode, 0)
+            started = user("systemd-run", "--user", "--quiet", f"--unit={unit}", "-p", f"KillMode={kill_mode}",
+                           "-p", "UMask=0002", sys.executable, str(host))
+            self.assertEqual(started.returncode, 0, started.stderr)
+            registry, eaten = os.path.join(self.root, "builders.json"), pathlib.Path(self.work, "eaten")
+            for _ in range(600):
+                recs = B.Registry(registry).load() if os.path.exists(registry) else {}
+                if len(recs) == len(jobs) and eaten.exists() and eaten.read_text():
+                    break
+                time.sleep(0.1)
+            self.assertEqual(set(recs), set(jobs), user("journalctl", "--user", "-u", unit, "-n", "30").stdout)
+            self.assertEqual(eaten.read_text(), "137 keep ${HOME} as written\n", "what ate the memory was ended, its builder went on")
+            runner = B.ShellRunner(area, self.root)
+            for bid in jobs:
+                if bid != eater:
+                    self.assertEqual(runner.poll(recs[bid])[0], "failed")
+                    self.assertIn("137", runner.poll(recs[bid])[1])
+            self.assertTrue(active(login), "the login lives")
+            self.assertTrue(active(unit), "and the host")
+            where = B._cgroup_of(recs[eater]["pid"])
+            self.assertTrue(where.endswith(f"/{A.SLICE}/bromigos-builder-{eater}.scope"), where)
+            A.Area.held(where)
+            self.assertEqual(user("systemctl", "--user", "stop", unit).returncode, 0)
+            self.assertFalse(active(unit))
+            time.sleep(0.3)
+            self.assertEqual(runner.poll(recs[eater]), ("working", "working"), "it outlives its host, and the next one finds it")
+            os.kill, guarded = _REAL["kill"], os.kill       # the builder is systemd's child here, not this test's
+            real, B.signal.pidfd_send_signal = B.signal.pidfd_send_signal, _REAL["pidfd_send_signal"]
+            try:
+                runner.stop(recs[eater])
+            finally:
+                os.kill, B.signal.pidfd_send_signal = guarded, real
+            for _ in range(100):
+                if not runner._alive(recs[eater]) and not os.path.exists("/sys/fs/cgroup" + where):
+                    break
+                time.sleep(0.05)
+            self.assertFalse(runner._alive(recs[eater]))
+            self.assertFalse(os.path.exists("/sys/fs/cgroup" + where), "nothing of it runs on")
+            self.assertTrue(active(login))
+        finally:
+            user("systemctl", "--user", "stop", unit, login, *[f"bromigos-builder-{bid}.scope" for bid in jobs])
 
 
 class Tools(Base):
@@ -1339,43 +1686,6 @@ class HostRestartsWithItsPackage(unittest.TestCase):
         self.assertIn('"$pkgdir/usr/lib/systemd/user/bromigos-builders-host.service.d/"', pkgbuild)
         self.assertIn("bromigos-builders-host.service.d/10-keep-builders.conf", pkgbuild)
 
-    def test_a_shell_builder_runs_in_a_scope_of_its_own(self):
-        started = []
-
-        class Proc:
-            pid = os.getpid()
-
-        def popen(argv, **kw):
-            started.append(argv)
-            return Proc()
-        with tempfile.TemporaryDirectory() as logs, tempfile.TemporaryDirectory() as tree:
-            rec = {"builder_id": "bld_" + "0" * 25 + "7", "card": "EXA-7", "worktree": tree}
-            unit = "bromigos-builder-bld_" + "0" * 25 + "7.scope"
-            in_scope = lambda pid: f"/user.slice/user@1000.service/app.slice/{unit}"  # noqa: E731
-            B.ShellRunner(log_dir=logs, popen=popen, scope=True, cgroup_of=in_scope).start(rec, "Do the card, with ${HOME} as written.")
-            B.ShellRunner(log_dir=logs, popen=popen, scope=False).start(rec, "Do the card, with ${HOME} as written.")
-        self.assertEqual(started[0][:7], ["systemd-run", "--user", "--scope", "--quiet", "--collect", "--expand-environment=no", f"--unit={unit}"])
-        self.assertEqual(started[0][7:], started[1], "the same job, only in its own scope")
-        self.assertIn("Do the card, with ${HOME} as written.", started[0], "the brief as written")
-        self.assertEqual(started[1][:2], ["sh", "-c"])
-        self.assertFalse(B.has_user_manager({"XDG_RUNTIME_DIR": tree, "PATH": os.environ.get("PATH", "")}), "no user manager's socket: no scope")
-        self.assertFalse(B.has_user_manager({"PATH": os.environ.get("PATH", "")}), "no runtime folder: no scope")
-
-    @needs_user_manager
-    def test_on_a_real_user_manager_the_job_is_in_its_own_scope(self):
-        with tempfile.TemporaryDirectory() as logs, tempfile.TemporaryDirectory() as tree:
-            rec = {"builder_id": B.new_id("bld_"), "card": "EXA-8", "worktree": tree}     # a unit name no other run has
-            got = B.ShellRunner(ghost="sh -c 'sleep 5' stand-in", log_dir=logs).start(rec, "x", env=dict(os.environ))
-            try:
-                for _ in range(40):
-                    cgroup = pathlib.Path(f"/proc/{got['pid']}/cgroup").read_text()
-                    if "bromigos-builder-" in cgroup:
-                        break
-                    time.sleep(0.05)
-                self.assertIn(f"bromigos-builder-{rec['builder_id']}.scope", cgroup, "its own scope, not the host's cgroup")
-            finally:
-                subprocess.run(["systemctl", "--user", "stop", f"bromigos-builder-{rec['builder_id']}.scope"], capture_output=True)
-
     def test_it_waits_until_the_job_is_in_its_scope(self):
         now = [0.0]
         runner = B.ShellRunner(clock=lambda: now[0], sleep=lambda s: now.__setitem__(0, now[0] + s), state_of=lambda pid: "S")
@@ -1642,7 +1952,7 @@ class HostRestartsWithItsPackage(unittest.TestCase):
                          "no os.kill, killpg or systemctl kill")
         self.assertEqual(sum("pidfd_send_signal(" in row for row in code), 1, "one way to signal: _pidfd_signal")
 
-    def test_a_shell_stop_is_guarded_too(self):
+    def test_a_stop_is_guarded_too(self):
         runner = B.ShellRunner()
         for rec in [{"pid": 1, "pid_start": None}, {"pid": 0}]:
             runner.stop(rec)        # nothing to show it started: nothing sent, nothing said
@@ -1652,6 +1962,14 @@ class HostRestartsWithItsPackage(unittest.TestCase):
             with self.assertRaises(B.BuilderError) as said:
                 runner.stop(rec)    # signal_group refuses it; were it not, the module's guard would fail loudly
             self.assertIn("wasn't stopped whole", str(said.exception))
+
+    def test_a_scope_with_nothing_left_in_it_was_stopped_whole(self):
+        """The first process may end by itself before its own signal: then the builder's scope, by its name, decides."""
+        runner = B.ShellRunner(clock=lambda: 0, sleep=lambda s: None)
+        rec = {"builder_id": "bld_" + "0" * 26}
+        self.assertTrue(runner._scope_ended(rec, "/nowhere/bromigos-builder-bld_" + "0" * 26 + ".scope"), "gone")
+        for where in (None, "", "/nowhere/another.scope", "/nowhere/bromigos-builder-bld_" + "1" * 26 + ".scope"):
+            self.assertFalse(runner._scope_ended(rec, where), "not its own: never said to have ended")
 
     def test_the_test_guard_is_loud(self):
         """Over a stand-in backend: nothing real is sent, whatever the guard decides."""
@@ -1707,6 +2025,7 @@ class HostRestartsWithItsPackage(unittest.TestCase):
             host.check = lambda: ["example-co"]
             host.log = lambda words: None
             host.clock = time.time
+            host._sweep = lambda companies: None
             host._stop = B.StopFlag()
             told = []
 
@@ -1804,64 +2123,6 @@ class HostRestartsWithItsPackage(unittest.TestCase):
         began = time.monotonic()
         B.Host.run(FakeHost(), signals=Signals())
         self.assertLess(time.monotonic() - began, 5, "the 300 s pause ended when the stop came")
-
-    @needs_user_manager
-    def test_a_real_restart_of_the_host_leaves_its_builder_running(self):
-        """A stand-in host as a real user service with the shipped unit's KillMode starts two real shell builders: one in
-        a scope of its own (brief holding ${HOME}), one without (as an older host started them, in the host's cgroup),
-        and registers both. The host is stopped: both run on, the registry has both, and a new host's runner finds them
-        working. Every unit here has a name no other run has; cleanup stops those units by name, nothing else."""
-        with tempfile.TemporaryDirectory() as tmp:
-            ids = {"scoped": B.new_id("bld_"), "older": B.new_id("bld_")}
-            stand_in = "sh -c 'printf \"%s\\n\" \"$@\" > args-$PPID.txt; sleep 20' stand-in"     # $PPID: the registered launcher
-            registry = os.path.join(tmp, "builders.json")
-            host = pathlib.Path(tmp, "host.py")
-            host.write_text("\n".join([
-                "import os, sys, time",
-                f"sys.path.insert(0, {str(pathlib.Path(B.__file__).parent)!r})",
-                "import bromigos_builders as B",
-                f"reg = B.Registry({registry!r})",
-                f"for kind, bid, scope in [('scoped', {ids['scoped']!r}, None), ('older', {ids['older']!r}, False)]:",
-                f"    rec = {{'builder_id': bid, 'card': 'EXA-9', 'worktree': {tmp!r}, 'company': 'example-co', 'state': 'working'}}",
-                f"    rec.update(B.ShellRunner(ghost={stand_in!r}, log_dir={tmp!r}, scope=scope).start(rec, 'keep ${{HOME}} as written', env=dict(os.environ)))",
-                "    reg.put(rec)",
-                "time.sleep(120)",
-            ]))
-            unit = f"bromigos-test-host-{B.new_id('')}.service"
-            # the KillMode every copy of the unit gets: the shipped drop-in's
-            shipped = (REPO / "packaging" / "bromigos-core" / "bromigos-builders-host.service.d" / "10-keep-builders.conf").read_text()
-            kill_mode = next(row.split("=", 1)[1].strip() for row in shipped.splitlines() if row.startswith("KillMode="))
-            started = subprocess.run(["systemd-run", "--user", "--quiet", f"--unit={unit}", "-p", f"KillMode={kill_mode}", sys.executable, str(host)],
-                                     capture_output=True, text=True)
-            self.assertEqual(started.returncode, 0, started.stderr)
-            try:
-                for _ in range(200):
-                    recs = B.Registry(registry).load() if os.path.exists(registry) else {}
-                    if len(recs) == 2:
-                        break
-                    time.sleep(0.05)
-                self.assertEqual(set(recs), set(ids.values()), "both registered before the stop")
-                stopped = subprocess.run(["systemctl", "--user", "stop", unit], capture_output=True, text=True)
-                self.assertEqual(stopped.returncode, 0, stopped.stderr)
-                self.assertNotEqual(subprocess.run(["systemctl", "--user", "is-active", "--quiet", unit]).returncode, 0, "the host stopped")
-                time.sleep(0.3)
-                after = B.ShellRunner(log_dir=tmp)
-                for kind, bid in ids.items():
-                    rec = B.Registry(registry).load()[bid]
-                    self.assertEqual(after.poll(rec), ("working", "working"), f"the {kind} builder runs on and the next host finds it")
-                scoped = B.Registry(registry).load()[ids["scoped"]]
-                self.assertTrue(B._cgroup_of(scoped["pid"]).endswith(f"bromigos-builder-{ids['scoped']}.scope"))
-                args = pathlib.Path(tmp, f"args-{scoped['pid']}.txt")
-                for _ in range(40):
-                    if args.exists() and args.read_text():
-                        break
-                    time.sleep(0.05)
-                self.assertIn("keep ${HOME} as written", args.read_text().splitlines(), "the brief as written, after systemd")
-            finally:
-                # Only units this test made, under names no other run has: the scoped builder's scope is stopped by
-                # name; the stand-in host is stopped already, and the older builder left in its cgroup ends by itself
-                # (its sleep).
-                subprocess.run(["systemctl", "--user", "stop", unit, f"bromigos-builder-{ids['scoped']}.scope"], capture_output=True)
 
     def test_a_stop_lets_the_pass_under_way_finish_then_ends(self):
         class Signals:
