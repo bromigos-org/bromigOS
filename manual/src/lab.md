@@ -1266,6 +1266,13 @@ another place, so a lost key isn't a lost backup. It never replaces a key unless
 twice.
 [docs/lab.md](https://github.com/bromigos-org/bromigOS/blob/main/docs/lab.md)
 
+**The key for a frozen machine's outlet.** When a lab machine freezes or stays off after a
+power cut, the lab's gateway can switch its outlet off and on. For that it needs the network
+controller's key. The lab's owner puts it there once with `bromigos lab power-key --apply`,
+and again when that key changes. It goes from the lab's Vault to the gateway and is never
+shown. Without `--apply` it only checks.
+[docs/lab.md](https://github.com/bromigos-org/bromigOS/blob/main/docs/lab.md)
+
 **An app's earlier version, by hand.** When an app's newest version is broken and you can't
 repair it through your lab's repository, `bromigos lab rollback APP` lists the earlier versions
 your cluster still has. With `--apply` it runs the last different one again, and Argo CD leaves
