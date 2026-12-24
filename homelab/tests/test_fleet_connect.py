@@ -8,13 +8,15 @@ import importlib.util
 import json
 import shutil
 import subprocess
+import sys
 import types
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 import yaml
 from bromigos_homelab.fleetsetup import cli, providerpod, providers
-from bromigos_homelab.fleetsetup.config import SetupConfig, SetupError
+from bromigos_homelab.fleetsetup.config import SetupConfig, SetupError, save
 from test_fleet_providers import cluster_documents, setup  # noqa: F401 (the fixture)
 
 
@@ -121,3 +123,29 @@ def test_bromigos_connect_hands_over_to_the_real_fleet_sign_in(signing_in, tmp_p
     assert len(signing_in) == 1
     assert connect.plan(family, ["--company", "other-co", "--file", str(setup_file)], run=fleet) == 3
     assert len(signing_in) == 1
+
+
+@pytest.mark.parametrize("family", ["chatgpt", "copilot"])
+def test_bromigos_connects_command_is_one_the_real_fleet_program_takes(setup, tmp_path, capfd, family) -> None:  # noqa: F811
+    # The real `bromigos fleet` program, in its own process, as sudo would start it: a command
+    # line it couldn't parse would end in argparse's status 2, not in the refusals below.
+    connect = load_connect()
+    setup_file = tmp_path / "fleet.json"
+    save(setup_file, setup)
+    commands: list[list[str]] = []
+
+    def fleet(command: list[str]) -> int:
+        commands.append(command)
+        program = command[command.index("provider") - 1]
+        assert program.endswith("bromigos-fleet") and Path(program).is_file()
+        return subprocess.run([sys.executable, program, *command[command.index("provider"):]], timeout=60).returncode
+
+    with patch.object(connect.os, "geteuid", return_value=1000):
+        assert connect.plan(family, ["--company", "other-co", "--file", str(setup_file)], run=fleet) == 3
+        out, err = capfd.readouterr()
+        assert "set up for the company example-co, not other-co" in out + err
+        # The right company gets past that check; outside root the real program stops at sudo.
+        assert connect.plan(family, ["--company", "example-co", "--file", str(setup_file)], run=fleet) == 3
+        out, err = capfd.readouterr()
+        assert "require sudo" in out + err and "not other-co" not in out + err
+    assert [c[0] for c in commands] == ["sudo", "sudo"]

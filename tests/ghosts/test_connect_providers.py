@@ -3,7 +3,8 @@ in to this computer's own fleet by the fleet setup's provider sign-in (`bromigos
 login`, homelab/lib/bromigos_homelab/fleetsetup/providers.py). The fleet program is the stand-in:
 it records the command and answers with an exit status, as the real one does (0 signed in, 1
 blocked: homelab/lib/bromigos_homelab/fleetsetup/cli.py `main`). homelab/tests/test_fleet_connect.py
-runs the same commands through the real fleet program.
+runs the same commands through the real fleet program, in-process and as its own process; its
+packages (PyYAML, jsonschema) are only in the homelab-tests CI job, so that is where it runs.
 
     PYTHONPATH=lib python3 -m unittest discover -s tests/ghosts -p test_connect_providers.py
 """
@@ -45,7 +46,10 @@ class ConnectPlans(Base):
             [command] = self.ran
             self.assertEqual(command[0], "sudo")
             self.assertTrue(command[1].endswith("bromigos-fleet"), command)
-            self.assertEqual(command[2:], ["provider", "login", family, self.setup, "--company", "example-co"])
+            # Which command line the real fleet program takes is checked against that program itself,
+            # in its own process: homelab/tests/test_fleet_connect.py
+            # test_bromigos_connects_command_is_one_the_real_fleet_program_takes.
+            self.assertEqual(command[2:4], ["provider", "login"])
             self.assertIn(f"Done: example-co's {name} plan is signed in to this computer's fleet.", out)
 
     def test_root_needs_no_sudo(self):
