@@ -92,6 +92,14 @@
 [urgency_critical]
     timeout = 0
 
+# ---- BROMIGOS: BRODEC sends at low urgency what should be listed, not shown: a count that went
+# down, a chat of a source you set to Quiet. No banner; the history keeps it.
+[bromigos_brodec_quiet]
+    appname = "BRODEC"
+    msg_urgency = low
+    skip_display = yes
+# ---- END BROMIGOS: BRODEC's quiet ones
+
 # ---- BROMIGOS: capture notifications (~/.config/bromigos/bin/bromigos-shot, bromigos-rec)
 # A finished screenshot shows its own thumbnail; a recording in progress is amber
 # and stays until it stops (then it is replaced by the "saved" notification).

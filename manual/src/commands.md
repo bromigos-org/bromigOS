@@ -2260,15 +2260,16 @@ From the `bromigos-desktop` package.
 
 ### bromigos notifications
 
-Notifications (dunst): do not disturb, where they appear, how long they stay, each app's rule.
+Notifications (dunst): do not disturb, a pause that ends by itself, where they appear, how long they stay, each app's rule.
 
 ```text
-bromigos notifications [status] | dnd on|off|toggle | position CORNER | offset X Y | timeout low|normal|critical SECONDS | app NAME show|quiet|hide | clear-history | test | reset  [--json]
+bromigos notifications [status] | dnd on|off|toggle | pause 30m|1h|morning|open|off | position CORNER | offset X Y | timeout low|normal|critical SECONDS | app NAME banner|brief|quiet|off | clear-history | test | reset  [--json]
 ```
 
 For example:
 
 ```text
+bromigos notifications pause 1h
 bromigos notifications dnd on
 bromigos notifications position bottom-right
 bromigos notifications timeout normal 12

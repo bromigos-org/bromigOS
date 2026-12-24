@@ -16,7 +16,10 @@ SPOTS = [("top-left", "↖", "Top left"), ("top-center", "↑", "Top, in the mid
 URGENCY = [("low", "Low urgency", "Background news: a download done, a song changed"),
            ("normal", "Normal", "Most notifications"),
            ("critical", "Critical", "Something needs you: a battery about to die, a failed job")]
-RULES = [("show", "Show"), ("quiet", "Quiet"), ("hide", "Hide")]
+RULES = [("banner", "Banner"), ("brief", "Brief banner"), ("quiet", "Quiet"), ("off", "Off")]
+PAUSES = [("30m", "30 min", "Nothing pops up for half an hour"), ("1h", "1 hour", "Nothing pops up for an hour"),
+          ("morning", "Until morning", "Nothing pops up until 8 in the morning"),
+          ("open", "Until I turn it on", "Nothing pops up until you turn notifications back on here")]
 
 
 def _secs(v):
@@ -46,6 +49,11 @@ class NotificationsPage:
         self.dnd = ctx.switch_row(g, "Do not disturb", "Off", key="dnd", on_toggle=self._dnd,
                                   hint="Holds every notification back until you turn it off (dunstctl set-paused)",
                                   advanced={"runs": "bromigos notifications dnd on|off", "note": "dunstctl set-paused"})
+
+        self.pause = ctx.row(g, "Pause everything", "", key="pause",
+                             hint="Holds every notification of every app back, and lets them through again by itself",
+                             buttons=[(label, lambda w=word: self._pause(w), what) for word, label, what in PAUSES],
+                             advanced={"runs": "bromigos notifications pause 30m|1h|morning|open"})
 
         g = ctx.group(self.page, "Where they appear", "Pick a corner of the screen (the one with the mouse).",
                       key="position")
@@ -92,9 +100,9 @@ class NotificationsPage:
                           "runs": f"bromigos notifications timeout {u} SECONDS"})
             self.timeouts[u].value_label.set_width_chars(15)
 
-        self.apps_group = ctx.group(self.page, "Apps", "Every app that has notified you lately, and its rule: Show, "
-                                                       "Quiet (low urgency: shorter, no alert colour) or Hide (straight "
-                                                       "to the history).", key="apps")
+        self.apps_group = ctx.group(self.page, "Apps", "Every app that has notified you lately. Banner pops up, Brief "
+                                                       "banner goes sooner and never in the alert colour, Quiet only goes "
+                                                       "to the history, Off shows nothing at all.", key="apps")
         self.app_rows = []
 
         g = ctx.group(self.page, "Try it")
@@ -140,11 +148,11 @@ class NotificationsPage:
             sub = (f"{a['count']} in the history" if a["count"] else "nothing in the history now") + \
                   (f" · last: {a['last_summary']}" if a["last_summary"] else "")
             dd = ctx.dropdown(RULES, a["rule"], on_select=lambda r, n=a["name"], old=a["rule"]: self._rule(n, r, old),
-                              hint=f"What {a['name']}'s notifications do: Show, Quiet (low urgency) or Hide "
-                                   "(the history keeps them)")
+                              hint=f"What {a['name']}'s notifications do: a banner, a brief one, only the history, "
+                                   "or nothing")
             r = ctx.row(self.apps_group, a["name"], sub, hint=f"{a['name']}: its notifications' rule", control=dd,
                         advanced={"file": DROPIN, "key": f"appname = \"{a['name']}\"",
-                                  "runs": f"bromigos notifications app \"{a['name']}\" show|quiet|hide"})
+                                  "runs": f"bromigos notifications app \"{a['name']}\" banner|brief|quiet|off"})
             self.app_rows.append(r)
 
     # ------------------------------------------------------------------ state
@@ -174,7 +182,10 @@ class NotificationsPage:
                                          hint="Start it with `dunst &`, or log in again")
         c = d.get("counts") or {}
         self.dnd.set_quiet(bool(d["dnd"]))
-        self.dnd.set_subtitle(("On: " if d["dnd"] else "Off: ") +
+        until = d.get("until_words")
+        self.pause.set_subtitle(f"Paused until {until}" if until else "Paused until you turn them back on" if d["dnd"]
+                                else "Not paused: notifications show as they come")
+        self.dnd.set_subtitle((f"On until {until}: " if until else "On: " if d["dnd"] else "Off: ") +
                               (f"{c['waiting']} waiting" if c.get("waiting") else
                                "nothing waiting" if d["dnd"] else "notifications show as they come"))
         for pos, b in self.spots.items():
@@ -197,6 +208,9 @@ class NotificationsPage:
     def _dnd(self, on):
         self._change(["dnd", "on" if on else "off"], f"Do not disturb: {'on' if on else 'off'}",
                      ["dnd", "off" if on else "on"])
+
+    def _pause(self, word):
+        self._change(["pause", word], lambda d: d.get("said"), ["pause", "off"])
 
     def _position(self, pos):
         old = (self.doc or {}).get("position")
@@ -250,6 +264,8 @@ PAGE = Page(
     keywords=["dunst", "alerts", "banners", "popups", "toasts"],
     entries=[
         Entry("dnd", "Do not disturb", ["dnd", "quiet", "pause notifications", "silence"], "Do not disturb"),
+        Entry("pause", "Pause notifications for a while", ["snooze", "pause", "half an hour", "until morning"],
+              "Do not disturb"),
         Entry("position", "Where notifications appear", ["corner", "position", "placement", "origin"],
               "Where they appear"),
         Entry("offset", "Gap from the edge", ["offset", "margin"], "Where they appear"),
@@ -258,7 +274,7 @@ PAGE = Page(
               "How long they stay"),
         Entry("timeout-critical", "How long critical ones stay", ["timeout", "urgent", "until dismissed"],
               "How long they stay"),
-        Entry("apps", "Notifications per app", ["app rules", "mute an app", "hide an app", "per-app"], "Apps"),
+        Entry("apps", "Notifications per app", ["app rules", "mute an app", "hide an app", "per-app", "turn off an app", "banner"], "Apps"),
         Entry("test", "Send a test notification", ["try", "sample"], "Try it"),
         Entry("history", "Clear the notification history", ["history", "past notifications"], "Try it"),
     ])
