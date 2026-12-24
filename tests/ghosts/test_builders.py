@@ -110,6 +110,13 @@ def needs_bubblewrap(test):
 OWNER = "owner-sub-1"
 SYSTEM = {"by": "lead", "asked_by": None}       # an ask of the system's, on the owner's behalf
 GIT_ENV = {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"}
+# The machine's own git name and email, which sandboxes export, would win over the builders' (git reads these before
+# any config): left out, as the machine's git config is.
+GIT_WHO = ("GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL")
+
+
+def machine_free(environ):
+    return {**{k: v for k, v in environ.items() if k not in GIT_WHO}, **GIT_ENV}
 
 FAKE_GH = r'''
 import json, os, sys
@@ -260,7 +267,7 @@ class FakeGhost:
 
 def git(*args, cwd=None):
     return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True,
-                          env={**os.environ, **GIT_ENV}).stdout
+                          env=machine_free(os.environ)).stdout
 
 
 class Base(unittest.TestCase):
@@ -297,7 +304,7 @@ class Base(unittest.TestCase):
         wrapper = self.root / "as-builders.sh"
         wrapper.write_text(f'#!/bin/sh\nif [ "$1" = gh ]; then shift; exec {sys.executable} {self.root}/fake_gh.py "$@"; fi\nexec "$@"\n')
         wrapper.chmod(0o755)
-        self.environ = {**os.environ, **GIT_ENV, "FAKE_GH_LOG": str(self.gh_log), "FAKE_GH_PR": str(self.pr_file),
+        self.environ = {**machine_free(os.environ), "FAKE_GH_LOG": str(self.gh_log), "FAKE_GH_PR": str(self.pr_file),
                         "FAKE_GH_REPO_LABELS": str(self.repo_labels),
                         "XDG_STATE_HOME": str(self.root / "state"), "XDG_RUNTIME_DIR": str(self.root / "run"),
                         "XDG_CONFIG_HOME": str(self.root / "config")}
