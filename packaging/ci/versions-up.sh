@@ -11,7 +11,8 @@
 #   - older than the database's entry by pacman's own vercmp. pacman would never update an
 #     installed copy to it: versions only go up.
 # The same version, a newer one and a package the database doesn't have yet pass (exit 0).
-# DB may be missing (a channel's first publish): everything passes. Exit 2: wrong arguments.
+# DB may be missing (a channel's first publish): everything passes. Exit 2: wrong arguments, or
+# no vercmp when a version must be compared (never read as a refusal or a pass).
 set -euo pipefail
 
 if (( $# < 3 || $# % 2 == 0 )); then
@@ -48,6 +49,9 @@ while (( $# )); do
   if same_commit_other_width "$ver" "$have"; then
     echo "versions-up: $name $ver is the same commit as the channel's $have under a hash of another length: refused (pacman would treat one as a downgrade; every pkgver() cuts the hash to 8, packaging/README.md, Versions)" >&2
     refused=1
+  elif ! command -v vercmp >/dev/null; then
+    echo "versions-up: no vercmp (pacman) to compare $name $ver with the channel's $have" >&2
+    exit 2
   elif (( $(vercmp "$ver" "$have") < 0 )); then
     echo "versions-up: $name $ver is older than the channel's $have: refused (versions only go up)" >&2
     refused=1

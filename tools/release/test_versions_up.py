@@ -4,8 +4,13 @@ channel's entry, or as the same commit under a hash of another length (bromigOS#
 
 The database is made of entries recorded from the real edge channel (fixtures/pkgdb-edge,
 README there), packed the way repo-add lays one out; entries for the versions in the issue are
-those, with the version changed. Versions are compared by pacman's own vercmp, which the
-release-tools job's Arch container has (pacman).
+those, with the version changed.
+
+Two classes. WithoutVercmp runs everywhere, with a PATH that has no vercmp: the same commit at
+another hash length is refused without comparing, and a comparison with no vercmp is an error
+(exit 2), never a pass. WithPacmansVercmp compares with pacman's own vercmp; it runs where
+pacman is installed (the release-tools job's Arch container, which runs this folder with
+--no-skips, so it is never skipped there) and is skipped on a machine without pacman.
 
     python3 -m unittest -v tools/release/test_versions_up.py
 """
@@ -35,9 +40,11 @@ def desc_as(entry, version):
     return text.replace(old, version)
 
 
-class VersionsUp(unittest.TestCase):
+class Guard:
+    """The database and the run, shared by both classes."""
+    path = None   # None: the caller's PATH
+
     def setUp(self):
-        self.assertTrue(shutil.which("vercmp"), "pacman's vercmp is needed (pacman)")
         self.tmp = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.tmp)
         self.db = os.path.join(self.tmp, "bromigos.db.tar.gz")
@@ -58,14 +65,25 @@ class VersionsUp(unittest.TestCase):
         self.make_db({KEYRING: recorded(KEYRING), FIELDKIT: recorded(FIELDKIT)})
 
     def run_guard(self, *pairs, db=None):
-        return subprocess.run(["bash", SCRIPT, db or self.db, *pairs], capture_output=True, text=True, timeout=60)
+        env = dict(os.environ)
+        if self.path is not None:
+            env["PATH"] = self.path
+        return subprocess.run([shutil.which("bash"), SCRIPT, db or self.db, *pairs], capture_output=True, text=True,
+                              timeout=60, env=env)
 
-    def test_pacman_reads_the_shorter_hash_of_the_same_commit_as_newer(self):
-        # why the guard exists: the issue's two pairs, by pacman's own vercmp
-        for local, repo in (("0.1.7.r33.g4d98cd9-1", "0.1.7.r33.g4d98cd9b-1"),
-                            ("0.0.0.r3.g6f8c6e3-1", "0.0.0.r3.g6f8c6e3c-1")):
-            out = subprocess.run(["vercmp", local, repo], capture_output=True, text=True).stdout.strip()
-            self.assertEqual(out, "1", (local, repo))
+
+def path_without_vercmp(folder):
+    """A folder of links to just what versions-up.sh runs besides vercmp."""
+    os.makedirs(folder)
+    for tool in ("bash", "tar", "gzip", "awk"):
+        os.symlink(shutil.which(tool), os.path.join(folder, tool))
+    return folder
+
+
+class WithoutVercmp(Guard, unittest.TestCase):
+    def setUp(self):
+        super().setUp()
+        self.path = path_without_vercmp(os.path.join(self.tmp, "bin"))
 
     def test_the_issues_case_is_refused(self):
         # the channel holds the 7-character build; the 8-character one of the same commit
@@ -78,21 +96,46 @@ class VersionsUp(unittest.TestCase):
                       p.stderr)
         self.assertIn("bromigos-keyring 0.0.0.r3.g6f8c6e3c-1 is the same commit", p.stderr)
 
-    def test_a_shorter_hash_of_the_published_commit_is_refused_though_pacman_calls_it_newer(self):
+    def test_a_shorter_hash_of_the_published_commit_is_refused(self):
         # the other way round: the channel has the 8-character build (as published since the cut)
         self.make_db({"bromigos-keyring-0.0.0.r3.g6f8c6e3c-1": desc_as(KEYRING, "0.0.0.r3.g6f8c6e3c-1")})
-        self.assertEqual(subprocess.run(["vercmp", "0.0.0.r3.g6f8c6e3-1", "0.0.0.r3.g6f8c6e3c-1"],
-                                        capture_output=True, text=True).stdout.strip(), "1")
         p = self.run_guard("bromigos-keyring", "0.0.0.r3.g6f8c6e3-1")
         self.assertEqual(p.returncode, 1, p.stderr)
         self.assertIn("same commit as the channel's 0.0.0.r3.g6f8c6e3c-1", p.stderr)
 
     def test_a_shorter_hash_ending_in_a_digit_is_refused_too(self):
-        # pacman reads this pair the other way (6 < 64): refused all the same, by the width rule
         self.recorded_db()
         p = self.run_guard("bromigos-keyring", "0.0.0.r4.g0ddc5f6-1")
         self.assertEqual(p.returncode, 1, p.stderr)
         self.assertIn("same commit as the channel's 0.0.0.r4.g0ddc5f64-1", p.stderr)
+
+    def test_a_package_the_channel_lacks_and_a_channels_first_publish_pass(self):
+        self.recorded_db()
+        p = self.run_guard("bromigos-new-thing", "0.1.10.r1.gfedcba98-1")
+        self.assertEqual((p.returncode, p.stderr), (0, ""))
+        p = self.run_guard("bromigos-keyring", "0.0.0.r4.g0ddc5f64-1", db=os.path.join(self.tmp, "none.db.tar.gz"))
+        self.assertEqual(p.returncode, 0, p.stderr)
+
+    def test_a_comparison_without_vercmp_is_an_error_not_a_pass(self):
+        self.recorded_db()
+        p = self.run_guard("bromigos-fieldkit-tools", "0.1.10.r34.gd325fcb5-1")
+        self.assertEqual(p.returncode, 2, p.stderr)
+        self.assertIn("no vercmp (pacman)", p.stderr)
+
+    def test_wrong_arguments(self):
+        self.recorded_db()
+        self.assertEqual(self.run_guard().returncode, 2)
+        self.assertEqual(self.run_guard("bromigos-keyring").returncode, 2)
+
+
+@unittest.skipUnless(shutil.which("vercmp"), "needs pacman's vercmp; runs in the release-tools job's Arch container")
+class WithPacmansVercmp(Guard, unittest.TestCase):
+    def test_pacman_reads_the_shorter_hash_of_the_same_commit_as_newer(self):
+        # why the guard exists: the issue's two pairs, by pacman's own vercmp
+        for local, repo in (("0.1.7.r33.g4d98cd9-1", "0.1.7.r33.g4d98cd9b-1"),
+                            ("0.0.0.r3.g6f8c6e3-1", "0.0.0.r3.g6f8c6e3c-1")):
+            out = subprocess.run(["vercmp", local, repo], capture_output=True, text=True).stdout.strip()
+            self.assertEqual(out, "1", (local, repo))
 
     def test_an_older_version_is_refused(self):
         self.recorded_db()
@@ -129,15 +172,6 @@ class VersionsUp(unittest.TestCase):
                       "bromigos-keyring-0.0.0.r3.g6f8c6e3-1": desc_as(KEYRING, "0.0.0.r3.g6f8c6e3-1")})
         p = self.run_guard("bromigos-fieldkit-tools", "0.1.10.r35.g431d6e10-1", "bromigos-keyring", "0.0.0.r4.g0ddc5f64-1")
         self.assertEqual(p.returncode, 0, p.stderr)
-
-    def test_a_channels_first_publish_passes(self):
-        p = self.run_guard("bromigos-keyring", "0.0.0.r4.g0ddc5f64-1", db=os.path.join(self.tmp, "none.db.tar.gz"))
-        self.assertEqual(p.returncode, 0, p.stderr)
-
-    def test_wrong_arguments(self):
-        self.recorded_db()
-        self.assertEqual(self.run_guard().returncode, 2)
-        self.assertEqual(self.run_guard("bromigos-keyring").returncode, 2)
 
 
 if __name__ == "__main__":
