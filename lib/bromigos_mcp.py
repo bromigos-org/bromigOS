@@ -260,6 +260,13 @@ TOOLS = {
              "review, merge, the lab pin, the roll-out, publish or the Done-when check), what holds the open cards grouped "
              "by who moves them next, what waits on a person, the runner pools' queue, and the ghosts' merges a day (what "
              "the shift doctor's work_flowing reads).", _obj(companies=COMPANIES, days=DAYS), READ),
+    "evaluation": ("Evaluate the system", "How each company's ghosts and machines did over the last 24 hours and 7 days, each beside "
+                   "the same time before it, as numbers with when they were read. `places`: where the hours of the ghosts' "
+                   "places went (the ghost at work, its run's other steps, waiting for a machine, empty while a ticket was "
+                   "ready). Also what landed a day by ghosts, by everyone else and by version updates, ghosts at work an hour "
+                   "against the limit, the steps from ready to live, why runs ended, what holds the open cards, the machines, "
+                   "the plans, and the next three unlocks by hours lost. A null is not known, never zero: say so. `flow` is "
+                   "shorter when the question is only whether work moves.", _obj(companies=COMPANIES), READ),
     "runs": ("Runs", "Work sessions (one per ticket, with every attempt on it), newest change first: by ticket (any "
              "reference: GS-12, org/repo#34, plane:PROJ-5), ghost, model, lane or words of the title. Each with its "
              "lane, what it waits for, who moves it, the model and plan that wrote it and its reviewers.",
@@ -541,7 +548,8 @@ KINDS = ("tools", "tickets", "sessions", "pages")
 # (docs/coordinator-mcp.md, "VECTOR's reads in the lab"). Listed flat, each callable by its name, and
 # nothing else is: no write, no `act`, and not a company's calls or Drive documents.
 READS = ("flow", "search", "seat", "runs", "run", "tickets", "channel", "needs_you", "request", "sessions", "session",
-         "notes", "pages", "page", "usage", "doctor", "rounds", "builders")
+         "notes", "pages", "page", "usage", "doctor", "rounds", "builders",
+         "evaluation")
 
 
 # What only VECTOR's seat may do in the store (`/seat/read`, `/seat/tracker`): never served over a person's
@@ -610,6 +618,8 @@ OUTPUTS = {
                  held=_rows(company=_S, section=_S, mover=_S, waits_for=_S, count=_I),
                  needs_a_person=_rows(company=_S, kind=_S, count=_I), needs_you_count=_IN, waiting_line=_SN, ci_queue=_O, basis=_S,
                  builders=_O),
+    "evaluation": _out(["generated_at", "by_company", "plans"], generated_at=_SN, by_company=_rows(company=_S, state=_S, reason=_S),
+                       plans={"type": "array"}, windows=_O, say=_S),
     "search": _out(["q", "tools", "items", "unreadable"], q=_S,
                    tools=_rows(name=_S, title=_S, summary=_S, writes=_B),
                    items=_rows(kind=_S, company=_S, ref=_S, page_id=_S, title=_SN, state=_SN, use=_O),
@@ -1441,6 +1451,18 @@ class Tools:
                             "reason": "the store and the broker don't serve the model gateway's spend per route and per role yet",
                             "needs": "a read of the gateway's spend (tokens and requests per route and per role) on the store's people's port"}}
 
+    def t_evaluation(self, companies=None):
+        slugs = self._companies(companies)
+        try:
+            doc = self._get("/v1/evaluation", {"companies": ",".join(slugs)})
+        except G.Problem as e:
+            if getattr(e, "status", None) != 404:
+                raise
+            return {"generated_at": None, "by_company": [], "plans": [],
+                    "say": "nothing to read here: this session store can't evaluate the system yet (it needs its evaluation route)"}
+        return {"generated_at": doc.get("generated_at"), "by_company": [r for r in doc.get("by_company") or [] if isinstance(r, dict)],
+                "plans": doc.get("plans") or [], "windows": doc.get("windows") or {}}
+
     def t_doctor(self, company, events=30):
         slug = _slug(company)
         page = self._get(f"/v1/t/{G.q(slug)}/sessions", {"kind": "schedule", "q": DOCTOR_TITLE, "limit": 5})
@@ -2112,6 +2134,15 @@ def summary(name, failed, answer):
         stuck = ", ".join(f"{k} {v}" for k, v in (answer.get("stuck_middle") or {}).items() if v)
         return (f"flow over {answer.get('window_days')} days: " + "; ".join(bits)
                 + (f"; stuck: {stuck}" if stuck else "") + f"; held cards: {sum(h.get('count', 0) for h in answer.get('held') or [])}")
+    if name == "evaluation":
+        bits = []
+        for row in answer.get("by_company") or []:
+            now = ((row.get("places") or {}).get("day") or {}).get("now") or {}
+            told = [f"{word} {now[key]:g} h" for key, word in (("ghost_h", "ghosts at work"), ("waiting_machine_h", "waiting for a machine"),
+                                                              ("empty_ready_h", "empty with work ready")) if isinstance(now.get(key), (int, float))]
+            bits.append(f"{row.get('company')}: " + (f"of {now['places_h']:g} h of places in 24 hours, {', '.join(told)}" if told and isinstance(now.get("places_h"), (int, float))
+                                                    else row.get("reason") or "where the places' hours went is not known"))
+        return "evaluation: " + ("; ".join(bits) or answer.get("say") or "nothing to read") + "; the numbers are in structuredContent."
     if name == "route_ask":
         return (f"route_ask: {answer.get('route')}, because {answer.get('reason')}; then "
                 + " → ".join(str(st.get("tool")) for st in answer.get("steps") or []) + "; the calls are in structuredContent.steps.")

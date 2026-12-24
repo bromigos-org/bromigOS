@@ -353,6 +353,17 @@ it. VECTOR's voice always keeps its share. A job that has to wait says why.
 Jobs run on your lab, which costs nothing. A paid cloud service is only used for a job if
 you add `--cloud` to it.
 
+Each job shows a label that says where its data may go:
+
+- **Lab only**: it runs on your lab's own models. What you gave it isn't sent to a paid
+  cloud service.
+- **Cloud allowed**: you added `--cloud`, so what you gave it may be sent to a paid cloud
+  service.
+
+You see the label in `bromigos lab jobs`, in the dashboard's Jobs tab, in Settings › Lab
+under Recent jobs, and on the LAB JOBS widget. `bromigos lab jobs list --json` gives it to
+scripts as each job's `trust` (`level` is `lab` or `cloud`).
+
 ## The Creation studio
 
 The Creation studio makes pictures, edits, cutouts, video loops and 3D models on your own

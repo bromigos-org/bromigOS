@@ -887,6 +887,7 @@ class LabApp(UXApp):
 
     # ------------------------------------------------------------------ JOBS
     def show_jobs(self, d):
+        from . import jobqueue
         self.jobsdoc = d
         js = d.get("jobs", [])
         run = sum(1 for j in js if j["state"] == "running")
@@ -900,12 +901,14 @@ class LabApp(UXApp):
             detail = j.get("why") if j["state"] in ("waiting", "failed", "cancelled") else (
                 f"{int((j.get('progress') or 0) * 100)}% {j.get('progress_text') or ''}" if j["state"] == "running" else
                 ", ".join(os.path.basename(o) for o in (j.get("outputs") or [])[:2]) or (j.get("prompt") or j.get("text") or ""))
+            trust = jobqueue.trust_of(j)
             rows.append([marked(st.get(j["state"], "unknown")), j["id"], j.get("preset") or j["kind"], j["state"],
-                         (detail or "")[:80]])
-            hints.append(f"{j['id']}: {j['state']}. " + (j.get("why") or "") +
+                         trust["label"], (detail or "")[:80]])
+            hints.append(f"{j['id']}: {j['state']}. {trust['hint']}. " + (j.get("why") or "") +
                          (f" Results: {', '.join(j.get('outputs') or [])}" if j.get("outputs") else "") +
                          " (c cancels, R retries)")
-        t.fill(["", "job", "what", "state", "detail"], rows, hints, "The lab's jobs, newest first")
+        t.fill(["", "job", "what", "state", "data", "detail"], rows, hints,
+               "The lab's jobs, newest first. data: Lab only, or Cloud allowed (started with --cloud)")
         self._show_log()
         self._job_actions()
         self.refresh_bindings()

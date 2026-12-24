@@ -1138,8 +1138,9 @@ over time. Discord's counts are approximate and can lag a few minutes.
 - **LAB JOBS** reads the lab job queue, the same as `bromigos lab jobs`. It shows the job
   that runs and how far along it is, the jobs that wait and why, and the GPU's free
   memory, with what the next job needs outlined. Large adds the last 6 hours and each
-  kind's count and time. Click a finished job to open what it made, or another job to
-  read its log. The × cancels a job after a second click.
+  kind's count and time. Each job's row says LAB ONLY or, in amber, CLOUD ALLOWED: where
+  its data may go ([lab.md](lab.md#jobs)). Click a finished job to open what it made, or
+  another job to read its log. The × cancels a job after a second click.
 - **SOLAR** reads an Enphase gateway (an `enphase` source): what the roof makes, what the
   house uses, what goes to or comes from the grid, and the batteries. Large draws them
   joined by lines as thick as the power on them, and today's curve. The gateway keeps no
