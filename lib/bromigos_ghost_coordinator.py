@@ -81,6 +81,8 @@ HOME = os.path.expanduser("~")
 RULES_NAME = "coordinator-rules.md"
 STATE_NAME = "coordinator.json"
 SERVER = "bromigos"
+PROTOCOL = "2026-07-28"               # the MCP version bromigos-mcp serves (docs/coordinator-mcp.md)
+START_MS = 120_000                    # how long OpenCode waits for bromigos-mcp to start (its own default is 30 s)
 READ_ONLY_TOOLS = ["flow", "search"]
 DEFAULT_SEAT = "vector"
 # The Lead's monitors: how long one runs when it gives no `timeoutMinutes`, and how many at once (ghost 0.1.6).
@@ -563,6 +565,13 @@ def ghost_config(config, v, rules_path, kept, version=()):
     if env:
         entry["environment"] = env
     entry["readOnlyTools"] = sorted(set(old.get("readOnlyTools") or []) | set(READ_ONLY_TOOLS))
+    # The protocol bromigos-mcp speaks, said outright. Left to find out (`auto`), OpenCode asks, and when the tools take
+    # more than a few seconds to start (a busy computer) it falls back to the older handshake, which they refuse once
+    # they have read the first question: that session then never gets them. Told, it waits, two minutes at most instead of
+    # OpenCode's 30 seconds; a time of your own is kept.
+    entry["protocol"] = PROTOCOL
+    if entry.get("timeout") is None or isinstance(entry["timeout"], dict):
+        entry["timeout"] = {"startup": START_MS, **(entry.get("timeout") or {})}
     parts.append((f"VECTOR's tools (MCP server `{SERVER}`, seat {v['seat']})", entry != old))
     cfg["mcp"] = {**mcp, "servers": {**servers, SERVER: entry}}
 

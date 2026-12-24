@@ -1307,6 +1307,10 @@ from it, and builders never merge. Anything that can drive your ghost session, o
 start builders in your name: that is the trust this gives. To stop it, run `ghost logout`, or remove the computer
 in BRODEC (Settings, Devices, Ghosts that act for you).
 
+If VECTOR's tools were sometimes missing in a session on a busy computer, run `bromigos ghost setup coordinator` once
+more: it now tells ghost which protocol they speak, so tools that start late still arrive a moment later. It keeps
+everything else as it is.
+
 `ghost login` trusts the certificates your computer trusts, and for registering this computer also the CA ghost.json
 names, so it reaches a session store served under your lab's own CA (ghost 0.1.23). If it can't, it says why. It opens
 the approval page in your browser for you (ghost 0.1.24), and still prints the page and the code for a computer
