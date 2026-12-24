@@ -5,10 +5,13 @@ What the real store does, read in bromigos-org/ghost-shift at d8328f0 (2026-12-1
 copy of the session store, on 2026-12-24:
 
 - The detail read, `GET /v1/t/{tenant}/sessions/{id}` (sessions/sessions.py:11651-11664), answers
-  400 for an id that isn't `ses_` and 26 of `[0-9a-hjkmnp-tv-z]` (ids.ID_RE, sessions.py:260) and
-  for any query string, and 404 when `Store.session` finds no such session in the tenant (also
-  another company's). The fake store's own detail route answers 404 for an unknown id but takes any
-  id and any query, so `Strict` below puts the real refusals in front of it.
+  400 for an id that isn't `ses_` and 26 of `[0-9a-hjkmnp-tv-z]` (sessions.py:11656, the same
+  alphabet as `_SES_RE`, sessions.py:260) and for any query string (sessions.py:11658-11659), and
+  404 when `Store.session` finds no such session in the tenant (also another company's). The real
+  store's own test shows the first refusal (sessions/tests/test_sessions.py:777,
+  `test_list_detail_events`: `/sessions/not-an-id` answers 400). The fake store's own detail route
+  answers 404 for an unknown id but takes any id and any query, so `Strict` below puts the real
+  refusals in front of it, and `StandIn` checks it refuses each of them.
 - `Store.session` (sessions/sessions.py:3302-3330) answers the session row with `schema`, `anchor`,
   `endpoint`, `parent_session_id` (sessions.py:3322, the `s.parent_session_id` column read at
   sessions.py:2468), `capabilities`, `work`, `attempts`, `provider_refs`, `transcript` and
@@ -21,7 +24,9 @@ copy of the session store, on 2026-12-24:
 """
 import json
 import re
+import urllib.error
 import urllib.parse
+import urllib.request
 from unittest import mock
 
 from test_ghosts import Base, G, fake
@@ -171,8 +176,11 @@ class Linked(Base):
         names = []
         for title in ("Make the backup page say when the last backup ran", "Say when the last backup ran"):
             self.store.sessions[GHOST]["session"]["title"] = title
+            self.store.requests.clear()
             d = json.loads(self.show(WHEEL, "--json"))
             self.assertEqual(d["session"]["parent_session_id"], GHOST)
+            parent_reads = [p for p, _ in self.store.requests if p.split("?")[0].endswith(f"/sessions/{GHOST}")]
+            self.assertEqual(len(parent_reads), 1)      # the title came from reading the parent
             parent = d["linked"]["parent"]
             self.assertEqual(set(parent), {"session_id", "short_id", "title", "kind", "ghost", "phrase", "closed_at"})
             names.append(parent["title"])
@@ -183,6 +191,41 @@ class Linked(Base):
         d = json.loads(self.show(WHEEL, "--json"))
         self.assertEqual(d["linked"], {"parent": {"hidden": True}})
         self.assertNotIn(GONE, json.dumps(d["linked"]))
+
+
+class StandIn(Base):
+    """The test store refuses what the real detail route refuses (sources in the module's text)."""
+    def setUp(self):
+        super().setUp()
+        self.srv.RequestHandlerClass = strict(self.srv.RequestHandlerClass)
+        self.store.sessions[GHOST] = detail(GHOST_ROW)
+        self.store.events[GHOST] = []
+        self.store.visible[GHOST] = 0
+
+    def get(self, rest):
+        req = urllib.request.Request(f"{self.url}/v1/t/{fake.COMPANY}/sessions/{rest}",
+                                     headers={"Authorization": "Bearer " + fake.TOKEN})
+        try:
+            with urllib.request.urlopen(req, timeout=5) as r:
+                return r.status, json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read())
+
+    def test_it_answers_a_session_it_holds_with_the_real_keys(self):
+        code, body = self.get(GHOST)
+        self.assertEqual(code, 200)
+        self.assertEqual(set(body), DETAIL_KEYS)
+        self.assertIsNone(body["session"]["parent_session_id"])
+
+    def test_it_refuses_an_id_that_isnt_the_stores(self):
+        self.assertEqual(self.get("not-an-id")[0], 400)          # as test_sessions.py:777
+        self.assertEqual(self.get("ses_" + "u" * 26)[0], 400)    # u is not in the alphabet
+
+    def test_it_refuses_any_query(self):
+        self.assertEqual(self.get(f"{GHOST}?limit=1")[0], 400)
+
+    def test_it_doesnt_find_what_it_doesnt_hold(self):
+        self.assertEqual(self.get(GONE)[0], 404)
 
 
 if __name__ == "__main__":
