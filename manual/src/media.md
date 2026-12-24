@@ -216,8 +216,8 @@ screen can play a different channel from your library, YouTube or a folder of vi
 2. Choose **Add channel…**, then **Shows or movies you pick**. Search your library and
    select the posters you want. Pick the order and give the channel a name.
 3. Choose **BIG**, **SCOPE** or **SMALL** on its card to put that screen on the channel.
-4. Click a playing screen, or **FULL**, to watch full screen with sound. Close the player
-   to return to the desktop.
+4. Click a playing screen to watch it in the TV viewer, with sound. It opens in a window or
+   full screen, as you last had it. The two buttons in the screen's controls choose one.
 
 For a **Night Block**, make a channel with that name and pick the shows for your evening.
 Choose **in order** or **shuffle**. Turn on **Bumpers** in its menu for short cards between
@@ -358,7 +358,7 @@ Check the selected profile in Sonarr or Radarr. Changing the defaults does not r
 files you already downloaded. Pick the right profile and search again; keep the old
 files until you have checked the replacement.
 
-### The den TV's full-screen player closes by itself
+### The TV viewer closes by itself
 
 It opens again once on its own, at the same moment, in a safe mode without HDR. If that
 closes too, the TV in the den says so. Move the pointer over the TV to read why. The full

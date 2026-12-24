@@ -124,7 +124,7 @@ The [live layer](glossary.md#live-layer) draws the animated background.
 | <span class="keys"><kbd>Super</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd></span> | Turn the spoken part of [codec calls](glossary.md#codec-call) off, or on again. The calls still show. |
 | <span class="keys"><kbd>Super</kbd>+<kbd>X</kbd></span> | Pin a drawing of this machine's hardware to the background, with live readings. Press again to remove it. |
 | <span class="keys"><kbd>Super</kbd>+<kbd>Z</kbd></span> | Hold to show the hardware drawing. Let go to hide it. |
-| <span class="keys"><kbd>Super</kbd>+<kbd>Alt</kbd>+<kbd>P</kbd></span> | Watch what's on the [den TV](themes-and-worlds.md#the-den-tv) full screen, with sound, from the same moment. |
+| <span class="keys"><kbd>Super</kbd>+<kbd>Alt</kbd>+<kbd>P</kbd></span> | Watch what's on the [den TV](themes-and-worlds.md#the-den-tv) in the TV viewer, with sound, from the same moment: in a window or full screen, as you last had it. |
 | <span class="keys"><kbd>Super</kbd>+<kbd>Alt</kbd>+<kbd>.</kbd></span> | Change the den TV to its next channel. |
 | <span class="keys"><kbd>Super</kbd>+<kbd>Alt</kbd>+<kbd>,</kbd></span> | Change the den TV to its previous channel. |
 | <span class="keys"><kbd>Super</kbd>+<kbd>Alt</kbd>+<kbd>M</kbd></span> | Turn the den TV's sound on or off, on the screen under the pointer. One screen plays sound at a time. |
@@ -147,7 +147,7 @@ Select a screen with Super and a number-pad key. These buttons work while the re
 | <span class="keys"><kbd>KP_5</kbd></span> | Mute or unmute (digit 5 while entering a number). |
 | <span class="keys"><kbd>KP_6</kbd></span> | Next item (digit 6 while entering a number). |
 | <span class="keys"><kbd>KP_4</kbd></span> | Previous item (digit 4 while entering a number). |
-| <span class="keys"><kbd>KP_ENTER</kbd></span> | Full screen, or tune the entered number. |
+| <span class="keys"><kbd>KP_ENTER</kbd></span> | Open the TV viewer; in the viewer, switch between a window and full screen. After typing a number, tune to it. |
 | <span class="keys"><kbd>KP_MULTIPLY</kbd></span> | Move sound to this tv. |
 | <span class="keys"><kbd>KP_DIVIDE</kbd></span> | Open den tv. |
 | <span class="keys"><kbd>KP_DECIMAL</kbd></span> | Enter a channel number. |

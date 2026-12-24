@@ -88,6 +88,47 @@ class Full(unittest.TestCase):
         self.assertEqual(self.tv.screens["big"]["volume"],74)
         self.assertFalse(os.path.exists(self.session.folder))
 
+    def test_window_and_full_screen_are_the_same_player(self):
+        modes=[];self.tv.viewer_changed=modes.append
+        self.query("set_property","volume",33);self.query("set_property","mute",True)
+        self.assertTrue(wait(lambda:self.query("get_property","time-pos") is not None))
+        pid,before=self.session.proc.pid,self.query("get_property","time-pos")
+        self.query("script-message","den-key","F")
+        self.assertTrue(wait(lambda:self.session.mode=="full" and self.query("get_property","fullscreen") is True))
+        self.assertTrue(wait(lambda:self.query("get_property","user-data/den/controller").get("full")))
+        self.query("script-message","den-pointer","600","300")
+        self.query("script-message","den-double")                    # a double click on the picture: back
+        self.assertTrue(wait(lambda:self.session.mode=="window" and self.query("get_property","fullscreen") is False))
+        self.session.show("full")                                    # the den's own command
+        self.assertTrue(wait(lambda:self.query("get_property","fullscreen") is True))
+        self.assertEqual(modes[-2:],["full","window"])                 # the viewer's own switches; the den knows its own
+        self.assertEqual(self.session.proc.pid,pid)
+        self.assertEqual((self.query("get_property","volume"),self.query("get_property","mute")),(33,True))
+        self.assertGreaterEqual(self.query("get_property","time-pos"),before)
+
+    def test_escape_leaves_full_screen_first_and_closes_only_from_the_window(self):
+        self.query("script-message","den-key","F")
+        self.assertTrue(wait(lambda:self.query("get_property","fullscreen") is True))
+        self.query("script-message","den-key","ESC")
+        self.assertTrue(wait(lambda:self.query("get_property","fullscreen") is False))
+        time.sleep(.5);self.assertIsNone(self.session.poll())
+        self.query("script-message","den-key","ESC")
+        self.session.thread.join(8)
+        self.assertEqual(self.session.poll(),tvfull.QUIT_CODE)
+
+    def test_a_player_on_its_way_out_is_waited_for(self):
+        started=time.monotonic();self.session.settle()               # one that plays: not a moment
+        self.assertLess(time.monotonic()-started,.1);self.assertIsNone(self.session.poll())
+        self.session.close();self.session.settle(5)
+        self.assertIsNotNone(self.session.poll())
+
+    def test_the_controllers_button_switches_and_a_double_click_on_the_controls_does_not(self):
+        self.query("script-message","den-pointer","1244","692")      # the corners, bottom right (1280x720 canvas)
+        self.query("script-message","den-double")
+        time.sleep(.4);self.assertFalse(self.query("get_property","fullscreen"))
+        self.query("script-message","den-click","press")
+        self.assertTrue(wait(lambda:self.query("get_property","fullscreen") is True))
+
     def until_property(self,name,pred,timeout=20):
         """mpv's own word: observe `name` on one IPC connection and wait for the
         property-change event whose value satisfies `pred` (mpv sends the value at once,
@@ -225,13 +266,13 @@ class DirectFails(unittest.TestCase):
     def test_a_refused_file_falls_back_at_once_and_logs_mpvs_error(self):
         self.start(_Server(403))
         self.assertTrue(wait(lambda:self.path()==self.clip,timeout=8),self.lines)
-        self.assertTrue(any(l.startswith("tv: full screen mpv:") and "403" in l for l in self.lines),self.lines)
+        self.assertTrue(any(l.startswith("tv: viewer: mpv:") and "403" in l for l in self.lines),self.lines)
         self.assertTrue(any("a 1080p transcode instead" in l for l in self.lines),self.lines)
         self.assert_no_secret()
 
     def test_nothing_left_to_try_says_why(self):
         self.start(_Server(403),direct=False)
-        self.assertTrue(wait(lambda:any(l.startswith("tv: full screen: can't play Test Card") for l in self.lines),timeout=8),self.lines)
+        self.assertTrue(wait(lambda:any(l.startswith("tv: viewer: can't play Test Card") for l in self.lines),timeout=8),self.lines)
         self.assertEqual(self.asked,[])
         self.assert_no_secret()
 
@@ -252,7 +293,8 @@ for name, value in (("time-pos", 95.5), ("volume", 30), ("mute", True)):
     c.sendall(json.dumps(dict(event="property-change", name=name, data=value)).encode() + b"\\n")
 time.sleep(.4)
 how = open(os.path.join(here, "how")).read()
-if how == "lost": print({error!r}, file=sys.stderr)
+if how in ("lost", "hang"): print({error!r}, file=sys.stderr, flush=True)
+if how == "hang": time.sleep(60)
 if how == "segv": os.kill(os.getpid(), 11)
 sys.exit(4 if how == "back" else 0)
 """
@@ -308,6 +350,7 @@ class PlayerDies(unittest.TestCase):
         self.assertIn("--target-colorspace-hint=no",second);self.assertIn("--gpu-api=opengl",second)
         self.assertIn("--start=95.50",second)                       # where it died, not where it was opened
         self.assertIn("--volume=30",second);self.assertIn("--mute=yes",second)
+        self.assertIn("--fs",first);self.assertIn("--fs",second)
         self.assertTrue(self.tv.full_safe);self.assertEqual(self.told,[])
         self.assertTrue(any(CM_ERROR in l and "safe mode" in l for l in self.lines),self.lines)
 
@@ -319,6 +362,12 @@ class PlayerDies(unittest.TestCase):
         self.assertEqual(self.session.poll(),0)
         self.assertEqual(self.overrides["big"],dict(offset=95.5))    # the den goes on from there
         self.assertFalse(os.path.exists(self.session.folder))
+
+    def test_one_that_hangs_after_losing_its_window_is_ended_and_started_once_more(self):
+        self.start("hang",well=True)
+        first=self.session.proc
+        self.assertTrue(wait(lambda:(self.overrides["big"].get("full_position") or 0)>96,timeout=15),self.lines)
+        self.assertEqual(first.poll(),-9);self.assertEqual(len(self.runs()),2);self.assertIsNone(self.session.poll())
 
     def test_a_crash_counts_too(self):
         self.start("segv")

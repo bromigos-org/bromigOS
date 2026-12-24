@@ -329,7 +329,7 @@ files = "~/Videos/Home"    # a folder, searched through, or a list of files
   `keep_max_gb` caps it, and the oldest kept videos go first. Only files the TV kept are
   ever removed.
 
-The `[tv]` table in `config.toml` has the rest: the stream's quality, full screen's, how
+The `[tv]` table in `config.toml` has the rest: the stream's quality, the TV viewer's, how
 much the den's phosphor tints the picture, the volume a screen starts at, the ducking,
 `max_playing` (how many screens decode at once), `pause_covered` (whether a window over a
 muted screen pauses it; off by default), `cover_opacity` (how opaque a window must be to
@@ -414,7 +414,7 @@ decides; `live/tvbumps.py` plays them.
   H.264 or another codec every GPU decodes, under the source's `direct_max_mbps`. mpv seeks
   in it itself, and the server only sends bytes. Anything else, such as a 4K remux or
   10-bit HEVC, is transcoded by the server to the screen's size: 360p for the big monitor
-  and 240p for the others at 2560×1440. Full screen plays the file itself.
+  and 240p for the others at 2560×1440. The TV viewer plays the file itself.
   `[tv] quality = "direct"` plays every file as it is instead.
 - **One stream per screen, ended when it's left.** Each screen opens one stream for what
   it shows, under a device id of its own (`bromigos-den-tv-big` and so on). A screen on the
@@ -478,8 +478,8 @@ shows, so a click anywhere else on the desktop goes through as before.
 
 | Over a screen | What happens |
 |---|---|
-| Hover | The hint: what's on, the channel number, ◀ ▶, the speaker, − and + with the volume bar, **FULL**, the server's or YouTube's page and **GUIDE**. A line under them says when the sound can't be heard (the desktop muted, bromigOS muted) or what went wrong on the channel |
-| Click | A media channel opens in mpv, full screen with sound, at the same moment. Channel 1 moves to the next channel. |
+| Hover | The hint: what's on, the channel number, ◀ ▶, the speaker, − and + with the volume bar, the TV viewer in a window and full screen, the server's or YouTube's page and **GUIDE**. A line under them explains the button under the pointer, and says when the sound can't be heard (the desktop muted, bromigOS muted) or what went wrong on the channel |
+| Click | A media channel opens in the TV viewer with sound, at the same moment, in a window or full screen as you last had it. Channel 1 moves to the next channel. |
 | Wheel | The next or previous channel, with a burst of static and the channel number on the screen |
 | Wheel over the volume bar, or sideways | The volume, shown as a bar on the screen |
 
@@ -488,7 +488,21 @@ has the keyboard, so Hyprland tells it about neither. Taking the volume keys ove
 the pointer is over the TV would mean rebinding them, and a live layer that stopped
 mid-hover would leave them rebound.
 
-Full screen is a normal mpv window. It takes the screen's volume, and the server's key
+The TV viewer is mpv with the den's own controls. In a window it tiles like any other app,
+with the picture's shape kept. The corners button, <kbd>F</kbd> or a double click goes full
+screen and back without interrupting what plays. <kbd>Escape</kbd> leaves full screen first,
+and closes the viewer from the window. **BACK** always closes it.
+
+The next one opens the way you left it (`tv.json` remembers, per computer). `[tv] viewer`,
+`bromigos scene set tv.viewer window|full|last` or **Settings › Den TV** fixes it instead.
+For your window rules, its class in Hyprland is `org.bromigos.DenTVViewer`; in i3 that is its
+`instance`. Floating in Hyprland, dragging stops at 480×270.
+
+While a TV plays in the viewer, the den shows its poster marked **IN THE VIEWER**, silent and
+with nothing decoded. The other screens play on. A window doesn't pause the den; full screen
+does, as any full-screen window.
+
+The viewer takes the screen's volume, and the server's key
 goes to mpv in a file only you can read, never on its command line. Closing it brings the
 TV back at the live position, with its sound as it was.
 
@@ -509,7 +523,7 @@ screen with the sound, else the first showing a media channel, else the big moni
 
 | Key | What it does |
 |---|---|
-| Super+Alt+P | The channel full screen with sound |
+| Super+Alt+P | The channel in the TV viewer, with sound |
 | Super+Alt+. and Super+Alt+, | The next and previous channel |
 | Super+Alt+M | The screen's sound on or off |
 | Super+Alt+G | The channel guide |
@@ -536,8 +550,10 @@ volume, from 0 to 100, in `~/.local/state/bromigos-live/tv.json`.
 bromigos-live tv list                       # every screen's channels; * marks the one on
 bromigos-live tv set 2 --screen big         # channel 2 on the big monitor
 bromigos-live tv next --screen scope        # the next channel (prev: the previous)
-bromigos-live tv open                       # full screen with sound
-bromigos-live tv close                      # back to the den: close full screen
+bromigos-live tv open                       # the TV viewer with sound, as you last had it
+bromigos-live tv open window                # in a window (or: open full)
+bromigos-live tv fullscreen toggle          # the open viewer: full screen or its window (or: on, off)
+bromigos-live tv close                      # back to the den: close the viewer
 bromigos-live tv live                       # back to the channel after something played on demand
 bromigos-live tv web                        # what's on, in the server's or YouTube's web page
 bromigos-live tv guide                      # the channel guide (the Den TV app)
@@ -597,7 +613,7 @@ beside the video included (ids `j<index>`). A direct stream has them all; a tran
 carries one audio track, so another one is a new stream with that track, and subtitles
 come from the server as WebVTT (picture subtitles, PGS or DVD, are burnt in). Anything
 else (Plex, files, YouTube) uses mpv's own track list (ids `m<id>`). Sound off decodes no
-audio at all; the chosen track comes back with the sound. Full screen picks the same
+audio at all; the chosen track comes back with the sound. The TV viewer picks the same
 tracks. `tv state` has `tracks: {audio, subs}` for each screen, as labels.
 
 `tv subs-fetch` looks for subtitles for what's on: the lab's Bazarr first (it follows
@@ -719,8 +735,8 @@ unlinked. The code is `live/live/tvlink.py`.
 | `tests/offscreen_tv.py` | The den pixel for pixel as before with no media channel on, a generated test clip playing through libmpv in two themes, the hint, the poster with still motion, three screens playing at once, one channel on two screens from one player, a bumper card, and a tune that never leaves the last channel's picture. `OFF_MEASURE=20` measures the cost |
 | `../homelab/tests/test_video.py` | The Jellyfin and Plex adapters against fake servers |
 | `../desktop/tests/test_den_tv_guide.py` | The channel guide, Add channel and the show picker, drawn in a headless weston, and every control's hover hint |
-| `tests/test_tv_full.py` | The full-screen player: its controls over mpv's own socket, a server's file that doesn't play, and a player that dies: safe mode once, at the same moment, and never after you close it |
-| `../desktop/tests/e2e_tv_nested.py` | The whole thing in a nested Hyprland, with a fake Jellyfin and a PipeWire nobody hears: three screens playing, the sound moving, and the channel guide driven (`den_tv_guide_driver.py`) with the live layer following. `--player-only`: the full-screen player stays open, and one the compositor ends comes back once in safe mode |
+| `tests/test_tv_full.py` | The TV viewer: its controls over mpv's own socket, window and full screen, a server's file that doesn't play, and a player that dies: safe mode once, at the same moment, and never after you close it |
+| `../desktop/tests/e2e_tv_nested.py` | The whole thing in a nested Hyprland, with a fake Jellyfin and a PipeWire nobody hears: three screens playing, the sound moving, and the channel guide driven (`den_tv_guide_driver.py`) with the live layer following. `--window-only`: the TV viewer in a window, tiled, full screen and back with nothing lost. `--player-only`: the viewer stays open, and one the compositor ends comes back once in safe mode |
 
 ## Screen sizes
 
@@ -885,7 +901,7 @@ channels are the station's radio bands.
 
 ## Den TV controls
 
-The den screens have a hover menu for channels, sound, volume, skip, full screen and the guide.
+The den screens have a hover menu for channels, sound, volume, skip, the TV viewer (a window or full screen) and the guide.
 The hover menu is on by default and uses `tv.hover_hint`.
 `bromigos-live tv hint on|off` changes it.
 Skip advances the channel's saved clock, so switching away and back keeps its
