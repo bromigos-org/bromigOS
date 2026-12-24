@@ -19,6 +19,8 @@ keyboard (vkbd.py) drive it. It checks:
   - a click opens mpv full screen with sound on the same stream at the same moment
     (--start), carrying the volume; closing it brings the TV back at the live position,
     with its sound as it was;
+  - the player stays open (NVIDIA's driver and the compositor's color management once ended
+    it at the first frame), and one the compositor ends comes back once, in safe mode;
   - a window over the TV pauses decoding; with it gone the TV catches up to the clock;
   - `bromigos-live tv` next, prev, set, sound and volume (capped at 100), and every
     screen's channel, sound and volume remembered across a restart;
@@ -37,7 +39,7 @@ could leave them rebound if the live layer died mid-hover (live/README.md, "The 
 Not part of `unittest discover` (it needs kwin_wayland, Hyprland, PipeWire, mpv,
 python-mpv and a GPU):
 
-    python3 desktop/tests/e2e_tv_nested.py [--keep] [--shots DIR] [--measure SECONDS] [--guide-only]
+    python3 desktop/tests/e2e_tv_nested.py [--keep] [--shots DIR] [--measure SECONDS] [--guide-only | --player-only]
 """
 import json
 import os
@@ -221,7 +223,11 @@ screens = ["emblem"]
 ''')
         # mpv for full screen: the real one, its arguments written down first
         with open(os.path.join(self.stubs, "mpv"), "w") as f:
-            f.write('#!/bin/sh\nprintf "%s\\n" "$@" > "$HOME/mpv-args.txt"\nexec /usr/bin/mpv --ao=pipewire "$@"\n')
+            # ~/mpv-vulkan: the player as it was before, which NVIDIA's driver ends at the first frame
+            f.write('#!/bin/sh\nprintf "%s\\n" "$@" > "$HOME/mpv-args.txt"\necho run >> "$HOME/mpv-runs.txt"\n'
+                    'case "$*" in *--target-colorspace-hint=no*) ;; *) if [ -e "$HOME/mpv-vulkan" ]; then\n'
+                    'exec /usr/bin/mpv --ao=pipewire "$@" --gpu-api=vulkan --gpu-context=waylandvk --egl-output-format=auto; fi;; esac\n'
+                    'exec /usr/bin/mpv --ao=pipewire "$@"\n')
         os.chmod(os.path.join(self.stubs, "mpv"), 0o755)
         with open(os.path.join(self.stubs, "xdg-open"), "w") as f:
             f.write('#!/bin/sh\necho "$@" >> "$HOME/xdg-open.log"\n')
@@ -593,6 +599,70 @@ def guide(n, r):
             "the den TV's channels changed; read again" in log and log.count("background failed") == 0, log[-600:])
 
 
+def player_checks(n, r):
+    """The full-screen player stays open; and one the compositor ends comes back in safe mode."""
+    if not n.state().get("screens", {}).get("big", {}).get("item"):
+        r.check("the live layer runs", wait_for(lambda: (n.state().get("screens") or {}).get("big", {}).get("of") == 3, 20))
+        n.tv("set", "2", "big")
+        wait_for(lambda: (n.state().get("playing") or {}).get("position") is not None, 20)
+
+    def players():
+        return [c for c in json.loads(n.ctl("clients", "-j") or "[]") if "bromigOS den TV" in c.get("title", "")]
+
+    def runs():
+        return len((n.read("mpv-runs.txt") or "").splitlines())
+
+    def position(c):
+        sock = next((a.split("=", 1)[1] for a in (n.read("mpv-args.txt") or "").splitlines()
+                     if a.startswith("--input-ipc-server=")), None)
+        try:
+            with socket.socket(socket.AF_UNIX) as s:
+                s.settimeout(3)
+                s.connect(sock)
+                s.sendall(b'{"command":["get_property","time-pos"],"request_id":5}\n')
+                buf = b""
+                while b'"request_id":5' not in buf:
+                    buf += s.recv(65536) or b'"request_id":5'
+                return next(json.loads(x).get("data") for x in buf.splitlines() if b'"request_id":5' in x)
+        except (OSError, TypeError, ValueError):
+            return None
+    before = runs()
+    n.tv("open", "--screen", "big")
+    r.check("the player opens full screen", wait_for(lambda: any(c.get("fullscreen") for c in players()), 15))
+    time.sleep(8)
+    here = players()
+    a = position(here)
+    time.sleep(2)
+    b = position(here)
+    n.shot("tv-player-stays")
+    r.check("…and is still there, playing, 10 s later: one player, not a second one",
+            len(here) == 1 and runs() == before + 1 and a is not None and b is not None and 1 < b - a < 4, (here, a, b, runs()))
+    n.tv("close", "--screen", "big")
+    r.check("…back in the den on close", wait_for(lambda: not n.state().get("full_screen") and not players(), 8))
+    if not os.path.exists("/proc/driver/nvidia/version"):
+        print("SKIP  safe mode after the compositor ends the player: this fault needs NVIDIA's driver")
+        return
+    flag = os.path.join(n.home, "mpv-vulkan")
+    open(flag, "w").close()
+    before = runs()
+    n.tv("open", "--screen", "big")
+    r.check("a player the compositor ends is started once more", wait_for(lambda: runs() == before + 2, 20), runs() - before)
+    time.sleep(6)
+    log = n.read("live.log") or ""
+    r.check("…for the reason we know, in the log", "CM Surface already exists" in log and "once more in safe mode" in log,
+            log[-600:])
+    here = players()
+    a, live = position(here), live_offset(n)
+    r.check("…in safe mode, still playing, at the channel's moment",
+            len(here) == 1 and runs() == before + 2 and "--target-colorspace-hint=no" in (n.read("mpv-args.txt") or "")
+            and a is not None and abs(a - live) < 4, (here, a, live, runs() - before))
+    n.shot("tv-player-safe-mode")
+    os.remove(flag)
+    n.tv("close", "--screen", "big")
+    r.check("…and closes for good", wait_for(lambda: not n.state().get("full_screen") and not players(), 8)
+            and runs() == before + 2)
+
+
 def controller_checks(n, r):
     """The shipped physical-code binds through a virtual keyboard, and the real mpv OSC."""
     n.ptr.move(80,80)
@@ -707,10 +777,13 @@ def main():
         n.start()
         if "--controls-only" in sys.argv:
             controller_checks(n,r)
+        elif "--player-only" in sys.argv:
+            player_checks(n, r)
         elif "--guide-only" in sys.argv:
             guide(n,r)
         else:
             scenarios(n, r, measure)
+            player_checks(n, r)
     finally:
         n.stop()
         if keep:

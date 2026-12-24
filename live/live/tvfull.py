@@ -3,7 +3,9 @@ import collections
 import json
 import os
 import queue
+import re
 import shutil
+import signal
 import socket
 import subprocess
 import tempfile
@@ -17,6 +19,36 @@ from .tvlink import redact
 DIRECT_OPEN_TIMEOUT = 8.0
 FALLBACK_QUALITY = "1080p"
 LOG_LINES = 40                          # mpv's warnings and errors logged per file, at most
+EARLY = 20.0                            # a player that dies this soon after opening would do it again
+NVIDIA = "/proc/driver/nvidia/version"  # there while NVIDIA's own driver runs the card
+QUIT_CODE = 4                           # tvosc.lua's exit code for BACK and Escape (mpv's own for a signal)
+# What mpv says when its window was taken from it. It then ends as if someone had closed it
+# (exit code 0), so its words are the only sign.
+LOST = ("Error occurred on the display fd", "VK_ERROR_SURFACE_LOST", "VK_ERROR_DEVICE_LOST", "wl_display#",
+        "Error opening/initializing the VO window")
+PROTOCOL_ERROR = re.compile(r"^\w+#\d+: error \d+: ")      # libwayland: "wp_color_manager_v1#26: error 1: ..."
+
+
+def video_args(safe=False, wayland=None, nvidia=None):
+    """mpv's picture options.
+
+    NVIDIA's driver under Wayland: with Vulkan, the driver asks the compositor for the window's
+    color management while the window is still empty and never gives it back; mpv asks for its
+    own at the first frame, and the compositor ends the player ("CM Surface already exists",
+    mpv 0.42 with driver 620, github.com/mpv-player/mpv/issues/18868). With OpenGL only mpv
+    asks. The 16-bit float surface keeps HDR and 10-bit pictures whole; decoding stays on the
+    card. Every other computer: mpv's own choice.
+
+    safe: after a player died. OpenGL, nobody asking for color management (HDR is shown as SDR),
+    and only the decoders mpv trusts."""
+    wayland = bool(os.environ.get("WAYLAND_DISPLAY")) if wayland is None else wayland
+    nvidia = os.path.exists(NVIDIA) if nvidia is None else nvidia
+    context = ["--gpu-context=wayland"] if wayland else []      # never on to the bare display (drm)
+    if safe:
+        return ["--vo=gpu-next,gpu", "--gpu-api=opengl", *context, "--target-colorspace-hint=no", "--hwdec=auto-safe"]
+    if wayland and nvidia:
+        return ["--gpu-api=opengl", *context, "--egl-output-format=rgba16f", "--hwdec=auto", "--hwdec-codecs=all"]
+    return ["--hwdec=auto", "--hwdec-codecs=all"]
 
 
 def is_direct(stream):
@@ -38,6 +70,14 @@ class Session:
         self.version = None
         self.volume = tv.screens[screen]["volume"]
         self.muted = False
+        self.position = None                # mpv's last time-pos in this file
+        self.safe = bool(getattr(tv, "full_safe", False))   # a player died here before: straight to safe mode
+        self.restarted = False              # the one second chance, used
+        self.asked = False                  # closed on purpose (close(), or nothing on)
+        self.over = threading.Event()       # ended for good: no player, and none coming
+        self.fatal = None                   # what mpv said as its window was taken from it
+        self.lock = threading.Lock()
+        self.extra = list(extra or [])
         self.bump = None                    # the bump playing between two items, if any
         self.track_sel = tv.full_tracks(screen) if hasattr(tv, "full_tracks") else {}
         self.track_list = []                # mpv's, observed
@@ -49,61 +89,84 @@ class Session:
         self.errors = collections.deque(maxlen=8)   # mpv's last errors, redacted
         self.logged = 0
         self.refresh_palette()
+        self._write_conf()
+        try:
+            self._spawn()
+        except OSError:
+            shutil.rmtree(self.folder, ignore_errors=True)
+            raise
+        self.thread = threading.Thread(target=self._loop, daemon=True, name="den-tv-full")
+        self.thread.start()
+
+    def _write_conf(self):
+        """The stream's headers (its key) and the lab's CA, in a file only this user can read."""
         with open(self.conf_path, "w") as f:
             os.chmod(self.conf_path, 0o600)
-            for k, v in (stream.get("headers") or {}).items():
+            for k, v in (self.stream.get("headers") or {}).items():
                 val = f"{k}: {v}"
                 f.write(f"http-header-fields-append=%{len(val.encode())}%{val}\n")
-            ca = tv._tls_ca()
+            ca = self.tv._tls_ca()
             if ca:
                 f.write(f"tls-ca-file={ca}\ntls-verify=yes\n")
+
+    def _spawn(self):
+        """Start mpv on self.stream, and the thread that reads what it says."""
+        tv, screen, stream = self.tv, self.screen, self.stream
         script = os.path.join(os.path.dirname(__file__), "tvosc.lua")
         opts = f"bromigos-tv-screen={screen},bromigos-tv-palette={self.palette_path}"
         args = ["mpv", "--no-config", "--load-scripts=no", "--osc=no", "--idle=yes", "--fs",
                 "--force-window=immediate", "--volume-max=100", f"--volume={self.volume}",
-                "--hwdec=auto", "--hwdec-codecs=all", "--audio-client-name=bromigOS den TV",
+                *video_args(self.safe), "--audio-client-name=bromigOS den TV",
                 "--msg-level=all=warn",          # its warnings and errors, to live.log (never its addresses)
                 f"--title={stream['title']} · bromigOS den TV", f"--force-media-title={stream['title']}",
                 f"--include={self.conf_path}", f"--input-ipc-server={self.sock_path}",
                 f"--script={script}", f"--script-opts={opts}"]
+        if self.muted: args.append("--mute=yes")
         if stream.get("ytdl_format"): args.append(f"--ytdl-format={stream['ytdl_format']}")
         if getattr(tv, "held", None) and tv.held(screen): args.append("--pause=yes")    # the remote's pause holds here too
         if stream.get("start") is not None: args.append(f"--start={stream['start'] + (0.0 if screen in tv.overrides else .6):.2f}")
-        args.extend(extra or [])
+        args.extend(self.extra)
         args.append(stream["url"])
-        try:
-            # mpv writes its messages to stdout when that isn't a terminal.
-            self.proc = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                         start_new_session=True, text=True, errors="replace")
-        except OSError:
-            shutil.rmtree(self.folder, ignore_errors=True)
-            raise
-        self.reader = threading.Thread(target=self._read_errors, daemon=True, name="den-tv-full-log")
+        self.fatal, self.position = None, None
+        self.spawned_at = time.monotonic()
+        # mpv writes its messages to stdout when that isn't a terminal.
+        self.proc = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                     start_new_session=True, text=True, errors="replace")
+        self.reader = threading.Thread(target=self._read_errors, args=(self.proc,), daemon=True, name="den-tv-full-log")
         self.reader.start()
-        self.thread = threading.Thread(target=self._loop, daemon=True, name="den-tv-full")
-        self.thread.start()
 
     def log(self, text):
         log = getattr(self.tv, "log", None)
         if log:
             log(text)
 
-    def _read_errors(self):
+    def poll(self):
+        """None while it plays, a restart included; then the player's exit code."""
+        if not self.over.is_set():
+            return None
+        code = self.proc.poll()
+        return 0 if code is None else code
+
+    def _read_errors(self, proc):
         """mpv's warnings and errors, with every address and key taken out: to live.log, and
         the last ones kept to say on the player why it isn't playing."""
         try:
-            for line in self.proc.stdout:
+            for line in proc.stdout:
                 text = redact(line.strip())[:200]
                 if not text:
                     continue
                 self.errors.append(text)
+                if PROTOCOL_ERROR.match(text) or any(w in text for w in LOST):
+                    # The compositor's own words name the fault; what follows is its echo.
+                    if self.fatal is None or (PROTOCOL_ERROR.match(text) and not PROTOCOL_ERROR.match(self.fatal)):
+                        self.fatal = text
                 if self.logged < LOG_LINES:
                     self.logged += 1
                     self.log(f"tv: full screen mpv: {text}")
         except (OSError, ValueError):
             pass
         finally:
-            try: self.proc.stdout.close()
+            try: proc.stdout.close()
             except OSError: pass
 
     def why(self, fallback=""):
@@ -226,6 +289,7 @@ class Session:
         else:
             stream = self.tv.stream(ch, slot, full=True, screen=self.screen)
         if not stream:
+            self.asked = True
             self.send("quit")
             return
         self._stop_stream()
@@ -246,6 +310,7 @@ class Session:
         if (event.get("event") == "property-change" and event.get("name") == "time-pos"
                 and event.get("data") is not None and not self.switching):
             self.loaded = True
+            self.position = float(event["data"])
         if event.get("event") == "property-change" and event.get("name") == "track-list":
             self.track_list = event.get("data") or []
             self._apply_tracks()
@@ -284,10 +349,122 @@ class Session:
             self.tv.feedback(self.screen, "BACK TO CHANNEL")
             self.retune()
 
+    def _died(self):
+        """The player ended and nobody closed it: what it said, or its exit code. None: closed."""
+        code = self.proc.poll()
+        self.reader.join(2)                                 # its last words
+        if self.asked or code in (None, QUIT_CODE, -signal.SIGTERM, -signal.SIGKILL):
+            return None
+        if self.fatal:
+            return "the desktop closed its window" if PROTOCOL_ERROR.match(self.fatal) else "it lost its window"
+        if code:
+            return f"it crashed ({signal.Signals(-code).name})" if code < 0 else f"it stopped with code {code}"
+        return None
+
+    def _said(self):
+        return f": {self.fatal}" if self.fatal else ""
+
+    def _again(self):
+        """After the player ended: once, the same moment in safe mode. True: it plays again."""
+        why = self._died()
+        if why is None:
+            return False
+        early = time.monotonic() - self.spawned_at < EARLY
+        if self.restarted or self.safe:
+            self._gave_up(why)
+            return False
+        self.restarted = self.safe = True
+        if early:
+            self.tv.full_safe = True                        # the next one opens in safe mode at once
+        self.log(f"tv: full screen: the player closed by itself ({why}{self._said()}); once more in safe mode")
+        try:
+            self._same_moment()
+            with self.lock:
+                if self.asked:
+                    return False
+                self._write_conf()
+                try: os.remove(self.sock_path)
+                except FileNotFoundError: pass
+                self.bump = None
+                self._loading()
+                self.switching = False                      # the file comes with the command line
+                self.subs_added, self.track_list = set(), []
+                self._drop_stale()
+                self._spawn()
+        except Exception as e:                              # noqa: BLE001 (a server gone, mpv gone)
+            self.log(f"tv: full screen: {type(e).__name__}: {redact(e)}")
+            self._gave_up("it didn't start again")
+            return False
+        self.send("show-text", "The player closed by itself. Safe mode: no HDR", 5000)
+        return True
+
+    def _drop_stale(self):
+        """Commands about the dead player's file go; the den's own (sound, pause, tracks) stay."""
+        kept = []
+        while not self.messages.empty():
+            cmd = self.messages.get_nowait()
+            if cmd in ("retune", "tracks") or (cmd[0] == "set_property" and cmd[1] in ("mute", "volume", "pause")):
+                kept.append(cmd)
+        for cmd in kept:
+            self.messages.put(cmd)
+
+    def _same_moment(self):
+        """A fresh stream at the moment the player died."""
+        override = self.tv.overrides.get(self.screen)
+        if override and "full_position" in override:
+            override["offset"] = override["full_position"]
+        ch = self.tv.channel(self.screen)[1]
+        slot = self.tv.slot(ch)
+        more = {"quality": self.quality} if self.quality else {}
+        stream = self.tv.stream(ch, slot, full=True, screen=self.screen, **more)
+        if stream:
+            self._stop_stream()
+            self.stream = stream
+        elif self.position is not None:
+            self.stream = dict(self.stream, start=self.position)
+
+    def _gave_up(self, why):
+        """No player at all: the TV in the den says so."""
+        self.log(f"tv: full screen: the player closed by itself, in safe mode too: {why}{self._said()}")
+        failed = getattr(self.tv, "full_failed", None)
+        if failed:
+            failed(self.screen, why)
+
     def _loop(self):
         try:
+            while True:
+                self._talk()
+                if not self._ended() or not self._again():
+                    break
+        except Exception as e:                              # noqa: BLE001
+            self.log(f"tv: full screen: {type(e).__name__}: {redact(e)}")
+        finally:
+            self.connection = None
+            override = self.tv.overrides.get(self.screen)
+            if override and "full_position" in override:
+                override["offset"] = override.pop("full_position")
+                self.tv._unload(self.tv.decks[self.screen])
+            self.over.set()                                 # from here the den's TV has its sound back
+            # Restore the last observed volume/mute even when Escape closes mpv directly.
+            state = self.tv.screens[self.screen]
+            self.tv.set_sound(self.screen, on=state["sound"], volume=state["volume"], from_full=True)
+            self._stop_stream()
+            shutil.rmtree(self.folder, ignore_errors=True)
+
+    def _ended(self):
+        """mpv closes its socket a moment before it's gone."""
+        try:
+            self.proc.wait(5)
+        except subprocess.TimeoutExpired:
+            return False
+        return True
+
+    def _talk(self):
+        """Until this mpv ends: the den's commands to it, its events back."""
+        proc = self.proc
+        try:
             deadline = time.monotonic() + 8
-            while not os.path.exists(self.sock_path) and self.proc.poll() is None and time.monotonic() < deadline:
+            while not os.path.exists(self.sock_path) and proc.poll() is None and time.monotonic() < deadline:
                 self.stopped.wait(.05)
             if not os.path.exists(self.sock_path): return
             with socket.socket(socket.AF_UNIX) as conn:
@@ -296,7 +473,7 @@ class Session:
                 for i, name in enumerate(("volume", "mute", "time-pos", "track-list")):
                     self.send("observe_property", i, name)
                 pending = b""
-                while self.proc.poll() is None and not self.stopped.is_set():
+                while proc.poll() is None and not self.stopped.is_set():
                     self.refresh_palette()
                     self._watch()
                     while not self.messages.empty():
@@ -317,19 +494,10 @@ class Session:
                     except socket.timeout: pass
         except (OSError, ValueError, KeyError):
             pass
-        finally:
-            self.connection = None
-            # Restore the last observed volume/mute even when Escape closes mpv directly.
-            state = self.tv.screens[self.screen]
-            self.tv.set_sound(self.screen, on=state["sound"], volume=state["volume"], from_full=True)
-            override = self.tv.overrides.get(self.screen)
-            if override and "full_position" in override:
-                override["offset"] = override.pop("full_position")
-                self.tv._unload(self.tv.decks[self.screen])
-            self._stop_stream()
-            shutil.rmtree(self.folder, ignore_errors=True)
 
     def close(self):
+        with self.lock:                                     # not between a player's end and its second start
+            self.asked = True
         self.send("quit")
         if self.proc.poll() is None:
             try: self.proc.terminate()
