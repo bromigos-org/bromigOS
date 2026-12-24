@@ -1,0 +1,4 @@
+git:
+  commitPrefix:
+    pattern: "^(\\w+)"
+    replace: "[$1] "

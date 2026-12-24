@@ -1,0 +1,4 @@
+git:
+  autoFetch: true
+  log:
+    showGraph: always
