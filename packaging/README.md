@@ -251,6 +251,17 @@ package's own paths (`_paths`):
   `pkgver()`. `bromigos update` puts the repository's copy in place of an installed
   package that is the same build under the shorter name, once.
 
+- Versions only go up. Before `publish.sh` adds anything to a channel, it runs
+  `packaging/ci/versions-up.sh` on every package it is about to add: built, reused from
+  another channel, or built elsewhere. The run stops, and nothing is published, if a
+  package's version is either of these:
+  - older than the channel's entry, by pacman's `vercmp`. pacman would never update to it.
+  - the channel's commit under a hash of another length, such as `0.1.7.r33.g4d98cd9b`
+    beside `0.1.7.r33.g4d98cd9`. pacman reads one of the two as a downgrade, either way
+    round.
+
+  Its tests are `tools/release/test_versions_up.py`.
+
 - The count includes the commits made before this repository's history restarted at
   v0.1.2 (they're in `bromigos-org/bromigOS-archive`). Each PKGBUILD's `_archived` holds
   that package's number of them, so every version sorts above the ones published before
@@ -448,7 +459,6 @@ The work is split so the signing key stays here:
 
 With `PKGS_PREBUILT`, `publish.sh` also does this:
 
-- It refuses a version older than the one already in the channel. Versions only go up.
 - It publishes only while the public bucket is the primary, with `bromigos/.primary`
   there. It never writes that note itself.
 - It leaves `install.sh` and the key alone.
