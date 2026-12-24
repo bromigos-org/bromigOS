@@ -117,14 +117,26 @@ except ImportError:                                  # no python-textual: the da
 
 @unittest.skipIf(tui is None, "python-textual isn't installed")
 class ConsoleJobsTab(unittest.TestCase):
-    """`bromigos lab`'s Jobs tab on the recorded lab (test_lab_tui.Fixture), with one job that may
-    use the cloud: a "data" column says it in words for every row, and the row's hint explains it."""
+    """`bromigos lab`'s Jobs tab on the recorded lab (test_lab_tui.Fixture). Its jobs go through the
+    real queue first (written by _write, read back by list_jobs), so each row's label is what
+    jobqueue.trust() made of the job's cloud flag, not a value the test wrote. One listed job loses
+    its `trust`, as a job from an older lab: the tab works it out from the flag. A "data" column says
+    it in words for every row, and the row's hint explains it."""
 
     def test_the_jobs_tab_has_a_data_column(self):
         fx = LT.Fixture()
         fx._jobs[0]["cloud"] = True                    # the hologram may use the cloud
         fx._jobs[1]["cloud"] = False
-        fx._jobs[2]["trust"] = Q.trust({"cloud": False})        # as a newer queue sends it
+        fx._jobs[2]["cloud"] = True                    # the voice line too: its trust is dropped below
+        state = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, state, ignore_errors=True)
+        with mock.patch.dict(os.environ, {"BROMIGOS_LAB_STATE": state}):
+            for j in fx._jobs:
+                Q._write(j)
+            listed = {j["id"]: j for j in Q.list_jobs()}
+        fx._jobs = [listed[j["id"]] for j in fx._jobs]
+        self.assertEqual(fx._jobs[0]["trust"]["label"], "Cloud allowed")       # the queue's own words
+        del fx._jobs[2]["trust"]                       # an older lab sends no trust
         seen = {}
         app = tui.LabApp(source=fx, clock=lambda: LT.T0, interval=3600)
         timers = LT.keep_timers(app)
@@ -145,7 +157,7 @@ class ConsoleJobsTab(unittest.TestCase):
         by = {r[1]: r[col] for r in seen["rows"]}
         self.assertEqual(by["1009-150210-hologr-a1b2"], "Cloud allowed")
         self.assertEqual(by["1009-150305-image-c3d4"], "Lab only")
-        self.assertEqual(by["1009-144800-voice-e5f6"], "Lab only")
+        self.assertEqual(by["1009-144800-voice-e5f6"], "Cloud allowed")       # from its flag: no trust sent
         self.assertEqual(by["1009-140000-cutout-0a0b"], "Lab only")            # an old job: no cloud key
         self.assertIn("paid cloud provider", seen["hints"][0])
 
