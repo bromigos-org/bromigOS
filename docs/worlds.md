@@ -769,8 +769,16 @@ Brask and the creatures are painted too (stage 5): Brask's four poses as patches
 cab's window, with loops for working, dozing and asleep; the forge-golem walking, facing
 you and finished with a mast on its back; the crows flying and roosting; the ingot stamped
 and scrapped; and the pour, the ember burst, the furnace, the smoking ground and the
-relay's lamp as glows on black. They are in `themes/cinder/live/`, waiting for
-`live/world.toml` (stage 6) to place them and bind them to readings.
+relay's lamp as glows on black. They are in `themes/cinder/live/`.
+
+The live layer is written (stage 6): `themes/cinder/live/world.toml` places them and binds
+each to a reading. Two things differ from the design above. The lab's health is the smoke
+rising off the lava river (thin, thicker, a thick red-lit pall), not the river itself:
+the foundry layer has the river painted in too, so dimming the lava layer shows no change.
+And the sky keeps its painted moon, so Cinder has no `moon` effect. The pours and the
+furnace step with the network and the CPU through a signal actor's `levels`
+([Actors](theming.md#actors)). Its sounds (`live/sounds/`) are synthesised by
+`theme/tools/synth.py`.
 
 <!-- site:world:lowtown -->
 ### Lowtown

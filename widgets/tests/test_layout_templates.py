@@ -182,19 +182,24 @@ class Scenes(unittest.TestCase):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def test_a_colour_theme_is_the_wicks_den(self):
-        info = L.scene_info("cinder")
+        info = L.scene_info("lowtown")
         self.assertEqual(info["scene"], "wick")
         self.assertEqual(info["recommended"]["title"], "Made for the Wick")
         self.assertTrue(any("screens" in c["name"] for c in info["clear"]))
+        # Cinder was a colour theme until its live world: now it is its own scene
+        info = L.scene_info("cinder")
+        self.assertEqual((info["scene"], info["kind"]), ("cinder", "world"))
+        self.assertEqual(info["recommended"]["title"], "Made for Cinder")
+        self.assertTrue(any("cab" in c["name"] for c in info["clear"]))
 
     def test_a_colour_theme_with_a_file_of_its_own_is_its_own_scene(self):
-        d = os.path.join(self.tmp, "share", "themes", "cinder", "widgets")
+        d = os.path.join(self.tmp, "share", "themes", "lowtown", "widgets")
         os.makedirs(d)
         with open(os.path.join(d, "layout.toml"), "w") as f:
-            f.write('scene_title = "Cinder"\n[[clear]]\nname = "the pour"\nrect = [0.4, 0.3, 0.2, 0.4]\n'
-                    'title = "Made for Cinder"\n[[widget]]\nname = "system"\nside = "right"\n')
-        info = L.scene_info("cinder")
-        self.assertEqual((info["scene"], info["recommended"]["title"]), ("cinder", "Made for Cinder"))
+            f.write('scene_title = "Lowtown"\n[[clear]]\nname = "the sign"\nrect = [0.4, 0.3, 0.2, 0.4]\n'
+                    'title = "Made for Lowtown"\n[[widget]]\nname = "system"\nside = "right"\n')
+        info = L.scene_info("lowtown")
+        self.assertEqual((info["scene"], info["recommended"]["title"]), ("lowtown", "Made for Lowtown"))
 
     def test_a_world_without_a_file_keeps_the_middle_clear(self):
         d = os.path.join(self.tmp, "share", "themes", "harbour", "live")
