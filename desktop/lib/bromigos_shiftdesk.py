@@ -448,7 +448,7 @@ def open_route(route=None, ref=None):
     (or a native ref it resolves). Without BRODEC, a notice says how to get it; False."""
     argv = brodec_argv(route, ref)
     if argv is None:
-        spawn(["notify-send", "--app-name=Shift", "--icon=bromigos-shift", "BRODEC isn't installed", NO_BRODEC])
+        spawn(["notify-send", "--app-name=bromigOS", "--icon=bromigos-shift", "BRODEC isn't installed", NO_BRODEC])
         return False
     return spawn(argv)
 

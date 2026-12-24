@@ -9,6 +9,7 @@ bus: nothing on this computer is stopped or closed.
 import configparser
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -95,6 +96,31 @@ class NoSenderTest(Tmp):
             # a theme rendered before the update still colours these rules: with no filter they'd match everything
             self.assertEqual(conf[rule]["appname"], '"Shift*"')
             self.assertEqual(conf[rule]["skip_display"], "yes")
+
+    def test_no_notice_of_ours_goes_out_under_the_hidden_name(self):
+        """What dunst's rule hides (Shift*) is the old sender's alone: a notice we still send under
+        that name would never be seen. The one on BRODEC missing, as sent, then every sender's source."""
+        with mock.patch.object(D, "brodec_argv", return_value=None), mock.patch.object(D, "spawn") as spawn:
+            self.assertFalse(D.open_route("command"))
+        name = next(a.split("=", 1)[1] for a in spawn.call_args[0][0] if a.startswith("--app-name="))
+        self.assertEqual(name, "bromigOS")
+        hidden = re.compile(r"""(?:--app-name|(?<![\w-])-a)["']?[=,\s]+f?["']?Shift""")
+        for sent in ('--app-name=Shift"', '"-a", "Shift · x"', "-a Shift ", "'--app-name', 'Shift'"):
+            self.assertRegex(sent, hidden)
+        found = []
+        for top in ("bin", "core", "desktop", "homelab", "lib", "live", "settings", "widgets"):
+            for where, dirs, names in os.walk(os.path.join(ROOT, top)):
+                dirs[:] = [d for d in dirs if d not in ("tests", "target", "__pycache__", "node_modules")]
+                for n in names:
+                    path = os.path.join(where, n)
+                    try:
+                        with open(path, encoding="utf-8") as f:
+                            text = f.read()
+                    except (OSError, UnicodeDecodeError):
+                        continue
+                    if "notify-send" in text and hidden.search(text):
+                        found.append(os.path.relpath(path, ROOT))
+        self.assertEqual(found, [])
 
 
 class HookTest(Tmp):
