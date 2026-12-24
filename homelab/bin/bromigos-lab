@@ -455,7 +455,8 @@ def _line(j):
     detail = j.get("why") if j["state"] in ("waiting", "failed", "cancelled") else (
         f"{int((j.get('progress') or 0) * 100)}% {j.get('progress_text') or ''}" if j["state"] == "running" else
         ", ".join(os.path.basename(o) for o in (j.get("outputs") or [])[:2]) or (j.get("prompt") or j.get("text") or ""))
-    return f"{mark(st)} {j['id']:<28} {what:<14} {j['state']:<10} {when:>4}  {(detail or '')[:70]}"
+    return (f"{mark(st)} {j['id']:<28} {what:<14} {j['state']:<10} {Q.trust_of(j)['label']:<13} {when:>4}  "
+            f"{(detail or '')[:70]}")
 
 
 def _watch(jid=None, quiet=False):

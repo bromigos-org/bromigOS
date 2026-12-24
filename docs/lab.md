@@ -1119,6 +1119,26 @@ finishes or fails. Cancelling a running image job also removes its prompt from C
 
 **Homelab first.** No job uses a paid provider unless you pass `--cloud` for that job.
 
+**Each job's trust label.** Every job says where its data may go:
+
+| Label | Means |
+|---|---|
+| Lab only | It runs on your lab's own models. Its prompt, text and files are not sent to a paid cloud provider. |
+| Cloud allowed | It was started with `--cloud`, so its prompt, text and files may be sent to a paid cloud provider. |
+
+The label shows in `bromigos lab jobs`, in the console's Jobs tab (its `data` column), in
+Settings › Lab › Recent jobs and on the LAB JOBS widget. It comes from the job's own
+`cloud` flag. A job file older than the flag counts as Lab only, because it ran in the lab.
+
+For scripts, `bromigos lab jobs list --json` gives each job a `trust` object. The queue
+works it out each time it reads a job, and never stores it in the job's file:
+
+```json
+"trust": {"level": "cloud", "label": "Cloud allowed", "hint": "Cloud allowed: it was started with --cloud, …"}
+```
+
+`level` is `lab` or `cloud`.
+
 ## The doctor
 
 `bromigos lab doctor` runs every check in parallel and prints what's wrong, each with a

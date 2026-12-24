@@ -8,6 +8,9 @@ State: ~/.local/state/bromigos/lab/ ($BROMIGOS_LAB_STATE):
   vram.json        the most VRAM each kind was seen to add (the gate uses the larger of
                    this and the kind's measured number)
 
+Each job read or listed carries `trust` (trust()): where its data may go, from its own `cloud`
+flag, in words for the views. It is worked out on every read and never written to the file.
+
 The scheduler, every second:
   * heavy jobs (the GPU kinds) run one at a time, in the order they came;
   * a heavy job starts only when its GPU has the VRAM it needs plus [lab] voice_reserve_mib
@@ -76,6 +79,7 @@ def _path(jid, ext=".json"):
 
 
 def _write(job):
+    job = {k: v for k, v in job.items() if k != "trust"}          # worked out on every read (trust)
     p = _path(job["id"])
     tmp = p + f".{os.getpid()}.tmp"
     with open(tmp, "w") as f:
@@ -85,7 +89,7 @@ def _write(job):
 
 def get(jid):
     with open(_path(jid)) as f:
-        return json.load(f)
+        return _with_trust(json.load(f))
 
 
 def find(prefix):
@@ -112,7 +116,7 @@ def list_jobs(limit=None, states=None):
             continue
         if states and j.get("state") not in states:
             continue
-        out.append(j)
+        out.append(_with_trust(j))
     out.sort(key=lambda j: j.get("created") or 0, reverse=True)
     return out[:limit] if limit else out
 
@@ -138,12 +142,42 @@ def update(jid, **kw):
         return j
 
 
+# ------------------------------------------------------------------ trust: where a job's data may go
+# From the job's own `cloud` flag (`bromigos lab run --cloud`): jobs.py lets no kind reach a paid
+# provider unless the job says cloud. A job file without the flag is older than it, and ran in the lab.
+TRUST = {
+    "lab": ("Lab only", "Lab only: it runs on your lab's own models, and its prompt, text and files are not sent to "
+                        "a paid cloud provider"),
+    "cloud": ("Cloud allowed", "Cloud allowed: it was started with --cloud, so its prompt, text and files may be sent "
+                               "to a paid cloud provider"),
+}
+
+
+def trust(j):
+    """{"level": "lab"|"cloud", "label": words for a view, "hint": what it means}."""
+    level = "cloud" if j.get("cloud") else "lab"
+    label, hint = TRUST[level]
+    return {"level": level, "label": label, "hint": hint}
+
+
+def trust_of(j):
+    """A job's trust as a view reads it: the one the queue sent, else worked out from the job."""
+    t = j.get("trust")
+    return t if isinstance(t, dict) and t.get("level") in TRUST else trust(j)
+
+
+def _with_trust(j):
+    if isinstance(j, dict):
+        j["trust"] = trust(j)
+    return j
+
+
 def describe(j):
     """One line about a job, in words (the hover hint, the notification)."""
     what = j.get("preset") or j["kind"]
     s = {"queued": "queued", "waiting": "waiting", "running": "running", "succeeded": "done",
          "failed": "failed", "cancelled": "cancelled"}.get(j["state"], j["state"])
-    bits = [f"{what} {j['id']}: {s}"]
+    bits = [f"{what} {j['id']}: {s}", trust_of(j)["label"]]
     if j.get("why") and j["state"] in ("waiting", "failed"):
         bits.append(j["why"])
     if j.get("outputs") and j["state"] == "succeeded":
@@ -195,7 +229,7 @@ def submit(kind, preset=None, prompt=None, inputs=(), text=None, cloud=False, by
     with locked():
         _write(j)
     log(j["id"], f"queued by {by}: {kind}" + (f" ({preset})" if preset else "") + (" · cloud allowed" if cloud else ""))
-    return j
+    return _with_trust(j)
 
 
 def cancel(jid):
