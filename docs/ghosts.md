@@ -113,10 +113,11 @@ These keys appear in order, followed by any others the store sends.
 
 A session can come from another one: taking the wheel of a ghost's session opens a child
 of it. The session detail names its parent in `parent_session_id` (a session id, or null)
-and its children in `children`. `show` prints them under "Linked sessions", after the goal:
-"Came from" for the parent, "From here" for each child. Each line has the session's short
-name, title, kind, ghost and state, then the `bromigos ghosts show GS-n` command that
-opens it (with `--company` when the account is in more than one company).
+and its children in `children` (inside `session` or beside it). `show` prints them under
+"Linked sessions", after the goal: "Came from" for the parent, "From here" for each child.
+Each line has the session's short name, title, kind, ghost and state, then the
+`bromigos ghosts show GS-n` command that opens it (with `--company` when the account is
+in more than one company).
 
 - The parent is read with one more `GET /v1/t/{tenant}/sessions/{id}`.
 - A store that sends no `children` (one older than the field) shows only "Came from".

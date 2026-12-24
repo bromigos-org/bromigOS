@@ -17,23 +17,27 @@ copy of the session store, on 2026-12-23:
 - The real detail answer of any session always has `short_id` ("GS-n") and `title` (the work's
   title or `overview.untitled`, sessions.py:3192-3193), as `detail()` below gives.
 - `children` is not in that copy: neither `Store.session` nor the route sends it, and nothing in
-  the copy works it out. The only source for it is issue #793's own text ("The session store now
-  gives each session's parent (parent_session_id) and its children (children) in the session
-  detail"); this run could not read the private engine where it was added. So the test store
-  sends no `children` at all unless a test writes the list out by hand (`self.children[...]`),
-  as the answer it stands for; the test store never works one out. `test_a_detail_without_children`
-  holds the client to the copy's answer, which has none. The rows' keys are the list's
-  (`Store._session_row`, sessions.py:3184-3204, ROW_KEYS below); bare ids are tested too.
-  Unverified against the live store.
+  the copy works it out. So the test store never sends it: `Strict` below strips it from every
+  detail answer, and its answers have exactly the copy's keys. The only source for `children` is
+  issue #793's own text ("The session store now gives each session's parent (parent_session_id)
+  and its children (children) in the session detail"); the private engine where it was added
+  can't be read from here, and no live response was recorded. A test that needs it hands the
+  issue's field to the client itself, on top of what the test store answered (`self.children`,
+  added by `with_children` after `G.detail` reads the store), so no stand-in claims to send it.
+  `test_a_detail_without_children` holds the client to the copy's answer, which has none. The
+  rows' keys are the list's (`Store._session_row`, sessions.py:3184-3204, ROW_KEYS below); bare
+  ids are tested too. Unverified against the live store.
 
     PYTHONPATH=lib python3 -m unittest discover -s tests/ghosts -p test_linked_sessions.py
 """
 import json
 import re
 import urllib.parse
+from unittest import mock
 
 from test_ghosts import Base, G, fake
 
+REAL_DETAIL = G.detail       # the client's own read, before a test adds the issue's field
 STORE_ID = re.compile(r"ses_[0-9a-hjkmnp-tv-z]{26}")     # ids.ID_RE with the ses_ prefix
 # The list row's keys the store sends for each child (Store._session_row, sessions.py:3191-3193).
 ROW_KEYS = ("session_id", "short_id", "address", "kind", "title", "snapshot", "ghost", "last_seq",
@@ -74,9 +78,9 @@ def detail(row, parent=None):
             "edges": [], "open_requests": 0, "seen_seq": 0}
 
 
-def strict(handler, opts):
+def strict(handler):
     """The fake's handler with the real detail route's refusals in front of it (400 for an id that
-    isn't the store's, or any query). `children` goes out only where a test wrote it."""
+    isn't the store's, or any query), and no `children` in any answer, as the copy sends none."""
     class Strict(handler):
         def do_GET(self):  # noqa: N802
             u = urllib.parse.urlsplit(self.path)
@@ -86,24 +90,36 @@ def strict(handler, opts):
                     self.store.log(self.path, self.headers)
                     return self.send_json(400, {"schema": 1, "error": {"code": "bad_request", "message": "bad request"}})
                 d = self.store.sessions.get(parts[4])
-                if d is not None and isinstance(d.get("session"), dict):
-                    sent = opts["children"].get(parts[4])
-                    d["session"].pop("children", None)
-                    if sent is not None:
-                        d["session"]["children"] = list(sent)
+                if d is not None:
+                    d.pop("children", None)
+                    if isinstance(d.get("session"), dict):
+                        d["session"].pop("children", None)
             return super().do_GET()
     return Strict
+
+
+def with_children(read, children):
+    """`G.detail` with the issue's `children` field added to what the store answered, for the
+    sessions a test names. The store's own answer (and every refusal) is untouched."""
+    def detail(store, slug, sid):
+        s = read(store, slug, sid)
+        if sid in children:
+            s["children"] = list(children[sid])
+        return s
+    return detail
 
 
 class Linked(Base):
     def setUp(self):
         super().setUp()
-        self.opts = {"children": {}}
-        self.children = self.opts["children"]
-        self.srv.RequestHandlerClass = strict(self.srv.RequestHandlerClass, self.opts)
+        self.children = {}
+        self.srv.RequestHandlerClass = strict(self.srv.RequestHandlerClass)
+        patch = mock.patch.object(G, "detail", with_children(G.detail, self.children))
+        patch.start()
+        self.addCleanup(patch.stop)
         self.store.sessions[GHOST] = detail(GHOST_ROW)
         self.store.sessions[WHEEL] = detail(WHEEL_ROW, parent=GHOST)
-        self.children[GHOST] = [row(WHEEL_ROW)]       # the answer the issue describes, written out
+        self.children[GHOST] = [row(WHEEL_ROW)]       # the field the issue describes
         for sid in (GHOST, WHEEL, LATER):
             self.store.events[sid] = []
             self.store.visible[sid] = 0
@@ -146,6 +162,22 @@ class Linked(Base):
         del self.children[GHOST]
         self.assertNotIn("Linked sessions", self.show(GHOST))
         self.assertIn("Came from   GS-20  Make the backup page", self.section(self.show(WHEEL)))
+        d = json.loads(self.run_cli("show", GHOST, "--json")[1])
+        self.assertNotIn("children", d["session"])
+        self.assertEqual(d["linked"], {"parent": None, "children": [], "more_children": 0})
+
+    def test_children_beside_the_session_are_read(self):
+        """The issue says only "in the session detail": `children` inside `session` or beside it,
+        as `work` and `attempts` may be, both reach the page."""
+        class Answer:
+            def __init__(self, d):
+                self.d = d
+
+            def get(self, path):
+                return self.d
+        for d in ({"schema": 1, "session": dict(WHEEL_ROW, children=[WHEEL])},
+                  {"schema": 1, "session": dict(WHEEL_ROW), "children": [WHEEL]}):
+            self.assertEqual(REAL_DETAIL(Answer(d), fake.COMPANY, GHOST)["children"], [WHEEL])
 
     def test_children_are_named_in_the_order_sent(self):
         self.store.sessions[LATER] = detail(LATER_ROW, parent=GHOST)

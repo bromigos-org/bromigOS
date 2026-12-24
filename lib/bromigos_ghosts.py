@@ -696,6 +696,8 @@ def detail(store, slug, sid):
     for key in ("work", "attempts", "provider_refs", "capabilities"):
         if key not in s or s.get(key) is None:
             s[key] = d.get(key)
+    if "children" not in s and "children" in d:     # linked sessions, inside `session` or beside it
+        s["children"] = d["children"]
     s.pop("schema", None)
     return s
 
