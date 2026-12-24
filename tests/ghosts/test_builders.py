@@ -1493,6 +1493,74 @@ class SignedAsSent(Base):
             self.assertEqual(self.st.requests, [], "nothing was sent")
 
 
+class AsThePerson(Base):
+    """Three more calls a person's own ghost signs, when they said it themselves (docs/coordinator-mcp.md, "As the person,
+    by their ghost"): the store does it as them, and without that everything is as before."""
+
+    PROOF = GhostOwner.PROOF
+    KEY = "0123456789abcdef0123456789abcdef"
+    ASKS = {"order_session": {"ref": "GS-12", "order": "stop", "reason": "the wrong page"}, "put_first": {"ref": "EXA-7"},
+            "tell_lead": {"text": "Look at EXA-7 today."}}
+
+    def signed(self, name, **more):
+        self.st.requests.clear()
+        self.st.ghost_owner.clear()
+        failed, got = self.call(name, {"company": "example-co", **self.ASKS[name], "key": self.KEY, "owner_proof": self.PROOF, **more})
+        self.assertNotIn("eyJ2Ijox", json.dumps(got), "never said back")
+        return failed, got, [r[4] for r in self.st.requests if r[0] == "POST"]
+
+    def test_taken_as_theirs(self):
+        self.st.acts = None
+        for name, path in (("order_session", "sessions/" + F.SES + "/orders"), ("put_first", "tickets/EXA-7/order"), ("tell_lead", "direction")):
+            failed, got, sent = self.signed(name)
+            self.assertFalse(failed, got)
+            self.assertEqual(self.st.ghost_owner, [("POST", path, self.PROOF)], name)
+            self.assertEqual((len(sent), sent[0]["key"]), (1, self.KEY), "the key as ghost signed it")
+            self.assertEqual(got["as"], {"name": "the owner", "by_ghost": True})
+            self.assertNotIn("not_as_them", got)
+        self.assertEqual(self.signed("order_session")[2][0]["reason"], "the wrong page", "the words as signed")
+
+    def test_not_taken_as_theirs_it_goes_as_before_and_says_so(self):
+        for code, words in T.NOT_AS_THEM.items():
+            self.st.acts = code
+            for name in ("order_session", "tell_lead"):
+                failed, got, sent = self.signed(name)
+                self.assertFalse(failed, got)
+                self.assertEqual([proof for _m, _p, proof in self.st.ghost_owner], [self.PROOF, None], (name, code))
+                self.assertIn(words, got["not_as_them"])
+                self.assertNotIn("as", got)
+            failed, got, sent = self.signed("put_first")
+            self.assertTrue(failed, "an owner's word has no other way")
+            self.assertIn("Not done as you", got["error"])
+            self.assertEqual(len(sent), 1)
+
+    def test_any_other_refusal_is_a_refusal(self):
+        for code in ("ghost_owner_mismatch", "ghost_owner_no_key", "ghost_owner_used", "ghost_owner_signature"):
+            self.st.acts = code
+            for name in self.ASKS:
+                failed, got, sent = self.signed(name)
+                self.assertTrue(failed, (name, code))
+                self.assertEqual(len(sent), 1, "never sent again without the signature")
+
+    def test_a_wrong_shape_is_refused_before_any_call(self):
+        for name in self.ASKS:
+            for more in ({"owner_proof": "short.sig"}, {"owner_proof": None}, {"key": "build/2026-12-24"}):
+                failed, got, sent = self.signed(name, **more)
+                self.assertTrue(failed, (name, more))
+                self.assertEqual(sent, [], "nothing was sent")
+
+    def test_without_a_signature_all_is_as_before(self):
+        self.st.acts = None
+        self.assertEqual(self.call("order_session", {"company": "example-co", **self.ASKS["order_session"]})[1]["status"], "asked")
+        self.assertEqual(self.call("tell_lead", {"company": "example-co", **self.ASKS["tell_lead"]})[1]["status"], "queued")
+        self.assertEqual([proof for _m, _p, proof in self.st.ghost_owner], [None, None])
+        self.st.requests.clear()
+        failed, got = self.call("put_first", {"company": "example-co", "ref": "EXA-7"})
+        self.assertTrue(failed)
+        self.assertIn("start EXA-7 first", got["error"])
+        self.assertEqual([r for r in self.st.requests if r[0] == "POST"], [])
+
+
 class NoRedirectWithAProof(unittest.TestCase):
     """A request carrying the owner's proof follows no redirect: urllib would copy its headers to the new address."""
 
