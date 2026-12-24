@@ -32,6 +32,7 @@ class SilentCompositor:
         self.sock.settimeout(0.2)
         self.conns = []
         self.error = None
+        self.polls = 0                        # polling timeouts met, none of them an error
         self.stop = False
         self.thread = threading.Thread(target=self._accept, daemon=True)
         self.thread.start()
@@ -41,8 +42,9 @@ class SilentCompositor:
             try:
                 self.conns.append(self.sock.accept()[0])
             except socket.timeout:            # only the poll for stop; anything else is kept
+                self.polls += 1
                 continue
-            except OSError as e:
+            except Exception as e:            # kept for check(): it fails the test that met it
                 self.error = e
                 return
 
@@ -53,17 +55,27 @@ class SilentCompositor:
             c.close()
         self.sock.close()
 
+    def check(self):
+        """Raise what the accept loop met, other than its polling timeout. Call after close()."""
+        if self.thread.is_alive():
+            raise AssertionError("the silent compositor's accept loop didn't stop")
+        if self.error is not None:
+            raise AssertionError(f"the silent compositor's accept loop failed: {self.error!r}")
+
 
 class ShotWatchdogTest(unittest.TestCase):
+    compositor = SilentCompositor
+
     def setUp(self):
         # a short path: a Wayland socket's path must fit in 108 bytes
         self.rt = tempfile.mkdtemp(prefix="bts", dir="/tmp")
         os.chmod(self.rt, 0o700)
-        self.comp = SilentCompositor(os.path.join(self.rt, "wl-silent"))
+        self.comp = self.compositor(os.path.join(self.rt, "wl-silent"))
 
     def tearDown(self):
         self.comp.close()
         shutil.rmtree(self.rt, ignore_errors=True)
+        self.comp.check()                       # every test, not only the one that asserts it
 
     def test_a_compositor_that_never_answers_ends_the_screenshot_with_a_message(self):
         out = os.path.join(self.rt, "switcher.png")
@@ -139,6 +151,65 @@ class ShotWatchdogTest(unittest.TestCase):
             self.assertTrue(self.comp.conns, "the switcher never connected to the silent compositor")
         finally:
             os.close(r_fd)                                          # the reader stayed open until here
+
+
+class AcceptLoopTest(unittest.TestCase):
+    """The silent compositor's accept loop ignores only its own polling timeout: any other
+    error it meets fails the watchdog test it happened in, whichever test that is. The
+    broken listener is a real one: a closed socket's accept refuses with OSError EBADF
+    ("Bad file descriptor"), as the kernel does for any accept on a closed descriptor."""
+
+    def run_one(self, body, compositor=SilentCompositor):
+        class One(ShotWatchdogTest):
+            def test_one(self):
+                body(self)
+        One.compositor = compositor
+        result = unittest.TestResult()
+        One("test_one").run(result)
+        return result
+
+    def test_an_accept_error_fails_the_test_that_met_it(self):
+        def body(t):
+            t.comp.sock.close()                  # the listener breaks under the loop
+            t.comp.thread.join(2)
+            self.assertFalse(t.comp.thread.is_alive())
+        result = self.run_one(body)
+        problems = result.failures + result.errors
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("Bad file descriptor", problems[0][1])
+
+    def quiet_body(self, seen):
+        def body(t):
+            time.sleep(0.7)                      # several 0.2 s polls go by with no connection
+            seen.append(t.comp)
+        return body
+
+    def test_the_polling_timeout_alone_fails_nothing(self):
+        seen = []
+        result = self.run_one(self.quiet_body(seen))
+        self.assertEqual(result.failures + result.errors, [])
+        self.assertEqual(result.testsRun, 1)
+        self.assertGreaterEqual(seen[0].polls, 2, "the accept loop met no polling timeout to ignore")
+        self.assertIsNone(seen[0].error)
+
+    def test_a_loop_that_keeps_its_timeout_as_an_error_fails_the_same_test(self):
+        # the same quiet test with a loop that has no timeout branch (every accept error
+        # kept, the polling timeout too) fails in tearDown: the test above can fail
+        class KeepsEveryError(SilentCompositor):
+            def _accept(self):
+                while not self.stop:
+                    try:
+                        self.conns.append(self.sock.accept()[0])
+                    except Exception as e:
+                        self.error = e
+                        return
+        seen = []
+        result = self.run_one(self.quiet_body(seen), KeepsEveryError)
+        problems = result.failures + result.errors
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("the silent compositor's accept loop failed", problems[0][1])
+        self.assertIn("timed out", problems[0][1])
+        self.assertEqual(seen[0].polls, 0)
 
 
 class ShotLimitTest(unittest.TestCase):
