@@ -1042,18 +1042,72 @@ class OwnGhost(Base):
         self.assertEqual(self.ghost.steers[-1], {"session": "ses_ghost1", "kind": "message", "text": "and the docs"}, "the same session")
         self.assertEqual(len(self.ghost.started), 1)
 
-    def test_a_ghost_gone_in_a_turn_is_a_failed_builder_and_after_one_is_not(self):
+    def kill(self, proc):
+        """The builder's ghost, gone as in a power cut."""
+        B.signal_group(proc.pid, B._proc_start(proc.pid), B.signal.SIGKILL)
+        proc.wait(10)
+
+    def cut(self, sid):
+        """ghost's own record of a session whose ghost ended in the middle of a turn (ghost 0.1.28)."""
+        evs = self.ghost.events[sid]
+        for kind, data in (("run.ended", {"outcome": "interrupted", "reason": "cut_off"}), ("state.changed", {"state": "idle", "why": "cut off"})):
+            evs.append({"seq": evs[-1]["seq"] + 1, "type": kind, "data": data})
+
+    def test_a_ghost_gone_in_a_turn_is_sent_on_and_after_one_is_left_to_rest(self):
         host = self.host()
         first, second = self.start(host, "EXA-7"), self.start(host, "EXA-8")
         self.ghost.finish("ses_ghost2")
         host.follow()
-        for proc in self.procs:
-            B.signal_group(proc.pid, B._proc_start(proc.pid), B.signal.SIGKILL)
-            proc.wait(10)
+        wt = first["worktree"]
+        (pathlib.Path(wt) / "half.txt").write_text("half\n")
+        git("-C", wt, "add", "half.txt")
+        git("-C", wt, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "Half of it")
+        for proc in list(self.procs):
+            self.kill(proc)
         host.follow()
-        self.assertEqual(host.registry.get(first["builder_id"])["state"], "failed")
-        self.assertIn(first["log"], host.registry.get(first["builder_id"])["line"])
+        rec = lambda: host.registry.get(first["builder_id"])  # noqa: E731
+        self.assertEqual((rec()["state"], rec()["line"]), ("working", "cut off by a restart, and sent on from where it was"))
+        self.assertNotEqual(rec()["pid"], first["pid"])
+        self.assertTrue(host.shell._alive(rec()), "a ghost of its own again")
+        self.assertEqual(self.ghost.steers, [{"session": "ses_ghost1", "kind": "message", "text": B.GO_ON}], "the same session, and only the one cut off")
         self.assertEqual(host.registry.get(second["builder_id"])["state"], "idle", "a steer opens it again")
+        self.cut("ses_ghost1")              # the ghost started again says it too
+        host.follow()
+        self.assertEqual((rec()["state"], len(self.ghost.steers)), ("working", 1), "sent on once for each cut")
+        self.assertFalse([c for c in self.gh_calls() if c[:2] == ["pr", "create"]], "half a turn is never a pull request")
+        self.ghost.finish("ses_ghost1")
+        host.follow()
+        self.assertEqual(rec()["state"], "pr_open")
+        self.assertNotIn("sent_on", rec())
+
+    def test_one_cut_off_again_and_again_stands_still(self):
+        host = self.host()
+        rec = self.start(host)
+        for n in range(B.SENT_ON_MOST):
+            self.kill(self.procs[-1])
+            host.follow()
+            self.assertEqual(host.registry.get(rec["builder_id"])["state"], "working", n)
+        self.kill(self.procs[-1])
+        for _ in range(2):
+            host.follow()
+            rec = host.registry.get(rec["builder_id"])
+            self.assertEqual(rec["state"], "idle")
+            self.assertIn("sent on 3 times in one turn: it stands still", rec["line"])
+        self.assertEqual(len(self.ghost.steers), B.SENT_ON_MOST)
+
+    def test_one_that_can_not_be_sent_on_is_not_working(self):
+        host = self.host()
+        rec = self.start(host)
+        self.kill(self.procs[-1])
+        answer = self.ghost.answer
+        self.ghost.answer = lambda req: answer(req) if req["method"] != "steer" else {"id": req["id"], "ok": False, "error": {"code": "unavailable", "message": "not yet"}}
+        host.follow()
+        rec = host.registry.get(rec["builder_id"])
+        self.assertEqual(rec["state"], "idle")
+        self.assertIn("not yet", rec["line"])
+        self.ghost.answer = answer
+        host.follow()
+        self.assertEqual((host.registry.get(rec["builder_id"])["state"], len(self.ghost.steers)), ("working", 1))
 
     def test_builders_from_before_areas_are_followed_to_their_end(self):
         """A session of the person's own running ghost, and a `ghost run` with no area: records an older host wrote."""
@@ -1067,6 +1121,10 @@ class OwnGhost(Base):
                                        pid_start=B._proc_start(proc.pid), pid_boot=B._boot_id()))
         self.assertEqual(host.runner_of(old).poll(old)[0], "working")
         self.assertEqual(host.runner_of(shell).poll(shell), ("working", "working"))
+        self.cut("ses_old")
+        host.follow()
+        self.assertEqual((host.registry.get(old["builder_id"])["state"], self.ghost.steers), ("working", [{"session": "ses_old", "kind": "message", "text": B.GO_ON}]))
+        self.ghost.steers.clear()
         state, said, _ = host.carry("example-co", {**SYSTEM, "ask_id": "a2", "op": "steer", "builder_id": shell["builder_id"], "text": "x"})
         self.assertEqual(state, "refused")
         self.assertIn("can't be steered", said)
