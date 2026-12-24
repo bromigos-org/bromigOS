@@ -46,6 +46,17 @@ class MediaRemote(unittest.TestCase):
         self.assertEqual(start.call_args.args[0], ["bromigos-tv-guide"])
         self.assertTrue(start.call_args.kwargs["start_new_session"])
 
+    def test_the_viewer_opens_in_a_window_or_full_screen(self):
+        p = self.panel
+        p.sel = "wave"
+        asked = []
+        with mock.patch.object(self.mod, "_ask", lambda cmd, timeout=1.5: asked.append(cmd) or "ok"), \
+                mock.patch.object(p, "tick", lambda: None):
+            plugintest.draw(p, 760, 250)
+            for tip in ("in a window", "full screen"):
+                next(r for r in p.regions if r[4].startswith("Watch the scope") and tip in r[4])[5]()
+        self.assertEqual(asked, ["tv open window --screen wave", "tv open full --screen wave"])
+
     def test_a_click_chooses_the_screen_the_buttons_act_on(self):
         p = self.panel
         p.sel = "big"

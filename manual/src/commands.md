@@ -106,7 +106,7 @@ This page lists the commands by task first, then each one in full.
 | [`bromigos ghost tickets-key`](#bromigos-ghost-tickets-key) | Make your own key for [your company's ticket service](ghosts.md#tickets-from-ghost) in Vault, with your own Vault login, never shown. `--check` only says whether you have one. `bromigos ghost setup` does this too. |
 | [`bromigos ghosts mcp`](#bromigos-ghosts-mcp) | The MCP server that lets a Claude Code or Codex session [talk to your ghosts](ghosts.md#let-claude-talk-to-your-ghosts): `send`, `ask` and `inbox`. Add it with `claude mcp add`. |
 | [`bromigos mcp`](#bromigos-mcp) | The [coordinator's MCP server](coordinator-mcp.md): a Claude Code session that runs your build reads and acts on how work flows, runs, tickets, the lead's channel, Needs you, sessions, pages, usage and the shift doctor, as a service identity of its own, never your sign-in; every act is recorded with `by: coordinator`. `check` signs it in and says what it can read; `install --project DIR` adds it to that directory's Claude Code settings. |
-| [`bromigos shift`](#bromigos-shift) | Open [the shift](lab.md#the-shift) on the desktop: the shift window, or Peek with `peek`. `open /c/example-co/s/GS-226` opens one session, and `open --ref example-co/app#211` the session for an issue or pull request. `notify set` sets a company's quiet hours, how finished work is told, and which of your notices also go to its [Slack or Discord](ghosts.md#notices-in-slack-or-discord) (`--outside`). `doctor` shows the shift doctor's newest reports, and `doctor --run` asks the lab to run its checks now. |
+| [`bromigos shift`](#bromigos-shift) | Open [the shift](lab.md#the-shift) on the desktop: BRODEC at its Command Center, or Peek with `peek`. `open /c/example-co/s/GS-226` opens one session in BRODEC, and `open --ref example-co/app#211` the session for an issue or pull request. `notify set` sets a company's quiet hours, how finished work is told, and which of your notices also go to its [Slack or Discord](ghosts.md#notices-in-slack-or-discord) (`--outside`). `doctor` shows the shift doctor's newest reports, and `doctor --run` asks the lab to run its checks now. |
 | [`bromigos fleet`](#bromigos-fleet) | Set up and check a local AI worker fleet. `init` saves a request, `plan` lists prerequisites, `apply` installs a reviewed runtime bundle, and `status` checks service readiness. See [Fleet setup](fleet.md). |
 | [`bromigos fleet setup`](#bromigos-fleet-setup) | Set up a fleet step by step: the [Fleet setup](fleet.md) page in Settings on a desktop, or [the same steps in the terminal](fleet.md#set-up-in-the-terminal) over SSH or with `--terminal`. It resumes where it stopped. |
 | [`bromigos business`](#bromigos-business) | Check a [business manifest](business.md), render the files it makes, and compare them with what's live. `adopt` writes one for a business you set up by hand. `provision tickets` sets up its tracker in your lab, as a pull request to your lab repository. |
@@ -916,7 +916,7 @@ From the `bromigos-core` package.
 What each of your companies has connected for its agents (Google Workspace, mail, the tracker, GitHub, the model accounts, its own tools, budgets and switches, social accounts) and how each stands, from your lab's session store.
 
 ```text
-bromigos connect [--company NAME] [--json] | github --company NAME [--events|--lab-pins|--schedule|--merge-queue] [--check] [--no-browser] | google --company NAME [--connection NAME [--use all|meeting] [--yes]] [--customer-data none|IDS] [--mail [--customer-mail none|LIST]] [--ask-again] [--no-browser] | google --company NAME --connection NAME --remove | google --company NAME --connection NAME --change-use all|meeting | google --clients FILE... --company NAME | google setup --company NAME [--account ADDRESS] [--project ID] [--mail] [--connection NAME [--use all|meeting]] [--from DIR] [--check] [--yes] [--no-browser] | admin --company NAME [--name CONNECTION] [--no-wait] | token --company NAME --name CONNECTION [--project ID] [--no-wait] | token --company NAME --name notify_slack|notify_discord --test | gcloud --company NAME [--project ID] [--lab-repo DIR] [--check] [--yes] [--show] [--adopt NAME] [--jwks FILE] [--no-pr] | site --company NAME --site SITE --account ADDRESS [--check] | site --company NAME --site SITE --remove | claude [--label NAME] | claude --rotate N [--label NAME] | claude --number N --label NAME
+bromigos connect [--company NAME] [--json] | github --company NAME [--events|--lab-pins|--schedule|--merge-queue] [--check] [--no-browser] | google --company NAME [--connection NAME [--use all|meeting] [--yes]] [--customer-data none|IDS] [--mail [--customer-mail none|LIST]] [--ask-again] [--no-browser] | google --company NAME --connection NAME --remove | google --company NAME --connection NAME --change-use all|meeting | google --clients FILE... --company NAME | google setup --company NAME [--account ADDRESS] [--project ID] [--mail] [--connection NAME [--use all|meeting]] [--from DIR] [--check] [--yes] [--no-browser] | admin --company NAME [--name CONNECTION] [--no-wait] | token --company NAME --name CONNECTION [--project ID] [--no-wait] | token --company NAME --name notify_slack|notify_discord --test | gcloud --company NAME [--project ID] [--lab-repo DIR] [--check] [--yes] [--show] [--adopt NAME] [--jwks FILE] [--no-pr] | site --company NAME --site SITE --account ADDRESS [--check] | site --company NAME --site SITE --remove | claude [--label NAME] | claude --rotate N [--label NAME] | claude --number N --label NAME | chatgpt --company NAME [--file PATH] | copilot --company NAME [--file PATH]
 ```
 
 For example:
@@ -952,6 +952,8 @@ bromigos connect site --company example-co --site forum --remove
 bromigos connect claude --label personal
 bromigos connect claude --rotate 2
 bromigos connect claude --number 1 --label personal
+bromigos connect chatgpt --company example-co
+bromigos connect copilot --company example-co
 ```
 
 From the `bromigos-core` package.
@@ -2260,15 +2262,16 @@ From the `bromigos-desktop` package.
 
 ### bromigos notifications
 
-Notifications (dunst): do not disturb, where they appear, how long they stay, each app's rule.
+Notifications (dunst): do not disturb, a pause that ends by itself, where they appear, how long they stay, each app's rule.
 
 ```text
-bromigos notifications [status] | dnd on|off|toggle | position CORNER | offset X Y | timeout low|normal|critical SECONDS | app NAME show|quiet|hide | clear-history | test | reset  [--json]
+bromigos notifications [status] | dnd on|off|toggle | pause 30m|1h|morning|open|off | position CORNER | offset X Y | timeout low|normal|critical SECONDS | app NAME banner|brief|quiet|off | clear-history | test | reset  [--json]
 ```
 
 For example:
 
 ```text
+bromigos notifications pause 1h
 bromigos notifications dnd on
 bromigos notifications position bottom-right
 bromigos notifications timeout normal 12
@@ -2985,10 +2988,10 @@ From the `bromigos-desktop` package.
 
 ### bromigos shift
 
-The shift on the desktop: the window (opening on the Command Center, every company at once, with its calendar and crew), the bar's Peek and the item's reading, all opening the same session routes.
+The shift on the desktop: the bar item's reading and Peek, each opening BRODEC at the same route (its Command Center, calendar, crew or one session).
 
 ```text
-bromigos shift [open [ROUTE | command | calendar[/day|/month] | crew | --ref REF]] | peek [pin|close] | bar | status [--json] | doctor [--company NAME] [--run [--no-wait]] [--events N] [--json] | notices [--once] | notify [--json] | notify set COMPANY [--quiet FROM-TO|off] [--completions notify|digest|off] [--digest-at HH:MM] [--requests-in-quiet on|off] [--outside KINDS|all|off] [--outside-every now|hourly|digest] [--must-see money|stuck|alert on|off] | render window|peek OUT.png --demo FILE [--route ROUTE] [--tour [STEP]] [--profile GHOST] [--crew]
+bromigos shift [open [ROUTE | command | calendar[/day|/month] | crew | --ref REF]] | peek [pin|close] | bar | status [--json] | doctor [--company NAME] [--run [--no-wait]] [--events N] [--json] | notify [--json] | notify set COMPANY [--quiet FROM-TO|off] [--completions notify|digest|off] [--digest-at HH:MM] [--requests-in-quiet on|off] [--outside KINDS|all|off] [--outside-every now|hourly|digest] [--must-see money|stuck|alert on|off] | render peek OUT.png --demo FILE
 ```
 
 For example:

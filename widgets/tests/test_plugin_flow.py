@@ -1,5 +1,5 @@
 """The FLOW panel (plugins/flow.py): each company's line from bromigos_homelab.flowline, a station
-opens its first piece of work in the shift window, the Checks station's hint counts the Actions
+opens its first piece of work in BRODEC, the Checks station's hint counts the Actions
 running, and no store set up says so."""
 import os
 import tempfile
@@ -48,7 +48,7 @@ class FlowPanelTest(unittest.TestCase):
         checks = next(r for r in p.regions if r[4].startswith("Acme · Checks: 1"))
         self.assertIn("1 Actions runs going for work on this line", checks[4])
         self.assertIn("1 of 2 jobs done", checks[4])
-        self.assertNotIn("GS-4", checks[4], "ids stay in the shift window")
+        self.assertNotIn("GS-4", checks[4], "ids stay in BRODEC")
         opened = []
         with mock.patch.object(P.SP.SD, "open_route", lambda route=None, ref=None: opened.append(route)):
             checks[5]()

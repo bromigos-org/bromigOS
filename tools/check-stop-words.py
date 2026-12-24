@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check both rendered Stop suites. Run under Xvfb when there is no display."""
+"""Check the lab's rendered Stop suite (the shift's is BRODEC's now). Run under Xvfb when there is no display."""
 import os
 from pathlib import Path
 import shutil
@@ -28,12 +28,9 @@ def main():
         return subprocess.call([xvfb, "-a", sys.executable, __file__])
 
     sys.path[:0] = [str(ROOT / path) for path in ("lib", "desktop/lib", "homelab/lib")]
-    results = []
-    for directory, filename in (("desktop/tests", "test_shift_stop_words.py"),
-                                ("homelab/tests", "test_lab_stop_words.py")):
-        suite = unittest.TestLoader().discover(str(ROOT / directory), pattern=filename)
-        results.append(run_suite(directory, suite))
-    return 0 if all(results) else 1
+    directory = "homelab/tests"
+    suite = unittest.TestLoader().discover(str(ROOT / directory), pattern="test_lab_stop_words.py")
+    return 0 if run_suite(directory, suite) else 1
 
 
 if __name__ == "__main__":

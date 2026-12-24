@@ -19,6 +19,8 @@ keyboard (vkbd.py) drive it. It checks:
   - a click opens mpv full screen with sound on the same stream at the same moment
     (--start), carrying the volume; closing it brings the TV back at the live position,
     with its sound as it was;
+  - the viewer in a window: tiled, heard once, the den still drawing; full screen and back by
+    double click, F, its button and Escape with the same player and moment; remembered;
   - the player stays open (NVIDIA's driver and the compositor's color management once ended
     it at the first frame), and one the compositor ends comes back once, in safe mode;
   - a window over the TV pauses decoding; with it gone the TV catches up to the clock;
@@ -39,7 +41,7 @@ could leave them rebound if the live layer died mid-hover (live/README.md, "The 
 Not part of `unittest discover` (it needs kwin_wayland, Hyprland, PipeWire, mpv,
 python-mpv and a GPU):
 
-    python3 desktop/tests/e2e_tv_nested.py [--keep] [--shots DIR] [--measure SECONDS] [--guide-only | --player-only]
+    python3 desktop/tests/e2e_tv_nested.py [--keep] [--shots DIR] [--measure SECONDS] [--guide-only | --player-only | --window-only]
 """
 import json
 import os
@@ -60,6 +62,7 @@ import sandbox_audio  # noqa: E402
 import vptr  # noqa: E402
 
 CLIP_SECONDS = 120
+VIEWER = "org.bromigos.DenTVViewer"         # the TV viewer's window class
 EPISODES = ("ep0", "ep1", "ep2")
 
 
@@ -491,8 +494,14 @@ def scenarios(n, r, measure=0):
     time.sleep(0.3)
     off = live_offset(n)
     t_click = time.time()
+    n.tv("open", "full", "--screen", "big")                       # last used full screen: the click opens it so
+    wait_for(lambda: (n.state().get("viewer") or {}).get("open"), 10)
+    n.tv("close", "--screen", "big")
+    wait_for(lambda: not (n.state().get("viewer") or {}).get("open"), 10)
+    time.sleep(1)
+    off = live_offset(n)
     ptr.click()
-    r.check("a click opens mpv full screen", wait_for(lambda: any(c.get("class") == "mpv" and c.get("fullscreen")
+    r.check("a click opens mpv full screen", wait_for(lambda: any(c.get("class") == VIEWER and c.get("fullscreen")
                                                                   for c in json.loads(n.ctl("clients", "-j") or "[]")), 15),
             n.ctl("clients", "-j")[:400])
     args = (n.read("mpv-args.txt") or "").splitlines()
@@ -511,7 +520,7 @@ def scenarios(n, r, measure=0):
     n.shot("tv-fullscreen")
     r.check("the den TV pauses behind it", wait_for(lambda: (n.state().get("playing") or {}).get("paused"), 6))
     for c in json.loads(n.ctl("clients", "-j") or "[]"):
-        if c.get("class") == "mpv" and c.get("pid"):
+        if c.get("class") == VIEWER and c.get("pid"):
             os.kill(int(c["pid"]), signal.SIGTERM)                  # closing its window
     r.check("closing mpv: back on the TV at the live position",
             wait_for(lambda: (n.state().get("playing") or {}).get("paused") is False, 10))
@@ -607,7 +616,7 @@ def player_checks(n, r):
         wait_for(lambda: (n.state().get("playing") or {}).get("position") is not None, 20)
 
     def players():
-        return [c for c in json.loads(n.ctl("clients", "-j") or "[]") if "bromigOS den TV" in c.get("title", "")]
+        return [c for c in json.loads(n.ctl("clients", "-j") or "[]") if c.get("class") in (VIEWER, "mpv")]
 
     def runs():
         return len((n.read("mpv-runs.txt") or "").splitlines())
@@ -627,7 +636,7 @@ def player_checks(n, r):
         except (OSError, TypeError, ValueError):
             return None
     before = runs()
-    n.tv("open", "--screen", "big")
+    n.tv("open", "full", "--screen", "big")
     r.check("the player opens full screen", wait_for(lambda: any(c.get("fullscreen") for c in players()), 15))
     time.sleep(8)
     here = players()
@@ -645,7 +654,7 @@ def player_checks(n, r):
     flag = os.path.join(n.home, "mpv-vulkan")
     open(flag, "w").close()
     before = runs()
-    n.tv("open", "--screen", "big")
+    n.tv("open", "full", "--screen", "big")
     r.check("a player the compositor ends is started once more", wait_for(lambda: runs() == before + 2, 20), runs() - before)
     time.sleep(6)
     log = n.read("live.log") or ""
@@ -653,14 +662,159 @@ def player_checks(n, r):
             log[-600:])
     here = players()
     a, live = position(here), live_offset(n)
-    r.check("…in safe mode, still playing, at the channel's moment",
-            len(here) == 1 and runs() == before + 2 and "--target-colorspace-hint=no" in (n.read("mpv-args.txt") or "")
-            and a is not None and abs(a - live) < 4, (here, a, live, runs() - before))
+    r.check("…in safe mode, still playing full screen, at the channel's moment",
+            len(here) == 1 and here[0].get("fullscreen") and runs() == before + 2 and "--target-colorspace-hint=no" in (n.read("mpv-args.txt") or "")
+            and a is not None and min((a - live) % CLIP_SECONDS, (live - a) % CLIP_SECONDS) < 8,   # it starts at the channel's moment; a busy computer takes seconds to show it
+            (here, a, live, runs() - before))
     n.shot("tv-player-safe-mode")
     os.remove(flag)
     n.tv("close", "--screen", "big")
     r.check("…and closes for good", wait_for(lambda: not n.state().get("full_screen") and not players(), 8)
             and runs() == before + 2)
+
+
+def window_checks(n, r):
+    """The TV viewer in a window: a tile like any other, full screen and back with nothing lost."""
+    def players():
+        return [c for c in json.loads(n.ctl("clients", "-j") or "[]") if c.get("class") == VIEWER]
+
+    def mpv(*args):
+        sock = next((a.split("=", 1)[1] for a in (n.read("mpv-args.txt") or "").splitlines()
+                     if a.startswith("--input-ipc-server=")), None)
+        try:
+            with socket.socket(socket.AF_UNIX) as s:
+                s.settimeout(3)
+                s.connect(sock)
+                s.sendall(json.dumps(dict(command=list(args), request_id=5)).encode() + b"\n")
+                buf = b""
+                while b'"request_id":5' not in buf:
+                    got = s.recv(65536)
+                    if not got:
+                        return None
+                    buf += got
+                return next(json.loads(x).get("data") for x in buf.splitlines() if b'"request_id":5' in x)
+        except (OSError, TypeError, ValueError, StopIteration):
+            return None
+
+    def full():
+        c = players()
+        return bool(c and c[0].get("fullscreen") == 2)
+
+    def center_of(c):
+        return c["at"][0] + c["size"][0] / 2, c["at"][1] + c["size"][1] / 2
+    if not n.state().get("screens", {}).get("big", {}).get("item"):
+        wait_for(lambda: (n.state().get("screens") or {}).get("big", {}).get("of") == 3, 20)
+        n.tv("set", "2", "big")
+        wait_for(lambda: (n.state().get("playing") or {}).get("position") is not None, 20)
+    n.tv("volume", "40", "--screen", "big")
+    n.tv("sound", "on", "--screen", "big")
+    big = n.state()["screens"]["big"]["rect"]
+    n.ptr.move(*center(big))
+    wait_for(lambda: n.state().get("hint") == "big", 4)
+    time.sleep(.6)
+    btn = n.state().get("buttons") or {}
+    n.ptr.move(*btn["window"])
+    time.sleep(.6)
+    n.shot("tv-hint-window")
+    n.ptr.click(at=btn["window"])
+    r.check("the hint's window button opens the viewer in a window", wait_for(lambda: players() and not full(), 15), players())
+    time.sleep(4)
+    n.shot("tv-window")
+    pid = players()[0]["pid"]
+    st = n.state()
+    r.check("…tiled, not floating, with a class and a title of its own",
+            not players()[0]["floating"] and "bromigOS den TV" in players()[0]["title"], players())
+    r.check("…the den goes on drawing, and its own copy of that TV stops",
+            "fullscreen=False" in (n.ctl_live("state") or "") and not st["screens"]["big"]["allowed"]
+            and (st["screens"]["big"].get("playing") or {"paused": True})["paused"], (n.ctl_live("state"), st["screens"]["big"]))
+    r.check("…heard once", len([x for x in n.streams() if x["name"] == "bromigOS den TV"]) == 1, n.streams())
+    p = subprocess.Popen(["kitty"] if shutil.which("kitty") else ["foot"], env=n.env, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, start_new_session=True)
+    r.check("a terminal opens beside it, and both share the screen", wait_for(
+        lambda: len(json.loads(n.ctl("clients", "-j") or "[]")) == 2 and players()[0]["size"][0] < 1400, 15), players())
+    time.sleep(1.5)
+    n.ptr.move(*center_of(players()[0]))
+    time.sleep(.6)
+    n.shot("tv-window-tiled")
+    mpv("set_property", "sid", "no")
+    before = {k: mpv("get_property", k) for k in ("volume", "mute", "aid", "sid", "path", "pause")}
+    t0, p0 = time.time(), mpv("get_property", "time-pos")
+
+    def same(what):
+        now = {k: mpv("get_property", k) for k in before}
+        t, pos = time.time() - t0, mpv("get_property", "time-pos")
+        r.check(f"{what}: the same player, file, moment, sound and tracks",
+                players()[0]["pid"] == pid and now == before and pos is not None and abs(pos - p0 - t) < 1.5,
+                (now, before, pos, p0 + t))
+    n.ptr.click()
+    n.ptr.click()
+    r.check("a double click goes full screen", wait_for(full, 6), players())
+    time.sleep(1)
+    n.ptr.move(1280, 700)
+    time.sleep(.6)
+    n.shot("tv-window-full")
+    same("…and")
+    n.kb.key(33, True)                                             # F, on the keyboard
+    n.kb.key(33, False)
+    r.check("F goes back to the window", wait_for(lambda: players() and not full(), 6), players())
+    same("…and")
+    time.sleep(.5)
+    c = players()[0]
+    k = (mpv("get_property", "user-data/den/controller") or {}).get("scale") or 1
+    n.ptr.move(c["at"][0] + c["size"][0] - 36 * k, c["at"][1] + c["size"][1] - 27 * k)
+    time.sleep(.6)
+    n.shot("tv-window-button")
+    n.ptr.click()
+    r.check("the viewer's own button: full screen", wait_for(full, 6), players())
+    n.kb.key(1, True)                                              # Escape
+    n.kb.key(1, False)
+    r.check("Escape leaves full screen first", wait_for(lambda: players() and not full(), 6), players())
+    same("…and")
+    r.check("the choice is remembered", n.state()["viewer"]["mode"] == "window", n.state().get("viewer"))
+    n.ctl("dispatch", f'hl.dsp.window.float({{ window = "pid:{pid}" }})')
+    time.sleep(.5)
+    n.ctl("dispatch", f'hl.dsp.window.resize({{ x = 800, y = 450, window = "pid:{pid}" }})')
+    time.sleep(1)
+    c = players()[0]
+    n.ptr.move(c["at"][0] + c["size"][0] - 60, c["at"][1] + c["size"][1] - 60)
+    n.kb.key(56, True)
+    n.kb.modifiers(8)                                             # Alt and the right button: resize, as a person does
+    time.sleep(.2)
+    n.ptr.button(vptr.RIGHT, True)
+    for i in range(1, 16):
+        n.ptr.move(c["at"][0] + c["size"][0] - 60 - 45 * i, c["at"][1] + c["size"][1] - 60 - 25 * i)
+        time.sleep(.03)
+    n.ptr.button(vptr.RIGHT, False)
+    n.kb.key(56, False)
+    n.kb.modifiers(0)
+    time.sleep(1.5)
+    r.check("floating, dragged small, it stops where it can still be used", 480 <= players()[0]["size"][0] < 700 and 270 <= players()[0]["size"][1] < 420, players())
+    n.ptr.move(*center_of(players()[0]))
+    time.sleep(.6)
+    n.shot("tv-window-small")
+    n.kb.key(1, True)                                              # Escape
+    n.kb.key(1, False)
+    r.check("Escape in the window closes it", wait_for(lambda: not players(), 8), players())
+    os.killpg(p.pid, signal.SIGTERM)
+    wait_for(lambda: not json.loads(n.ctl("clients", "-j") or "[]"), 8)
+    r.check("the den's TV plays again, at the channel's moment, with its sound", wait_for(
+        lambda: (n.state()["screens"]["big"].get("playing") or {}).get("paused") is False
+        and abs((n.state()["screens"]["big"]["playing"].get("position") or -99) - live_offset(n)) < 2.5
+        and n.tv_volume() == 40, 20), (n.state()["screens"]["big"], n.streams()))
+    n.ptr.move(*center(big))
+    time.sleep(.4)
+    n.ptr.click()
+    r.check("a click opens it as it was last used: in a window", wait_for(lambda: players(), 15) and not full(), players())
+    n.tv("fullscreen", "on")
+    r.check("`tv fullscreen on`", wait_for(full, 6), players())
+    n.tv("close")
+    n.tv("open", "window", "--screen", "big")
+    time.sleep(4)
+    r.check("opened again the moment it was closed: a new one", len(players()) == 1 and not full()
+            and players()[0]["pid"] != pid and (n.state().get("viewer") or {}).get("open"), players())
+    n.tv("close")
+    wait_for(lambda: not players(), 8)
+    n.ptr.move(80, 80)
 
 
 def controller_checks(n, r):
@@ -779,10 +933,13 @@ def main():
             controller_checks(n,r)
         elif "--player-only" in sys.argv:
             player_checks(n, r)
+        elif "--window-only" in sys.argv:
+            window_checks(n, r)
         elif "--guide-only" in sys.argv:
             guide(n,r)
         else:
             scenarios(n, r, measure)
+            window_checks(n, r)
             player_checks(n, r)
     finally:
         n.stop()

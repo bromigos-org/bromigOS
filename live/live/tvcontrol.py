@@ -206,8 +206,10 @@ class Controls:
             return self.skip_item(s, action == "previous")
         if action in ("mute", "sound"):
             return self.set_sound(s, on=True if action == "sound" else not self.screens[s]["sound"])
+        if action == "open" and self.full_on(s):            # again: window and full screen take turns
+            return self.fullscreen()
         if action in ("open", "guide"):
-            self.feedback(s, "FULL SCREEN" if action == "open" else "GUIDE")
+            self.feedback(s, {"full": "FULL SCREEN", "window": "IN A WINDOW"}[self.viewer_mode()] if action == "open" else "GUIDE")
             return self.open_full(s) if action == "open" else self.open_guide(s)
         return "Unknown TV remote action"
 

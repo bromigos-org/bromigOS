@@ -85,8 +85,8 @@
 
   // the shift (bromigos shift; docs/shift.md): needs you, working and unread counts from the
   // session store, EMBER (no motion). Hidden until a store is set up (Settings › Lab › Shift)
-  // or when it's switched off there. Click: Peek, the top finding; right-click: the shift
-  // window; middle-click: its settings. Signal 11 reads it again at once
+  // or when it's switched off there. Click: Peek, the top finding; right-click: BRODEC on its
+  // Command Center; middle-click: its settings. Signal 11 reads it again at once
   "custom/shift": {
     "exec": "bromigos shift bar",
     "return-type": "json",

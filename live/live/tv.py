@@ -31,8 +31,8 @@ channel show the same moment from one player. A screen nobody has tuned starts o
                   input region), and over the hint while it shows. Over a screen: the hint
                   (what's on, the channel buttons, the speaker, the volume, Full screen, Watch
                   in Plex/Jellyfin/YouTube and the channel guide). A click opens the channel
-                  in mpv, full screen with sound, at the same moment; scroll changes channel,
-                  a sideways scroll the volume.
+                  in the TV viewer (mpv, in a window or full screen) with sound, at the same
+                  moment; scroll changes channel, a sideways scroll the volume.
     sound         off by default, and on one screen at a time: turning it on for one turns
                   it off on the others. The speaker on that screen shows where it comes from.
                   Each screen remembers its volume. bromigOS's mute, the lock screen and the
@@ -77,6 +77,11 @@ DRIFT_EVERY = 10.0            # how often that's checked (a seek restarts a serv
 DRIFT_TRANSCODE = 120.0       # a server's transcode is put back only this far off
 IDLE_CLOSE = 30.0             # a screen's player is closed after this long with nothing on
 HINT_W, HINT_H = 404, 112     # the hover hint, logical px
+HINT_SAYS = {"prev": "The previous channel", "next": "The next channel", "speaker": "Sound on or off",
+             "down": "Quieter", "up": "Louder", "bar": "Click, drag or scroll: volume",
+             "window": "Watch in a window, with sound", "full": "Watch full screen, with sound",
+             "web": "Open its page in the browser", "skip": "The next item on this channel",
+             "guide": "Every channel, what's on and next"}
 BUMPER = 5.0                  # seconds of a channel's bumper card at the start of each item
 MAX_PLAYING = 3               # every screen (measured: live/README.md, "The den TV", what it costs)
 COVER_OPACITY = 0.9           # a window under this opacity doesn't count as covering a screen
@@ -160,6 +165,7 @@ class TV(Controls, Bumps, Hold, Tracks, Links):
         self.present = set(present or TVL.SCREENS)
         self.own = dict(own or {})         # screen -> (label, what): a world's name for its set at rest
         st = TVL.state()
+        self.viewer = st.get("viewer") if st.get("viewer") in ("window", "full") else "window"   # as it was last used
         conf = self.conf()
         self.screens = {s: TVL.screen_state(st, s, int(conf.get("volume", TVL.DEFAULT_VOLUME))) for s in TVL.SCREENS}
         on = [s for s in PRIORITY if self.screens[s]["sound"]]
@@ -188,6 +194,7 @@ class TV(Controls, Bumps, Hold, Tracks, Links):
         self.hint_rect = None              # logical x, y, w, h
         self.hint_until = 0.0
         self.buttons = []                  # (x, y, w, h, action) in the hint, logical px
+        self.hint_over = None              # the hint's button under the pointer: the hint explains it
         self.dragging = False
         self.layout_info = (2560, 1440, (0, 0), 1)
         self.rects = {}                    # screen -> logical rect
@@ -309,7 +316,7 @@ class TV(Controls, Bumps, Hold, Tracks, Links):
         return [s for s in TVL.SCREENS if len(self.lineup(s)) > 1]
 
     def save(self):
-        TVL.save_state({"screens": {s: dict(v) for s, v in self.screens.items()}})
+        TVL.save_state({"screens": {s: dict(v) for s, v in self.screens.items()}, "viewer": self.viewer})
 
     @property
     def player(self):
@@ -472,8 +479,10 @@ class TV(Controls, Bumps, Hold, Tracks, Links):
         self.bumps_tick()
         drawing = _mono() - self.drawn_at < 1.2
         snd = self.sound_screen()
-        media = [s for s, _ in self.media_screens()]
-        order = ([snd] if snd else []) + [s for s in media if s != snd]
+        # the TV in the viewer isn't decoded a second time in the den: its poster, until it's back
+        viewing = self.viewing()
+        media = [s for s, _ in self.media_screens() if s != viewing]
+        order = ([snd] if snd in media else []) + [s for s in media if s != snd]
         cap = self.max_playing()
         # a window over a screen pauses it only when [tv] pause_covered asks: a TV plays on behind
         # windows, muted or not, as a TV does (off by default since 2026-11-11)
@@ -487,6 +496,8 @@ class TV(Controls, Bumps, Hold, Tracks, Links):
                 d.capped = False
                 if s in self.follows and d.player is not None and d.loaded:
                     self._unload(d)                              # the screen it follows decodes for both
+                if s == viewing and d.player is not None:
+                    d.player.pause(True)
                 continue
             d.capped = decoding.index(s) >= cap
             sound_on = s == snd
@@ -514,7 +525,7 @@ class TV(Controls, Bumps, Hold, Tracks, Links):
         if self.full_proc is not None and self.full_proc.poll() is not None:
             self.full_proc = None
             self.full_session = None
-            self.log("tv: full screen closed; back to the den")
+            self.log("tv: the viewer closed; back to the den")
 
     def _sharing(self, media, snd):
         """{follower: owner} for screens on the same channel: one player decodes for all of
@@ -562,6 +573,7 @@ class TV(Controls, Bumps, Hold, Tracks, Links):
         frames = {}                                    # an owner's frame this draw: (texture, its px aspect)
         follows = dict(self.follows)
         order = [s for s in TVL.SCREENS if s not in follows] + [s for s in TVL.SCREENS if s in follows]
+        viewing = self.viewing()
         for s in order:
             d = self.decks[s]
             n, ch = self.channel(s)
@@ -570,10 +582,11 @@ class TV(Controls, Bumps, Hold, Tracks, Links):
                 own = follows.get(s)
                 if own and self.screens[own]["channel"] != self.screens[s]["channel"]:
                     own = None                                   # tuned away since the tick
-                if own:
+                if own or s == viewing:
                     # the screen it follows decodes for both: its frame, else the poster (never a
-                    # player of its own, not even for a moment: each start is a server's stream)
-                    if frames.get(own):
+                    # player of its own, not even for a moment: each start is a server's stream).
+                    # In the viewer: the poster, and its player here is given back after a while.
+                    if own and frames.get(own):
                         tex, src_aspect = frames[own]
                         aspect = src_aspect / max(w / max(h, 1), 1e-3)
                     else:
@@ -967,7 +980,8 @@ class TV(Controls, Bumps, Hold, Tracks, Links):
         ages = [now - v for v in (d.tune[0] if d.tune else None, d.vol_osd, d.feedback[0] + shown - 1.5 if d.feedback else None) if v is not None]
         alpha = round(min(1., max(0., (1.5 - min(ages)) / .35)), 2) if ages and self.motion == "full" else 1.
         tag = None if screen in self.links else (
-            self.hold_tag(screen) or self.overrides.get(screen, {}).get("reason"))
+            self.hold_tag(screen) or ("IN THE VIEWER" if screen == self.viewing() else None)
+            or self.overrides.get(screen, {}).get("reason"))
         if tag == "BUMP":
             tag = None                                          # a bump wears its caption, not a tag
         speaker = screen == self.sound_screen() and self._effective_sound(screen)[0]
@@ -1165,6 +1179,10 @@ class TV(Controls, Bumps, Hold, Tracks, Links):
         if self.dragging and self.hint_visible():
             self._drag_volume(x)
             return
+        over = self._button_at(x, y) if kind == "hint" else None
+        if over != self.hint_over:
+            self.hint_over = over
+            self._changed()
         if kind:
             self.hint_until = 0.0
             if s != self.hover:
@@ -1182,7 +1200,7 @@ class TV(Controls, Bumps, Hold, Tracks, Links):
         if not now:
             self.hint_until = self.hint_until or _mono() + 0.6
             return
-        self.hover = None
+        self.hover = self.hint_over = None
         self.hint_until = 0.0
         self.dragging = False
         self._changed()
@@ -1228,8 +1246,8 @@ class TV(Controls, Bumps, Hold, Tracks, Links):
             return self.tune_to(s, step=-1)
         if act == "next":
             return self.tune_to(s, step=1)
-        if act == "full":
-            return self.open_full(s)
+        if act in ("window", "full"):
+            return self.open_full(s, act)
         if act == "web":
             return self.open_web(s)
         if act == "guide":
@@ -1300,7 +1318,7 @@ class TV(Controls, Bumps, Hold, Tracks, Links):
         st = self.screens[s]
         note = self._hint_note(s)
         sig = (s, n, len(lu), ch["key"], (slot.item or {}).get("id") if slot else None, st["sound"], st["volume"],
-               int(slot.offset // 60) if slot and slot.offset else None, sf, note)
+               int(slot.offset // 60) if slot and slot.offset else None, sf, note, self.hint_over, self.viewer_mode())
         if sig != self.hint_sig or self.hint_tex is None:
             self.hint_sig = sig
             self._draw_hint(s, n, lu, ch, slot, st, sf, note)
@@ -1387,15 +1405,22 @@ class TV(Controls, Bumps, Hold, Tracks, Links):
             cr.fill()
             self.buttons.append((bx, y, bw, 24, "bar"))
             button(228, y, 22, 24, "+", "up")
-            button(256, y, 64, 24, "FULL", "full")
+            button(256, y, 30, 24, "", "window")
+            self._viewer_icon(cr, 264, y + 6, 14, 12, False, soft)
+            button(290, y, 30, 24, "", "full")
+            self._viewer_icon(cr, 298, y + 6, 14, 12, True, soft)
             if ch["kind"] in ("youtube", "live", "server"):
                 web = "YOUTUBE" if ch["kind"] != "server" else (self._server_name(ch) or "WEB").upper()
                 button(324, y, 70, 24, web[:8], "web")
             button(256, 80, 64, 24, "SKIP", "skip")
-            if note:
+            over = HINT_SAYS.get(self.hint_over)
+            if over:
+                text(10, 88, over, 10, soft, False, maxw=240)
+            elif note:
                 text(10, 88, note, 10, warn if st["sound"] else dim, st["sound"], maxw=240)
             else:
-                text(10, 88, "Click screen: full screen with sound", 10, dim, False, maxw=240)
+                text(10, 88, "Click screen: " + ("full screen" if self.viewer_mode() == "full" else "in a window")
+                     + ", with sound", 10, dim, False, maxw=240)
             text(10, 103, "Wheel: channel · bar: volume", 10, dim, False, maxw=240)
         else:
             text(76, 61, "Scroll or ◀ ▶ to change channel", 10, dim, False)
@@ -1404,6 +1429,23 @@ class TV(Controls, Bumps, Hold, Tracks, Links):
         if self.hint_tex is not None:
             GL.glDeleteTextures([self.hint_tex])
         self.hint_tex = glkit.texture_from_cairo(surf)
+
+    @staticmethod
+    def _viewer_icon(cr, x, y, w, h, full, c):
+        """Four corners for full screen; a window with its title bar for the window."""
+        cr.set_source_rgba(c[0], c[1], c[2], 1.0)
+        cr.set_line_width(1.6)
+        if full:
+            k = 4
+            for cx, cy, dx, dy in ((x, y, 1, 1), (x + w, y, -1, 1), (x, y + h, 1, -1), (x + w, y + h, -1, -1)):
+                cr.move_to(cx + dx * k, cy)
+                cr.line_to(cx, cy)
+                cr.line_to(cx, cy + dy * k)
+        else:
+            cr.rectangle(x, y, w, h)
+            cr.move_to(x, y + 3.5)
+            cr.line_to(x + w, y + 3.5)
+        cr.stroke()
 
     @staticmethod
     def _speaker(cr, x, y, s, on, c):
@@ -1446,8 +1488,45 @@ class TV(Controls, Bumps, Hold, Tracks, Links):
         s = self.sound_screen() or self.media_screen()[0]
         return s or "big"
 
-    def open_full(self, screen=None):
-        """The channel in mpv, full screen with sound, at the same moment, as a normal window."""
+    def viewer_mode(self, want=None):
+        """How the viewer opens: as asked, else [tv] viewer, else as it was last used here."""
+        if want in ("window", "full"):
+            return want
+        fixed = self.conf().get("viewer", "last")
+        return fixed if fixed in ("window", "full") else self.viewer
+
+    def viewer_changed(self, mode):
+        """The viewer went to a window or full screen: the next one opens like it."""
+        if mode != self.viewer:
+            self.viewer = mode
+            self.save()
+            self._changed()
+
+    def viewing(self):
+        """The screen whose channel plays in the viewer, or None."""
+        return self.full_session.screen if self.full_on() else None
+
+    def fullscreen(self, value="toggle"):
+        """The open viewer: full screen (on), in a window (off), or the other one (toggle)."""
+        if not self.full_on():
+            return "The TV viewer isn't open (bromigos-live tv open)"
+        fs = self.full_session
+        mode = {"on": "full", "off": "window"}.get(value) or ("window" if fs.mode == "full" else "full")
+        fs.show(mode)
+        self.viewer_changed(mode)
+        return f"{fs.screen}: {self.MODE_SAYS[mode]}"
+
+    MODE_SAYS = {"window": "in a window", "full": "full screen"}
+
+    def _focus_viewer(self):
+        if os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
+            from . import hypr
+            pid = self.full_session.proc.pid
+            hypr.dispatch(f'hl.dsp.focus({{ window = "pid:{pid}" }})', "focuswindow", f"pid:{pid}")
+
+    def open_full(self, screen=None, mode=None):
+        """The channel in the TV viewer (mpv) with sound, at the same moment: in a window that
+        tiles like any other, or full screen. No mode: as it was last used, or as [tv] viewer says."""
         screen = self._pick(screen)
         n, ch = self.channel(screen)
         if ch["kind"] == "own":
@@ -1456,6 +1535,15 @@ class TV(Controls, Bumps, Hold, Tracks, Links):
             return f"{screen} is linked to {ch['name']}: it shows only on the den's screen"
         if not shutil.which("mpv"):
             return "mpv isn't installed (sudo pacman -S mpv)"
+        if self.full_on():
+            self.full_session.settle()
+        if self.full_on(screen) and self.full_session.loaded:      # up already: nothing it plays changes
+            fs = self.full_session
+            if mode in ("window", "full"):
+                fs.show(mode)
+                self.viewer_changed(mode)
+            self._focus_viewer()
+            return f"{self.MODE_SAYS[fs.mode]}: {fs.stream['title']}"
         slot = self.slot(ch)
         try:
             s = self.stream(ch, slot, full=True, screen=screen)
@@ -1467,20 +1555,28 @@ class TV(Controls, Bumps, Hold, Tracks, Links):
         if self.full_on():
             if self.full_session.screen == screen:
                 self.full_session.retune()
-                return f"full screen: {s['title']}"
+                if mode in ("window", "full"):
+                    self.full_session.show(mode)
+                    self.viewer_changed(mode)
+                return f"{self.MODE_SAYS[self.full_session.mode]}: {s['title']}"
             self.full_session.close()
         from .tvfull import Session
+        chosen = mode in ("window", "full")
+        mode = self.viewer_mode(mode)
         try:
-            self.full_session = Session(self, screen, s)
+            self.full_session = Session(self, screen, s, mode=mode)
             self.full_proc = self.full_session                     # it ends when no player is left (a restart isn't an end)
         except OSError as e:
             return f"mpv didn't start: {e}"
+        if chosen:
+            self.viewer_changed(mode)
         self._apply_sound()
-        self.log(f"tv: full screen: {s['title']}")
-        return f"full screen: {s['title']}"
+        self._changed()
+        self.log(f"tv: viewer: {self.MODE_SAYS[mode]}: {s['title']}")
+        return f"{self.MODE_SAYS[mode]}: {s['title']}"
 
     def full_on(self, screen=None):
-        """The full-screen player is up (on that screen, when one is named)."""
+        """The TV viewer is up (on that screen, when one is named)."""
         fs = self.full_session
         return fs is not None and fs.poll() is None and (screen is None or fs.screen == screen)
 
@@ -1490,13 +1586,13 @@ class TV(Controls, Bumps, Hold, Tracks, Links):
         self.feedback(screen, "THE PLAYER CLOSED BY ITSELF: " + why.upper(), seconds=8.0)
 
     def close_full(self, screen=None):
-        """Back to the den: the full-screen player closes (on that screen, when one is named)."""
+        """Back to the den: the TV viewer closes (on that screen, when one is named)."""
         fs = self.full_session
         if not self.full_on(screen):
             return "Already in the den"
         fs.close()
         self.feedback(fs.screen, "BACK TO DEN")
-        self.log("tv: full screen closed from a command; back to the den")
+        self.log("tv: the viewer closed from a command; back to the den")
         return f"{fs.screen}: back to the den"
 
     def open_web(self, screen=None):
@@ -1692,7 +1788,15 @@ class TV(Controls, Bumps, Hold, Tracks, Links):
                 return "bromigos-live tv set N [--screen big|wave|emblem]"
             return self.tune_to(self._pick(screen), number=int(rest[0]))
         if verb == "open":
-            return self.open_full(screen)
+            how = (rest or [None])[0]
+            if how not in (None, "window", "full"):
+                return "bromigos-live tv open [window|full] [--screen big|wave|emblem]"
+            return self.open_full(screen, how)
+        if verb == "fullscreen":
+            how = (rest or ["toggle"])[0]
+            if how not in ("on", "off", "toggle"):
+                return "bromigos-live tv fullscreen on|off|toggle"
+            return self.fullscreen(how)
         if verb == "web":
             return self.open_web(screen)
         if verb == "guide":
@@ -1753,7 +1857,7 @@ class TV(Controls, Bumps, Hold, Tracks, Links):
         if verb == "state":
             import json
             return json.dumps(self.describe(), indent=None if "--json" in rest else 1)
-        return ("bromigos-live tv next|prev|set N|open|close|live|web|guide|sound on|off|toggle|volume up|down|N|list|bumps|bump [ID]|state "
+        return ("bromigos-live tv next|prev|set N|open [window|full]|fullscreen on|off|toggle|close|live|web|guide|sound on|off|toggle|volume up|down|N|list|bumps|bump [ID]|state "
                 "[--screen big|wave|emblem]")
 
     def _playing(self, s):
@@ -1814,7 +1918,9 @@ class TV(Controls, Bumps, Hold, Tracks, Links):
             out["buttons"] = {a: [round(hx + bx + bw / 2), round(hy + by + bh / 2)] for bx, by, bw, bh, a in self.buttons}
             out["hint_note"] = self._hint_note(self.hover)
         out["input"] = self.input_rects()
-        out["full_screen"] = self.full_proc is not None and self.full_proc.poll() is None
+        out["full_screen"] = self.full_on()                     # the viewer is open (its older name; remotes read it)
+        out["viewer"] = {"open": self.full_on(), "screen": self.viewing(),
+                         "mode": self.full_session.mode if self.full_on() else self.viewer_mode()}
         return out
 
     def close(self):

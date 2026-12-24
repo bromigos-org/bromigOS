@@ -27,6 +27,22 @@ auth = Authenticator()
 auth.get_access_token()
 os.chmod(auth.auth_file, 0o600)
 """
+# LiteLLM's GitHub Copilot sign-in (the pinned image's litellm/llms/github_copilot/authenticator.py):
+# get_access_token() keeps a token it already has or runs GitHub's device-code sign-in and
+# writes access-token; get_api_key() trades it for Copilot's own key (api-key.json), which
+# GitHub refuses for an account without a Copilot plan, so a finished run is a working plan.
+COPILOT_LOGIN_SOURCE: Final = f"""import logging, os, sys
+logging.disable(logging.CRITICAL)
+sys.excepthook = lambda *args: print('Account login failed; provider details omitted.', file=sys.stderr)
+os.umask(0o077)
+os.environ['GITHUB_COPILOT_TOKEN_DIR'] = {providerpod.COPILOT_TOKEN_DIR!r}
+from litellm.llms.github_copilot.authenticator import Authenticator
+auth = Authenticator()
+auth.get_access_token()
+auth.get_api_key()
+os.chmod(auth.access_token_file, 0o600)
+os.chmod(auth.api_key_file, 0o600)
+"""
 
 
 @dataclass(frozen=True, slots=True)
@@ -120,16 +136,25 @@ def run(args: argparse.Namespace) -> Result:
         return gatewaykeys.reconcile(config)
     if args.operation == "status":
         return status(config)
+    company = manifest.load(config.company_manifest)
+    wanted = getattr(args, "company", "") or ""
+    if wanted and wanted != company["id"]:
+        raise SetupError(f"This machine's fleet is set up for the company {company['id']}, not {wanted}; nothing was signed in.")
     if os.geteuid() != 0:
         raise SetupError("Provider sign-in and explicit probes require sudo on this machine.")
-    company = manifest.load(config.company_manifest)
     if (args.family != "claude" and args.account != 1) or not 1 <= args.account <= 99:
-        raise SetupError("Choose Claude account 1–99; this gateway has exactly one ChatGPT account (1).")
+        raise SetupError("Choose Claude account 1–99; this gateway has exactly one ChatGPT account and one Copilot account (1).")
     if args.operation == "login":
         if args.family == "claude" and any(number not in providerclaude.configured(company["id"]) for number in range(1, args.account)):
             raise SetupError("Sign in to Claude accounts in order starting at 1; the planner uses consecutive account numbers.")
         if not sys.stdin.isatty() or not sys.stdout.isatty():
             raise SetupError("Provider sign-in needs your interactive terminal; device codes are never captured in JSON or logs.")
+        if args.family == "copilot":
+            # No model of the company manifest uses Copilot yet, so there is no readiness check to clear.
+            providerpod.execute(config, providerpod.PodCommand(COPILOT_LOGIN_SOURCE, interactive=True,
+                                                               token_dir=providerpod.COPILOT_TOKEN_DIR))
+            return Result(True, "configured", services=(Service("provider:copilot", "signed-in"),), actions=(
+                "Copilot is signed in on the gateway's account storage; the company manifest does not route models to Copilot yet.",))
         family = "gateway" if args.family == "chatgpt" else "claude"
         for target in required(config):
             if target.family == family:
@@ -171,9 +196,10 @@ def add_parser(commands: argparse._SubParsersAction) -> None:
     keys.add_argument("file", nargs="?", type=Path, default=DEFAULT_CONFIG)
     keys.add_argument("--json", action="store_true")
     login = operations.add_parser("login", help="Interactive account sign-in; does not run a model probe")
-    login.add_argument("family", choices=("chatgpt", "claude"))
+    login.add_argument("family", choices=("chatgpt", "claude", "copilot"))
     login.add_argument("file", nargs="?", type=Path, default=DEFAULT_CONFIG)
     login.add_argument("--account", type=int, default=1)
+    login.add_argument("--company", default="", help="Refuse unless this machine's fleet is set up for this company id")
     login.set_defaults(json=False)
     probe_parser = operations.add_parser("probe", help="Explicit model call; uses the provider account's quota")
     probe_parser.add_argument("file", nargs="?", type=Path, default=DEFAULT_CONFIG)

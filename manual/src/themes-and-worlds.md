@@ -223,7 +223,7 @@ silent until you turn the sound on. (A TV channel has nothing to do with the upd
 [channel](glossary.md#channel) your machine follows.)
 
 ![The den's big monitor playing a test pattern, with the hint under it: what's on, the
-channel buttons, the sound, the volume and Full screen](images/den-tv.webp)
+channel buttons, the sound, the volume and the TV viewer](images/den-tv.webp)
 
 Every channel can play on any of the den's three screens, and each screen plays its own
 channel at the same time. Channel 1 is what the screen always shows, such as the relay map
@@ -238,14 +238,26 @@ Point at a screen that has channels. A hint shows what's on.
 | To | Do this |
 |---|---|
 | Change channel | Scroll over the screen, or click ◀ ▶ in the hint |
-| Watch it big, with sound | Click the screen, or **FULL** in the hint. mpv opens full screen at the same moment. Close it to go back. |
+| Watch it in the TV viewer, with sound | Click the screen. It opens at the same moment, as you last had it. The hint's window and corners buttons choose a window or full screen. |
 | Turn the sound on or off | The speaker in the hint, or <kbd>Super</kbd>+<kbd>Alt</kbd>+<kbd>M</kbd>. The sound comes from one screen at a time: turning it on for one turns it off on the others. |
 | Change the volume | − and + in the hint, or scroll over its volume bar. Turning it up turns the sound on. |
 | Open it in Jellyfin, Plex or YouTube | The button at the end of the hint |
 | See every channel | **GUIDE** in the hint, or <kbd>Super</kbd>+<kbd>Alt</kbd>+<kbd>G</kbd> |
 
-From the keyboard, <kbd>Super</kbd>+<kbd>Alt</kbd>+<kbd>P</kbd> opens what's on full
-screen, and <kbd>Super</kbd>+<kbd>Alt</kbd>+<kbd>.</kbd> and
+The TV viewer's window tiles like any other. Move the pointer over it for its controls:
+
+| To | Do this |
+|---|---|
+| Go full screen, or back to the window | The corners button at the bottom right, <kbd>F</kbd>, or a double click. What plays isn't interrupted. |
+| Pause | Click the picture |
+| Leave full screen | <kbd>Escape</kbd> |
+| Close it, and go back to the den | **BACK**, or <kbd>Escape</kbd> in the window |
+
+To open it the same way every time, choose **Settings › Den TV › Open the TV viewer**. While
+a TV plays in the viewer, the den shows its poster, marked **IN THE VIEWER**.
+
+From the keyboard, <kbd>Super</kbd>+<kbd>Alt</kbd>+<kbd>P</kbd> opens what's on in the TV
+viewer, and <kbd>Super</kbd>+<kbd>Alt</kbd>+<kbd>.</kbd> and
 <kbd>Super</kbd>+<kbd>Alt</kbd>+<kbd>,</kbd> change channel. The keys act on the screen
 under the pointer. Each screen remembers its channel, its sound and its volume.
 
@@ -471,8 +483,8 @@ in it. The full format, and how to make a world, are in the developer docs:
 
 ## Den TV controls
 
-Hover over a TV to open its menu for channels, sound, volume, **SKIP**, **FULL**
-and **GUIDE**. **SKIP** advances the channel to its next item. Switching away and
+Hover over a TV to open its menu for channels, sound, volume, the TV viewer, **SKIP**
+and **GUIDE**. Point at a button to read what it does. **SKIP** advances the channel to its next item. Switching away and
 back keeps that progress, including after restarting the live layer. The channel
 continues playing while you watch another channel.
 The menu is on by default. A change shows its volume, channel or crossed-out speaker

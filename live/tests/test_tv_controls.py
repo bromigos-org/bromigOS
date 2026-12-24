@@ -132,6 +132,91 @@ class Controls(unittest.TestCase):
         self.assertEqual(tv.sound_screen(), "wave")
         tv.full_session = None
 
+    def viewer(self, tv, opened):
+        """Stand in for the viewer's player: what it was opened with, and how it's asked to show."""
+        def make(_tv, screen, stream, mode):
+            s = mock.Mock(screen=screen, stream=stream, mode=mode, loaded=True)
+            s.poll.return_value = None
+            s.show.side_effect = lambda m: setattr(s, "mode", m)
+            opened.append(s)
+            return s
+        for p in (mock.patch("live.tvfull.Session", side_effect=make), mock.patch("shutil.which", return_value="/usr/bin/mpv"),
+                  mock.patch.object(tv, "_focus_viewer"),
+                  mock.patch.object(tv, "stream", return_value=dict(url="x", title="Movie", headers={}, start=5))):
+            p.start()
+            self.addCleanup(p.stop)
+        self.addCleanup(lambda: setattr(tv, "full_session", None))
+
+    def closed(self, tv):
+        tv.full_session.poll.return_value = 0
+        tv.full_session = tv.full_proc = None
+
+    def test_the_viewer_opens_as_it_was_last_used(self):
+        tv, opened = self.tv, []
+        self.viewer(tv, opened)
+        tv.tune_to("big", 2)
+        self.assertIn("in a window", tv.command("open --screen big"))        # nothing remembered: a window
+        self.assertEqual(opened[-1].mode, "window")
+        self.assertIn("full screen", tv.command("fullscreen on"))            # the same player goes full screen
+        opened[-1].show.assert_called_with("full")
+        self.assertEqual(len(opened), 1)
+        self.closed(tv)
+        self.assertEqual(S.livetv.TVL.state()["viewer"], "full")                       # kept on disk: this computer's choice
+        tv.command("open --screen big")
+        self.assertEqual(opened[-1].mode, "full")
+        self.closed(tv)
+        tv.command("open window --screen big")                                # one click for the other way
+        self.assertEqual((opened[-1].mode, tv.viewer), ("window", "window"))
+        again = tv.command("open full --screen big")                          # open already: only its shape changes
+        self.assertEqual((len(opened), opened[-1].mode, again), (3, "full", "full screen: Movie"))
+        opened[-1].retune.assert_not_called()
+
+    def test_the_setting_wins_over_the_last_choice(self):
+        tv, opened = self.tv, []
+        self.viewer(tv, opened)
+        tv.tune_to("big", 2)
+        tv.viewer = "window"
+        with mock.patch.object(tv, "conf", return_value=dict(tv.conf(), viewer="full")):
+            tv.command("open --screen big")
+        self.assertEqual((opened[-1].mode, tv.viewer), ("full", "window"))
+
+    def test_the_remotes_enter_opens_the_viewer_then_switches_it(self):
+        tv, opened = self.tv, []
+        self.viewer(tv, opened)
+        tv.tune_to("big", 2)
+        tv.command("remote open --screen big")
+        self.assertEqual(opened[-1].mode, "window")
+        tv.command("remote open --screen big")
+        self.assertEqual((len(opened), opened[-1].mode), (1, "full"))
+        self.closed(tv)
+        self.assertIn("isn't open", tv.command("fullscreen"))
+        self.assertIn("bromigos-live tv open", tv.command("open sideways"))
+
+    def test_a_tv_in_the_viewer_is_neither_heard_nor_decoded_twice(self):
+        tv, opened = self.tv, []
+        self.viewer(tv, opened)
+        tv.tune_to("big", 2)
+        tv.set_sound("big", on=True)
+        d = tv.decks["big"]
+        d.player.pause = mock.Mock()
+        tv.drawn_at = time.monotonic()
+        tv.tick()
+        self.assertTrue(d.allowed)
+        self.assertTrue(tv._effective_sound("big")[0])
+        tv.command("open window --screen big")
+        d.player.pause.reset_mock()
+        tv.drawn_at = time.monotonic()                                                # the den is still in view, and drawing
+        tv.tick()
+        self.assertFalse(d.allowed)
+        d.player.pause.assert_called_with(True)
+        self.assertFalse(tv._effective_sound("big")[0])
+        self.assertEqual(tv.describe()["viewer"], {"open": True, "screen": "big", "mode": "window"})
+        self.closed(tv)
+        tv.drawn_at = time.monotonic()
+        tv.tick()
+        self.assertTrue(d.allowed)
+        self.assertTrue(tv._effective_sound("big")[0])
+
     def test_back_to_den_and_back_to_channel_from_a_command(self):
         tv = self.tv
         self.assertEqual(tv.command("close --screen big"), "Already in the den")
