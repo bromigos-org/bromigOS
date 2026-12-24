@@ -221,6 +221,23 @@ class ReadTools(Base):
         self.assertEqual(got["jobs_wrote"], {"claude": 4, "gateway": 9, "local": 20})
         self.assertEqual(got["gateway"]["state"], "unavailable")
 
+    def test_evaluation_gives_the_stores_numbers_as_they_are(self):
+        failed, got = self.call("evaluation", {})
+        self.assertFalse(failed, got)
+        self.assertEqual([q for _m, p, q in self.asked() if p == "/v1/evaluation"], [{"companies": "example-co"}])
+        self.assertEqual((got["generated_at"], got["by_company"], got["plans"][0]["id"]), ("2026-12-16T12:00:00Z", F.EVALUATION["by_company"], "plan-1"))
+        self.assertEqual(T.summary("evaluation", False, got), "evaluation: example-co: of 48 h of places in 24 hours, ghosts at work 12.5 h, "
+                         "waiting for a machine 9 h, empty with work ready 14 h; the numbers are in structuredContent.")
+        blind = {"by_company": [{"company": "a", "state": "unavailable", "reason": "No work yet."}, {"company": "b", "state": "ok", "places": {"day": {"now": None}}}]}
+        self.assertEqual(T.summary("evaluation", False, blind), "evaluation: a: No work yet.; b: where the places' hours went is not known; the numbers are in structuredContent.")
+
+    def test_evaluation_on_a_store_from_before_it(self):
+        with unittest.mock.patch.object(F, "EVALUATION", None):
+            failed, got = self.call("evaluation", {"companies": ["example-co"]})
+        self.assertFalse(failed, got)
+        self.assertEqual(got["by_company"], [])
+        self.assertIn("can't evaluate the system yet", got["say"])
+
     def test_rounds_reads_what_vector_did(self):
         failed, got = self.call("rounds", {"company": "example-co"})
         self.assertFalse(failed, got)
