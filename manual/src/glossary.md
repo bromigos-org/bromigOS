@@ -49,7 +49,7 @@ Tidewell and Wick · Mire, the den in Tidewell's and Mire's colours.
 ## Command Center
 
 The view of every company you belong to at once: what needs you, what's going on, what's
-coming up and what finished since you last looked. The shift window opens on it. See
+coming up and what finished since you last looked. BRODEC opens on it. See
 [The Command Center](command-center.md).
 
 ## Creation tools
@@ -226,7 +226,7 @@ yours.
 ## The shift
 
 Your company's [ghosts](#ghost) on duty, and their work. VECTOR runs the shift. The bar's
-SHIFT item, the shift window, the lab console's Shift tab and BRODEC show it. See
+SHIFT item, Peek, BRODEC and the lab console's Shift tab show it. See
 [The shift](shift.md).
 
 ## Snapshot

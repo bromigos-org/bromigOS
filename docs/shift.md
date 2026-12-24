@@ -16,13 +16,12 @@ cover using it.
 | The SHIFT tab of `bromigos lab` | `homelab/lib/bromigos_homelab/shifttab.py` | The Command Center's band (every company, a line a section, with the week's calendar strip), sessions grouped by who moves next, the selected session's plan, capabilities, events and raw stream, and the company's account windows |
 | The bar's SHIFT item | `desktop/waybar/config.jsonc` (`custom/shift`), `bromigos shift bar` | Needs you (across every company, with a Command Center), working and unread counts, at EMBER level |
 | Peek | `desktop/lib/bromigos_shiftpeek.py` (`bromigos shift peek`) | The session that matters most, with its top finding, and the next few |
-| The shift window | `desktop/lib/bromigos_shiftwin.py` (`bromigos shift open`), its landing pages in `desktop/lib/bromigos_shiftcc.py` | Opens on the Command Center (every company): Needs you, Going on now, Coming up, Done since you last looked and the direction bar; the Calendar and the Crew; one company's sessions, one in depth |
+| BRODEC desktop | the brodec repository (`brodec-desktop --open --route`), opened by `bromigos shift open` | The shift's own screens: Home (the Command Center, every company), Library › Calendar, the crew (Board, By ghost) and one company's sessions, one in depth |
 | The Shift panel | `widgets/plugins/shift.py` | Faces by who moves next, and the account windows; one line at its smallest |
 | The Flow panel | `widgets/plugins/flow.py` | Every company's line, Queued to Live, with the checks running now and the runner sets (below, "Flow") |
 | The Swarm deck | `live/live/swarm_deck.py` | OPEN SESSION on a selected ship whose Herdr pane the store knows |
 | The Lab deck | `homelab/live/lab_deck.py` | A task on the Tasks card opens its session |
 | Settings › Lab › Shift | `desktop/settings/pages/shift.py` | The store's address, the company, the bar item |
-| Notices | `desktop/lib/bromigos_shiftnotices.py` (`bromigos shift notices`, `bromigos-shift-notices.service`) | The store's notices as desktop banners, one per session or request; presence from logind |
 | Settings › Notifications › Ghosts | `desktop/settings/pages/shift.py` (`bromigos shift notify`) | Quiet hours, finished work, the digest, requests in quiet hours |
 
 ![Every surface reads the shift through one module](diagrams/shift-surfaces.svg)
@@ -48,7 +47,6 @@ The session store answers a read-only HTTP API. Each answer is JSON with `"schem
 | `GET /v1/t/{company}/requests?state=open` | A ghost's open requests (`Q-n`), and `GET …/requests/{Q-n}` one in full |
 | `POST /v1/t/{company}/requests/{id}/answer` | Your answer (scope `ghosts:answer`) |
 | `PUT /v1/t/{company}/sessions/{id}/seen` | Your read place in a session, on every device |
-| `GET /v1/me/notices?after=N&wait=25` | What the store would tell you, for the desktop's notices |
 | `POST /v1/me/presence`, `GET`/`PUT /v1/me/notify` | That you're at the desktop; your notification settings |
 | `GET`/`PUT /v1/t/{company}/sessions/{id}/mailbox` | A session registered on this computer: whether notes reach it (scope `ghosts:send`) |
 | `POST /v1/t/{company}/sessions/{id}/messages` | A note from you to a session (`ghosts:send`) |
@@ -151,7 +149,6 @@ Attaching opens that place:
 - `herdr:pane/N` zooms that pane and attaches your Herdr session in the terminal. The
   dashboard steps aside and comes back when you detach.
 - `brodec:job/…` starts BRODEC desktop when it's installed and names the job to pick.
-  BRODEC desktop doesn't take an address yet.
 
 ## On the Lab board
 
@@ -315,7 +312,7 @@ item carries its company's chip: the name on a tint of its colour.
 only hide the others; nothing asks for a company before showing anything. `ghosts.toml`'s
 `company` sets the default for the one-company shift, never for the Command Center.
 
-![The shift window's Command Center: Needs you with an inline answer, a drafted job's preview and a failed job; Going on now; Coming up with the week; Done since you last looked with feedback; the direction bar](images/shift-command-center.webp)
+![The Command Center on BRODEC's Home: VECTOR's brief, Needs you, Happening now and Coming next](images/shift-command-center.webp)
 
 ## The Command Center on the Lab board
 
@@ -529,7 +526,7 @@ Center's work, and says the checks or the week aren't there.
 own sign-in (`/v1/command`, `/v1/stats`, `/v1/checks`, through `flowline.read`), every minute
 while it's on screen: a row per company, each station's count and the face of the ghost there
 last, a ring on Checks for the jobs done, and the runner sets at its foot. It's still (EMBER on
-the desktop). A station opens its first piece of work in the shift window.
+the desktop). A station opens its first piece of work in BRODEC.
 
 ## The SHIFT tab
 
@@ -592,7 +589,7 @@ The desktop's shift surfaces wear the Ghost UI, DRIFTGLASS's rounded look
 ([DRIFTGLASS.md](DRIFTGLASS.md#shape-and-type)): round ghost faces whose ring and motion show
 their state, rounded cards, pills and Geist text, with mono kept for ids and times.
 
-![The shift on the desktop: the bar's island, Peek open under it with a ghost's question as a decision card, and a ghost's notice with its face](images/shift-desk.webp)
+![The shift on the desktop: the bar's island, and Peek open under it with a ghost's question as a decision card](images/shift-desk.webp)
 
 ### The bar's island
 
@@ -611,7 +608,7 @@ the first thing that needs you and when the store was read. That sentence is als
 item's name for a screen reader: `cffi/shift-name`, a waybar module that draws nothing,
 copies the hint's first line into the item's accessible name
 ([`desktop/waybar/hover/bromigos-hover.c`](../desktop/waybar/hover/bromigos-hover.c),
-`"accessible-name": "tooltip"`). A click opens Peek, a right-click the shift window, a
+`"accessible-name": "tooltip"`). A click opens Peek, a right-click BRODEC on its Command Center, a
 middle-click Settings › Lab › Shift.
 
 ### Peek
@@ -621,194 +618,97 @@ dropdown under the island:
 
 - **The decision card.** A ghost's open question comes first, as an amber card: the question
   as the title, why in a line (its cost, its reason or when it expires) and **Open**, which
-  opens its answer sheet, or **Later**. With no open question, the card is the session that
+  opens it in BRODEC, where it's answered, or **Later**. With no open question, the card is the session that
   needs you, has news or is at work, with its top finding, **Open**, **Attach** (its own place)
   and **Later**.
 - **Face rows**, grouped **Needs you**, **Working** and **Unread**, three to a group. A row is
   the ghost's face, the title and the time. Its hint says who, what it's doing and whether
-  it's unread. A click opens it in the shift window.
-- **Open the shift** at the foot, and the gear for Settings › Lab › Shift.
+  it's unread. A click opens it in BRODEC.
+- **Open BRODEC** at the foot (its Home), and the gear for Settings › Lab › Shift.
 - **Every company.** With a Command Center, the head says "All companies · 6 need you" with a
   chip a company and its count, and the card is the most urgent thing in any company (with
   **Open**, **Command Center** and **Later**) when it isn't the shown company's own.
 
 ### One route for every entry point
 
-A session's address is `/c/{company}/s/{session}`, with `/event/{seq}` for one event.
-Every desktop entry point opens it the same way: `bromigos shift open ROUTE`.
+The shift's own screens are BRODEC desktop's (`ai.brodec.Desktop`, the brodec repository's
+`engine/crates/brodec-desktop`): Home (the Command Center), Work › Shift (one company's sessions,
+one in full), Work › Board By ghost (the crew), and Library › Calendar. bromigOS has no shift
+window of its own. A session's address is `/c/{company}/s/{session}`, with `/event/{seq}` for one
+event and `/request/{Q-n}` for one of its questions. Every desktop entry point opens BRODEC at it
+the same way, through `bromigos_shiftdesk.open_route()`:
 
 | Entry point | What it calls |
 |---|---|
-| The bar item | `bromigos shift peek`, then a row's route |
-| Peek | `bromigos shift open /c/…/s/…` |
-| The Shift panel | `bromigos shift open /c/…/s/…` |
+| The bar item | `bromigos shift peek`; right-click: `bromigos shift open` (BRODEC's Home) |
+| Peek | `open_route("/c/…/s/…")`, or `command` |
+| The Shift panel, the Flow panel | `open_route("/c/…/s/…")` |
 | The Swarm deck | `bromigos shift open /c/…/s/…` for a ship whose pane the store knows |
 | The Lab deck | `bromigos shift open --ref org/repo#n` for a task |
-| Any app, BRODEC's direct-link panel too | `xdg-open bromigos-shift:/c/…/s/…` |
+| Any app | `xdg-open bromigos-shift:/c/…/s/…` (`ai.brodec.Desktop.desktop` registers the scheme) |
 
-`org.bromigos.Shift.desktop` registers the `bromigos-shift:` scheme. The window is one
-GApplication (`org.bromigos.Shift`), so a second call moves the open window to the new
-route. With no route it opens on the Command Center (a store without one: the last shift you
-opened); `bromigos shift open command`, `calendar` (`calendar/day`, `calendar/month`) and
-`crew` open those pages. A route can name a session by
-its short id (`GS-226`) or a native id. The window resolves it through the store.
+`open_route()` runs `brodec-desktop --open --route ROUTE` (or `--open --ref REF`). With no route
+it's `command`: BRODEC's Home. BRODEC takes the same routes `bromigos shift open` always took:
+`command`, `calendar` (`calendar/day`, `calendar/month`), `crew`, a session by its id, its short
+id (`GS-226`) or a native id, which BRODEC resolves through the store
+(`GET /v1/t/{company}/resolve?ref=…`), and `COMPANY/GS-n`. BRODEC is one GApplication, so a
+second call moves its open window to the new route. A BRODEC from before routes (no `--route` in
+its `--help-all`, asked once) opens on its Home. Without BRODEC installed, a notice says to
+install `brodec-desktop`, and `bromigos shift open` exits 3 saying the same.
 
-### The shift window
+### What BRODEC shows
 
-The window opens on its landing pages
-([`desktop/lib/bromigos_shiftcc.py`](../desktop/lib/bromigos_shiftcc.py)), which the rail's
-first three icons switch between:
+What bromigOS's old shift window showed lives in BRODEC (the brodec repository's `desktop/README.md` covers
+each screen):
 
-- **Command Center.** The company pills at the top right (All companies first). On the left,
-  **Needs you**, most urgent first: a ghost's question answered in place (its options as pills,
-  the recommended one picked, then **Answer**, signed by the store; a reserved one has **Answer
-  in its card**, where its short id is typed), a job VECTOR drafted with its preview (when, in
-  its company's time and the next run in yours; what it reads; what it may write; the model
-  tier; its role; the pull request) and the request's own options, a failed job, stuck work and
-  proposals with **Open**. On the right, **Going on now** (a face, the company, the title, its
-  phrase and how long), **Coming up** (today's runs and deadlines, and the 7 days from today,
-  each with its own date and a bar of its jobs, today in the accent, read from the week's
-  calendar on this computer's clock; it opens the Calendar) and **Done since you last looked**: each with 👍, 👎 and 💬 for a few
-  words (owners only), which never change anything by themselves; opening one moves the read
-  place on every device. The **direction bar** runs along the foot: a pill for the company it
-  goes to (it asks when you own more than one), and what you type goes to VECTOR through that
-  company's lead, the same as your BRODEC chat.
-- **Calendar.** A week from today (the default), a day or a month, with back, Today and on.
-  An event is a card edged in its company's colour: its time, runs folded for an hourly job
-  (×24), its title, and its state as an icon (planned, running, filed, failed or missed, paused,
-  a deadline); past runs are dimmed, failed ones red, deadlines amber. Its hint says the
-  company, what it reads and may write, the model tier and the ghost that wears it. A month
-  cell has the day, its runs, a warning for a failure and the first three jobs. A ticket's
-  due date from the company's tracker reads "EX-12 due: …" ("Yours: …" for your own), and a
-  click on it, in the day, week or month, opens the ticket in the tracker (Plane or Linear) in
-  your browser. In the day and week, any other event, and a day's folded due dates ("23 tickets
-  due"), opens its session; in the month, the rest are not links.
-- **Crew.** Each company's ghosts as cards: the face, the callsign, the roles, "at work" when
-  it is, the share of its work that lands (merged pull requests, or job runs that filed) with
-  its basis in the hint, this week's work, the jobs it owns and its cost tier.
+- **The Command Center** is BRODEC's Home: VECTOR's brief and the box to tell him what to do,
+  Needs you (a ghost's question answered in place, a reserved one only after its short id is
+  typed, a drafted job with its preview, failed jobs, stuck work, proposals), Happening now,
+  Coming next, Coming up with the week, and Done with 👍, 👎 and a comment. Company pills narrow
+  it; they never gate it.
+- **The calendar** is Library › Calendar: day, week or month with Back, Today and On; each item
+  edged in its company's colour, its state as a shape, hourly runs folded (×24), tickets'
+  due dates and cycles by their titles (a click opens the ticket in the tracker).
+- **The crew** is Work › Board, By ghost: each ghost's roles, what it's on, its week, how often
+  its work lands, the jobs it owns and its cost tier.
+- **A session** is its page in Work › Shift: its head (face, name, state, Stop, Pause, Watch it
+  live, Take the wheel), its question as a decision card, the note box (with Steer), its
+  receipt, what changed, its timeline folded under "Worked …", its plan, its mailbox (a session
+  registered on this computer: off, preview or on), its proof shelf (Preview, Seal, Revoke, the
+  edition's BRODEC link behind Copy) and its raw event stream.
 
-Opening anything from them (a card, a row, an event) goes to the sessions page at that route.
+![BRODEC at one session: its ghost, what it's doing, Stop, Pause, Watch it live and Take the wheel, the note box, its receipt and its work](images/shift-window.webp)
 
-![The calendar's week: every company's jobs by day, each edged in its company's colour](images/shift-calendar.webp)
+![BRODEC's calendar, the week: every company's runs, deadlines and tickets, each edged in its company's colour](images/shift-calendar.webp)
 
-![The crew: every company's ghosts as cards, with face, roles, work this week and cost tier](images/shift-crew.webp)
+![BRODEC's crew: every company's ghosts, by company, with what each is on](images/shift-crew.webp)
 
-The same three views as a short loop, made from the pictures above by `tools/media/clip.py`:
+The same views as a short loop, made from the pictures above by `tools/media/clip.py`:
 
-![A short loop: the Command Center, the calendar's week, the crew, then one session](images/command-center-tour.webp)
-
-**The sessions page** (the rail's fourth icon) has four parts, left to right, in the Ghost UI:
-
-![The shift window: the rail, the Shift column with face rows, REDLINE's session with its blocking finding, plan and folded work, and the proof pane](images/shift-window.webp)
-
-- **The rail.** Icons for the Command Center, the Calendar, the Crew and the sessions, then
-  VECTOR, the tour and reading the store again, with Settings › Lab › Shift at the foot.
-- **The Shift column.** The company as pills, then the lanes as face rows: **Needs you**,
-  with the ghosts' open questions first, **Working**, **Waiting** and **Done** (folded). A row
-  is a face, the ghost's callsign, a plain title, one changing line and the time; ids are
-  left out. Ctrl+F finds a session by its words or id. The account windows are one line at
-  the foot, above VECTOR's composer: what you type there goes to VECTOR with `bromigos
-  vector ask`, and he answers in his console.
-- **The session.** Its ghost's face, title and name ("Builder · Max", from the cast; a session
-  whose record names no ghost wears the ghost its kind implies, and a person's own says so),
-  company and where it came from,
-  then three actions:
-  - **Watch** follows its events in a terminal (`bromigos ghosts watch`). Watching never
-    takes control.
-  - **Take the wheel** opens the session's own place, such as its Herdr pane, BRODEC or
-    GitHub.
-  - **Stop** opens the place the store gives for stopping. Where Stop is offered, the
-    window says that it ends the run now and sends the work to checks and review.
-    Restart the ticket manually.
-
-  Below them come a ghost's open question as a decision card, the top finding (red when the
-  last attempt failed or a review blocks), the result card of finished work (Done, what was
-  delivered, its checks), the plan, and the work folded to one line a step under "Worked
-  45m": a verb, what it touched and when, with a failed step in red. Ctrl+O shows the raw
-  event stream instead. Its ids, attempts and engines, its links and what the store can show
-  of it are under **Details**. The composer at the foot leaves the session a note
-  (**Queue**). **Steer** and **Stop** open the place that owns them, as the store says.
-- **The proof pane.** What the session's shell can show: terminal, diff, screen and
-  transcript, each in the store's own words, with **Open** where it lives. Under it is
-  **Proof so far**: the checks as pills, from the system's own records (checked, not checked,
-  or a review that blocks; a ghost's own summary is shown as claimed), and the proof shelf.
-
-A ghost's face opens its profile: its face, name, job and handle, state and its work on this shift. Esc
-closes it.
-
-### Answering on the desktop
-
-Selecting a question in the window, or opening `/c/{company}/s/{session}/request/Q-n`, shows
-it as an amber decision card: who asks, the question as the title, why, what it costs and
-whom it reaches, its options, a note, **Answer** and **Not now**. Its short id, request id,
-scope and expiry are under **Details**, and the session it's about is one click away in the
-proof pane. The card says what the store said: "Answered Q-41: From support.", "Someone
-answered first. Answered on the phone at 08:14: …", or, for a revised question, reads it
-again and shows it as it stands. A request you aren't eligible for shows no controls. A
-reserved one asks you to type its short id before **Answer** works.
-
-### Mailboxes and the proof shelf on the desktop
-
-A session registered on this computer shows a **Mailbox** card with three linked choices, Off,
-Preview and On, and what reaches it ("On preview: you see each note first. From ghost,
-vector. 1 waiting."). A change is sent at once and read back. A session whose pane moved on
-says to register again. Under **Proof so far**, each edition of the proof shelf shows its
-state, items and audience, with **Preview**, **Seal** (only on a draft) and **Revoke**, and
-under it what the store said. A session with stored files and no edition says how to cut one.
+![A short loop in BRODEC: the Command Center, the calendar's week, the crew, then one session](images/command-center-tour.webp)
 
 ### Notices
 
-`bromigos shift notices` follows `GET /v1/me/notices` (long-poll, 25 seconds) as the user
-service `bromigos-shift-notices.service`. The bar item starts it once a store is set up and
-no follower has written its heartbeat (`$XDG_RUNTIME_DIR/bromigos-shift-notices.alive`) in two
-minutes. It keeps its cursor and each banner's id in `$XDG_STATE_HOME/bromigos/shift-notices.json`.
+bromigOS sends no notices for the shift. BRODEC is the one app for it, so telling you is
+BRODEC's too: on your phone, and on the desktop with its own notifications. The bar's pill
+still counts what needs you, and Peek shows it.
 
-| Notice | On the desktop |
+Until 24 December 2026 bromigOS had a sender of its own, the user service
+`bromigos-shift-notices`: one banner per session or request, urgent, staying until you closed
+it. With several ghosts asking at once it filled the screen, beside BRODEC. It's gone, and an
+update leaves nothing of it running:
+
+| Piece | What it does |
 |---|---|
-| `action: show` or `update`, `deliver: banner` | One banner per `collapse_key`: notify-send with that key's replace id, so an update replaces it in place. A click opens `open` in the shift window |
-| `action: retract` | The banner is withdrawn (`org.freedesktop.Notifications.CloseNotification`) |
-| `deliver: card` | No banner: you're on another surface. The bar reads again |
-| `deliver: held` | Kept until `hold_until`, then shown, unless a retract came first |
-| any, while the screen is locked | The banner says only `lock_text`, "A shift needs you". The because line replaces it after unlock |
+| `bromigos-shift-notices.hook` | A pacman hook. After `bromigos-desktop` is installed or updated, it stops the service for each signed-in user |
+| `migrations/20261224170000-shift-notices-gone.sh` | `bromigos update` runs it once per user. It stops the service, closes the banners it left on the screen and removes its state file |
+| `bromigos shift notices` | Says that nothing is sent, and ends well, so an old service that starts it again stays stopped |
+| dunstrc's `[bromigos_shift]` rules | Anything named "Shift" goes to the history and never on the screen |
 
-A banner shows the ghost's face as a round icon (a public ghost's, from
-`/usr/share/bromigos/ghosts/faces`), the request's question as its title (read from the
-store) and the because line under it. Above them is "Shift · company · ghost": the app name,
-which dunst's `[bromigos_shift]` rules match. A question that needs you is an amber card, not
-the critical red. A locked screen shows none of it: no face, no question, only "A shift needs
-you".
-
-A left click on a banner opens it. dunst's `mouse_left_click` is `do_action, close_current`:
-it runs the banner's default action, then closes it, and a notice with no action just
-closes. It used to be `close_current`, so a click closed the banner without opening anything
-(the middle click opened it). dunst takes the mouse keys only in `[global]`, not in a rule
-for one app: a rule's `mouse_left_click` is refused ("in the wrong section"). Both were tested
-in the nested desktop, with a real dunst and a real left click through Hyprland's virtual
-pointer. The same fix makes "click to annotate" on a screenshot's notice and "click here to
-stop" on a recording's work as they say.
-
-Request notices are critical, failures and results normal, the digest low. While logind
-says the session is neither idle nor locked (`IdleHint`, `LockedHint`), it posts presence
-(`surface: desktop`) once a minute, which the store keeps for two minutes.
-
-### The tour
-
-The first time the window opens with no route, it offers a tour of five steps
-([`desktop/lib/bromigos_shifttour.py`](../desktop/lib/bromigos_shifttour.py)):
-
-1. Say it.
-2. It's on it.
-3. Peek first.
-4. Find the proof.
-5. Take it back.
-
-It wears the Ghost UI: numbered round steps, a rounded card, pills. Each step shows how it
-goes **Today**, without the shift, beside how it goes **With the shift**. **Try it** opens the
-real surface: VECTOR, Settings, Peek or the window. No step shows a number or a session of
-its own. What you see when you try it is your own shift.
-
-Closing the tour marks it seen in `$XDG_STATE_HOME/bromigos/shift.json`. After that the
-window opens straight on the last shift you opened. The window's tour button opens it again.
+The old sender also told the store "you're at the desktop" once a minute, and the store then
+marked a new notice `card` instead of `banner`. Nothing here says that now, so the store
+marks each one `banner` outside your quiet hours, and no device holds a question back because
+of this computer.
 
 ### The shift doctor
 
@@ -866,15 +766,14 @@ buttons and toggles, Geist in sentence case.
 
 ### The Shift panel and the windows' corners
 
-The Shift panel (`widgets/plugins/shift.py`) draws the window's face rows in a rounded card in
+The Shift panel (`widgets/plugins/shift.py`) draws the shift's face rows in a rounded card in
 the theme's Ghost UI colours: each ghost's round face with its state's ring and dot, its
 callsign and title, one line of state and the time. At its compact size it's one line: the
 faces of who moves next, then the sentence. Its hints name the ghost and the work, not ids.
 
-Hyprland gives the shift window, Settings and BRODEC (`org.bromigos.Shift`,
-`org.bromigos.Settings`, `ai.brodec.Desktop`) 14 px corners with one window rule in
-`desktop/hypr/hyprland.lua`. Every other window keeps `rounding = 0`. The rule was checked in
-the nested desktop: no config errors, 14 for those three classes and 0 for any other.
+Hyprland gives Settings and BRODEC (`org.bromigos.Settings`, `ai.brodec.Desktop`) 14 px
+corners with one window rule in `desktop/hypr/hyprland.lua`. Every other window keeps
+`rounding = 0`.
 
 ## Fixtures and the demo
 
@@ -890,9 +789,9 @@ Only tests and the demo flag read it. `bromigos lab shift --demo FILE` and
 `BROMIGOS_SHIFT_DEMO=FILE` show a fixture file instead of the store. A demo never writes
 the shared snapshot. Without the flag, a surface shows real data or says why it has none.
 
-`bromigos shift render window|peek OUT.png --demo FILE [--route ROUTE]` draws the window or
-Peek from a fixture; `--route` also takes `command`, `calendar`, `calendar/day`,
-`calendar/month` and `crew` (with none, the Command Center). It needs a display, such as a headless weston of its own.
+`bromigos shift render peek OUT.png --demo FILE` draws Peek from a fixture. It needs a display,
+such as a headless weston of its own. BRODEC's screens render with BRODEC's own
+`desktop/tools/render.sh` (`--scenario route`, `calendar`, `dive-extras`, `home`, `shift`).
 
 ## Tests
 
@@ -917,10 +816,10 @@ cd homelab && BROMIGOS_NO_SKIPS=1 PYTHONPATH=lib:../lib:tests python -m pytest -
 
 ```sh
 cd desktop && PYTHONPATH=lib python -m unittest discover -s tests -p 'test_shift_desktop.py'
-cd desktop && PYTHONPATH=lib python -m unittest discover -s tests -p 'test_shift_notices.py'
+cd desktop && PYTHONPATH=lib python -m unittest discover -s tests -p 'test_shift_notices.py'   # the old sender stays off; `bromigos shift notify`
 cd widgets && python -m unittest discover -s tests -p 'test_plugin_shift.py'
 cd widgets && python -m unittest discover -s tests -p 'test_plugin_flow.py'
 ```
 
-The desktop tests draw the window and Peek on a private headless weston when GTK 4 and
-weston are installed. They skip otherwise.
+The desktop tests draw Peek on a private headless weston when GTK 4 and weston are installed.
+They skip otherwise.

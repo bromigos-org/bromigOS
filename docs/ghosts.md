@@ -143,7 +143,7 @@ control and invisible characters, and cuts it to length before printing (`clean(
 `bromigos ghosts` with no command opens on the *Command Center*: one answer across every
 company the account is a member of, never one company at a time. `--company` narrows it
 (a comma list is fine); `ghosts.toml`'s `company` does not apply here, so a default company
-never hides another company's request. The desktop's shift window, the lab console's SHIFT
+never hides another company's request. BRODEC on the desktop, the lab console's SHIFT
 tab and the Lab board show the same sections from the same routes ([shift.md](shift.md)).
 
 | Section | From | What a line says |
@@ -795,7 +795,7 @@ A ghost with no portrait yet shows its job's icon or initials ("B", "CD") beside
 
 **Old posts.** Text written before the cast still names the old roster: "@FANDROID I narrowed
 agents#1286 to…", "@Governor Voss approved agents#1136". Every surface (the CLI, mail notes,
-the shift window and its notices, the lab console, the Lab board and its station) shows the
+BRODEC, the lab console, the Lab board and its station) shows the
 new ghost there instead, at the moment it prints it: "@Builder · Max I narrowed…". The words
 read as a name are a mention (`@` and an old callsign, at the start of a word) and an old
 callsign just before " on the shift", " picked this up", " asks ", " takes it", or between
