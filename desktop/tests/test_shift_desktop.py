@@ -240,7 +240,7 @@ class CommandTest(unittest.TestCase):
 
     def test_the_window_is_brodecs_now(self):
         """`render window` points at BRODEC's own render tool; nothing draws a second app."""
-        r = self.run_bin("render", "window", os.path.join(tempfile.mkdtemp(), "x.png"), "--demo", FIXTURE)
+        r = self.run_bin("render", "window", os.path.join(self.enterContext(tempfile.TemporaryDirectory()), "x.png"), "--demo", FIXTURE)
         self.assertEqual(r.returncode, 2)
         self.assertIn("BRODEC", r.stderr)
 
