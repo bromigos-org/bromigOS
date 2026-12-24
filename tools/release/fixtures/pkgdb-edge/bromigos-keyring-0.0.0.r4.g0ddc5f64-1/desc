@@ -1,0 +1,44 @@
+%FILENAME%
+bromigos-keyring-0.0.0.r4.g0ddc5f64-1-any.pkg.tar.zst
+
+%NAME%
+bromigos-keyring
+
+%BASE%
+bromigos-keyring
+
+%VERSION%
+0.0.0.r4.g0ddc5f64-1
+
+%DESC%
+bromigOS package-signing key for pacman
+
+%CSIZE%
+11238
+
+%ISIZE%
+12716
+
+%URL%
+https://github.com/bromigos-org/bromigOS
+
+%LICENSE%
+MIT OR Apache-2.0
+
+%ARCH%
+any
+
+%BUILDDATE%
+1796879082
+
+%PACKAGER%
+bromigOS CI <packages@bromigos.org>
+
+%DEPENDS%
+pacman
+bromigos-mirrorlist
+
+%MAKEDEPENDS%
+git
+gnupg
+
