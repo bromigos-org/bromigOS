@@ -1166,6 +1166,10 @@ mark, such as `▣ Builder · Max`, and you still call it by its job: `@builder`
 - `ghost evaluate`, or `/evaluate` in a session, draws a company's work and machines as
   charts, with a reading in plain words. With a session store too old for it, it says so
   (ghost 0.1.27).
+- A spent ChatGPT plan is remembered: a new session starts on the next model at once, and the
+  plan is asked again at its reset, after six hours at the latest (ghost 0.1.28).
+- `ghost dossiers`, `ghost evaluate`, `ghost history` and `ghost continue` use the company the
+  folder belongs to, unless you give `--company` (ghost 0.1.28).
 
 ghost has its own colours for dark and light terminals. To use another theme, pick one in
 the session, and ghost keeps your choice. To turn colour off in ghost's own messages, set
