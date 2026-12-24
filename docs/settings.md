@@ -437,8 +437,8 @@ page.
 
 ### Den TV
 
-Settings holds only the den TV's playback controls: `tv.enabled`, `tv.max_playing` and
-`tv.cover_opacity`, plus `tv.hover_hint` for the floating controls. They use `bromigos scene` and the live overrides file. Cover opacity
+Settings holds only the den TV's playback controls: `tv.enabled`, `tv.max_playing`,
+`tv.cover_opacity` and `tv.viewer` (how the TV viewer opens), plus `tv.hover_hint` for the floating controls. They use `bromigos scene` and the live overrides file. Cover opacity
 is the window-opacity threshold that pauses a covered silent screen; it does not fade
 the video. **Open Den TV…** launches `bromigos-tv-guide`.
 

@@ -452,7 +452,10 @@ class Guide:
             self.screen_rows[screen] = ctx.row(playback, title, "", key="screen-" + screen,
                 hint="Choose an item to play now, from the start or where you left off",
                 buttons=[("Play…", lambda s=screen: self.play_dialog(s), "Shows, seasons, episodes, movies and YouTube"),
-                         ("Full screen", lambda s=screen: ctx.run(LIVE + ["open", "--screen", s]), "Open this TV in its own full-screen player"),
+                         ("Window", lambda s=screen: ctx.run(LIVE + ["open", "window", "--screen", s]),
+                          "Watch this TV in a window, with sound", "view-restore-symbolic"),
+                         ("Full screen", lambda s=screen: ctx.run(LIVE + ["open", "full", "--screen", s]),
+                          "Watch this TV full screen, with sound", "view-fullscreen-symbolic"),
                          ("Sound", lambda s=screen: ctx.run(LIVE + ["sound", "toggle", "--screen", s]), "Move sound here or mute it")])
         ctx.json(["bromigos", "scene", "get", "tv.hover_hint", "--json"],
                  lambda doc, err: ctx.switch_row(playback, "Floating controls on hover", key="hover-hint",

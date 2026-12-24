@@ -34,7 +34,7 @@ K.exec("SUPER + X", live .. " scan-pin")
 K.exec("SUPER + Z", live .. " scan-hold on")
 K.exec("SUPER + Z", live .. " scan-hold off", { release = true })
 -- The den TV (live/README.md, "The den TV"): on the screen under the pointer (else the one
--- with the sound): full screen with sound, the next and previous channel, its sound on or
+-- with the sound): the TV viewer with sound, the next and previous channel, its sound on or
 -- off; and the standalone Den TV app.
 K.exec("SUPER + ALT + P", live .. " tv open")
 K.exec("SUPER + ALT + period", live .. " tv next")

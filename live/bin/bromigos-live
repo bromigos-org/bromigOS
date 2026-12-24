@@ -315,8 +315,10 @@ bromigos-live tv: the den TV, channels on the den's screens (live/README.md, "Th
 
   bromigos-live tv next|prev              change channel
   bromigos-live tv set N                  go to channel N; channel 1 is the screen's own picture
-  bromigos-live tv open                   full screen with sound in mpv, at the same moment
-  bromigos-live tv close                  back to the den: close the full-screen player
+  bromigos-live tv open [window|full]     watch it with sound in the TV viewer, at the same moment: in a
+                                          window, full screen, or (neither) as you last had it
+  bromigos-live tv fullscreen on|off|toggle   the open viewer: full screen, or back in its window
+  bromigos-live tv close                  back to the den: close the TV viewer
   bromigos-live tv live                   back to the channel after something played on demand
   bromigos-live tv web                    what's on, in Jellyfin's, Plex's or YouTube's web page
   bromigos-live tv guide                  the channel guide: every channel, add, remove, reorder

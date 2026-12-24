@@ -333,6 +333,8 @@ hl.window_rule({ match = { class = "^(org\\.bromigos\\.(Installer|InstallerWelco
 hl.window_rule({ match = { class = "bromigos-bluetooth" }, float = true })
 hl.window_rule({ match = { class = "bromigos-bluetooth" }, size = "960 640" })
 hl.window_rule({ match = { class = "bromigos-bluetooth" }, center = true })
+-- The den's TV viewer tiles like any other window. Floating, it never gets too small to use.
+hl.window_rule({ match = { class = "^org\\.bromigos\\.DenTVViewer$" }, min_size = "480 270" })
 hl.window_rule({ match = { class = "Rofi" }, float = true })
 hl.window_rule({ match = { class = "Rofi" }, move = "25% 40%" })
 hl.window_rule({ match = { class = "Rofi" }, size = "50% 20%" })

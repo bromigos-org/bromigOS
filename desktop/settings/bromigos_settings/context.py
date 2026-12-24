@@ -236,7 +236,7 @@ class Context:
 
     def row(self, group, title, subtitle="", hint=None, buttons=(), icon=None, activate=None, key=None,
             advanced=None, control=None):
-        """An Adw.ActionRow: `buttons` (label, callback, hint) at its end (wrapping when the
+        """An Adw.ActionRow: `buttons` (label, callback, hint[, icon]) at its end (wrapping when the
         window is narrow), or a `control` widget; `activate`: a click on the row itself;
         `key`: the setting the search opens here; `advanced`: see advanced()."""
         r = Adw.ActionRow(title=GLib.markup_escape_text(title), subtitle=GLib.markup_escape_text(subtitle or ""))
@@ -246,7 +246,7 @@ class Context:
         if control is not None:
             control.set_valign(Gtk.Align.CENTER)
             r.add_suffix(control)
-        bs = [self.button(label, cb, h) for label, cb, h in buttons]
+        bs = [self.button(label, cb, h, icon=icon[0] if icon else None) for label, cb, h, *icon in buttons]
         if len(bs) > 2:
             wb = Adw.WrapBox(child_spacing=6, line_spacing=6, justify=Adw.JustifyMode.NONE)
             wb.set_halign(Gtk.Align.END)
