@@ -569,7 +569,7 @@ OUTPUTS = {
                  window_days=_I, companies=_O, live_state=_SN, live_reason=_SN, stuck_middle=_O,
                  held=_rows(company=_S, section=_S, mover=_S, waits_for=_S, count=_I),
                  needs_a_person=_rows(company=_S, kind=_S, count=_I), needs_you_count=_IN, waiting_line=_SN, ci_queue=_O, basis=_S,
-                 builders=_O),
+                 builders=_O, waiting_for_a_plan={**_rows(company=_S, count=_I), "type": ["array", "null"]}),
     "search": _out(["q", "tools", "items", "unreadable"], q=_S,
                    tools=_rows(name=_S, title=_S, summary=_S, writes=_B),
                    items=_rows(kind=_S, company=_S, ref=_S, page_id=_S, title=_SN, state=_SN, use=_O),
@@ -1192,6 +1192,13 @@ class Tools:
             if isinstance(card, dict):
                 key = (card.get("company"), card.get("kind") or "other")
                 needs[key] = needs.get(key, 0) + 1
+        # The owner's messages the lead keeps until a model plan is back: only the lab's own model could read them, and
+        # one reading is not two. None from a store that doesn't count them yet, never a zero.
+        waits = command.get("waits_for_plan")
+        for_a_plan = ([{"company": w["company"], "count": w["count"]} for w in waits
+                       if isinstance(w, dict) and isinstance(w.get("company"), str) and w["company"] in per
+                       and isinstance(w.get("count"), int) and not isinstance(w["count"], bool) and w["count"] >= 0]
+                      if isinstance(waits, list) else None)
         fleet = stats.get("fleet") or {}
         builders = self._flow_builders(slugs)
         return {
@@ -1209,11 +1216,16 @@ class Tools:
             "ci_queue": {"runners": fleet.get("runners"), "slots": fleet.get("slots"), "state": fleet.get("state"),
                          "missing": fleet.get("missing")},
             "builders": builders,
+            "waiting_for_a_plan": for_a_plan,
             "basis": "started: a ghost's first non-review attempt in the day; merged: pr.merged; live: the latest state says "
                      "flow_step live. Days are each company's local days. ghost_merged: merges by a session a ghost wore, "
                      "over the window. held: the Command Center's open cards (now, others, not yet, gone) by who moves them "
                      "next and what they wait for. builders: each company's open builder sessions (card, state, pull request); "
-                     "`unavailable` where its store doesn't keep builders yet, never a zero.",
+                     "`unavailable` where its store doesn't keep builders yet, never a zero. waiting_for_a_plan: each company's "
+                     "messages from the owner its lead keeps until a model plan is back, because only one model could read them "
+                     "and a decision needs two readings of different model families; each is read again by itself at the plan's "
+                     "reset. Each company the store counts has its own count, 0 included; null where the store doesn't count "
+                     "them yet, never a zero.",
         }
 
     def _engine_repos(self):
@@ -2038,8 +2050,10 @@ def summary(name, failed, answer):
             tot = {k: sum(d.get(k) or 0 for d in days) for k in ("started", "merged", "live")}
             bits.append(f"{slug}: started {tot['started']}, merged {tot['merged']}, live {tot['live']}")
         stuck = ", ".join(f"{k} {v}" for k, v in (answer.get("stuck_middle") or {}).items() if v)
+        waiting = sum(w.get("count", 0) for w in answer.get("waiting_for_a_plan") or [])
         return (f"flow over {answer.get('window_days')} days: " + "; ".join(bits)
-                + (f"; stuck: {stuck}" if stuck else "") + f"; held cards: {sum(h.get('count', 0) for h in answer.get('held') or [])}")
+                + (f"; stuck: {stuck}" if stuck else "") + f"; held cards: {sum(h.get('count', 0) for h in answer.get('held') or [])}"
+                + (f"; waiting for a plan: {waiting}" if waiting else ""))
     if name == "route_ask":
         return (f"route_ask: {answer.get('route')}, because {answer.get('reason')}; then "
                 + " → ".join(str(st.get("tool")) for st in answer.get("steps") or []) + "; the calls are in structuredContent.steps.")
