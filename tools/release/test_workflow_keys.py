@@ -247,6 +247,15 @@ class KeysStayOnMain(unittest.TestCase):
                 if ok:      # a commit, so that every checkout of the run is the same one
                     self.assertIn("ref=" + ("v1.2.3" if import_ == "true" else "a" * 40) + "\n", said)
 
+    def test_main_is_fetched_by_its_whole_name(self):
+        """`git fetch origin main` takes a tag called main when there is one, so each check that a commit is on main names the branch in full."""
+        checks = [(name, job, s["run"]) for name, flow in workflows() for job, spec in flow["jobs"].items() for s in spec.get("steps") or []
+                  if "--is-ancestor" in s.get("run", "") and "FETCH_HEAD" in s["run"]]
+        self.assertGreaterEqual(len(checks), 5)
+        for name, job, run in checks:
+            with self.subTest(where=f"{name} {job}"):
+                self.assertEqual(set(re.findall(r"\bfetch\b[^\n;&|#]*?\borigin +(\S+)", run)), {"refs/heads/main"})
+
     def test_a_source_that_is_not_on_main_is_refused(self):
         """Each workflow's own check, run in a repository with such a commit."""
         flows = dict(workflows())
