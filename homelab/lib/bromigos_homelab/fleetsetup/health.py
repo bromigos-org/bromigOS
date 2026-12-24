@@ -10,16 +10,17 @@ from pathlib import Path
 from bromigos_homelab.business import manifest
 
 from . import providers
-from .config import DEFAULT_CONFIG, SetupConfig, SetupError
+from .config import DEFAULT_CONFIG, SetupConfig, SetupError, identity
 from .operations import kubectl, run
 from .release import load
-from .result import Result, Service
+from .relay import probe as relay_probe
+from .result import Relay, Result, Service
 
 CACHE = Path("/var/lib/bromigos/fleet/health")
 
 
 def fingerprint(config: SetupConfig) -> str:
-    data = json.dumps({key: str(value) for key, value in asdict(config).items()}, sort_keys=True).encode()
+    data = json.dumps(identity(config), sort_keys=True).encode()
     return hashlib.sha256(data + (config.runtime_bundle / "release.json").read_bytes() + config.company_manifest.read_bytes()).hexdigest()
 
 
@@ -122,10 +123,16 @@ def status(config: SetupConfig) -> Result:
     if not ready:
         blockers.append("Explicit scheduler activation and a successful company heartbeat on an isolated worker are required.")
     services.append(Service("scheduler", "ready" if ready else "pending"))
-    installed = DEFAULT_CONFIG.parent / "fleets" / (manifest.load(config.company_manifest)["id"] + ".json")
+    company_id = manifest.load(config.company_manifest)["id"]
+    relay = None
+    if config.events_relay:
+        # Optional: the fleet still moves on its heartbeat without it, so it is shown, not a blocker.
+        relay = Relay(config.events_relay, relay_probe(config.events_relay, company_id))
+        services.append(Service("events-relay", relay.state))
+    installed = DEFAULT_CONFIG.parent / "fleets" / (company_id + ".json")
     return Result(ready, "ready" if ready else "degraded", tuple(blockers), tuple(services),
                   fingerprint=plan_fingerprint(config), control_repo=scheduler.repository, can_activate=can_activate,
-                  installed_config=str(installed) if installed.is_file() else "")
+                  installed_config=str(installed) if installed.is_file() else "", relay=relay)
 
 
 def _kubeconfig_stat(config: SetupConfig) -> tuple[int, int, int, int, int]:

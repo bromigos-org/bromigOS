@@ -1363,7 +1363,7 @@ Arguments:
 Set up and inspect your own local coding fleet.
 
 ```text
-bromigos fleet setup [--from STEP] [--restart] | init FILE --company-manifest PATH --runtime-bundle PATH [--kubeconfig PATH --context NAME] [--json] | plan [FILE] [--trust-local-bundle] [--json] | apply [FILE] --expected-plan DIGEST [--trust-local-bundle] [--json] | status [FILE] [--refresh-cluster] [--json] | activate [FILE] --expected-plan DIGEST [--json] | prepare COMPANY --out DIR [--local-endpoint URL] [--json] | cluster {plan,apply} [--expected-plan DIGEST] [--json] | github-app {check,import-runner,publish-agent} COMPANY --key-file PATH --role {runner,agent} [--expected-plan DIGEST] [--json] | bundle COMPANY --settings FILE --out DIR [--json] | releases [--json] | repository plan FILE [--json] | repository publish FILE --expected-plan DIGEST [--json] | repository app-links --org ORG --slug SLUG --role {runner,agent} [--json] | provider {status,login,probe,keys} [FILE] [--json]
+bromigos fleet setup [--from STEP] [--restart] | setup --relay-url URL [--request FILE] [--json] | init FILE --company-manifest PATH --runtime-bundle PATH [--kubeconfig PATH --context NAME] [--relay-url URL] [--json] | plan [FILE] [--trust-local-bundle] [--json] | apply [FILE] --expected-plan DIGEST [--trust-local-bundle] [--json] | status [FILE] [--refresh-cluster] [--json] | activate [FILE] --expected-plan DIGEST [--json] | prepare COMPANY --out DIR [--local-endpoint URL] [--json] | cluster {plan,apply} [--expected-plan DIGEST] [--json] | github-app {check,import-runner,publish-agent} COMPANY --key-file PATH --role {runner,agent} [--expected-plan DIGEST] [--json] | bundle COMPANY --settings FILE --out DIR [--json] | releases [--json] | repository plan FILE [--json] | repository publish FILE --expected-plan DIGEST [--json] | repository app-links --org ORG --slug SLUG --role {runner,agent} [--json] | provider {status,login,probe,keys} [FILE] [--json]
 ```
 
 For example:
@@ -1381,7 +1381,7 @@ From the `bromigos-homelab` package.
 Set up a fleet: the Settings page on a desktop, the same steps in this terminal without one.
 
 ```text
-bromigos fleet setup [--if-pending] [--terminal [--from STEP] [--restart]]
+bromigos fleet setup [--if-pending] [--terminal [--from STEP] [--restart]] | --relay-url URL [--request FILE] [--json]
 ```
 
 From the `bromigos-desktop` package.

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # bromigos:summary=Set up a fleet: the Settings page on a desktop, the same steps in this terminal without one
-# bromigos:args=[--if-pending] [--terminal [--from STEP] [--restart]]
+# bromigos:args=[--if-pending] [--terminal [--from STEP] [--restart]] | --relay-url URL [--request FILE] [--json]
 """First-login handoff to the same Fleet setup page available in Settings.
 
 Without a graphical session, or with --terminal, the same steps run in this terminal

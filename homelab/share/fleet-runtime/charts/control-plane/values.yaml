@@ -6,6 +6,9 @@ storageClass: local-path
 storageSize: 10Gi
 sessionsConfig: {}
 brokerConfig: {}
+# The broker's event bus (ghost-shift docs/events.md): {"relay": "https://<host>", "businesses": {}}.
+# Set from the setup request's events relay; empty means no events.json and no bus.
+eventsConfig: {}
 secretName: fleet-runtime
 accountSecretName: fleet-accounts
 workerNamespace: fleet-workers

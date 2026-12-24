@@ -59,9 +59,35 @@ def prepare(config: SetupConfig) -> Release:
         if shutil.which(command) is None:
             raise SetupError(f"Install {command} before applying the fleet runtime.")
     for chart in release.charts:
-        inspect_rendered(run(["helm", "template", chart.resource.name, str(chart.path), "--namespace", chart.resource.namespace,
-                               "-f", str(chart.values)]), release)
+        rendered = run(["helm", "template", chart.resource.name, str(chart.path), "--namespace", chart.resource.namespace,
+                        "-f", str(chart.values), *relay_values(config, chart)])
+        inspect_rendered(rendered, release)
+        if relay_values(config, chart):
+            inspect_relay(rendered, config.events_relay)
     return release
+
+
+CONTROL_PLANE = "fleet-control-plane"
+
+
+def relay_values(config: SetupConfig, chart) -> list[str]:
+    """The request's events relay, given to the control plane's chart; nothing when no relay is set."""
+    if chart.resource.name != CONTROL_PLANE or not config.events_relay:
+        return []
+    from .relay import events_config
+    return ["--set-json", "eventsConfig=" + json.dumps(events_config(config.events_relay), separators=(",", ":"))]
+
+
+def inspect_relay(text: str, address: str) -> None:
+    """The rendered control plane must hand the broker exactly this relay; an older chart ignores it."""
+    try:
+        documents = [d for d in yaml.safe_load_all(text) if isinstance(d, dict)]
+        config_map = next(d for d in documents if d.get("kind") == "ConfigMap" and d.get("metadata", {}).get("name") == "fleet-service-config")
+        relay = json.loads(config_map["data"]["events.json"]).get("relay")
+    except (yaml.YAMLError, StopIteration, KeyError, TypeError, ValueError, AttributeError):
+        relay = None
+    if relay != address:
+        raise SetupError("The prepared runtime's control plane does not carry the events relay; prepare the runtime again, then plan.")
 
 
 def plan(config: SetupConfig, trust: bool) -> Result:
@@ -132,7 +158,7 @@ def _apply(config: SetupConfig, trust: bool, expected: str) -> Result:
             if chart.resource.name == "fleet-kata" and reuse_kata:
                 continue
             helm(config, ["upgrade", "--install", chart.resource.name, str(chart.path), "--namespace", chart.resource.namespace,
-                  "-f", str(chart.values), "--wait", "--wait-for-jobs", "--atomic", "--timeout", "10m"])
+                  "-f", str(chart.values), *relay_values(config, chart), "--wait", "--wait-for-jobs", "--atomic", "--timeout", "10m"])
             if chart.resource.name == "fleet-kata":
                 runtime_ready(config)
         company_id = manifest.load(config.company_manifest)["id"]

@@ -3,10 +3,9 @@ import hashlib
 import json
 import shutil
 import tempfile
-from dataclasses import asdict
 from pathlib import Path
 
-from .config import SetupConfig, SetupError
+from .config import SetupConfig, SetupError, identity
 from .release import load
 
 STATE = Path("/var/lib/bromigos/fleet/releases")
@@ -14,7 +13,7 @@ STATE = Path("/var/lib/bromigos/fleet/releases")
 
 def fingerprint(config: SetupConfig) -> str:
     load(config.runtime_bundle)
-    digest = hashlib.sha256(json.dumps({k: str(v) for k, v in asdict(config).items()}, sort_keys=True).encode())
+    digest = hashlib.sha256(json.dumps(identity(config), sort_keys=True).encode())
     digest.update(config.company_manifest.read_bytes())
     for path in sorted(config.runtime_bundle.rglob("*")):
         if path.is_file():
@@ -34,7 +33,7 @@ def stage(config: SetupConfig, expected: str) -> SetupConfig:
     try:
         shutil.copytree(config.runtime_bundle, temporary / "runtime", symlinks=True)
         shutil.copyfile(config.company_manifest, temporary / "company.yaml")
-        copied = SetupConfig(temporary / "company.yaml", temporary / "runtime", config.kubeconfig, config.context)
+        copied = SetupConfig(temporary / "company.yaml", temporary / "runtime", config.kubeconfig, config.context, config.events_relay)
         load(copied.runtime_bundle)
         if fingerprint(config) != expected:
             raise SetupError("Setup inputs changed while staging; run plan again.")
@@ -56,7 +55,7 @@ def stage(config: SetupConfig, expected: str) -> SetupConfig:
                     raise SetupError("Existing release snapshot differs; inspect it before retrying setup.")
         else:
             temporary.rename(destination)
-        return SetupConfig(destination / "company.yaml", destination / "runtime", config.kubeconfig, config.context)
+        return SetupConfig(destination / "company.yaml", destination / "runtime", config.kubeconfig, config.context, config.events_relay)
     finally:
         if temporary.exists():
             shutil.rmtree(temporary)

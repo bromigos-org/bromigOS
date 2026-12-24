@@ -14,7 +14,7 @@ spec:
     metadata:
       labels: {app: fleet-{{ $name }}}
       annotations:
-        checksum/config: {{ dict "sessions.json" ($.Values.sessionsConfig | toJson) "broker.json" ($.Values.brokerConfig | toJson) | toJson | sha256sum | quote }}
+        checksum/config: {{ dict "sessions.json" ($.Values.sessionsConfig | toJson) "broker.json" ($.Values.brokerConfig | toJson) "events.json" ($.Values.eventsConfig | toJson) | toJson | sha256sum | quote }}
     spec:
       automountServiceAccountToken: false
       enableServiceLinks: false
@@ -41,6 +41,7 @@ spec:
             - {name: SESSIONS_DB_PASSWORD_FILE, value: /runtime-secrets/db_password}
           {{- else }}
             - {name: BROKER_CONFIG, value: /config/broker.json}
+            - {name: BROKER_EVENTS_CONFIG, value: /config/events.json}
             - {name: BROKER_STATE_DIR, value: /state}
             - {name: BROKER_SESSIONS_URL, value: "http://fleet-sessions:8091/v1/append"}
             - {name: BROKER_SESSIONS_TOKEN_FILE, value: /runtime-secrets/writer_broker}

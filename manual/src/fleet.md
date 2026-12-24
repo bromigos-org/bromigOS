@@ -197,6 +197,54 @@ Use your own company ID in the installed path. App keys use `bromigos fleet
 github-app check`, followed by `import-runner` or `publish-agent`, with the
 reviewed fingerprint. Each command's `--help` lists its required inputs.
 
+## Your own events relay
+
+An events relay is a small web service that GitHub, Plane and Linear send
+their events to. Your fleet's broker collects events from it, so the planner
+wakes within seconds of a change. Without a relay, the fleet only moves on its
+heartbeat clock.
+
+If you run a relay in your lab, point the fleet at it:
+
+```bash
+sudo bromigos fleet setup --relay-url https://events.example.com
+```
+
+This asks no questions. It writes the relay into the setup request,
+`/etc/bromigos/fleet.json` unless you name another with `--request FILE`.
+Then review and apply the plan as usual (`bromigos fleet plan`, then
+`sudo bromigos fleet apply` with the plan's fingerprint). The new plan has a new
+fingerprint, so a changed relay is always reviewed before it is used.
+
+`bromigos fleet status --json` then shows the relay and whether it answers:
+
+```json
+"relay": {"url": "https://events.example.com", "state": "connected"}
+```
+
+`connected` means the relay answers its pull route at that address. `unreachable`
+means it doesn't: check the address, and that this computer can reach it. A
+relay that is down doesn't stop the fleet. Without a relay, `relay` is `null`.
+
+For power users:
+
+- The address must be `https://` and a host name, with nothing after it: no
+  path, port or query. The broker refuses anything else, so setup does too.
+  Capitals and a trailing `/` are dropped.
+- The request's key is `events_relay`. `bromigos fleet init` takes the same
+  address with `--relay-url URL`.
+- Apply gives the broker `/config/events.json`, `{"relay": "<address>",
+  "businesses": {}}`, in the `fleet-service-config` ConfigMap. The relay
+  protocol is Ghost Shift's (its `docs/events.md`, "The relay").
+- A runtime prepared before this release has an older control-plane chart.
+  The plan then stops and asks you to prepare the runtime again.
+- Status asks `GET <relay>/pull/<company>?after=0&wait=0` with no token. A
+  relay refuses that with 401 or 403, which counts as `connected`. A 404, a
+  page that isn't the relay, or no answer counts as `unreachable`. Status
+  never sends a key.
+- The relay's sources (which events it keeps, its key, and the events App's
+  webhook address) are not set by this command yet.
+
 ## Installer and later changes
 
 Select **Fleet** in the installer's lab setup choices. This saves setup intent.
