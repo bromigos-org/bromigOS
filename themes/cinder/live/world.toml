@@ -390,4 +390,3 @@ ambient = [
   { file = "live/sounds/chain.wav", every = [60, 150], gain = 0.25 },    # chain and cable over a sheave
   { file = "live/sounds/crow.wav", every = [40, 110], gain = 0.3 },      # a cinder-crow
 ]
-
