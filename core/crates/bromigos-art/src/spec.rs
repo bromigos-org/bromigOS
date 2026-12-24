@@ -31,6 +31,9 @@ pub enum Kind {
     /// An image or a video clip made larger and sharper (a PNG from an image, an MP4
     /// from a clip): `extra.scale`, 2 by default.
     Upscale,
+    /// A sound effect from a prompt (`duration` seconds), made by a ComfyUI's
+    /// sound-effects workflow (sound.generate): an audio file such as FLAC.
+    Sound,
     /// A local command (the layer split, a converter): no credits.
     Command,
 }
@@ -44,6 +47,7 @@ impl Kind {
             Kind::Cutout => "cutout",
             Kind::Model3d => "model3d",
             Kind::Upscale => "upscale",
+            Kind::Sound => "sound",
             Kind::Command => "command",
         }
     }
@@ -119,6 +123,9 @@ lab_only = true
 # inputs = ["@comp-v1"]
 # outs = ["backgrounds/layers/00-sky.webp", "backgrounds/layers/40-near.webp"]
 "#;
+
+/// The audio files a sound may write (its workflow's `_meta.output` picks one).
+pub const SOUND_OUTS: [&str; 4] = [".flac", ".wav", ".mp3", ".opus"];
 
 /// One `[[assets]]` table, or `[defaults]`, as written.
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -522,6 +529,13 @@ fn resolve(a: &RawAsset, d: &RawAsset, dir: &Path, lab_only: bool) -> Result<Ass
             }
             inputs = start.into_iter().collect();
         }
+        Kind::Sound => {
+            forbid(
+                a.inputs.is_some() || a.input.is_some(),
+                "inputs (a sound is made from its prompt alone)",
+            )?;
+            forbid(mask.is_some(), "mask")?;
+        }
         Kind::Command => {
             forbid(a.input.is_some(), "input (use inputs = [...])")?;
             forbid(mask.is_some(), "mask")?;
@@ -533,7 +547,7 @@ fn resolve(a: &RawAsset, d: &RawAsset, dir: &Path, lab_only: bool) -> Result<Ass
     }
     if kind.remote() {
         forbid(a.run.is_some(), "run")?;
-        if matches!(kind, Kind::Image | Kind::Edit | Kind::Video) {
+        if matches!(kind, Kind::Image | Kind::Edit | Kind::Video | Kind::Sound) {
             need(
                 prompt.as_deref().is_some_and(|p| !p.is_empty()),
                 "prompt or prompt_file",
@@ -544,6 +558,12 @@ fn resolve(a: &RawAsset, d: &RawAsset, dir: &Path, lab_only: bool) -> Result<Ass
         need(
             pick(&a.duration, &d.duration).is_some(),
             "duration (seconds)",
+        )?;
+    }
+    if kind == Kind::Sound {
+        need(
+            pick(&a.duration, &d.duration).is_some_and(|s| s > 0),
+            "duration (seconds, more than 0)",
         )?;
     }
     let images = pick(&a.images, &d.images).unwrap_or(1);
@@ -584,6 +604,17 @@ fn resolve(a: &RawAsset, d: &RawAsset, dir: &Path, lab_only: bool) -> Result<Ass
                 .into(),
         );
     }
+    if kind == Kind::Sound
+        && !outs.iter().all(|o| {
+            let o = o.to_ascii_lowercase();
+            SOUND_OUTS.iter().any(|x| o.ends_with(x))
+        })
+    {
+        return Err(format!(
+            "a sound writes audio: out must end in {}",
+            SOUND_OUTS.join(", ")
+        ));
+    }
     let extra = match pick(&a.extra, &d.extra) {
         None => serde_json::Map::new(),
         Some(t) => match serde_json::to_value(t).map_err(|e| format!("extra: {e}"))? {
@@ -613,7 +644,7 @@ fn resolve(a: &RawAsset, d: &RawAsset, dir: &Path, lab_only: bool) -> Result<Ass
         render_quality: only(is_img, pick(&a.render_quality, &d.render_quality)),
         images,
         aura: if is_img { pick(&a.aura, &d.aura) } else { None },
-        duration: if is_vid {
+        duration: if is_vid || kind == Kind::Sound {
             pick(&a.duration, &d.duration)
         } else {
             None
@@ -928,6 +959,47 @@ out = "live/water.mp4"
         ];
         for (text, want) in cases {
             let err = world(&text).unwrap_err().to_string();
+            assert!(err.contains(want), "{want:?} not in {err:?}");
+        }
+    }
+
+    #[test]
+    fn a_sound_takes_a_prompt_and_a_length_and_writes_audio() {
+        let sound = |more: &str| {
+            format!(
+                "format = 1\n[[assets]]\nid = \"wind\"\nkind = \"sound\"\nmodel = \"homelab:stable-audio-open-1.0\"\n{more}"
+            )
+        };
+        let w = world(&sound(
+            "prompt = \" wind over ice \"\nduration = 20\nout = \"live/sounds/wind.flac\"\n",
+        ))
+        .unwrap();
+        let a = w.get("wind").unwrap();
+        assert_eq!(a.kind, Kind::Sound);
+        assert_eq!(a.prompt.as_deref(), Some("wind over ice"));
+        assert_eq!(a.duration, Some(20));
+        assert!(a.inputs.is_empty() && a.needs().is_empty());
+        assert_eq!(
+            crate::create::Capability::for_asset(a),
+            Some(crate::create::Capability::SoundGenerate)
+        );
+        // the length is part of the recipe: a longer sound is a new spec
+        let longer = world(&sound(
+            "prompt = \"wind over ice\"\nduration = 21\nout = \"live/sounds/wind.flac\"\n",
+        ))
+        .unwrap();
+        assert_ne!(longer.get("wind").unwrap().spec, a.spec);
+        for (more, want) in [
+            ("duration = 5\nout = \"s.flac\"\n", "needs prompt"),
+            ("prompt = \"p\"\nout = \"s.flac\"\n", "needs duration"),
+            ("prompt = \"p\"\nduration = 0\nout = \"s.flac\"\n", "needs duration"),
+            ("prompt = \"p\"\nduration = 5\nout = \"s.png\"\n", "out must end in .flac"),
+            (
+                "prompt = \"p\"\nduration = 5\ninput = \"a.png\"\nout = \"s.flac\"\n",
+                "takes no inputs",
+            ),
+        ] {
+            let err = world(&sound(more)).unwrap_err().to_string();
             assert!(err.contains(want), "{want:?} not in {err:?}");
         }
     }

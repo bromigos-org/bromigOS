@@ -31,7 +31,8 @@ pub const BACKEND: &str = "homelab-comfyui";
 /// Qwen-Image-2512 and Qwen-Image-Edit-2511 (Apache-2.0) are the defaults for stills and
 /// edits, each with a Lightning variant (`_meta.features = ["fast"]`). Qwen-Image 2.1 is
 /// built in for jobs that name it, never a default: its licence is non-commercial
-/// ([`Workflow::licence_warning`]).
+/// ([`Workflow::licence_warning`]). Stable Audio Open 1.0 makes sound effects
+/// (sound.generate); its licence allows commercial use under $1M annual revenue.
 pub const BUILTIN: &[(&str, &str)] = &[
     (
         "qwen-image-2512",
@@ -73,6 +74,10 @@ pub const BUILTIN: &[(&str, &str)] = &[
         "wan2.2-i2v-a14b",
         include_str!("../workflows/wan2.2-i2v-a14b.json"),
     ),
+    (
+        "stable-audio-open-1.0",
+        include_str!("../workflows/stable-audio-open-1.0.json"),
+    ),
 ];
 
 /// A ComfyUI workflow (API format) and what it declares in its `_meta`: the
@@ -88,7 +93,7 @@ pub struct Workflow {
     pub id: String,
     pub(crate) graph: Map<String, Value>,
     pub capabilities: Vec<crate::create::Capability>,
-    /// "png", "glb" or "mp4".
+    /// "png", "glb", "mp4" or an audio format ("flac").
     pub output: String,
     pub license: String,
     /// Whether the licence allows commercial use: `yes`, `conditional`, `no`, or
@@ -292,7 +297,7 @@ pub fn check(a: &Asset) -> Result<Workflow, String> {
             w.output
         ));
     }
-    if matches!(a.kind, Kind::Image | Kind::Edit) && a.prompt.is_none() {
+    if matches!(a.kind, Kind::Image | Kind::Edit | Kind::Sound) && a.prompt.is_none() {
         return Err(format!("{name} needs a prompt"));
     }
     if matches!(
@@ -335,6 +340,9 @@ pub fn check(a: &Asset) -> Result<Workflow, String> {
     }
     if w.fill == "qwen-image" || w.bind.contains_key("width") {
         size(&w, a)?;
+    }
+    if a.kind == Kind::Sound {
+        sound_seconds(&w, a)?;
     }
     if w.fill == "video" {
         crate::video::plan(&w, a, None)?;
@@ -521,6 +529,25 @@ pub fn upscale_factor(
     Ok((scale, note))
 }
 
+/// How long a sound is made (seconds): its `duration`, which must be more than 0 and
+/// within the workflow's `_meta.max_seconds` when it names one (Stable Audio Open 1.0
+/// makes at most 47 s).
+pub fn sound_seconds(w: &Workflow, a: &Asset) -> Result<u32, String> {
+    let secs = a
+        .duration
+        .filter(|s| *s > 0)
+        .ok_or_else(|| format!("{} needs duration (seconds)", w.id))?;
+    if let Some(max) = w.meta.get("max_seconds").and_then(Value::as_u64)
+        && u64::from(secs) > max
+    {
+        return Err(format!(
+            "{} makes at most {max} s of sound: duration {secs} is longer",
+            w.id
+        ));
+    }
+    Ok(secs)
+}
+
 /// A seed from the asset's spec, so the same recipe makes the same picture.
 pub fn seed(a: &Asset) -> u64 {
     let hex = a.spec.trim_start_matches("sha256:");
@@ -531,7 +558,7 @@ pub fn seed(a: &Asset) -> u64 {
 /// video's is `extra.seed` when set ([`crate::video`]), else the same. Other kinds take none.
 pub fn job_seed(a: &Asset) -> Option<u64> {
     match a.kind {
-        Kind::Image | Kind::Edit => Some(seed(a)),
+        Kind::Image | Kind::Edit | Kind::Sound => Some(seed(a)),
         Kind::Video => Some(
             a.extra
                 .get("seed")
@@ -624,6 +651,7 @@ pub fn graph(
 /// A workflow filled through its `_meta.bind`: `image` (the first input's
 /// server-side name), `prompt`, `seed`, `width`/`height` (the asset's size),
 /// `scale` (an upscale's factor, [`upscale_factor`] for an input of size `src`),
+/// `seconds` (a sound's length, [`sound_seconds`]),
 /// `prefix` (the output's filename prefix); each is `[node id, input name]`, or a
 /// list of those when one value goes to several nodes. An edit's `mask` (transparent =
 /// may change) puts the original back everywhere else, before the node `prefix` names
@@ -693,6 +721,10 @@ fn bound(
     if w.bind.contains_key("scale") {
         let (scale, _) = upscale_factor(w, a, src).map_err(Error::Spec)?;
         set("scale", json!(scale))?;
+    }
+    if a.kind == Kind::Sound && w.bind.contains_key("seconds") {
+        let secs = sound_seconds(w, a).map_err(Error::Spec)?;
+        set("seconds", json!(f64::from(secs)))?;
     }
     set("prefix", json!(format!("bromigos-art/{}", a.id)))?;
     if let Some(mask) = mask {
@@ -1594,5 +1626,84 @@ mod tests {
                 .unwrap_err()
                 .contains("not a workflow")
         );
+    }
+
+    #[test]
+    fn the_sound_workflow_declares_its_capability_licence_and_files() {
+        let w = builtin("stable-audio-open-1.0");
+        assert_eq!(
+            w.capabilities,
+            [crate::create::Capability::SoundGenerate]
+        );
+        assert!(w.makes(Kind::Sound) && !w.makes(Kind::Image));
+        assert_eq!(w.output, "flac");
+        assert!(
+            w.license.starts_with("Stability AI Community License"),
+            "{}",
+            w.license
+        );
+        assert_eq!(w.commercial, "conditional");
+        // conditional, not non-commercial: no warning on every job, the licence is logged
+        assert!(w.licence_warning().is_none());
+        assert_eq!(
+            w.requires,
+            [
+                (
+                    "checkpoints".to_string(),
+                    "stable-audio-open-1.0.safetensors".to_string()
+                ),
+                (
+                    "text_encoders".to_string(),
+                    "t5-base.safetensors".to_string()
+                ),
+            ]
+        );
+        // what it loads is what it says it needs
+        assert_eq!(
+            w.graph["1"]["inputs"]["ckpt_name"],
+            "stable-audio-open-1.0.safetensors"
+        );
+        assert_eq!(w.graph["2"]["inputs"]["clip_name"], "t5-base.safetensors");
+        assert_eq!(w.graph["2"]["inputs"]["type"], "stable_audio");
+        assert_eq!(w.graph["10"]["class_type"], "SaveAudio");
+    }
+
+    #[test]
+    fn a_sound_binds_its_prompt_seed_length_and_prefix() {
+        let w = world(
+            "[[assets]]\nid = \"wind\"\nkind = \"sound\"\nmodel = \"homelab:stable-audio-open-1.0\"\nprompt = \"wind over ice\"\nduration = 12\nout = \"live/sounds/wind.flac\"\n",
+        );
+        let a = w.get("wind").unwrap();
+        let wf = check(a).unwrap();
+        assert_eq!(job_seed(a), Some(seed(a)));
+        let g = graph(&wf, a, &[], None, None).unwrap();
+        assert_eq!(g["4"]["inputs"]["text"], "wind over ice");
+        assert_eq!(g["5"]["inputs"]["text"], "");
+        assert_eq!(g["8"]["inputs"]["seed"], json!(seed(a)));
+        // the latent and the conditioning both get the length
+        assert_eq!(g["6"]["inputs"]["seconds"], json!(12.0));
+        assert_eq!(g["7"]["inputs"]["seconds_total"], json!(12.0));
+        assert_eq!(g["10"]["inputs"]["filename_prefix"], "bromigos-art/wind");
+        assert!(g.get("_meta").is_none() && g.get("_comment").is_none());
+    }
+
+    #[test]
+    fn a_sound_the_workflow_cannot_make_is_refused() {
+        let w = world(concat!(
+            "[[assets]]\nid = \"long\"\nkind = \"sound\"\nmodel = \"homelab:stable-audio-open-1.0\"\nprompt = \"x\"\nduration = 48\nout = \"art/long.flac\"\n",
+            "[[assets]]\nid = \"wav\"\nkind = \"sound\"\nmodel = \"homelab:stable-audio-open-1.0\"\nprompt = \"x\"\nduration = 5\nout = \"art/s.wav\"\n",
+            "[[assets]]\nid = \"img\"\nkind = \"sound\"\nmodel = \"homelab:qwen-image-2512\"\nprompt = \"x\"\nduration = 5\nout = \"art/s.flac\"\n",
+            "[[assets]]\nid = \"max\"\nkind = \"sound\"\nmodel = \"homelab:stable-audio-open-1.0\"\nprompt = \"x\"\nduration = 47\nout = \"art/max.flac\"\n",
+            "[[assets]]\nid = \"pic\"\nkind = \"image\"\nmodel = \"homelab:stable-audio-open-1.0\"\nprompt = \"x\"\nout = \"art/p.png\"\n",
+        ));
+        let err = check(w.get("long").unwrap()).unwrap_err();
+        assert!(err.contains("at most 47 s"), "{err}");
+        let err = check(w.get("wav").unwrap()).unwrap_err();
+        assert!(err.contains("out must end in .flac"), "{err}");
+        let err = check(w.get("img").unwrap()).unwrap_err();
+        assert!(err.contains("can't make a sound"), "{err}");
+        let err = check(w.get("pic").unwrap()).unwrap_err();
+        assert!(err.contains("can't make a image"), "{err}");
+        check(w.get("max").unwrap()).unwrap();
     }
 }

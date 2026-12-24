@@ -1,0 +1,159 @@
+{
+  "_comment": "Stable Audio Open 1.0 (Stability AI) on a ComfyUI (API format): a sound effect from a prompt, the default for sound.generate. The graph is Comfy-Org's own Stable Audio template (workflow_templates: audio_stable_audio_example, read 2026-12-24) with ComfyUI's ConditioningStableAudio added so the conditioning knows the length: 50 steps at CFG 4.98, dpmpp_3m_sde_gpu/exponential, the repackaged checkpoint and the T5-base text encoder. bromigos-art fills the prompt, the seed, the length (the asset's duration in seconds, at most _meta.max_seconds: the model makes up to 47 s) and the filename prefix through _meta.bind. It writes FLAC (ComfyUI's SaveAudio). Its licence allows commercial use only under $1M annual revenue: every job logs it.",
+  "_meta": {
+    "capabilities": [
+      "sound.generate"
+    ],
+    "output": "flac",
+    "license": "Stability AI Community License (Stable Audio Open 1.0: commercial use free under $1M annual revenue, an enterprise licence above); T5-base text encoder Apache-2.0",
+    "commercial": "conditional",
+    "fill": "bind",
+    "max_seconds": 47,
+    "requires": [
+      {
+        "folder": "checkpoints",
+        "file": "stable-audio-open-1.0.safetensors"
+      },
+      {
+        "folder": "text_encoders",
+        "file": "t5-base.safetensors"
+      }
+    ],
+    "nodes": [
+      "EmptyLatentAudio",
+      "ConditioningStableAudio",
+      "VAEDecodeAudio",
+      "SaveAudio"
+    ],
+    "bind": {
+      "prompt": [
+        "4",
+        "text"
+      ],
+      "seed": [
+        "8",
+        "seed"
+      ],
+      "seconds": [
+        [
+          "6",
+          "seconds"
+        ],
+        [
+          "7",
+          "seconds_total"
+        ]
+      ],
+      "prefix": [
+        "10",
+        "filename_prefix"
+      ]
+    }
+  },
+  "1": {
+    "class_type": "CheckpointLoaderSimple",
+    "inputs": {
+      "ckpt_name": "stable-audio-open-1.0.safetensors"
+    }
+  },
+  "2": {
+    "class_type": "CLIPLoader",
+    "inputs": {
+      "clip_name": "t5-base.safetensors",
+      "type": "stable_audio",
+      "device": "default"
+    }
+  },
+  "4": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "clip": [
+        "2",
+        0
+      ],
+      "text": ""
+    }
+  },
+  "5": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "clip": [
+        "2",
+        0
+      ],
+      "text": ""
+    }
+  },
+  "6": {
+    "class_type": "EmptyLatentAudio",
+    "inputs": {
+      "seconds": 10.0,
+      "batch_size": 1
+    }
+  },
+  "7": {
+    "class_type": "ConditioningStableAudio",
+    "inputs": {
+      "positive": [
+        "4",
+        0
+      ],
+      "negative": [
+        "5",
+        0
+      ],
+      "seconds_start": 0.0,
+      "seconds_total": 10.0
+    }
+  },
+  "8": {
+    "class_type": "KSampler",
+    "inputs": {
+      "model": [
+        "1",
+        0
+      ],
+      "seed": 0,
+      "steps": 50,
+      "cfg": 4.98,
+      "sampler_name": "dpmpp_3m_sde_gpu",
+      "scheduler": "exponential",
+      "positive": [
+        "7",
+        0
+      ],
+      "negative": [
+        "7",
+        1
+      ],
+      "latent_image": [
+        "6",
+        0
+      ],
+      "denoise": 1.0
+    }
+  },
+  "9": {
+    "class_type": "VAEDecodeAudio",
+    "inputs": {
+      "samples": [
+        "8",
+        0
+      ],
+      "vae": [
+        "1",
+        2
+      ]
+    }
+  },
+  "10": {
+    "class_type": "SaveAudio",
+    "inputs": {
+      "audio": [
+        "9",
+        0
+      ],
+      "filename_prefix": "bromigos-art/sound"
+    }
+  }
+}

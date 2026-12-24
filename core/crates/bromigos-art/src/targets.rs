@@ -67,7 +67,7 @@ impl std::fmt::Display for Target {
 }
 
 /// Every service, in display order.
-pub const SERVICES: [&str; 10] = [
+pub const SERVICES: [&str; 11] = [
     "image.generate",
     "image.edit",
     "image.cutout",
@@ -75,6 +75,7 @@ pub const SERVICES: [&str; 10] = [
     "video.loop",
     "video.upscale",
     "model3d.generate",
+    "sound.generate",
     "voice.tts",
     "voice.stt",
     "llm",
@@ -278,9 +279,14 @@ impl Targets {
         };
         if let Some(cap) = Capability::parse(service) {
             return match t {
-                // upscaling has no cloud model: a ComfyUI's only
+                // upscaling and sound effects have no cloud model here: a ComfyUI's only
                 Target::Cloud
-                    if matches!(cap, Capability::ImageUpscale | Capability::VideoUpscale) =>
+                    if matches!(
+                        cap,
+                        Capability::ImageUpscale
+                            | Capability::VideoUpscale
+                            | Capability::SoundGenerate
+                    ) =>
                 {
                     vec![]
                 }

@@ -1,5 +1,5 @@
 //! `create.toml`: which provider makes each kind of art (docs/art.md, "Creation
-//! providers"). Seven capabilities, each with an ordered list of providers: a
+//! providers"). Eight capabilities, each with an ordered list of providers: a
 //! ComfyUI instance (`comfyui:<name>`, a `[comfyui.<name>]` table), `nolgia`, or
 //! `none`. The first provider that is configured and reachable makes the job.
 //!
@@ -42,10 +42,12 @@ pub enum Capability {
     ImageUpscale,
     /// A video clip made larger and sharper (an `upscale` asset with an .mp4 out).
     VideoUpscale,
+    /// A sound effect from a prompt (a `sound` asset).
+    SoundGenerate,
 }
 
 impl Capability {
-    pub const ALL: [Capability; 7] = [
+    pub const ALL: [Capability; 8] = [
         Capability::ImageGenerate,
         Capability::ImageEdit,
         Capability::ImageCutout,
@@ -53,6 +55,7 @@ impl Capability {
         Capability::VideoLoop,
         Capability::VideoUpscale,
         Capability::Model3dGenerate,
+        Capability::SoundGenerate,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -64,6 +67,7 @@ impl Capability {
             Capability::Model3dGenerate => "model3d.generate",
             Capability::ImageUpscale => "image.upscale",
             Capability::VideoUpscale => "video.upscale",
+            Capability::SoundGenerate => "sound.generate",
         }
     }
 
@@ -81,6 +85,7 @@ impl Capability {
             Kind::Video => Some(Capability::VideoLoop),
             Kind::Model3d => Some(Capability::Model3dGenerate),
             Kind::Upscale => Some(Capability::ImageUpscale),
+            Kind::Sound => Some(Capability::SoundGenerate),
             Kind::Command => None,
         }
     }
@@ -109,6 +114,7 @@ impl Capability {
             Capability::VideoLoop => Kind::Video,
             Capability::Model3dGenerate => Kind::Model3d,
             Capability::ImageUpscale | Capability::VideoUpscale => Kind::Upscale,
+            Capability::SoundGenerate => Kind::Sound,
         }
     }
 
@@ -564,11 +570,14 @@ mod tests {
     #[test]
     fn the_default_follows_targets() {
         // nothing but the cloud configured: nolgia for every capability it makes;
-        // upscaling has no cloud model (a ComfyUI's only)
+        // upscaling and sound effects have no cloud model (a ComfyUI's only)
         let c = cfg("");
         for cap in Capability::ALL {
             let cs = c.candidates(cap).unwrap();
-            if matches!(cap, Capability::ImageUpscale | Capability::VideoUpscale) {
+            if matches!(
+                cap,
+                Capability::ImageUpscale | Capability::VideoUpscale | Capability::SoundGenerate
+            ) {
                 assert!(cs.is_empty(), "{cap}");
                 continue;
             }
@@ -784,5 +793,29 @@ mod tests {
         );
         let c = cfg("[comfyui.local]\nendpoint = \"@env:BROMIGOS_UNSET_X\"\n");
         assert!(c.comfyui_endpoint("local").is_err());
+    }
+
+    #[test]
+    fn sound_effects_go_to_the_sound_workflow_on_a_comfyui_never_the_cloud() {
+        let t = Targets::from_toml(
+            "[targets]\norder = [\"homelab\", \"local\", \"cloud\"]\n[targets.homelab]\ncomfyui = \"http://lab:8188\"\n[targets.local]\ncomfyui = \"http://127.0.0.1:8188\"\n[targets.cloud]\nnolgia = true\n",
+        )
+        .unwrap();
+        let c = Config::with_targets("", t).unwrap();
+        let cs = c.candidates(Capability::SoundGenerate).unwrap();
+        let got: Vec<(String, String)> = cs
+            .into_iter()
+            .map(|x| (x.provider.id(), x.model))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                ("comfyui:homelab".into(), "stable-audio-open-1.0".into()),
+                ("comfyui:local".into(), "stable-audio-open-1.0".into()),
+            ]
+        );
+        assert_eq!(Capability::parse("sound.generate"), Some(Capability::SoundGenerate));
+        assert_eq!(Capability::SoundGenerate.kind(), Kind::Sound);
+        assert_eq!(Capability::of(Kind::Sound), Some(Capability::SoundGenerate));
     }
 }

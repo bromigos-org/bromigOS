@@ -176,6 +176,12 @@ fn scratch(r: &Request, cap: Capability, c: &Candidate, ext: &str) -> Result<Pat
                 a.insert("resolution".into(), res.clone().into());
             }
         }
+        Capability::SoundGenerate => {
+            if !ins.is_empty() {
+                bail!("sound.generate is made from --prompt alone: it takes no --input");
+            }
+            a.insert("duration".into(), i64::from(r.duration.unwrap_or(10)).into());
+        }
     }
     if let Some(m) = mask {
         a.insert("mask".into(), m.into());

@@ -48,3 +48,8 @@ comfyui = "seedvr2-7b-video"
 # Hunyuan3D 2.1; both shape only
 comfyui = ["pixal3d", "hunyuan3d-2.1"]
 nolgia = "trellis"
+
+[sound.generate]
+# Stable Audio Open 1.0 (Stability AI Community License: free for commercial use under
+# $1M annual revenue; docs/art.md, "Sound effects"); a ComfyUI's only, no cloud model
+comfyui = "stable-audio-open-1.0"

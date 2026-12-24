@@ -888,7 +888,7 @@ pub fn request_body(a: &Asset, up: &HashMap<String, nolgia::types::Asset>) -> Va
             }
         }
         // a ComfyUI's only (price.rs refuses it on nolgia)
-        Kind::Upscale | Kind::Command => {}
+        Kind::Upscale | Kind::Sound | Kind::Command => {}
     }
     for (k, v) in &a.extra {
         b.insert(k.clone(), v.clone());

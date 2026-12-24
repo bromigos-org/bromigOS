@@ -56,10 +56,11 @@ enum ArtVerb {
     /// Make one thing through create.toml's providers, outside any world (VECTOR's
     /// hologram builder and gen3d.py call this). CAPABILITY: image.generate,
     /// image.edit, image.cutout, image.upscale, video.loop, video.upscale,
-    /// model3d.generate
+    /// model3d.generate, sound.generate
     Make {
         capability: String,
-        /// The prompt (image.generate, image.edit, video.loop; optional otherwise)
+        /// The prompt (image.generate, image.edit, video.loop, sound.generate; optional
+        /// otherwise)
         #[arg(long)]
         prompt: Option<String>,
         /// An input image (the image to edit, cut out, upscale or model; the start frame;
@@ -78,7 +79,7 @@ enum ArtVerb {
         /// W:H for a new image or video
         #[arg(long)]
         aspect: Option<String>,
-        /// A video's length in seconds (default 5)
+        /// A video's length in seconds (default 5), or a sound's (default 10)
         #[arg(long)]
         duration: Option<u32>,
         /// A video's resolution tier (nolgia's quality; a ComfyUI workflow's sizes, e.g.
@@ -94,7 +95,7 @@ enum ArtVerb {
         /// An argument for glow-loop.py with --alpha (repeat), e.g. --post=--width=960
         #[arg(long = "post", value_name = "ARG", allow_hyphen_values = true)]
         post: Vec<String>,
-        /// Where to write the result (.png, .mp4, .glb)
+        /// Where to write the result (.png, .mp4, .glb, .flac)
         #[arg(long, value_name = "FILE")]
         out: PathBuf,
         /// Skip a provider whose job would cost more

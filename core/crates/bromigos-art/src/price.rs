@@ -146,6 +146,11 @@ fn check(asset: &Asset, model: &Model) -> Result<(), String> {
                 "{id}: bromigos art upscales on a ComfyUI only (create.toml [image.upscale], [video.upscale])"
             ));
         }
+        Kind::Sound => {
+            return Err(format!(
+                "{id}: bromigos art makes sound effects on a ComfyUI only (create.toml [sound.generate])"
+            ));
+        }
         Kind::Command => return Ok(()),
     };
     if model.modality != want {
