@@ -64,11 +64,16 @@ jobs:
     permissions:
       contents: read
       id-token: write   # pkgs.bromigos.org's short-lived credentials (.github/actions/pkgs-credentials)
-    if: github.event_name != 'pull_request' && github.event_name != 'merge_group' && !startsWith(github.ref, 'refs/heads/merge-queue/')
+    # main only: a run by hand on another branch would run that branch's scripts with the
+    # keys (docs/release.md, "Guard rails"; tools/release/test_workflow_keys.py)
+    if: github.ref == 'refs/heads/main'
     # GitHub's hosted runner for now: a publish job stays there until a release on the paid runner is proven
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      - name: Main's scripts only
+        # `if:` above ignores capitals, and a branch may be called Main
+        run: '[ "$GITHUB_REF" = refs/heads/main ]'
       - uses: actions/checkout@v5
         with:
           # The publish step's credentials come from a local action (.github/actions/pkgs-credentials):

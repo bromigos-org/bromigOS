@@ -423,6 +423,18 @@ class WriteTools(Base):
         self.assertTrue(failed)
         self.assertEqual(got["status"], 403)
         self.assertTrue(self.call("save_page", {"company": "example-co", "page": {"title": "no name"}})[0])
+        # The format is in the tool itself: a model can't open the store's docs/pages.md.
+        page = T.TOOLS["save_page"][2]["properties"]["page"]
+        example = page["examples"][0]
+        self.assertNotIn("docs/", T.TOOLS["save_page"][1] + page["description"])
+        for widget in example["widgets"]:
+            self.assertLessEqual(set(widget), {"id", "kind", "title", "size", "hint", "source", "map", "options", "every"})
+        chart = example["widgets"][0]
+        self.assertEqual((chart["kind"], chart["map"]), ("series", {"select": "landed.series", "x": "at", "y": "count"}))
+        self.assertFalse(self.call("save_page", {"company": "example-co", "page": example})[0])
+        failed, got = self.call("act", {"tool": "save_page", "describe": True})
+        self.assertFalse(failed)
+        self.assertEqual(got["definition"]["inputSchema"]["properties"]["page"]["examples"], [example])
         self.assertEqual(self.call("comment_page", {"company": "example-co", "page_id": "pg_abcd1234", "body": "Numbers look stale", "widget": "merged"})[1]["status"], "kept")
         self.store_state.seat = True            # its member row says seat: coordinator (agents#2255)
         self.assertEqual(self.call("decide_proposal", {"company": "example-co", "ref": "exa-7", "choice": "accept"})[1]["ref"], "EXA-7")

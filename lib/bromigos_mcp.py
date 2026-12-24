@@ -230,6 +230,27 @@ SEAT_READS = ("meetings", "meeting", "documents", "document", "files_report", "a
 LAB_READS = {"apps": "lab_apps", "pods": "lab_pods", "events": "lab_events", "log": "lab_log"}        # `lab`'s `what`, and the store's op
 SEAT_READ_TIMEOUT_S = 60
 
+# What a page is made of, for a model that can't open the store's docs/pages.md. The store checks a page itself; this only
+# says the format, with an example it takes.
+PAGE_EXAMPLE = {"name": "week-in-numbers", "title": "The week in numbers", "home": {"kind": "company"}, "audience": "members", "layout": "grid",
+                "why": "The owner asked how the week went",
+                "widgets": [{"id": "merged", "kind": "series", "title": "Merged per day", "size": "wide",
+                             "source": {"name": "store.stats", "params": {"days": 7}},
+                             "map": {"select": "landed.series", "x": "at", "y": "count"}},
+                            {"id": "short", "kind": "note", "title": "In short", "options": {"text": "22 merged in seven days."}}]}
+PAGE_DECLARATION = {
+    "type": "object", "examples": [PAGE_EXAMPLE],
+    "description": "`name` (a new page: small letters, digits, -) or `page` (its id, for its next version, with `base`); `title`; `home` "
+                   "{kind: company}; `audience` members or owners; `why` one line; `layout` grid, column, document or deck; `widgets`, at most 24. "
+                   "A widget is {id, kind, title, size?, hint?, source?, map?, options?, every?} and nothing else. "
+                   "A chart is kind `series` (over time; map select, x, y; `y` may be a list of up to 4) or `bars` (map select, label, value), "
+                   "always read live from a `source` {name, params}. Numbers of your own go in a `table` with no source (options.columns, "
+                   "options.rows) or a `note` (options.text, Markdown). Also: number (map value), list (map select, title), checklist, progress, "
+                   "flow, heatmap, timeline, board, diagram (options.lang d2 or mermaid, options.source). `select` is a dotted path in the "
+                   "source's answer. Sources every company has: store.stats {days: 7, 14, 28 or 90} (landed.series with at and count), "
+                   "store.tracker (by_group and by_state with key and count).",
+}
+
 # name -> (title, description, input schema, annotations)
 TOOLS = {
     "seat": ("Who this server is", "Who VECTOR's seat is in the session store (its account id) and the companies it "
@@ -470,16 +491,18 @@ WRITES = {
                   "press \"this first\" on the card.",
                   _obj(["company", "ref"], company=SLUG, ref=ITEM, key=KEY, owner_proof=OWNER_PROOF), SETTLES),
     "save_page": ("Save a page", "Make a page or Dossier for the company's members, or write a page's next version (give its "
-                  "`page` id, and `base`, the version you read, so a later change is not overwritten). `page` holds the "
-                  "declaration as docs/pages.md has it: name or page, home, title, audience, why, layout, widgets.",
-                  _obj(["company", "page"], company=SLUG, page={"type": "object"}, key=KEY), WRITE),
+                  "`page` id, and `base`, the version you read, so a later change is not overwritten). `page` is the page "
+                  "as data: its fields, the kinds of widget and a chart to copy are in this tool's schema. Afterwards read it "
+                  "with `page` and `live: true`: a widget its source can't fill says why there. A refusal names the widget "
+                  "and the field.",
+                  _obj(["company", "page"], company=SLUG, page=PAGE_DECLARATION, key=KEY), WRITE),
     "comment_page": ("Comment on a page", "Comment on a page or one of its widgets, or reply in a thread (`parent`).",
                      _obj(["company", "page_id", "body"], company=SLUG, page_id={"type": "string", "pattern": "^pg_[0-9a-z]{4,40}$"},
                           body={"type": "string", "minLength": 1, "maxLength": 2000}, widget={"type": "string", "maxLength": 60},
                           parent={"type": "integer", "minimum": 1}, key=KEY), WRITE),
     "start_builder": ("Start a builder", "Start a builder session for a card on the builder lane: engine or lab work no ghost "
                       "can do (`kind` engine or lab; lab work gets the lab's access). The company's builder host starts it in a "
-                      "worktree of its own, as a ghost session (or a shell job where ghost's host isn't running), with the "
+                      "worktree and an area of its own on that computer (own processes, a memory limit), as a ghost session, with the "
                       "builders' rules: it commits, the host pushes as the builders' own GitHub identity and opens the pull "
                       "request, nothing merges by hand. It shows on the card, in the sessions list, in BRODEC and in `flow`. "
                       "Never for a founders' card (needs-owner, owners-only, a founder question open, or reserved words), and one "
@@ -487,7 +510,7 @@ WRITES = {
                       _obj(["company", "card"], company=SLUG, card=CARD_ANY, kind={"type": "string", "enum": ["engine", "lab"]},
                            text=TEXT, why=REASON, key=KEY, evidence=EVIDENCE, owner_proof=OWNER_PROOF), WRITE),
     "steer_builder": ("Steer a builder", "Send a running builder's session a message: what to change or look at next. It reaches "
-                      "the session between its steps (a ghost session; a shell job can't be steered: stop it and start again). " + EVIDENCE_SAYS,
+                      "the session between its steps. " + EVIDENCE_SAYS,
                       _obj(["company", "builder", "text"], company=SLUG, builder=BUILDER, text=TEXT, key=KEY, evidence=EVIDENCE,
                            owner_proof=OWNER_PROOF), WRITE),
     "stop_builder": ("Stop a builder", "Stop a builder's session now. Its worktree and its commits are kept; a pull request it "

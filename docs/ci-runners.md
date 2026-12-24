@@ -52,22 +52,22 @@ workflows, because a test fails when it doesn't.
 | `assets.yml:31` | `blocked` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
 | `assets.yml:42` | `lab-only` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
 | `board-image.yml:54` | `test` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
-| `board-image.yml:75` | `publish` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
+| `board-image.yml:76` | `publish` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
 | `board-tests.yml:67` | `unit` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
 | `board-tests.yml:92` | `integration` | the paid runner `CI_RUNNER` names, else `ubuntu-24.04` | when private | unavailable |
 | `board-web.yml:55` | `web` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
 | `board-web.yml:129` | `shapes` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
-| `brodec-desktop.yml:37` | `check` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
-| `brodec-desktop.yml:80` | `publish` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
+| `brodec-desktop.yml:40` | `check` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
+| `brodec-desktop.yml:86` | `publish` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
 | `brodec-faces.yml:53` | `tests` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
-| `brodec-faces.yml:69` | `publish` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
+| `brodec-faces.yml:71` | `publish` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
 | `brodec-lab.yml:60` | `chart-tests` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
-| `brodec-lab.yml:75` | `check` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
-| `brodec-lab.yml:130` | `image` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
-| `brodec-lab.yml:184` | `chart` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
-| `brodec-lab.yml:227` | `package` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
-| `brodec-machine.yml:33` | `check` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
-| `brodec-machine.yml:76` | `publish` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
+| `brodec-lab.yml:77` | `check` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
+| `brodec-lab.yml:135` | `image` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
+| `brodec-lab.yml:192` | `chart` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
+| `brodec-lab.yml:235` | `package` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
+| `brodec-machine.yml:36` | `check` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
+| `brodec-machine.yml:82` | `publish` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
 | `browser-tests.yml:37` | `unit` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
 | `core-python-tests.yml:77` | `unit` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
 | `core-tests.yml:55` | `cargo-test` | `ubuntu-latest` (`CI_RUNNER_PACKAGES` only when private) | when private | unavailable |
@@ -80,7 +80,7 @@ workflows, because a test fails when it doesn't.
 | `ghost-setup-tests.yml:60` | `package` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
 | `ghosts-tests.yml:102` | `unit` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
 | `ghosts-tests.yml:128` | `builder-scopes` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
-| `ghosts-tests.yml:153` | `site-browser` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
+| `ghosts-tests.yml:156` | `site-browser` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
 | `homelab-tests.yml:164` | `unit` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
 | `homelab-tests.yml:193` | `apps` | the paid runner `CI_RUNNER` names, else `ubuntu-24.04` | when private | unavailable |
 | `homelab-tests.yml:221` | `databases` | the paid runner `CI_RUNNER` names, else `ubuntu-24.04` | when private | unavailable |
@@ -90,9 +90,9 @@ workflows, because a test fails when it doesn't.
 | `install-smoke.yml:40` | `smoke` | `ubuntu-latest` (`CI_RUNNER_SMOKE` only when private) | when private | unavailable |
 | `iso-check.yml:37` | `check` | `ubuntu-latest` (`CI_RUNNER_SMOKE` only when private) | when private | unavailable |
 | `iso.yml:80` | `plan` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
-| `iso.yml:167` | `build` | `ubuntu-latest` (`CI_RUNNER_ISO` only when private) | when private | unavailable |
-| `iso.yml:371` | `import` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
-| `iso.yml:427` | `finish` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
+| `iso.yml:177` | `build` | `ubuntu-latest` (`CI_RUNNER_ISO` only when private) | when private | unavailable |
+| `iso.yml:397` | `import` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
+| `iso.yml:453` | `finish` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
 | `jetson.yml:28` | `build` | `ubuntu-24.04` (`CI_RUNNER` only when private) | when private | unavailable |
 | `jetson.yml:67` | `release` | `ubuntu-24.04` (`CI_RUNNER` only when private) | when private | unavailable |
 | `koji-pins.yml:42` | `check` | `ubuntu-24.04` | no: fixed in the workflow | unavailable |
@@ -100,9 +100,9 @@ workflows, because a test fails when it doesn't.
 | `launcher.yml:67` | `entries` | `ubuntu-latest` (`CI_RUNNER_SMOKE` only when private) | when private | unavailable |
 | `live-tests.yml:34` | `unit` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
 | `main-watch.yml:28` | `watch` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
-| `manual.yml:43` | `manual` | `ubuntu-24.04` (`CI_RUNNER_PACKAGES`, `CI_RUNNER` only when private) | when private | unavailable |
+| `manual.yml:45` | `manual` | `ubuntu-24.04` (`CI_RUNNER_PACKAGES`, `CI_RUNNER` only when private) | when private | unavailable |
 | `mcp-image.yml:45` | `test` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
-| `mcp-image.yml:72` | `publish` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
+| `mcp-image.yml:73` | `publish` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
 | `mcp-standalone.yml:50` | `linux` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
 | `mcp-standalone.yml:69` | `build` | `macos-latest` | no: fixed in the workflow | unavailable |
 | `mcp-standalone.yml:96` | `install` | `macos-latest`, `macos-15` | no: fixed in the workflow | unavailable |
@@ -112,8 +112,8 @@ workflows, because a test fails when it doesn't.
 | `package-checks.yml:85` | `check` | `ubuntu-24.04` (`CI_RUNNER` only when private) | when private | unavailable |
 | `package-imports.yml:39` | `imports` | `ubuntu-24.04` (`CI_RUNNER_LIGHT`, `CI_RUNNER` only when private) | when private | unavailable |
 | `packages.yml:112` | `build` | `ubuntu-latest` (`CI_RUNNER_PACKAGES` only when private) | when private | unavailable |
-| `packages.yml:197` | `publish` | `ubuntu-latest` (`CI_RUNNER_PACKAGES` only when private) | when private | unavailable |
-| `packages.yml:269` | `aur-bootstrap` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
+| `packages.yml:199` | `publish` | `ubuntu-latest` (`CI_RUNNER_PACKAGES` only when private) | when private | unavailable |
+| `packages.yml:274` | `aur-bootstrap` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
 | `pkgver.yml:33` | `width` | `ubuntu-24.04` | no: fixed in the workflow | unavailable |
 | `release-lab.yml:29` | `publish` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
 | `release-prepare.yml:53` | `prepare` | `ubuntu-latest` (`CI_RUNNER_SMOKE` only when private) | when private | unavailable |

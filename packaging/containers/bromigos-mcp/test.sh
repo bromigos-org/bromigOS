@@ -20,7 +20,7 @@ if [ "${2:-}" = --checkout ]; then
   mounts+=(-v "$repo/bin/bromigos-mcp:/usr/lib/bromigos/bin/bromigos-mcp:ro" -v "$repo/lib/bromigos_mcp.py:/usr/lib/bromigos/lib/bromigos_mcp.py:ro"
            -v "$repo/lib/bromigos_seat.py:/usr/lib/bromigos/lib/bromigos_seat.py:ro" -v "$repo/lib/bromigos_ghosts.py:/usr/lib/bromigos/lib/bromigos_ghosts.py:ro"
            -v "$repo/lib/bromigos_route.py:/usr/lib/bromigos/lib/bromigos_route.py:ro" -v "$repo/lib/bromigos_builders.py:/usr/lib/bromigos/lib/bromigos_builders.py:ro"
-           -v "$repo/lib/bromigos_ownpath.py:/usr/lib/bromigos/lib/bromigos_ownpath.py:ro")
+           -v "$repo/lib/bromigos_ownpath.py:/usr/lib/bromigos/lib/bromigos_ownpath.py:ro" -v "$repo/lib/bromigos_area.py:/usr/lib/bromigos/lib/bromigos_area.py:ro")
 fi
 docker run -d --name "$name" -e BROMIGOS_SEAT_TOKEN=seat-token "${mounts[@]}" "$image" >/dev/null
 # a session store that knows one company and one day of flow

@@ -492,6 +492,18 @@ Full screen is a normal mpv window. It takes the screen's volume, and the server
 goes to mpv in a file only you can read, never on its command line. Closing it brings the
 TV back at the live position, with its sound as it was.
 
+If the player closes by itself, it is started once more at the same moment, in safe mode:
+OpenGL, with no color management, so HDR shows as normal color. If safe mode closes too,
+the TV in the den says so, and why. The hint says it for five minutes after. A player that
+died within 20 seconds of opening makes the next ones open in safe mode, until the live
+layer restarts. `~/.local/state/bromigos-live/live.log` has the player's own words.
+
+On an NVIDIA card under Wayland the player draws with OpenGL, not Vulkan. With Vulkan,
+NVIDIA's driver and mpv 0.42 each ask Hyprland for the window's color management, and
+Hyprland ends the player for the second request
+([mpv issue 18868](https://github.com/mpv-player/mpv/issues/18868)). HDR and hardware
+decoding work the same. Other computers use mpv's own choice.
+
 The keys act on the screen under the pointer. With the pointer elsewhere, they act on the
 screen with the sound, else the first showing a media channel, else the big monitor.
 
@@ -707,7 +719,8 @@ unlinked. The code is `live/live/tvlink.py`.
 | `tests/offscreen_tv.py` | The den pixel for pixel as before with no media channel on, a generated test clip playing through libmpv in two themes, the hint, the poster with still motion, three screens playing at once, one channel on two screens from one player, a bumper card, and a tune that never leaves the last channel's picture. `OFF_MEASURE=20` measures the cost |
 | `../homelab/tests/test_video.py` | The Jellyfin and Plex adapters against fake servers |
 | `../desktop/tests/test_den_tv_guide.py` | The channel guide, Add channel and the show picker, drawn in a headless weston, and every control's hover hint |
-| `../desktop/tests/e2e_tv_nested.py` | The whole thing in a nested Hyprland, with a fake Jellyfin and a PipeWire nobody hears: three screens playing, the sound moving, and the channel guide driven (`den_tv_guide_driver.py`) with the live layer following |
+| `tests/test_tv_full.py` | The full-screen player: its controls over mpv's own socket, a server's file that doesn't play, and a player that dies: safe mode once, at the same moment, and never after you close it |
+| `../desktop/tests/e2e_tv_nested.py` | The whole thing in a nested Hyprland, with a fake Jellyfin and a PipeWire nobody hears: three screens playing, the sound moving, and the channel guide driven (`den_tv_guide_driver.py`) with the live layer following. `--player-only`: the full-screen player stays open, and one the compositor ends comes back once in safe mode |
 
 ## Screen sizes
 

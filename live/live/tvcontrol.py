@@ -15,8 +15,8 @@ class Controls:
         self.digits = None
         self.digits_at = 0.0
 
-    def feedback(self, screen, text):
-        self.decks[screen].feedback = (time.monotonic(), text)
+    def feedback(self, screen, text, seconds=1.5):
+        self.decks[screen].feedback = (time.monotonic(), text, seconds)
         self._changed()
 
     def play_json(self, text):
@@ -73,7 +73,7 @@ class Controls:
         if not o:
             return None
         d = self.decks[s]
-        if self.full_session and self.full_session.screen == s and self.full_session.proc.poll() is None:
+        if self.full_on(s):
             offset = o.get("full_position", o["offset"])
         elif d.player and d.loaded and d.loaded[0] == ch["key"] and d.player.started:
             pos = d.player.position()

@@ -236,4 +236,133 @@ class DirectFails(unittest.TestCase):
         self.assert_no_secret()
 
 
+CM_ERROR = "wp_color_manager_v1#26: error 1: CM Surface already exists"
+# mpv as it ends when the compositor closes its window: the error on stderr, its socket gone, exit code 0.
+STAND_IN = """#!{python}
+import json, os, socket, sys, time
+here = os.path.dirname(os.path.abspath(__file__))
+args = sys.argv[1:]
+with open(os.path.join(here, "runs"), "a") as f: f.write(json.dumps(args) + "\\n")
+if os.path.exists(os.path.join(here, "well")) and "--target-colorspace-hint=no" in args:
+    os.execv({mpv!r}, ["mpv", *args])
+path = next(a.split("=", 1)[1] for a in args if a.startswith("--input-ipc-server="))
+s = socket.socket(socket.AF_UNIX); s.bind(path); s.listen(1)
+c, _ = s.accept()
+for name, value in (("time-pos", 95.5), ("volume", 30), ("mute", True)):
+    c.sendall(json.dumps(dict(event="property-change", name=name, data=value)).encode() + b"\\n")
+time.sleep(.4)
+how = open(os.path.join(here, "how")).read()
+if how == "lost": print({error!r}, file=sys.stderr)
+if how == "segv": os.kill(os.getpid(), 11)
+sys.exit(4 if how == "back" else 0)
+"""
+
+
+@unittest.skipUnless(glkit is not None and shutil.which("mpv") and shutil.which("ffmpeg"), "needs PyOpenGL, mpv and ffmpeg")
+class PlayerDies(unittest.TestCase):
+    """A player the compositor closes: once more in safe mode at the same moment, and only once."""
+
+    def setUp(self):
+        self.tmp=tempfile.TemporaryDirectory(prefix="den-full-test-");self.addCleanup(self.tmp.cleanup)
+        self.bin=self.tmp.name+"/bin";os.mkdir(self.bin)
+        with open(self.bin+"/mpv","w") as f:
+            f.write(STAND_IN.format(python=sys.executable,mpv=shutil.which("mpv"),error=CM_ERROR))
+        os.chmod(self.bin+"/mpv",0o755)
+        self.patch=mock.patch.dict(os.environ,XDG_RUNTIME_DIR=self.tmp.name,PATH=self.bin+":"+os.environ["PATH"])
+        palette=self.tmp.name+"/theme.json"
+        with open(palette,"w") as f: json.dump(dict(colors=glkit.T.WICK),f)
+        patch=mock.patch.object(glkit.T,"PATH",palette);patch.start();self.addCleanup(patch.stop)
+        glkit.T.version(0.)
+        self.clip=self.tmp.name+"/clip.mp4"
+        __import__("subprocess").run(["ffmpeg","-v","error","-y","-f","lavfi","-i","color=size=64x64:rate=1",
+            "-t","180","-c:v","libx264","-preset","ultrafast",self.clip],check=True)
+        self.patch.start();self.addCleanup(self.patch.stop)
+        self.lines,self.told=[],[]
+        # a film picked on demand: the den's slot follows the player's position
+        self.overrides={"big":dict(offset=10.0)}
+        def stream(ch,slot,full=False,screen=None,quality=None):
+            return dict(url=self.clip,title="Test Card",headers={},start=self.overrides["big"]["offset"])
+        def set_sound(screen,on,volume,from_full=False): self.tv.screens[screen].update(volume=volume,sound=on)
+        self.tv=types.SimpleNamespace(screens={"big":dict(volume=40,sound=True)},motion="full",overrides=self.overrides,
+                                     _tls_ca=lambda:None,feedback=lambda *a:None,log=self.lines.append,
+                                     channel=lambda s:(1,{"key":"c"}),slot=lambda ch:object(),stream=stream,
+                                     set_sound=set_sound,_unload=lambda d:None,decks={"big":None},full_safe=False,
+                                     full_failed=lambda s,why:self.told.append((s,why)))
+
+    def start(self,how,well=False):
+        with open(self.bin+"/how","w") as f: f.write(how)
+        if well: open(self.bin+"/well","w").close()
+        s=self.tv.stream(None,None)
+        self.session=tvfull.Session(self.tv,"big",s,extra=["--vo=null","--ao=null","--fs=no","--hwdec=no"])
+        self.addCleanup(lambda:(self.session.close(),self.session.thread.join(timeout=8)))
+
+    def runs(self):
+        with open(self.bin+"/runs") as f: return [json.loads(l) for l in f]
+
+    def test_once_more_in_safe_mode_at_the_same_moment(self):
+        self.start("lost",well=True)
+        self.assertTrue(wait(lambda:(self.overrides["big"].get("full_position") or 0)>96,timeout=15),self.lines)
+        self.assertIsNone(self.session.poll())
+        first,second=self.runs()
+        self.assertNotIn("--target-colorspace-hint=no",first)
+        self.assertIn("--target-colorspace-hint=no",second);self.assertIn("--gpu-api=opengl",second)
+        self.assertIn("--start=95.50",second)                       # where it died, not where it was opened
+        self.assertIn("--volume=30",second);self.assertIn("--mute=yes",second)
+        self.assertTrue(self.tv.full_safe);self.assertEqual(self.told,[])
+        self.assertTrue(any(CM_ERROR in l and "safe mode" in l for l in self.lines),self.lines)
+
+    def test_only_once_and_then_the_tv_says_why(self):
+        self.start("lost")
+        self.session.thread.join(15);self.assertFalse(self.session.thread.is_alive())
+        self.assertEqual(len(self.runs()),2)
+        self.assertEqual(self.told,[("big","the desktop closed its window")])
+        self.assertEqual(self.session.poll(),0)
+        self.assertEqual(self.overrides["big"],dict(offset=95.5))    # the den goes on from there
+        self.assertFalse(os.path.exists(self.session.folder))
+
+    def test_a_crash_counts_too(self):
+        self.start("segv")
+        self.session.thread.join(15)
+        self.assertEqual(len(self.runs()),2);self.assertEqual(self.told,[("big","it crashed (SIGSEGV)")])
+
+    def test_after_an_early_death_the_next_one_opens_in_safe_mode(self):
+        self.tv.full_safe=True
+        self.start("lost")
+        self.session.thread.join(15)
+        runs=self.runs();self.assertEqual(len(runs),1);self.assertIn("--target-colorspace-hint=no",runs[0])
+        self.assertEqual(len(self.told),1)
+
+    def test_closed_by_the_viewer_stays_closed(self):
+        for how in ("back","closed"):                               # Escape or BACK; the window's own close key
+            with self.subTest(how=how):
+                self.start(how)
+                self.session.thread.join(15)
+                self.assertEqual(len(self.runs()),1);self.assertEqual(self.told,[])
+                os.remove(self.bin+"/runs")
+
+    def test_closed_by_the_den_stays_closed(self):
+        self.start("lost")
+        self.assertTrue(wait(lambda:os.path.exists(self.bin+"/runs")))
+        self.session.close();self.session.thread.join(15)
+        self.assertEqual(len(self.runs()),1);self.assertEqual(self.told,[]);self.assertFalse(self.tv.full_safe)
+
+
+@unittest.skipUnless(tvfull is not None, "needs PyOpenGL")
+class PictureOptions(unittest.TestCase):
+    def test_nvidia_under_wayland_uses_opengl_and_keeps_hdr_and_decoding(self):
+        a=tvfull.video_args(wayland=True,nvidia=True)
+        self.assertIn("--gpu-api=opengl",a);self.assertIn("--gpu-context=wayland",a)
+        self.assertIn("--egl-output-format=rgba16f",a);self.assertIn("--hwdec=auto",a)
+        self.assertFalse([o for o in a if o.startswith("--target-colorspace-hint")])
+
+    def test_everything_else_keeps_mpvs_own_choice(self):
+        for wayland,nvidia in ((True,False),(False,True),(False,False)):
+            self.assertEqual(tvfull.video_args(wayland=wayland,nvidia=nvidia),["--hwdec=auto","--hwdec-codecs=all"])
+
+    def test_safe_mode_on_x11_names_no_wayland_context(self):
+        a=tvfull.video_args(safe=True,wayland=False,nvidia=True)
+        self.assertIn("--target-colorspace-hint=no",a)
+        self.assertFalse([o for o in a if o.startswith("--gpu-context")])
+
+
 if __name__=="__main__":unittest.main()

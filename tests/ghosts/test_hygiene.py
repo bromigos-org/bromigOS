@@ -61,7 +61,7 @@ def files():
     out += [REPO / "bin" / "bromigos-mcp", REPO / "lib" / "bromigos_mcp.py", REPO / "lib" / "bromigos_seat.py",
             REPO / "docs" / "coordinator-mcp.md", REPO / "manual" / "src" / "coordinator-mcp.md",
             # VECTOR's builders: the host, its command, its unit and its page
-            REPO / "lib" / "bromigos_builders.py", REPO / "lib" / "bromigos_ownpath.py", REPO / "lib" / "bromigos_site_connect.py", REPO / "bin" / "bromigos-builders", REPO / "docs" / "builders.md",
+            REPO / "lib" / "bromigos_builders.py", REPO / "lib" / "bromigos_area.py", REPO / "lib" / "bromigos_ownpath.py", REPO / "lib" / "bromigos_site_connect.py", REPO / "bin" / "bromigos-builders", REPO / "docs" / "builders.md",
             REPO / "packaging" / "bromigos-core" / "bromigos-builders-host.service"]
     # a person's delegation, and the standalone build a Mac gets
     out += [REPO / "lib" / "bromigos_delegate.py", REPO / ".github" / "workflows" / "mcp-standalone.yml"]

@@ -174,6 +174,11 @@ before it creates it.
 - **Tags are on main.** The release commit has to be in main's history before it's
   tagged, and packages.yml (in both repositories) refuses to publish a tag that isn't on
   main, however it was pushed.
+- **The package keys go to main's scripts only.** Every job that reads one runs on main, on
+  a release tag whose commit is on main, or checks out main itself. A run by hand on another
+  branch stops before the keys, since it would hand them to that branch's scripts.
+  `tools/release/test_workflow_keys.py` holds every workflow to it. This doesn't stop a
+  branch whose workflow file itself is changed; who may push one is GitHub's rule.
 - **Nothing is tagged twice.** A version that exists in either repository can't be prepared
   or tagged again.
 - **What was reviewed is what's tagged.** The tag goes on the PR's release commit, or on its
