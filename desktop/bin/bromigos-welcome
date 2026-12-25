@@ -13,8 +13,8 @@ so there is no second config path:
   VECTOR                      your lab, this computer (the lab catalog's model, through Ollama), a service,
                               or not now: bromigos setup vector …; his voice: bromigos setup voice …;
                               then he says hello
-  Your lab                    three tiles: make this computer a lab, get a hosted lab, or skip; either lab
-                              shows a code and its QR to approve on bromigos.org/link (BRODEC's lab bridge,
+  Your lab                    three tiles: make this computer a lab, get a hosted lab, or skip, and Host
+                              this under the hosted tile (straight to its code); either lab shows a code and its QR to approve on bromigos.org/link (BRODEC's lab bridge,
                               brodec-lab connect --json: lab_link_argv), then the result. Already run a
                               lab at home: find it (bromigos setup homelab --find), or a connection file
   Ask VECTOR                  once his brain answers: a box on every step for a question about it, his
@@ -960,6 +960,14 @@ button.bw-link:hover {{ color: {t['ink']}; }}
             hint(skip, "Skip for now: go on to the next step. Set up a lab any time from Settings › Lab")
             skip.connect("clicked", lambda *_: self.go(1))
             grid.attach(skip, 2, 0, 1, 1)
+            # Host this: under the hosted tile, straight to its code (the plan and paying are on bromigos.org)
+            host = hint(Gtk.Button(label="Host this", halign=Gtk.Align.CENTER),
+                        "Host this: Bromigos runs your lab in a data centre, always on, from OUTPOST at $19 a month. "
+                        "It goes straight to the code for a hosted lab; you choose the plan and pay on bromigos.org, "
+                        "never in this window. In a terminal: bromigos lab link --intent hosted")
+            host.add_css_class("pill")
+            host.connect("clicked", lambda *_: self.lab_switch("link", "hosted"))
+            grid.attach(host, 1, 1, 1, 1)
             page.append(grid)
             page.append(lab("Next you'll see a code to approve it from your phone or browser. Nothing is bought here.",
                             "bw-note"))

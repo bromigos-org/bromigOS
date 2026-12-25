@@ -39,7 +39,8 @@ To take the tour again: Settings › About › **Welcome tour**, or run `bromigo
    - **Make this computer a lab.** Free. It runs while this computer is on, and its
      graphics card, if it has one, runs models for your other devices.
    - **Get a hosted lab.** Bromigos runs it for you, always on: OUTPOST, SAFEHOUSE,
-     STRONGHOLD and more. You choose and pay on the website, not here.
+     STRONGHOLD and more. You choose and pay on the website, not here. **Host this**,
+     under the tile, goes straight to its code, whichever tile is picked.
    - **Skip for now** goes straight on, like **Skip**. Set up a lab later from
      Settings › Lab › **Your Bromigos lab**, or with `bromigos welcome --step lab`.
 
@@ -158,6 +159,7 @@ yourself. The tour keeps no settings of its own.
 | VECTOR's voice | `bromigos setup voice --voice off\|cpu\|gpu` |
 | Your lab: Make this computer a lab | `bromigos lab link` (the tour runs `brodec-lab connect --json` through pkexec) |
 | Your lab: Get a hosted lab | `bromigos lab link --intent hosted` |
+| Your lab: Host this | `bromigos lab link --intent hosted` |
 | Your lab: Find | `bromigos setup homelab --find --yes --json --print` (what it found, nothing written) |
 | Your lab: Connect | `bromigos setup homelab --find --yes` |
 | Your lab: a file | `bromigos setup homelab --homelab FILE` |

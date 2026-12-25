@@ -1251,7 +1251,8 @@ For power users:
   without the `service` event; the welcome tours call it through `lab_link_argv()` in
   `lib/bromigos_firstrun.py`.
 - The desktop's welcome tour does the same on its Your lab step, in the window: **Make
-  this computer a lab** or **Get a hosted lab**, then the QR code and the short code. It
+  this computer a lab** or **Get a hosted lab** (**Host this**, under its tile, goes
+  straight to it), then the QR code and the short code. It
   runs the bridge through pkexec and stops it when you cancel, and starts the service
   after pairing. Settings › Lab › **Your Bromigos lab** opens that step again
   (`bromigos welcome --step lab`).
