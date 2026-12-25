@@ -97,7 +97,7 @@ This page lists the commands by task first, then each one in full.
 | [`bromigos mail`](#bromigos-mail) | What [the lab's mail keeper](ghosts.md#your-mail) did in your mailboxes and your say over what it sends. `triage --company example-co` lists what needs you first, then the labels and filters it made for you and the rest it did, each with why and whether you can undo it. `switch ask --company example-co` makes each send wait for your Send; `switch auto --rule follow_ups` lets follow-ups go by themselves; `switch drafts` stops all sending. `sends` lists what waits for you, with the Gmail link to read each draft, and `send r-512` sends one. For a company's owners. |
 | [`bromigos company`](#bromigos-company) | Have your lab make [a company's generated secrets](ghosts.md#make-a-companys-secrets), the ones nobody has to choose, and see what's still to do by hand. `setup example-co --check` only checks whether each could be made. For a company's owners. |
 | [`bromigos import`](#bromigos-import) | Bring what you made with Claude into your lab: `claude-export ZIP --company example-co` takes [your own conversations in a Claude Team export](ghosts.md#bring-in-what-you-made-with-claude), and each becomes one of the company's documents, linked to its call, that its ghosts turn into tickets and work. Other members' are counted, never brought in. Run it with `--check` first. For a company's owners. |
-| [`bromigos context`](#bromigos-context) | Take [your context](ghosts.md#take-your-context-with-you) to another AI tool or computer, and bring it back: `export --out ~/my-context.zip --company example-co` puts your instructions, Agent Skills and the company's pages in one Agent Plugin folder that Codex, Copilot, Cursor and other tools install as it is; `import ~/my-context.zip --check` says what it would bring in. |
+| [`bromigos context`](#bromigos-context) | Take [your context](ghosts.md#take-your-context-with-you) to another AI tool or computer, and bring it back: `export --out ~/my-context.zip --company example-co` puts your instructions, Agent Skills and the company's pages in one Agent Plugin folder that Codex, Copilot, Cursor and other tools install as it is, and `--memories` adds VECTOR's memories; `import ~/my-context.zip --check` says what it would bring in. |
 | [`bromigos builders`](#bromigos-builders) | VECTOR's [builders](coordinator-mcp.md) for engine and lab work no ghost can do: `list` shows them with their card, state and pull request, `start PROJ-12 --kind lab` asks for one, `steer` and `stop` reach a running one, and `queue-pr org/repo#34` sends its pull request to review and the merge queue. `host` is the builder host on a computer with ghost, which starts each one in a worktree of its own and opens its pull request as your builders' GitHub account; `install` sets it up and turns it on. |
 | [`bromigos desk`](#bromigos-desk) | Sign VECTOR's Google seat in on [its desk](ghosts.md#sign-vectors-seat-in), once: `sign-in --company example-co` starts a desk with no call, opens its live view with the keyboard and mouse, and says when the seat is signed in. `doctor --company example-co` checks the desk line by line, green or red, with a fix for each red line. `sso --company example-co` sets up [its sign-in with no password](ghosts.md#vectors-seat-signs-itself-in): your lab becomes the seat's single sign-on, and the desk signs it in by itself. For a company's owners. |
 | [`bromigos owner steps`](#bromigos-owner-steps) | Do [the jobs in your lab only you can do](lab.md#for-power-users), one by one, from a list your lab's repository keeps. Each step shows what it would change, then asks. |
@@ -978,10 +978,10 @@ From the `bromigos-core` package.
 
 ### bromigos context
 
-Take your context with you, or bring it in: your instructions, Agent Skills and a company's pages as one Agent Plugin folder other AI tools install.
+Take your context with you, or bring it in: your instructions, Agent Skills, a company's pages and VECTOR's memories as one Agent Plugin folder other AI tools install.
 
 ```text
-bromigos context export [--out DIR|FILE.zip] [--company NAME] [--skills DIR]... [--json] | import BUNDLE [--company NAME] [--claude] [--force] [--check] [--json]
+bromigos context export [--out DIR|FILE.zip] [--company NAME] [--skills DIR]... [--memories] [--json] | import BUNDLE [--company NAME] [--claude] [--force] [--check] [--json]
 ```
 
 For example:
@@ -989,6 +989,7 @@ For example:
 ```text
 bromigos context export
 bromigos context export --out ~/my-context.zip --company example-co
+bromigos context export --memories
 bromigos context import ~/my-context.zip --check
 bromigos context import ~/my-context --company example-co
 ```

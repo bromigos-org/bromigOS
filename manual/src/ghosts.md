@@ -558,7 +558,7 @@ answer.
 
 ### Take your context with you
 
-Your instructions, your skills and your company's pages are yours to take to another AI tool or
+Your instructions, your skills, your company's pages and VECTOR's memories are yours to take to another AI tool or
 another computer, and to bring back. `bromigos context` puts them in one folder in the open formats
 most AI tools now read:
 
@@ -567,12 +567,15 @@ most AI tools now read:
 - **Your skills** as [Agent Skills](https://agentskills.io): every skill in `~/.agents/skills`,
   `~/.claude/skills` and the other tools' skill folders, each once.
 - **A company's pages** (its Dossiers) as Markdown, with `--company`.
+- **VECTOR's memories**, with `--memories`: the notes he keeps on this computer and in his space in
+  your [homelab](homelab.md)'s ECHOMANCER. They go in `org.bromigos/memories.jsonl`, one memory a
+  line, and in `memories.md`, the same list for you to read.
 
 The folder is an [Agent Plugin](https://agent-plugins.org), so Codex, Copilot, Cursor, VS Code and
 other tools that take Agent Plugins install it as it is.
 
 ```
-bromigos context export --out ~/my-context.zip --company example-co
+bromigos context export --out ~/my-context.zip --company example-co --memories
 bromigos context import ~/my-context.zip --check                       # a dry run
 bromigos context import ~/my-context.zip --company example-co
 ```
@@ -584,10 +587,14 @@ each page becomes one of that company's Dossiers, written as yours; the same pag
 is not doubled. A skill you already have stays as it is unless you add `--force`. `import` also
 takes any other Agent Plugin, and installs its skills.
 
+**Memories** come back into VECTOR's own space in your homelab's ECHOMANCER, filed as they were
+written. A memory that is there already is not filed twice. With no ECHOMANCER set up (a `gnosis`
+source with both tokens in `homelab.toml`), the memories are left out and the command says so.
+
 **Left out and masked.** A skill another tool would refuse (its name, or no description) is left
 out and named. So is a skill with something shaped like a secret in it. Keys, tokens and passwords
-in your instructions and pages are masked. Pages are read and written with your own sign-in
-(`bromigos login`). Nothing else is sent anywhere.
+in your instructions, pages and memories are masked. Pages are read and written with your own sign-in
+(`bromigos login`), memories with your homelab's ECHOMANCER tokens. Nothing else is sent anywhere.
 
 ### Give your ghosts read access to your code
 
