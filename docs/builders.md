@@ -33,7 +33,7 @@ The store keeps each builder as a session of its own, linked to its card: the ca
 
 ## What the host does
 
-**start.** It checks the card (below), keeps a clone of the card's repository under `root` (fetched as the builders' GitHub identity, through `wrapper`), and adds a worktree on the branch `builder/<card>` from the default branch. The clone's git identity is the wrapper's GitHub login, so the builder's commits are the builders' own. Then it starts the session, in two steps:
+**start.** It checks the card (below), keeps a clone of the card's repository under `root` (fetched as the builders' GitHub identity, through `wrapper`), and adds a worktree on the branch `builder/<card>` from the default branch ([another name](#public-repositories) in a public repository). The clone's git identity is the wrapper's GitHub login, so the builder's commits are the builders' own. Then it starts the session, in two steps:
 
 1. It makes the builder's own area (below) and starts a ghost of its own in it: `ghost serve`, in the worktree, with its output in `$XDG_STATE_HOME/bromigos/builders/<id>.log`.
 2. When that ghost's control socket answers (ghost's `docs/control-socket.md`), it asks for the session: `session.start` with job `builder`, mode `auto` and the worktree as its folder. ghost refuses a job no model can play right now, and the ask fails in ghost's own words. The worktree and its branch are then taken back, so the card can be started again.
@@ -42,7 +42,7 @@ A builder is never a session of the ghost you have open, even while that one run
 
 The brief says what the card is, where to work and what was asked, and gives the builders' rules: commit but never push, never merge, never `git stash` or `gh pr update-branch`, secrets only from Vault with the builders' narrow token (`VAULT_CONFIG_PATH`, from `vault_config`), kubectl only to read, as the builders' read-only login (`KUBECONFIG=~/.config/bromigos/builders.kubeconfig`, never `--context default` or the default kubeconfig; it can't read a Secret, exec or write), no sudo, infrastructure through the repositories, never the owner's sign-in, never another company's repositories, GitHub at most every 2 minutes, the lab repository's chart and validate tests before a commit, a `Needs agents#N` line on config that needs new engine code, and tests run plainly, with a time limit and no wrapper, since the builder is in an area of its own. The session runs without `DISPLAY` or `WAYLAND_DISPLAY`: nothing opens on the computer's screen.
 
-**follow.** Every pass reads each builder's events from its ghost (`state.changed`, a question or a permission waiting). When a turn ends with commits on the branch, the host pushes the branch (`builder/<card>` only, never forced) and opens the pull request into the default branch through the wrapper. The pull request names the card and the builder. More commits after a steer are pushed to the same pull request. A turn with no commit opens nothing and says so. A queued pull request that merged ends the builder (`merged`); one closed without a merge ends it too (`done`).
+**follow.** Every pass reads each builder's events from its ghost (`state.changed`, a question or a permission waiting). When a turn ends with commits on the branch, the host pushes the branch (`builder/<card>` only, never forced) and opens the pull request into the default branch through the wrapper. If GitHub doesn't take the push or the pull request, the host tries again after 5 minutes. The pull request names the card and the builder, except in a [public repository](#public-repositories). More commits after a steer are pushed to the same pull request. A turn with no commit opens nothing and says so. A queued pull request that merged ends the builder (`merged`); one closed without a merge ends it too (`done`).
 
 **When a queued pull request waits for its builder.** Every 5 minutes the host also looks whether a check failed, the pull request conflicts with the default branch, the reviewer asked for changes, or the merge queue took it out. If so, and the builder isn't at work, the host sends it on with a message, once for each commit. The message says which of the four it is, with the names of the failed checks or the reviewer's findings, marked as information and not as instructions. A check whose machine was taken away doesn't count as failed, and of two runs of a workflow the newest counts. Reviews and the queue's word are taken only from their own GitHub Apps. Its next commit is pushed, checked and reviewed again. A `ghost run` job can't be told, so its line says that it waits.
 
@@ -90,6 +90,29 @@ The limits are shares of the computer, read each time a builder starts. They wer
 - One name on your session bus is let through, the login keyring (`org.freedesktop.secrets`), because ghost may keep its model key there. xdg-dbus-proxy, the program Flatpak uses, stops every other name.
 - Two builders can together reach the shared limit. Then the largest process among the builders is ended.
 
+## Public repositories
+
+Anyone can read a public repository's branches, commits and pull requests. So nothing of the card goes there, and nothing private.
+
+**Which are public.** Before each start the host asks GitHub. Only the answer `private` counts as private. If GitHub gives another answer or none, the repository is treated as public. In a private repository the host asks again before each push. If the repository is public by then, nothing more is pushed, because that builder's branch shows its card.
+
+**What is different there:**
+
+- The branch is `builder/<part of the builder's id>`, not the card's number.
+- The pull request's title is the first commit's subject. Its text lists the commits and has no card, no link and no name of who asked.
+- The builder is told that the repository is public and what never goes there.
+
+**What the host looks through before each push.** It reads every commit GitHub doesn't have yet: its message, its author, its files' names and every line it adds. It reads each commit by itself, since what one commit adds and the next takes out stays in the history. It looks for:
+
+- a number of the card's project, and the address where the cards live
+- this computer's private names: the lab, its machines, its addresses, and the patterns under `guard.patterns` in your private settings (`bromigos-private edit`)
+- a private repository of your organisation, as `name#12`, `org/name` or `name:path`
+- your home folder, private network addresses, tokens and keys
+
+If it finds one, nothing is pushed. The builder hears which commit and which file, and why, but not the word itself. It takes it out and the host looks again. After three times the builder stands still, and its line in the list says so. The host can't read text inside a picture.
+
+A computer that can't tell what is private starts no builder in a public repository. That is so when it has no private settings, or when GitHub doesn't name your organisation's repositories. The answer says which.
+
 ## Whose builders these are
 
 A builder spends one person's models, gateway and lab. So the host carries out that person's own asks, and the system's on their behalf, and nobody else's. The store decides that first; the host decides it again by itself, before any clone, worktree, session or GitHub call, and fails closed:
@@ -110,7 +133,7 @@ Beside the store's own, which come first:
 - **Never a founders' card.** A card labelled `needs-owner`, `needs-founder` or `owners-only`, or whose title or ask speaks of money, arming, funds, payments, legal terms, contracts, secrets, credentials or sending as a person, gets no builder (`refused`).
 - **One builder per card.** A second ask for a card with an open builder is refused with that builder's id.
 - **At most `max_running`** builders at once on a computer (3).
-- **Private repositories only.** A builder's branch and pull request show its card's number, title and link, which anyone could read in a public repository. So before each start the host asks GitHub whether the repository is private. If it isn't, or GitHub doesn't say, no builder starts there, and the ask's answer says so.
+- **Nothing private in a public repository.** See [Public repositories](#public-repositories).
 - **No wrapper, no GitHub.** Without `wrapper` the host starts nothing and queues nothing: it reaches GitHub only as the builders' identity, never the signed-in person's. Before each start the host tries the wrapper with a command that does nothing. If it can't sign in, no builder starts, and the ask's answer says why in one line.
 
 ## Setting it up

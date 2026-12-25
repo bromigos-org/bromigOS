@@ -47,6 +47,8 @@ MODULES = {
     "websockets": "python-websockets",
     # ours: what another bromigOS package installs into /usr/lib/bromigos/lib
     "bromigos_homelab": "bromigos-lab",
+    "privacy_guard": "bromigos-core",       # tools/release and tools/privacy, beside bromigos_outgoing
+    "private_words": "bromigos-core",
     "bromigos_driftglass": "bromigos-desktop",
     "holo": "bromigos-desktop",
     "bromigos_cli": "bromigos-desktop",
