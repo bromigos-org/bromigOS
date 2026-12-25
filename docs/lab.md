@@ -43,6 +43,7 @@ shows *unreachable*, and nothing crashes.
 | `bromigos lab nas shares [--apply] [--homelab PATH]` | Make the NAS shares the lab declares (the lab repository's `helm/nas-volumes/values.yaml`, `shares:`) and the NAS doesn't have yet: the lab repository's own playbook `ansible/playbooks/maintenance/nas-shares.yml`, with your own Vault login (it reads the NAS's admin login from Vault). It runs the playbook's `--check` first, which names the shares it would make; with `--apply` it makes each one with its snapshot schedule, exports it over NFS to the cluster's nodes, and checks again. It never changes or removes a share that exists. Without `--apply` it changes nothing. |
 | `bromigos lab power-key [--apply] [--homelab PATH]` | Put the network controller's key where the gateway's own recovery job reads it, so that job can switch a frozen or dead machine's outlet off and on: the lab repository's own playbook `ansible/playbooks/maintenance/power-recovery-key.yml`, with your own Vault login. The key goes from Vault to the gateway, readable by root only, and is never shown. It checks first; with `--apply` it writes the key and checks again. Run it again when the controller's key was changed. Without `--apply` it changes nothing. |
 | `bromigos lab rollback APP [--to N \| --resume] [--apply] [--deployment NAME] [--kubeconfig PATH]` | The last resort when an app's newest version is broken and its repair can't come through the lab repository. Argo CD leaves that one app alone, and an earlier version of it runs again. It uses your own cluster login, and no git. `--resume` hands the app back to Argo CD. Without `--apply` it lists the versions the cluster still has and says what it would do ([below](#an-apps-earlier-version-by-hand)). |
+| `bromigos lab worker [status\|on\|off\|toggle] [--drain] [--node NAME] [--kubeconfig PATH] [--json]` | Whether this computer takes the lab's work. `on` lets the lab's cluster send work to it, `off` stops new work (`--drain` also moves what runs there now), `toggle` flips it and `status` reads it. It uses your own cluster login, and reads each change back from the cluster ([below](#this-computer-as-a-worker)). |
 | `bromigos lab recovery-key [--second] [--replace] [--homelab PATH]` | Make the key that opens the lab's encrypted backups on the day the lab and its Vault are gone. The key is made in memory and shown once, on a screen that leaves nothing in the terminal's history. It's never written to a disk or a log. You type its last characters back from where you saved it, and only then does the command print the public key, which goes into the lab repository (`helm/k3s-datastore-backup/files/recipients.txt`; with `--homelab`, the command writes it into your checkout). It stops when there is a key already; `--replace` asks twice. `--second` makes another key that opens the same backups, so one lost key isn't every backup lost. In a terminal that an AI session or a recorder started, it warns and asks first. |
 | `bromigos lab vault apply TAG [--apply] [--homelab PATH]` | Apply one part of the lab's Vault policies and roles: the lab repository's own playbook `ansible/playbooks/services/vault.yml --tags TAG`, with your own Vault login. TAG must be one of that playbook's tags. It runs the playbook's `--check` first; with `--apply` it runs the playbook, then the check again. Without `--apply` it changes nothing ([below](#the-labs-vault-policies)). |
 | `bromigos lab sandbox setup [--apply] [--homelab PATH] [--gcloud-account NAME]` | The owner's steps for the sandbox VECTOR, the lab's test VECTOR whose one owner is the sandbox tester, in one command: the Vault tags `builders`, `vector-delegation` and `sandbox-vector-proof`, the gateway's keys, the sandbox VECTOR's Matrix account and the tester's BRODEC record, each with your own login. Without `--apply` it only checks and says. Again, it says what is already in place and changes nothing there ([below](#the-sandbox-vector)). |
@@ -1531,6 +1532,44 @@ undone.
 
 The kubeconfig is `--kubeconfig PATH`, else `$BROMIGOS_LAB_KUBECONFIG`, else
 `ansible/kubeconfig.yml` in your checkout of the lab repository, else kubectl's own.
+
+## This computer as a worker
+
+Your workstation can lend its CPU and GPU to the lab: once it is a node of the lab's cluster
+(`bromigos lab provision add-node` joins one), the cluster may run the lab's work on it. You
+decide when, with one switch:
+
+```bash
+bromigos lab worker            # on or off, read from the cluster
+bromigos lab worker on         # the lab may send work to this computer
+bromigos lab worker off        # no new work; what runs now goes on until it ends
+bromigos lab worker off --drain  # no new work, and what runs now moves to the lab's other nodes
+bromigos lab worker toggle     # on when it is off, off when it is on (handy on a key)
+```
+
+**What it changes.** Two things on this computer's node, and nothing else: the label
+`bromigos.org/lab-worker` (`on` or `off`), and whether the node takes new work. `off` cordons
+the node, as `kubectl cordon` does (`spec.unschedulable: true`); `on` uncordons it. `--drain`
+runs `kubectl drain --ignore-daemonsets --delete-emptydir-data` with a five-minute limit, so
+the lab's own per-node services stay. After a change the command reads the node back, and
+prints what the cluster holds. If the cluster didn't take it, it says so and ends 1.
+
+A node nobody switched yet reads as on, because k3s sends work to every node it has. Say
+`off` once to keep it out until you say `on`.
+
+**Power-user layer.** `--node NAME` names the node (else this computer's hostname, the name k3s
+gives a node). `--json` prints `{"node", "on", "label", "takes_new_work"}`. The same state with
+kubectl:
+
+```bash
+kubectl get node "$(hostname)" -L bromigos.org/lab-worker   # SchedulingDisabled in STATUS when off
+```
+
+The kubeconfig is `--kubeconfig PATH`, else `$BROMIGOS_LAB_KUBECONFIG`, else
+`ansible/kubeconfig.yml` in your checkout of the lab repository, else kubectl's own.
+
+Exit status: 0 done, 1 the cluster refused or didn't take the change, 2 a bad option, 3
+something it needs is missing (kubectl, the cluster, or this computer as a node of it).
 
 ## A provider's key
 
