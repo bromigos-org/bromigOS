@@ -193,11 +193,11 @@ class Linked(Base):
         self.assertEqual(shift.parse_route(link), (fake.COMPANY, "GS-20", None))
 
     def test_the_link_opens_the_parent_in_brodec(self):
-        """The desktop's session page is BRODEC's (docs/shift.md, "One route for every entry point"):
-        `bromigos shift open` with the printed link, as a click on it does through the scheme BRODEC
-        registers, starts BRODEC at the parent's route. BRODEC is a stand-in that takes only the calls
-        bromigOS makes of it (bromigos_shiftdesk.brodec_argv) and the routes `bromigos shift open`
-        documents, and refuses anything else."""
+        # The desktop's session page is BRODEC's (docs/shift.md, "One route for every entry point"):
+        # `bromigos shift open` with the printed link, as a click on it does through the scheme BRODEC
+        # registers, starts BRODEC at the parent's route. BRODEC is a stand-in that takes only the calls
+        # bromigOS makes of it (bromigos_shiftdesk.brodec_argv) and the routes `bromigos shift open`
+        # documents, and refuses anything else.
         link = re.search(r"bromigos-shift:\S+", self.section(self.show(WHEEL))).group(0)
         argv = open_in_brodec(self.enterContext(tempfile.TemporaryDirectory()), link)
         self.assertEqual(argv, ["--open", "--route", f"bromigos-shift:/c/{fake.COMPANY}/s/GS-20"])
