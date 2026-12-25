@@ -1,9 +1,10 @@
 # Salvage scan: what an old PC can do as a home server
 
 The salvage scan looks at one computer and says, in plain words, what it could do as a home
-server. It reads the processor, memory, disks, graphics, network and firmware. Then it
-judges every role and every app bromigOS Server can run, with the same budget logic as the
-installer's "What should this server run?" step. It ends with the changes that would make
+server. It reads the processor, memory, disks, graphics, network and firmware, and names
+any part known to cause trouble in a server. Then it judges every role and every app
+bromigOS Server can run, with the same budget logic as the installer's "What should this
+server run?" step. It ends with the changes that would make
 more fit, and the next step.
 
 It exists so that nobody buys hardware before looking at what they have. An office PC from
@@ -134,6 +135,7 @@ NEXT STEP
 |---|---|
 | This computer | What was found, one line per part |
 | Could not read | What the scan couldn't read, and why. It appears only when something is missing. |
+| Parts known to cause trouble | Each part on the [list](#parts-known-to-cause-trouble), its tier, and whether it can cause problems or is causing them now. It appears only when the computer has such a part. |
 | What it's good for | Each role and each app: yes, "yes, but" with the trade-off, or no with the one reason |
 | Whatever it runs | Cautions that hold for anything on this machine, such as a spinning system disk |
 | What would change the answer | Up to three changes, the smallest first, with what each would let it run |
@@ -249,6 +251,8 @@ Every probe is a file read or a read-only tool. A tool that isn't installed is s
 | Kind of computer, its model | `/sys/class/dmi/id/`: `chassis_type`, `sys_vendor`, `product_name`; a battery in `/sys/class/power_supply` | no |
 | A virtual machine | `systemd-detect-virt --vm`, or the `hypervisor` flag | no |
 | The processor's power | `/sys/class/powercap/intel-rapl:0/energy_uj`, read twice, half a second apart | yes |
+| A network port's chip | `/sys/class/net/NAME/device/vendor` and `device`: its PCI ids | no |
+| Whether a listed part's trouble is happening | The kernel's log: `journalctl _TRANSPORT=kernel --since=-7d -o cat`, else `dmesg`. Read only when the computer has a listed part whose trouble leaves lines in it. Only the matching lines are kept. | yes, or the `systemd-journal` group |
 
 Graphics, disks, network ports and the laptop check come from
 `bromigos_homelab/hardware.py`, which the provisioning hardware check already uses
@@ -261,6 +265,8 @@ serial, asset and part number lines of the memory table before parsing it.
 ### What it can't read without administrator rights
 
 - Each drive's own health verdict (SMART).
+- The kernel's log, which says whether a listed part is causing problems now. Without it,
+  such a part shows as "can cause problems", and the report says the log wasn't read.
 - The processor's measured power (RAPL).
 - Memory slots, type and ECC, but only on a system whose udev database has no memory
   table. On bromigOS it has one.
@@ -349,6 +355,47 @@ These come from the facts, not from the catalogue. They never change a yes or a 
 | `no-hardware-video` | No graphics chip with a video driver was found |
 | `old-processor` | The processor is x86-64-v1 |
 | `graphics-driver` | An NVIDIA or AMD card is there, but its driver isn't ready |
+| `known-trouble` | A part on the [list of parts known to cause trouble](#parts-known-to-cause-trouble) is there. The report shows these in their own part, not under "Whatever it runs". |
+
+### Parts known to cause trouble
+
+The list is `homelab/share/known-trouble-parts.toml`, installed as
+`/usr/share/bromigos/lab/known-trouble-parts.toml`. `BROMIGOS_KNOWN_TROUBLE` points the scan at
+another copy. The public hardware guidance uses the same list.
+
+Each part on it has a tier:
+
+| Tier | What it means |
+|---|---|
+| `avoid` | Don't build a server on it, or replace it |
+| `caution` | It works, with a fix or some care. Its advice says which. |
+
+The scan holds this computer's parts against the list, and gives each one it finds a status:
+
+| Status | When |
+|---|---|
+| `causing` ("is causing problems") | The kernel's log has a line the part's trouble leaves |
+| `can-cause` ("can cause problems") | The log has no such line, the log couldn't be read, or the trouble leaves no line in it |
+
+The log is the kernel's messages of the last 7 days, from the journal. On a Field Kit stick,
+or where the journal keeps nothing, that is the messages since the computer started. A line
+about a network port counts only when it names that port.
+
+| Part | Kind | Tier | How it's matched | Log lines |
+|---|---|---|---|---|
+| Intel Atom C2000 processor | processor | avoid | `Atom(TM) CPU C2nnn` | none: it stops starting |
+| Intel Atom E3800 processor | processor | avoid | `Atom(TM) CPU E38nn` | none: it stops starting |
+| Intel Core 13th or 14th generation desktop (i7, i9; i5 K) | processor | caution | i7 and i9 `-13nn0`/`-14nn0`, plain, F, K, KF or KS; i5 `-13600K`, `-14600K`, KF | `mce: [Hardware Error]` |
+| Intel I225-V 2.5 Gb/s | network | caution | PCI `8086:15f3` | igc's `PCIe link lost`, `Detected Tx Unit Hang` |
+| Realtek RTL8125 2.5 Gb/s | network | caution | PCI `10ec:8125` | r8169's `NETDEV WATCHDOG`, `… == 1 (loop: …)`, `ASPM disabled on Tx timeout` |
+| WD Red 2 to 6 TB with shingled recording | disk | avoid | model `WD20EFAX`, `WD30EFAX`, `WD40EFAX`, `WD60EFAX` | none |
+
+Each entry has `id`, `kind` (`processor`, `disk` or `network`), `name`, `tier`, `match`
+(`model`, a regular expression on the processor's or disk's model, or `pci`, a list of
+`vendor:device` ids for a network port), `trouble`, `advice`, `log` (regular expressions on
+log lines) and `source`. The scan refuses an entry with a missing or unknown key, an
+unknown kind or tier, or a regular expression that doesn't compile. A part is a match by
+model or chip, not a test: the scan doesn't measure anything about it.
 
 ### What would change the answer
 
@@ -461,7 +508,10 @@ verdict
   roles           [{id, name, fit, reason, cause, items: [ids], left_out: [ids], budget}]
   items           [{id, name, group, fit, reason, cause, with: [ids added], budget: {cpu, ram_gb, disk_gb}}]
   groups          [{id, name}]: the catalogue's groups, in order
-  cautions        [{id, text}]
+  cautions        [{id, text}], and for each part known to cause trouble:
+                  {id: "known-trouble", text, part, name, kind, where, tier: avoid or caution,
+                   status: causing or can-cause, trouble, advice, source,
+                   log: {checked, from, count, example, why}}
 upgrades          [{id, title, words, roles: [names], items: [names]}]
 next              {roles: [ids], installer_roles: [the installer's ids], provision: [ids], budget, words}
 ```
@@ -477,7 +527,7 @@ A value the scan couldn't read is `null`, and `unread` says why.
 
 - It doesn't test anything. It runs no memory test, no disk read test and no stress test.
   Field Kit's Tools has those.
-- It doesn't know parts that are known to cause trouble. There is no such list yet.
+- It knows only the parts on its list. A part that isn't on it may still cause trouble.
 - It doesn't judge model sizes for local AI. [lab-models.md](lab-models.md) does that.
 - It doesn't know prices, and it never recommends a product.
 
@@ -494,10 +544,15 @@ against the installer's own meter (`bromigos_installer/provision.py`) for the sa
 hardware. They check a scan without root, and that a saved report holds no serial number,
 MAC address or hostname.
 
+`homelab/tests/test_salvage_trouble.py` checks the list, and puts listed parts into those
+machines: a part whose trouble is in the kernel's log is "causing", one with a clean log,
+an unreadable log or no log lines is "can-cause", and a machine with no listed part reads
+no log and is reported as before.
+
 `iso/test/installer/test_salvage_answers.py` gives the answer file to the installer's own
 reader.
 
 ```bash
-(cd homelab && PYTHONPATH=lib python -m unittest discover -s tests -p 'test_salvage.py')
+(cd homelab && PYTHONPATH=lib python -m unittest discover -s tests -p 'test_salvage*.py')
 python -m unittest discover -s iso/test/installer -p 'test_salvage_answers.py'
 ```
