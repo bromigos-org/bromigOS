@@ -21,6 +21,22 @@ playing, readings such as processor and memory use, and the clock. See
 The bromigOS emblem: a flame inside a ring of text. It appears on the lock screen, at
 login, in the boot menu and on the screensaver.
 
+## Business
+
+One company whose [ghosts](#ghost) work for it: its people, its GitHub repositories, its
+tracker and its share of [the lab](#the-lab). "Business" and "company" mean the same thing.
+BRODEC and the [Command Center](#command-center) say *company* and show each one in its
+own colour. bromigOS's setup files and commands say *business*.
+
+Each business is kept apart from the others. It has its own fleet of ghosts, its own
+[session store](#session-store) records and its own *lane*, the runner machines in your
+lab that run only its jobs. You can belong to several businesses at once.
+
+A *business manifest* is one file that describes one business. `bromigos business` checks
+it and makes the business's other files from it, such as the `business.yml` in the
+business's control repository and its lane in your lab repository. See
+[Business manifests](business.md).
+
 ## Channel
 
 Which stream of updates your machine follows: `stable`, `rc`, `edge` or `dev`. See
