@@ -65,17 +65,26 @@ DETAIL_KEYS = {"schema", "session", "work", "attempts", "provider_refs", "transc
                "edges", "open_requests", "seen_seq"}
 
 
+BAD_REQUEST = {"error": {"code": "bad_request", "message": "bad request"}}     # sessions.py:8634-8639, word for word
+
+
 def strict(handler):
     """The fake's handler with the real detail route's refusals in front of it: 400 for an id that
-    isn't the store's, or any query."""
+    isn't the store's, or any query. As in the real store, a store that is down (503) or a token it
+    doesn't take (401) is answered first (sessions.py:12177-12193, before the route runs), so those
+    go to the fake's own answers."""
     class Strict(handler):
         def do_GET(self):  # noqa: N802
+            st = self.store
+            signed_in = self.headers.get("Authorization", "").removeprefix("Bearer ") in st.accept
+            if st.down or st.refuse > 0 or not signed_in:
+                return super().do_GET()
             u = urllib.parse.urlsplit(self.path)
             parts = [urllib.parse.unquote(x) for x in u.path.split("/") if x]
             if len(parts) == 5 and parts[:2] == ["v1", "t"] and parts[3] == "sessions":
                 if not STORE_ID.fullmatch(parts[4]) or u.query:
-                    self.store.log(self.path, self.headers)
-                    return self.send_json(400, {"schema": 1, "error": {"code": "bad_request", "message": "bad request"}})
+                    st.log(self.path, self.headers)
+                    return self.send_json(400, BAD_REQUEST)
                 d = self.store.sessions.get(parts[4])
                 assert d is None or set(d) == DETAIL_KEYS, sorted(d)    # only what the real route sends
             return super().do_GET()
@@ -185,6 +194,11 @@ class Linked(Base):
             self.assertEqual(set(parent), {"session_id", "short_id", "title", "kind", "ghost", "phrase", "closed_at"})
             names.append(parent["title"])
         self.assertEqual(names, ["Make the backup page say when the last backup ran", "Say when the last backup ran"])
+        # and with the parent's read answered 404, nothing of it is left: the child's detail never had it
+        del self.store.sessions[GHOST]
+        out = self.show(WHEEL, "--json")
+        self.assertEqual(json.loads(out)["linked"], {"parent": {"hidden": True}})
+        self.assertNotIn("backup", out)
 
     def test_json_hides_a_parent_you_cant_open(self):
         self.store.sessions[WHEEL] = detail(WHEEL_ROW, parent=GONE)
@@ -202,9 +216,9 @@ class StandIn(Base):
         self.store.events[GHOST] = []
         self.store.visible[GHOST] = 0
 
-    def get(self, rest):
+    def get(self, rest, token=fake.TOKEN):
         req = urllib.request.Request(f"{self.url}/v1/t/{fake.COMPANY}/sessions/{rest}",
-                                     headers={"Authorization": "Bearer " + fake.TOKEN})
+                                     headers={"Authorization": "Bearer " + token})
         try:
             with urllib.request.urlopen(req, timeout=5) as r:
                 return r.status, json.loads(r.read())
@@ -218,8 +232,13 @@ class StandIn(Base):
         self.assertIsNone(body["session"]["parent_session_id"])
 
     def test_it_refuses_an_id_that_isnt_the_stores(self):
-        self.assertEqual(self.get("not-an-id")[0], 400)          # as test_sessions.py:777
-        self.assertEqual(self.get("ses_" + "u" * 26)[0], 400)    # u is not in the alphabet
+        self.assertEqual(self.get("not-an-id"), (400, BAD_REQUEST))     # as test_sessions.py:777
+        self.assertEqual(self.get("ses_" + "u" * 26)[0], 400)           # u is not in the alphabet
+
+    def test_a_token_it_doesnt_take_is_401_before_the_id_is_read(self):
+        """The real store checks the token before any route (sessions.py:12177-12193)."""
+        self.assertEqual(self.get("not-an-id", token="not-the-token")[0], 401)
+        self.assertEqual(self.get(f"{GHOST}?limit=1", token="not-the-token")[0], 401)
 
     def test_it_refuses_any_query(self):
         self.assertEqual(self.get(f"{GHOST}?limit=1")[0], 400)
