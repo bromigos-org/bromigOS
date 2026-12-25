@@ -1200,6 +1200,11 @@ mark, such as `▣ Builder · Max`, and you still call it by its job: `@builder`
   Up to ghost 0.1.28 its sessions went to your default company. If you have such a folder,
   look with `ghost history --company <your default company>` and take them back with
   `ghost history <session> --company <it> --forget` (ghost 0.1.29).
+- A repository's own settings can run programs as you. When a job goes to another folder with
+  settings you haven't allowed, ghost asks on its screen, once, and shows what they would run.
+  With no, or with nobody at the screen, the job works without them and says so. Update if you
+  said yes to a repository's settings and send jobs from there into others: up to ghost 0.1.29
+  some of those folders' settings loaded without a question (ghost 0.1.30).
 
 ghost has its own colours for dark and light terminals. To use another theme, pick one in
 the session, and ghost keeps your choice. To turn colour off in ghost's own messages, set
