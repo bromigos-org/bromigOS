@@ -868,7 +868,7 @@ for fleet runs." An arrow (↗) means it's in another place.
 | <kbd>p</kbd> | Profile: the ghost on the session, with its role and its other work. |
 | <kbd>n</kbd> | Go to the next session with news. |
 | <kbd>Tab</kbd> | Switch between the session's events and the raw stream. |
-| <kbd>e</kbd> | The session's proof shelf: preview, seal or revoke an edition. |
+| <kbd>e</kbd> | The session's proof shelf: preview, seal or revoke an edition you cut (an owner can do this for any edition). |
 | <kbd>/</kbd> | Show only sessions with these words. |
 | <kbd>c</kbd> | Open or close the Command Center at the top. |
 | <kbd>Esc</kbd> | Go back to the list. |

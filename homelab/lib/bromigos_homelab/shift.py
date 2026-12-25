@@ -1110,23 +1110,49 @@ class FixtureSource(Source):
     def _editions(self, tenant):
         return self._tenant(tenant).setdefault("editions", {})
 
+    def _access(self, tenant, e):
+        """The store's rule for who sees an edition (docs/ghosts.md, "Your sessions, notes and
+        editions"; tests/ghosts/test_shift_shelf.py holds this to the stand-in store): who cut it,
+        or an owner, manages it; its audience sees it once it is no longer a draft; nobody else
+        sees it at all. "manage", "audience" or None, for the fixture's `me`."""
+        me = self.me()
+        sub = me.get("sub")
+        role = next((t.get("role") for t in me.get("tenants") or [] if isinstance(t, dict) and t.get("slug") == tenant), None)
+        if e.get("created_by") == sub or role == "owner":
+            return "manage"
+        aud = e.get("audience") if isinstance(e.get("audience"), dict) else {}
+        if e.get("state") != "draft" and (sub in (aud.get("subs") or [])
+                                          or (role in ("owner", "member") and role in (aud.get("roles") or []))):
+            return "audience"
+        return None
+
     def editions(self, tenant, session_id):
         return [{"edition_id": e["edition_id"], "number": e.get("number"), "state": e.get("state"), "items": len(e.get("items") or []),
                  "note": e.get("note"), "expires_at": e.get("expires_at"), "sealed_at": e.get("sealed_at"),
                  "published": bool((e.get("published") or {}).get("state") == "live")}
-                for e in self._editions(tenant).get(session_id) or [] if isinstance(e, dict)]
+                for e in self._editions(tenant).get(session_id) or [] if isinstance(e, dict) and self._access(tenant, e)]
 
     def edition(self, tenant, edition_id):
         for rows in self._editions(tenant).values():
             for e in rows:
-                if e.get("edition_id") == edition_id:
+                if e.get("edition_id") != edition_id:
+                    continue
+                acc = self._access(tenant, e)
+                if acc == "manage":
                     return dict(e, manage=True)
+                if acc == "audience":
+                    if e.get("state") == "revoked":
+                        raise ShiftError("This edition was withdrawn.", 3)          # the store's 410
+                    return dict({k: v for k, v in e.items() if k not in ("audience", "created_by", "previewed_at")},
+                                manage=False)
         raise ShiftError("Not found, or not an edition you can see.", 3)
 
     def _live_edition(self, tenant, edition_id):
+        """An edition to preview, seal or revoke: only who cut it, or an owner, may (the store
+        answers anyone else 404)."""
         for rows in self._editions(tenant).values():
             for e in rows:
-                if e.get("edition_id") == edition_id:
+                if e.get("edition_id") == edition_id and self._access(tenant, e) == "manage":
                     return e
         raise ShiftError("Not found, or not an edition you can see.", 3)
 
@@ -1656,10 +1682,15 @@ _EDN = re.compile(r"edn_[0-9a-hjkmnp-tv-z]{26}")
 
 def edition_row(e, now=None, tenant=None):
     """A proof edition as every screen lists it: {"id", "number", "state", "items", "label",
-    "note", "audience", "published", "can_seal", "can_revoke", "preview_as", "link"}. `link` is
-    the edition's BRODEC link (brodec://edition/<company>/<edn_…>, a card in BRODEC's chat; no
-    address, and it grants nothing by itself). Its items are its files' names and sizes; the
-    board gets the metadata only."""
+    "note", "audience", "published", "manage", "can_preview", "can_seal", "can_revoke",
+    "preview_as", "link"}. `link` is the edition's BRODEC link (brodec://edition/<company>/<edn_…>,
+    a card in BRODEC's chat; no address, and it grants nothing by itself). Its items are its
+    files' names and sizes; the board gets the metadata only.
+
+    `manage`: this reader may preview, seal and revoke it, as the store's view of the edition says
+    (its `manage`, or else whether it shows the audience, which the store gives only to who cut it
+    or an owner). Someone who is only in its audience, or a list row read without the edition,
+    gets no action: the store would refuse each one."""
     now = now or datetime.now(timezone.utc)
     items = e.get("items")
     n = len(items) if isinstance(items, list) else (_int(items) or 0)
@@ -1673,12 +1704,14 @@ def edition_row(e, now=None, tenant=None):
     published = (pub.get("state") == "live") if isinstance(pub, dict) else bool(pub)
     roles, subs = (aud or {}).get("roles") or [], (aud or {}).get("subs") or []
     eid = clean(e.get("edition_id"), 40)
+    manage = e["manage"] if isinstance(e.get("manage"), bool) else aud is not None
     tenant = clean(e.get("tenant") or tenant, 63)
     link = f"brodec://edition/{tenant}/{eid}" if _TENANT.fullmatch(tenant or "") and _EDN.fullmatch(eid) else ""
     return {"id": eid, "number": _int(e.get("number")), "state": state, "items": n, "link": link,
             "label": label + (" · published" if published else ""), "note": clean(e.get("note"), 300),
             "audience": audience_words(aud) if aud is not None else "", "published": published,
-            "can_seal": state == "draft", "can_revoke": state != "revoked",
+            "manage": manage, "can_preview": manage, "can_seal": manage and state == "draft",
+            "can_revoke": manage and state != "revoked",
             "preview_as": "member" if "member" in roles else (clean(subs[0], 128) if subs else "owner"),
             "files": [clean(i.get("name"), 80) for i in items if isinstance(i, dict) and i.get("name")]
             if isinstance(items, list) else []}
