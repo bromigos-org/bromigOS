@@ -24,7 +24,7 @@ stays open afterwards, so you can read what happened.
 
 | Group | What you'll find |
 |---|---|
-| LAUNCH | Your apps and web apps. |
+| LAUNCH | **Start ghost**, which opens the [coding agent](ghosts.md#start-a-coding-session) in a folder you choose, and your apps and web apps. |
 | STYLE | The theme switcher, the next wallpaper, and each theme by name. |
 | TOGGLE | Switches you turn on and off: mute, the animated background, the panels, reduced motion, a still background, high contrast, the lock when idle, stay awake, and each of the background's animations. **Screensaver** starts the screensaver now. |
 | VECTOR | Show [VECTOR](vector.md), conversation mode, the hologram gallery, past conversations, and muting his voice. |
@@ -58,6 +58,7 @@ own windows are in it too, with their own icons:
 - **bromigOS Settings**, **Theme Switcher** and **Extensions**;
 - **Shortcuts**, to change a key, and **Key List**, to see them all;
 - **Update bromigOS**, which runs the update in a terminal that stays open;
+- **ghost**, the [coding agent](ghosts.md#start-a-coding-session), while it's installed;
 - the holograms: **Holo Deck**, **Drift Map**, **Timeline**, **Swarm**, **Lab Deck**,
   **Ops Theater**, **Network Map** and **Mind**. The homelab's decks fill in once you
   [connect your homelab](homelab.md);

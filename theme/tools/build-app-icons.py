@@ -285,7 +285,7 @@ def g_mind():
 
 
 def g_shift():
-    # a ghost on shift: its dome, the hem's three points, two eyes
+    # a ghost: its dome, the hem's three points, two eyes
     body = "M2.2 8.6 L2.2 4.6 C2.2 2.6 3.5 1.2 5 1.2 C6.5 1.2 7.8 2.6 7.8 4.6 L7.8 8.6 L6.6 7.6 L5 8.6 L3.4 7.6 Z"
     return [stroke(body), circle(4.0, 4.4, 0.6, True), circle(6.0, 4.4, 0.6, True)]
 
@@ -315,6 +315,7 @@ ICONS = {
     "bromigos-netmap": (g_netmap, "the network map"),
     "bromigos-mind": (g_mind, "VECTOR's memory (the Mind deck)"),
     "bromigos-shift": (g_shift, "the shift window"),
+    "bromigos-ghost": (g_shift, "ghost, the coding agent"),
 }
 VECTOR_ICONS = {
     "bromigos-vector": (g_vector, "VECTOR"),

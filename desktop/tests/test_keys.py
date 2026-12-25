@@ -560,6 +560,15 @@ class ModSuperTest(Base):
         self.assertEqual(binds["SUPER + l"], ['hl.dsp.focus({ direction = "right" })'])
         self.assertEqual(binds["ALT + K"], ["bromigos-widgets toggle shortcuts"])
 
+    def test_the_key_that_starts_ghost(self):
+        start = ["bromigos-ghost-start"]
+        self.assertEqual(dumped(self.box)["ALT + RETURN"], start)           # Super+Enter swaps with master here
+        with open(self.box.lua, "w") as f:
+            f.write(user_config())
+        self.assertEqual(dumped(self.box)["SUPER + RETURN"], start)
+        owners = BK.Plan(self.box.state()).owners(BK.Combo.parse("SUPER + RETURN"))
+        self.assertEqual([o.what for o in owners], ["Start ghost, the coding agent"])
+
     def test_with_alt_nothing_moves(self):
         with open(self.box.lua, "w") as f:
             f.write(user_config())
