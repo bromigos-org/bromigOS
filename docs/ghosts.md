@@ -18,6 +18,7 @@ ghosts](../manual/src/ghosts.md) page.
 | `bin/bromigos-ghosts` | The command line: options, exit codes, `--json`. `bromigos ghosts` runs it through the `bromigos <group>` dispatch. |
 | `lib/bromigos_ghosts.py` | The store client, the cache, the text views, `watch`, requests and answers, the inbox, read places, notices, and the local readers for brodecd and Claude Code. |
 | `lib/bromigos_ghostmail.py` | Slice 2b: registering an engine session, the local registrations, the Claude Code hook (install, remove, one turn), notes and mailboxes, editions, and the MCP server's tools. |
+| `lib/bromigos_take.py` | `take` and `accept`: fetching a ghost's work into a folder with what could run held back, opening the agent there, and putting the held files back. |
 | `bin/bromigos-ghosts-mcp` | The MCP server (stdio, the `mcp` SDK's `MCPServer`): `send`, `ask`, `inbox`. `bromigos ghosts mcp` runs it through the router. |
 | `lib/bromigos_ghostwords.py` | What every ghost surface shares: the ghosts' cast (each ghost's job, name, handle and job icon), request category words, cost, audience and resolution words, and the Command Center's words (company chips, what needs you, calendar items, crew rows, cost tiers). The standard library only; the lab console ships its own copy as `bromigos_homelab/ghostwords.py`. |
 | `tests/ghosts/` | Tests against a stand-in store and a stand-in brodecd (`fake.py`, with the slice-2b routes in `fake_mail.py` and the Command Center's in `fake_command.py`, two companies: `example-co` and `other-co`), golden texts (`golden/`) and the public hygiene check (`test_hygiene.py`). |
@@ -959,6 +960,57 @@ its block. Errors come back as words in the tool's answer, never as a crash. It 
   `inbox` gives `{mailbox, waiting, notes, text}`, where `mailbox` is `on`, `preview`, `off`,
   `unregistered`, `moved` or `unreadable`. The text block is `text`, the answer in words, not
   the object as JSON, because notes are fenced prose that a model reads as is.
+
+## Taking a ghost's work: `take` and `accept`
+
+`take` brings a ghost's work onto this computer so you can read it, run it and carry on.
+A ghost's work can hold files that run things on the computer that opens it. A Claude Code
+hook is one. `take` keeps those files out of the folder until you say you trust the work.
+
+```bash
+bromigos ghosts take ./branch.bundle            # fetch, then open Claude Code there
+bromigos ghosts take ./branch.bundle --engine codex
+bromigos ghosts accept branch                   # you trust it: the held files come back
+```
+
+The source is a git bundle or a git address. A bundle is the file a ghost's run keeps its
+commits in (`branch.bundle`). `take` needs no sign-in and asks the session store nothing.
+
+How it fetches:
+
+1. `git clone --no-checkout --no-recurse-submodules`, with `protocol.ext.allow=never`. A
+   source starting with `-` or naming a `<transport>::` address is refused, since git's
+   `ext::` runs a command. Git never copies a repository's hooks.
+2. A sparse checkout in git's non-cone mode leaves the held paths out, at any depth. They
+   stay in git's index, marked skip-worktree, so `git status` is clean. They are never
+   written to the disk. Switching branches or pulling in the folder keeps them out too.
+3. `.git/bromigos-take.json` records the source, branch, commit and the held files. It
+   marks the folder as one `take` made.
+4. Claude Code starts as `claude --setting-sources user`, so it loads your user settings
+   and not the project's or the local ones. Codex starts as `codex`. It has no such
+   option, and its project config is among the held files.
+
+What is held (`HELD_DIRS` and `HELD_FILES` in `lib/bromigos_take.py`):
+
+| Kind | Paths |
+|---|---|
+| Agent settings: hooks, MCP servers, permissions, commands, skills | `.claude/`, `.mcp.json`, `.codex/`, `.cursor/`, `.cursorrules`, `.gemini/`, `.opencode/`, `opencode.json`, `opencode.jsonc`, `.agents/` |
+| Files that steer the agent | `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `AGENTS.override.md`, `GEMINI.md` |
+| Run when you enter the folder or open it in an editor | `.envrc`, `mise.toml`, `.mise.toml`, `.mise/`, `.vscode/`, `.devcontainer/` |
+| Git hooks | `.husky/`, `.githooks/`, `.pre-commit-config.yaml` |
+
+`accept DIR` turns the sparse checkout off, so git writes the held files as the ghost left
+them. It works only in a folder `take` made and not yet accepted. If a file is already at
+a held path, it is refused and writes nothing. Move that file away first.
+
+| Command | Exit |
+|---|---|
+| `take` | 0 fetched (with `--no-open` or `--json`), or the agent's own exit once it opens. 2 a source, branch or folder that won't do. 4 git couldn't fetch it, or the agent isn't installed (the folder is kept, and the line says how to open it) |
+| `accept` | 0 accepted. 2 not a folder `take` made, accepted already, or a file is in the way |
+
+With `--json`, `take` opens nothing and prints `{"kind": "ghosts.take", folder, source,
+branch, head, held[], accepted: false}`. `accept --json` prints `{"kind": "ghosts.accept",
+folder, restored[], accepted: true}`.
 
 ## The cache
 

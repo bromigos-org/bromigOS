@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # bromigos:summary=What your ghosts (AI coding agents) are doing and asking, across every company: the Command Center (what needs you, what's running, what's coming up, what finished), the calendar of scheduled jobs, the crew, the company's tracker, their sessions from your lab's session store, one in full, one live, their requests and your answers, and the BRODEC jobs and Claude Code sessions on this computer
-# bromigos:args=[--company NAME] [--json] | status [--company NAME] [--json] | schedule [status] [--company NAME] [--json] | schedule run ID [--company NAME] [--no-wait] [--json] | schedule add [--title T --does TEXT --when W --model local|claude|gateway] [--yes] [--company NAME] [--json] | acts [status] [--company NAME] [--json] | acts stop|start --company NAME [--no-wait|--check] | yes [list] [--company NAME] [--json] | yes give|back ACTION [--for WHOM] [--yes] [--company NAME] [--json] | facts [list] [--company NAME] [--json] | facts allow COMPANY FACT... [--yes] [--company NAME] [--json] | facts back COMPANY [FACT...] [--company NAME] [--json] | calendar [--day|--week|--month] [--company NAME] [--json] | crew [--company NAME] [--json] | cast [--json] | tracker [--mine|--ghost ID|--assignee NAME] [--all] [--company NAME] [--json] | pages [WORDS] [--company NAME] [--json] | page WORDS [--company NAME] [--json] | feedback REF|--schedule ID|--ghost ID up|down|none [--comment TEXT] | direct TEXT [--company NAME] | list [--company NAME] [--limit N] [--all] [--json] | show REF [--company NAME] [--json] | watch REF [--after N] [--company NAME] [--json] | local [--limit N] [--json] | requests [show Q-n] [--state S] [--company NAME] [--json] | answer Q-n --choice ID [--note TEXT] [--company NAME] [--json] | answer --recommended [--company NAME] [--yes] [--json] | inbox [--company NAME] [--json] | seen REF [--seq N] [--company NAME] | notices [--follow] [--after N] [--json] | register [--engine claude|codex] [--session UUID] [--company NAME] [--again] [--no-hook] | send REF TEXT [--from REF|--as-me] [--reply-to MSG] [--expires 1h] | ask REF TEXT | messages REF | mailbox [REF] | mailbox accept off|preview|on [REF] [--from ghost,vector,person] | mailbox release|drop MSG | edition new|list|show|preview|seal|revoke|publish
-# bromigos:examples=bromigos ghosts; bromigos ghosts status; bromigos ghosts status --company example-co; bromigos ghosts schedule; bromigos ghosts schedule run morning-brief --company example-co; bromigos ghosts schedule add --company example-co; bromigos ghosts acts; bromigos ghosts acts stop --company example-co; bromigos ghosts yes; bromigos ghosts yes give act:publish --for schedule:blog-writer --company example-co; bromigos ghosts yes back act:publish --company example-co; bromigos ghosts facts; bromigos ghosts facts allow other-co engine --company example-co; bromigos ghosts facts back other-co --company example-co; bromigos ghosts calendar; bromigos ghosts calendar --month --company example-co; bromigos ghosts crew; bromigos ghosts tracker; bromigos ghosts tracker --mine; bromigos ghosts tracker --ghost builder --all; bromigos ghosts pages; bromigos ghosts page money; bromigos ghosts feedback GS-12 down --comment "too long"; bromigos ghosts direct "pause the research job" --company example-co; bromigos ghosts list; bromigos ghosts show GS-12; bromigos ghosts show my-org/widgets#34; bromigos ghosts watch GS-12 --after 40; bromigos ghosts local; bromigos ghosts --company example-co --json; bromigos ghosts requests; bromigos ghosts requests show Q-41; bromigos ghosts answer Q-41 --choice house; bromigos ghosts answer --recommended --company example-co; bromigos ghosts inbox; bromigos ghosts seen GS-12; bromigos ghosts notices --follow; bromigos ghosts register; bromigos ghosts mailbox accept preview; bromigos ghosts send GS-214 "the API moved to v2"; bromigos ghosts edition new GS-214 --to owner,member
+# bromigos:args=[--company NAME] [--json] | status [--company NAME] [--json] | schedule [status] [--company NAME] [--json] | schedule run ID [--company NAME] [--no-wait] [--json] | schedule add [--title T --does TEXT --when W --model local|claude|gateway] [--yes] [--company NAME] [--json] | acts [status] [--company NAME] [--json] | acts stop|start --company NAME [--no-wait|--check] | yes [list] [--company NAME] [--json] | yes give|back ACTION [--for WHOM] [--yes] [--company NAME] [--json] | facts [list] [--company NAME] [--json] | facts allow COMPANY FACT... [--yes] [--company NAME] [--json] | facts back COMPANY [FACT...] [--company NAME] [--json] | calendar [--day|--week|--month] [--company NAME] [--json] | crew [--company NAME] [--json] | cast [--json] | tracker [--mine|--ghost ID|--assignee NAME] [--all] [--company NAME] [--json] | pages [WORDS] [--company NAME] [--json] | page WORDS [--company NAME] [--json] | feedback REF|--schedule ID|--ghost ID up|down|none [--comment TEXT] | direct TEXT [--company NAME] | list [--company NAME] [--limit N] [--all] [--json] | show REF [--company NAME] [--json] | watch REF [--after N] [--company NAME] [--json] | local [--limit N] [--json] | requests [show Q-n] [--state S] [--company NAME] [--json] | answer Q-n --choice ID [--note TEXT] [--company NAME] [--json] | answer --recommended [--company NAME] [--yes] [--json] | inbox [--company NAME] [--json] | seen REF [--seq N] [--company NAME] | notices [--follow] [--after N] [--json] | register [--engine claude|codex] [--session UUID] [--company NAME] [--again] [--no-hook] | send REF TEXT [--from REF|--as-me] [--reply-to MSG] [--expires 1h] | ask REF TEXT | messages REF | mailbox [REF] | mailbox accept off|preview|on [REF] [--from ghost,vector,person] | mailbox release|drop MSG | edition new|list|show|preview|seal|revoke|publish | take SOURCE [--into DIR] [--branch NAME] [--engine claude|codex] [--no-open] [--json] | accept DIR [--json]
+# bromigos:examples=bromigos ghosts; bromigos ghosts status; bromigos ghosts status --company example-co; bromigos ghosts schedule; bromigos ghosts schedule run morning-brief --company example-co; bromigos ghosts schedule add --company example-co; bromigos ghosts acts; bromigos ghosts acts stop --company example-co; bromigos ghosts yes; bromigos ghosts yes give act:publish --for schedule:blog-writer --company example-co; bromigos ghosts yes back act:publish --company example-co; bromigos ghosts facts; bromigos ghosts facts allow other-co engine --company example-co; bromigos ghosts facts back other-co --company example-co; bromigos ghosts calendar; bromigos ghosts calendar --month --company example-co; bromigos ghosts crew; bromigos ghosts tracker; bromigos ghosts tracker --mine; bromigos ghosts tracker --ghost builder --all; bromigos ghosts pages; bromigos ghosts page money; bromigos ghosts feedback GS-12 down --comment "too long"; bromigos ghosts direct "pause the research job" --company example-co; bromigos ghosts list; bromigos ghosts show GS-12; bromigos ghosts show my-org/widgets#34; bromigos ghosts watch GS-12 --after 40; bromigos ghosts local; bromigos ghosts --company example-co --json; bromigos ghosts requests; bromigos ghosts requests show Q-41; bromigos ghosts answer Q-41 --choice house; bromigos ghosts answer --recommended --company example-co; bromigos ghosts inbox; bromigos ghosts seen GS-12; bromigos ghosts notices --follow; bromigos ghosts register; bromigos ghosts mailbox accept preview; bromigos ghosts send GS-214 "the API moved to v2"; bromigos ghosts edition new GS-214 --to owner,member; bromigos ghosts take ./branch.bundle; bromigos ghosts accept branch
 """bromigos-ghosts (`bromigos ghosts`): what your ghosts are doing (docs/ghosts.md).
 
 A ghost is an AI coding agent that works for you. Each piece of its work is a session, kept
@@ -255,6 +255,21 @@ Your own coding sessions, notes between sessions, and proof editions:
                                       a read-only copy off the lab (at most 30 days), when the
                                       lab has a public place for copies; it says so when not.
                                       A shared link never grants control of anything
+  bromigos ghosts take SOURCE         fetch a ghost's work into a new folder and open your coding
+                                      agent there. SOURCE is a git bundle (the file a ghost's run
+                                      keeps) or a git address. What could run on this computer or
+                                      steer the agent (.claude/, .mcp.json, .codex/, CLAUDE.md,
+                                      AGENTS.md, .envrc, .vscode/, git hook folders and the like,
+                                      at any depth) is held back: never written to the folder
+                                      until you accept it. Claude Code opens with your user
+                                      settings only (--setting-sources user)
+      --into DIR                      the new folder (default: named after SOURCE, here)
+      --branch NAME                   which branch of SOURCE (default: the one it names)
+      --engine claude|codex           which agent to open (default: claude)
+      --no-open                       fetch only
+      --json                          what was fetched and held, as JSON (opens nothing)
+  bromigos ghosts accept DIR          you trust the work: write the held files into DIR. Refused
+                                      when a file of that name is there now
 
 The store's address is yours to set, in ~/.config/bromigos/ghosts.toml:
 
@@ -274,6 +289,8 @@ not yours to answer, or nothing that you can see; a run the tick refused), 4 the
 answer, the question changed, it expired or was withdrawn, or someone answered first, 5 the lab
 didn't report a change in the time it promises. The outcome is printed;
 when the store didn't answer, the last answer kept on this computer is shown, with its age.
+`take` and `accept` need no sign-in: for them, 2 is a source or folder that won't do, 4 the
+work couldn't be fetched or the agent isn't installed, and once the agent opens, its own exit.
 """
 import json
 import os
@@ -288,6 +305,7 @@ import bromigos_ghostmail as M  # noqa: E402
 import bromigos_ghosts as G  # noqa: E402
 import bromigos_pages as P  # noqa: E402
 import bromigos_ghostwords as W  # noqa: E402
+import bromigos_take as T  # noqa: E402
 
 USAGE = __doc__.split("\n\n", 1)[1]
 
@@ -2052,11 +2070,72 @@ def cmd_direct(args):
     return G.OK
 
 
+def cmd_take(args):
+    got, rest = options(args, ("--no-open", "--json"), ("--into", "--branch", "--engine"))
+    if len(rest) != 1:
+        raise G.Bad("take takes one source: a git bundle file or a git address")
+    source = rest[0]
+    engine = got.get("--engine", "claude")
+    if engine not in T.ENGINES:
+        raise G.Bad(f"--engine takes {' or '.join(T.ENGINES)}")
+    folder = got.get("--into") or T.default_folder(source)
+    try:
+        rec = T.take(source, folder, got.get("--branch"))
+    except T.TakeError as e:
+        say(e.words)
+        return e.code
+    where = os.path.abspath(folder)
+    if "--json" in got:
+        dump({"kind": "ghosts.take", "folder": where, "source": rec["source"], "branch": rec["branch"],
+              "head": rec["head"], "held": rec["held"], "accepted": False})
+    else:
+        print(f"Fetched into {G.home_short(where)}" + (f" (branch {rec['branch']})" if rec["branch"] else "") + f", at {rec['head'][:12]}.")
+        if rec["held"]:
+            print(f"Held back until you accept it: {len(rec['held'])} file(s) that can run things or steer the agent here:")
+            for p in rec["held"][:20]:
+                print(f"  {p}")
+            if len(rec["held"]) > 20:
+                print(f"  and {len(rec['held']) - 20} more (git ls-files -t shows each as S)")
+        else:
+            print("Nothing in it needed holding back.")
+        print(f"When you've read it and trust it: bromigos ghosts accept {G.home_short(where)}")
+    if "--no-open" in got or "--json" in got:
+        return G.OK
+    shown = " ".join(T.editor_argv(engine))
+    print(f"Opening {shown} there, with your own settings only.", file=sys.stderr)
+    code = T.open_editor(engine, where)
+    if code is None:
+        say(f"{engine} isn't installed here; the work is ready in {G.home_short(where)}. Open it with: cd {G.home_short(where)} && {shown}")
+        return G.UNREACHABLE
+    return code
+
+
+def cmd_accept(args):
+    got, rest = options(args, ("--json",))
+    if len(rest) != 1:
+        raise G.Bad("accept takes the folder `bromigos ghosts take` made")
+    try:
+        back = T.accept(rest[0])
+    except T.TakeError as e:
+        say(e.words)
+        return e.code
+    where = os.path.abspath(rest[0])
+    if "--json" in got:
+        dump({"kind": "ghosts.accept", "folder": where, "restored": back, "accepted": True})
+        return G.OK
+    print(f"Accepted {G.home_short(where)}: {len(back)} held file(s) are back in it.")
+    for p in back[:20]:
+        print(f"  {p}")
+    print("From now on, opening it uses its own project settings, hooks included.")
+    return G.OK
+
+
 VERBS = {"list": cmd_list, "show": cmd_show, "watch": cmd_watch, "local": cmd_local, "requests": cmd_requests,
          "answer": cmd_answer, "inbox": cmd_inbox, "seen": cmd_seen, "notices": cmd_notices,
          "register": cmd_register, "hook": cmd_hook, "send": cmd_send, "ask": cmd_ask, "messages": cmd_messages,
          "mailbox": cmd_mailbox, "edition": cmd_edition, "command": cmd_command, "calendar": cmd_calendar,
          "crew": cmd_crew, "cast": cmd_cast, "tracker": cmd_tracker, "status": cmd_status, "feedback": cmd_feedback, "direct": cmd_direct}
+VERBS.update(take=cmd_take, accept=cmd_accept)
 VERBS.update(schedule=cmd_schedule, acts=cmd_acts, yes=cmd_yes, facts=cmd_facts, pages=cmd_pages, page=cmd_page)
 
 
