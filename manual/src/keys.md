@@ -24,6 +24,7 @@ The keys you'll use most. Learn the first one and you can find everything else.
 | <span class="keys"><kbd>Super</kbd>+<kbd>Ctrl</kbd>+<kbd>G</kbd></span> | Enter [game mode](games.md). Ctrl+Shift+F12 leaves it. |
 | <span class="keys"><kbd>MENU</kbd></span> | Hold the [Menu key](dictation.md) to dictate into the focused app. Release it to insert your words. |
 | <span class="keys"><kbd>Super</kbd>+<kbd>Space</kbd></span> | Open the [menu](menu.md). Type to find any app or command, or to open Settings. |
+| <span class="keys"><kbd>Super</kbd>+<kbd>Enter</kbd></span> | Start [ghost](ghosts.md#start-a-coding-session), the coding agent. It asks which folder to work in first. |
 | <span class="keys"><kbd>Alt</kbd>+<kbd>P</kbd></span> | Open the app launcher. |
 | <span class="keys"><kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>Enter</kbd></span> | Open a terminal. |
 | <span class="keys"><kbd>Alt</kbd>+<kbd>E</kbd></span> | Open the file manager. |

@@ -67,6 +67,7 @@ PROGRAMS = {
     "bromigos-keys": "desktop/bin/bromigos-keys",
     "bromigos-setup-keybindings": "desktop/bin/bromigos-setup-keybindings",
     "bromigos-menu": "desktop/bin/bromigos-menu",
+    "bromigos-ghost-start": "desktop/bin/bromigos-ghost-start",
     "bromigos-extensions": "desktop/bin/bromigos-extensions",
     "bromigos-live": "live/bin/bromigos-live",
     "bromigos-widgets": "widgets/bromigos-widgets",
@@ -80,6 +81,7 @@ EXPECT = {
     "org.bromigos.Shortcuts": ("ran", "rofi", "-dmenu"),
     "org.bromigos.KeyList": ("ran", "rofi", "-dmenu"),
     "org.bromigos.Menu": ("ran", "rofi", "-show menu"),
+    "org.bromigos.Ghost": ("ran", "kitty", "bromigos code"),
     "org.bromigos.PowerMenu": ("ran", "rofi", "-dmenu"),
     "org.bromigos.Extensions": ("ran", "rofi", "-dmenu"),
     "org.bromigos.Update": ("ran", "kitty", "--hold --title bromigos update -e bromigos update"),
@@ -193,6 +195,7 @@ class Sandbox:
                      "xdg-open", "Hyprland"):
             self.write(name, STUB.format(code=1 if name == "rofi" else 0))
         self.write("kitty", STUB.format(code=0))
+        self.write("ghost", STUB.format(code=0))        # another project's program: a stand-in
         self.write("bromigos", BROMIGOS)
         for name, rel in PROGRAMS.items():
             os.symlink(os.path.join(REPO, rel), os.path.join(self.bin, name))

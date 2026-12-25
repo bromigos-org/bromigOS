@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=ghost
+GenericName=Coding Agent
+Comment=Start ghost, the coding agent, in a terminal in your home folder (SUPER+ENTER asks for the folder first)
+Icon=bromigos-ghost
+TryExec=ghost
+Exec=bromigos-ghost-start --home
+Terminal=false
+Categories=Development;
+Keywords=ai;code;coding;assistant;programming;terminal;bromigos;
+StartupNotify=false
+X-Bromigos-Menu=launch/ghost

@@ -1121,8 +1121,26 @@ ghost's own `ghost setup --gateway URL`, for example with Ollama on this compute
 
 ### Start a coding session
 
-Open a terminal in your project folder and run `bromigos code`. If you are in another
-folder, switch to the project first:
+You can start ghost from the desktop in three ways:
+
+- **The menu.** Press <kbd>Super</kbd>+<kbd>Space</kbd>, type `ghost` and choose **Start
+  ghost**. Then choose the folder it should work in.
+- **A key.** <kbd>Super</kbd>+<kbd>Enter</kbd> asks for the folder straight away. If your
+  window keys use Super, it's <kbd>Alt</kbd>+<kbd>Enter</kbd>.
+- **The app launcher.** Press <kbd>Alt</kbd>+<kbd>P</kbd> and choose **ghost**. It starts in
+  your home folder.
+
+The list of folders has your recent projects first, then the folders you use most, then
+your home folder. For any other folder, type its path and press
+<kbd>Ctrl</kbd>+<kbd>Enter</kbd>.
+
+ghost opens in your terminal, and the terminal closes when you quit it. If ghost can't
+start, for example because no model is connected yet, the terminal stays open: read what
+ghost says and type the command it names right there. If ghost isn't installed, the app
+launcher doesn't list it, and the menu's line says how to get it.
+
+In a terminal, run `bromigos code` in your project folder. If you are in another folder,
+switch to the project first:
 
 ```bash
 cd your-project

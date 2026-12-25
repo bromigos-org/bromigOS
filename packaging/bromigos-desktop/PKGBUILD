@@ -117,7 +117,7 @@ check() {
   done
   python -m py_compile bin/bromigos-menu bin/bromigos-webapp bin/bromigos-theme-switcher bin/bromigos-customize \
     bin/bromigos-theme-previews lib/bromigos_previews.py lib/bromigos_themecards.py lib/bromigos_widgetcards.py \
-    bin/bromigos-setup-keybindings bin/bromigos-setup-input bin/bromigos-setup-config lib/bromigos_hypr.py \
+    bin/bromigos-setup-keybindings bin/bromigos-setup-input bin/bromigos-setup-config bin/bromigos-ghost-start lib/bromigos_hypr.py \
     lib/bromigos_zettlr.py
   sh -n systemd/theme-previews-hook systemd/shift-notices-hook
   sh -n rofi/scripts/power-menu rofi/scripts/quick-note waybar/scripts/copy-ip bin/bromigos-dispatch
@@ -165,7 +165,8 @@ package() {
   install -Dm0755 -t "$lib/desktop/bin/" bin/bromigos-shot bin/bromigos-rec bin/bromigos-banner \
     bin/bromigos-wallpaper bin/bromigos-menu bin/bromigos-webapp bin/bromigos-theme-switcher \
     bin/bromigos-customize bin/bromigos-theme-previews bin/bromigos-extensions \
-    bin/bromigos-setup-keybindings bin/bromigos-setup-input bin/bromigos-setup-config
+    bin/bromigos-setup-keybindings bin/bromigos-setup-input bin/bromigos-setup-config \
+    bin/bromigos-ghost-start
   # shared by the menu and the setup tools (rofi, the user's hyprland.lua, the safe reload)
   install -Dm0644 lib/bromigos_hypr.py "$lib/lib/bromigos_hypr.py"
   # Hold-to-dictate and its non-interactive overlay; insertion uses the session's virtual keyboard.
@@ -241,7 +242,7 @@ package() {
   for f in bromigos-shot bromigos-rec bromigos-banner bromigos-wallpaper bromigos-menu bromigos-webapp bromigos-keys \
            bromigos-theme-switcher bromigos-customize bromigos-theme-previews bromigos-setup-keybindings \
            bromigos-setup-input \
-           bromigos-setup-config bromigos-extensions; do
+           bromigos-setup-config bromigos-extensions bromigos-ghost-start; do
     ln -s "/usr/lib/bromigos/desktop/bin/$f" "$pkgdir/usr/bin/$f"
   done
   ln -s /usr/lib/bromigos/desktop/bin/bromigos-windows "$pkgdir/usr/bin/bromigos-windows"

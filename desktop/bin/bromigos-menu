@@ -24,7 +24,8 @@ import re
 import subprocess
 import sys
 
-sys.path.insert(0, "/usr/lib/bromigos/lib")
+_LIB = os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "lib")      # a checkout's own
+sys.path.insert(0, _LIB if os.path.isfile(os.path.join(_LIB, "bromigos_hypr.py")) else "/usr/lib/bromigos/lib")
 import bromigos_hypr as H  # noqa: E402
 
 SELF = os.path.realpath(__file__)
@@ -68,6 +69,17 @@ def _json(cmd, default):
 def _which(name):
     from shutil import which
     return which(name) is not None
+
+
+def ghost():
+    """Start ghost, first in LAUNCH: there without ghost too, saying how to get it."""
+    return Item("launch/ghost", "launch", "Start ghost", "the coding agent, in a folder (SUPER+ENTER)"
+                if H.ghost_installed() else "not installed: sudo pacman -S bromigos-ghost",
+                "bromigos-ghost", ("run", ["bromigos-ghost-start"]))
+
+
+def launch():
+    return [ghost()] + apps()
 
 
 def apps():
@@ -333,7 +345,7 @@ def about():
         [Item("about/none", "about", "bromigOS", "not installed from packages", None, None)]
 
 
-BUILDERS = {"launch": apps, "style": style, "toggle": toggles, "vector": vector, "holo": holos, "setup": setup,
+BUILDERS = {"launch": launch, "style": style, "toggle": toggles, "vector": vector, "holo": holos, "setup": setup,
             "install": install, "remove": remove, "update": update, "commands": commands, "about": about}
 
 

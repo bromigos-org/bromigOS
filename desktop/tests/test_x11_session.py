@@ -73,7 +73,7 @@ class SessionTest(unittest.TestCase):
         keys = [l.split()[1] for l in lines if l.startswith("bindsym ")]
         self.assertEqual(len(keys), len(set(keys)), [k for k in keys if keys.count(k) > 1])
         # the Wayland session's main keys, the same under X11
-        for key in ("$mod+Shift+Return", "$mod+c", "$mod+p", "$super+space", "$super+Control+Shift+space",
+        for key in ("$mod+Shift+Return", "$mod+c", "$mod+p", "$super+space", "$super+Return", "$super+Control+Shift+space",
                     "$super+comma", "$super+l", "$mod+1", "$mod+Shift+0"):
             self.assertIn(key, keys)
         self.assertIn("set $mod Mod1", lines, "Alt, as bromigos.mod's default")

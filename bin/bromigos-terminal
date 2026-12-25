@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# bromigos:summary=Run a command in your terminal ($TERMINAL, else kitty); --hold keeps the window after it ends
-# bromigos:args=[--hold] [--title TITLE] [--class CLASS] [--] COMMAND [ARG…]
+# bromigos:summary=Run a command in your terminal ($TERMINAL, else kitty); --hold keeps the window after it ends, --keep only when it failed
+# bromigos:args=[--hold | --keep] [--title TITLE] [--class CLASS] [--] COMMAND [ARG…]
 # bromigos:examples=bromigos terminal --hold -- bromigos update
 # bromigos:hidden=true
 #
@@ -8,24 +8,32 @@
 # console; docs/menu.md, "In the app launcher"): the terminal the menu opens
 # (desktop/lib/bromigos_hypr.py, terminal_run): $TERMINAL, else kitty. --hold keeps the
 # window open after the command ends, so what it said last can be read: kitty's own
-# --hold, any other terminal a line asking for Enter. --class sets kitty's window class, which
+# --hold, any other terminal a line asking for Enter. --keep is for a program you use and
+# then quit (ghost): the window closes with it, but when it failed your shell opens under what
+# it said, in the same folder, so what it asks for can be typed there. --class sets kitty's window class, which
 # Hyprland's window rules match (bromigos-bluetooth floats; desktop/hypr/hyprland.lua).
 set -euo pipefail
-usage() { echo "usage: bromigos terminal [--hold] [--title TITLE] [--class CLASS] [--] COMMAND [ARG…]"; }
-hold=0 title='' class=''
+usage() { echo "usage: bromigos terminal [--hold | --keep] [--title TITLE] [--class CLASS] [--] COMMAND [ARG…]"; }
+hold=0 keep=0 title='' class=''
 while (($#)); do
   case $1 in
     --hold) hold=1; shift ;;
+    --keep) keep=1; shift ;;
     --title) title=${2:?--title needs a value}; shift 2 ;;
     --class) class=${2:?--class needs a value}; shift 2 ;;
     --) shift; break ;;
-    -h|--help) usage; echo "Runs COMMAND in \$TERMINAL (else kitty); --hold keeps the window after it ends."; exit 0 ;;
+    -h|--help) usage; echo "Runs COMMAND in \$TERMINAL (else kitty); --hold keeps the window after it ends, --keep only when it failed."; exit 0 ;;
     -*) echo "bromigos terminal: unknown option $1" >&2; usage >&2; exit 2 ;;
     *) break ;;
   esac
 done
 (($#)) || { usage >&2; exit 2; }
 [[ -n $title ]] || title="${1##*/}${2:+ $2}"
+if ((keep)); then
+  # 130: ended with Ctrl+C, which is no failure to explain
+  # shellcheck disable=SC2016  # expanded by the inner shell
+  set -- sh -c '"$@"; s=$?; case $s in 0|130) exit 0 ;; esac; printf "\n[%s ended (%s). This is your shell, in %s.]\n" "$*" "$s" "$PWD"; exec "${SHELL:-sh}"' sh "$@"
+fi
 read -ra term <<<"${TERMINAL:-kitty}"
 ((${#term[@]})) || term=(kitty)
 if [[ ${term[0]##*/} == kitty ]]; then
