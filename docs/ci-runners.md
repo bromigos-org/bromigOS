@@ -81,9 +81,9 @@ workflows, because a test fails when it doesn't.
 | `ghosts-tests.yml:102` | `unit` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
 | `ghosts-tests.yml:128` | `builder-scopes` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
 | `ghosts-tests.yml:156` | `site-browser` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
-| `homelab-tests.yml:164` | `unit` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
-| `homelab-tests.yml:193` | `apps` | the paid runner `CI_RUNNER` names, else `ubuntu-24.04` | when private | unavailable |
-| `homelab-tests.yml:221` | `databases` | the paid runner `CI_RUNNER` names, else `ubuntu-24.04` | when private | unavailable |
+| `homelab-tests.yml:162` | `unit` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
+| `homelab-tests.yml:191` | `apps` | the paid runner `CI_RUNNER` names, else `ubuntu-24.04` | when private | unavailable |
+| `homelab-tests.yml:219` | `databases` | the paid runner `CI_RUNNER` names, else `ubuntu-24.04` | when private | unavailable |
 | `image-pulls.yml:43` | `lint` | `ubuntu-24.04` | no: fixed in the workflow | unavailable |
 | `image-pulls.yml:53` | `pull` | `ubuntu-24.04` | no: fixed in the workflow | unavailable |
 | `image-pulls.yml:64` | `pull-paid` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
@@ -128,6 +128,42 @@ workflows, because a test fails when it doesn't.
 | `x11-session.yml:34` | `starts` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
 
 <!-- /ci-runners -->
+
+## On our own git server
+
+bromigOS's main is moving to our own git server. A change is checked there before it lands,
+in `.forgejo/workflows/lab-checks.yml`. That file is made from the workflows above, with
+the same steps:
+
+```sh
+python3 tools/ci/forge_checks.py write
+```
+
+Run it after you change a workflow that runs on pull requests, or when "Every test runs in
+CI" says the file isn't current.
+
+- **What runs.** The first job, "Which checks this needs", compares the change with where it
+  left main. A check runs when the change touches a file it tests, or when the check itself
+  changed. Three run on every change: that first job, "Every test runs in CI" and "Media
+  list is whole". The others that aren't needed are named in the first job's log, and one
+  line on the commit says how many there were.
+- **When it can't tell, everything runs**: a file that no check names, a commit it can't
+  compare with, or a change to `.forgejo/which.py`.
+- **What a check tests** is its workflow's `paths`. To see what a change would start:
+  `python3 .forgejo/which.py lib/bromigos_builders.py`.
+- **What stays at GitHub** is in `LEFT` in `tools/ci/forge_checks.py`, each with its reason:
+  what needs a Mac, the ISO's builds and installs, and the image pulls. They run when the
+  change has reached GitHub's main. A failure there opens the `main-broken` issue. A new
+  job that is in neither place fails "Every test runs in CI".
+- **A machine of its own.** Seven checks start containers or a whole system with systemd.
+  Each gets an empty machine that is thrown away after it. They run on the commit that
+  lands, not on a branch you are still working on.
+- **Their short lists.** Five of the seven start only for the files they load, in `SHORT` in
+  the same script. Each writes down which files its Python programs opened, and fails when
+  one isn't on its list. A file that only a shell script reads isn't seen: add it by hand.
+- **The MCP server's image** is tested before the landing only when a file of the image
+  changed. A change of the server's code runs its own tests before the landing. After it,
+  `mcp-image.yml` tests the code in the image and publishes nothing until that passed.
 
 ## Billed minutes of one run
 

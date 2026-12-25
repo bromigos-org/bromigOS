@@ -1,0 +1,3256 @@
+# Made by tools/ci/forge_checks.py from .github/workflows. Change those, then run
+#   python3 tools/ci/forge_checks.py write
+#
+# The checks a change needs before it lands, on our own git server (docs/ci-runners.md, "On our own git server"). GitHub
+# never reads this folder. The first job compares the change with where it left main and says which of the others run: each
+# says in its first line what it tests. One that isn't needed has an empty matrix. It takes no runner, and the first job
+# names it on the commit ("left out"). An `if:` would take a runner to say no, and a last job over all the others never
+# starts while one of them has an empty matrix.
+#
+# Nothing here publishes, no job has a secret, and none runs on main.
+name: Lab checks
+
+on:
+  push:
+    branches: ["agent/**", "builder/**", "candidate/**"]
+
+concurrency:
+  group: lab-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  which:
+    # tested by what always runs: [".github/workflows/**", ".github/scripts/**", "docs/images/**", "media.toml", "media.lock.json", "tools/media/**", "tools/screenshots/**", "tools/ci/forge_checks.py", "tools/ci/test_forge_checks.py", "tools/ci/tests_run.py", "tools/ci/test_tests_run.py", "tools/ci/tests-not-in-ci.txt"]
+    name: Which checks this needs
+    runs-on: lab-amd64
+    timeout-minutes: 5
+    outputs:
+      activity-tests: ${{ steps.which.outputs.activity-tests }}
+      alerts-tests: ${{ steps.which.outputs.alerts-tests }}
+      asset-library-tests: ${{ steps.which.outputs.asset-library-tests }}
+      board-image-test: ${{ steps.which.outputs.board-image-test }}
+      board-tests-unit: ${{ steps.which.outputs.board-tests-unit }}
+      board-tests-integration: ${{ steps.which.outputs.board-tests-integration }}
+      board-web-web: ${{ steps.which.outputs.board-web-web }}
+      board-web-shapes: ${{ steps.which.outputs.board-web-shapes }}
+      brodec-faces-tests: ${{ steps.which.outputs.brodec-faces-tests }}
+      brodec-lab-chart-tests: ${{ steps.which.outputs.brodec-lab-chart-tests }}
+      browser-tests: ${{ steps.which.outputs.browser-tests }}
+      core-python-tests-core-python-tests: ${{ steps.which.outputs.core-python-tests-core-python-tests }}
+      core-python-tests-qr-codes-in-every-theme: ${{ steps.which.outputs.core-python-tests-qr-codes-in-every-theme }}
+      core-python-tests-secure-boot: ${{ steps.which.outputs.core-python-tests-secure-boot }}
+      core-tests: ${{ steps.which.outputs.core-tests }}
+      desktop-tests: ${{ steps.which.outputs.desktop-tests }}
+      diagrams: ${{ steps.which.outputs.diagrams }}
+      docs-commands: ${{ steps.which.outputs.docs-commands }}
+      docs-docs: ${{ steps.which.outputs.docs-docs }}
+      ghost-setup-tests-unit: ${{ steps.which.outputs.ghost-setup-tests-unit }}
+      ghost-setup-tests-package: ${{ steps.which.outputs.ghost-setup-tests-package }}
+      ghosts-tests-unit: ${{ steps.which.outputs.ghosts-tests-unit }}
+      ghosts-tests-builder-scopes: ${{ steps.which.outputs.ghosts-tests-builder-scopes }}
+      ghosts-tests-site-browser: ${{ steps.which.outputs.ghosts-tests-site-browser }}
+      homelab-tests-unit: ${{ steps.which.outputs.homelab-tests-unit }}
+      homelab-tests-apps: ${{ steps.which.outputs.homelab-tests-apps }}
+      homelab-tests-databases: ${{ steps.which.outputs.homelab-tests-databases }}
+      image-pulls-lint: ${{ steps.which.outputs.image-pulls-lint }}
+      install-smoke: ${{ steps.which.outputs.install-smoke }}
+      iso-check: ${{ steps.which.outputs.iso-check }}
+      jetson-build: ${{ steps.which.outputs.jetson-build }}
+      koji-pins: ${{ steps.which.outputs.koji-pins }}
+      launcher: ${{ steps.which.outputs.launcher }}
+      live-tests: ${{ steps.which.outputs.live-tests }}
+      manual: ${{ steps.which.outputs.manual }}
+      mcp-image-test: ${{ steps.which.outputs.mcp-image-test }}
+      mcp-standalone-linux: ${{ steps.which.outputs.mcp-standalone-linux }}
+      package-builds-bromigos-board-web: ${{ steps.which.outputs.package-builds-bromigos-board-web }}
+      package-checks-bromigos-widgets: ${{ steps.which.outputs.package-checks-bromigos-widgets }}
+      package-checks-bromigos-server: ${{ steps.which.outputs.package-checks-bromigos-server }}
+      package-checks-bromigos-lab-catalog: ${{ steps.which.outputs.package-checks-bromigos-lab-catalog }}
+      package-checks-bromigos-mascot-art: ${{ steps.which.outputs.package-checks-bromigos-mascot-art }}
+      package-checks-bromigos-apps-terminal: ${{ steps.which.outputs.package-checks-bromigos-apps-terminal }}
+      package-checks-bromigos-boot: ${{ steps.which.outputs.package-checks-bromigos-boot }}
+      package-checks-bromigos-settings: ${{ steps.which.outputs.package-checks-bromigos-settings }}
+      package-imports-bromigos-core: ${{ steps.which.outputs.package-imports-bromigos-core }}
+      packages-build: ${{ steps.which.outputs.packages-build }}
+      pkgver: ${{ steps.which.outputs.pkgver }}
+      release-tools: ${{ steps.which.outputs.release-tools }}
+      rerun-stopped-test: ${{ steps.which.outputs.rerun-stopped-test }}
+      traces-tests: ${{ steps.which.outputs.traces-tests }}
+      x11-session: ${{ steps.which.outputs.x11-session }}
+    steps:
+    - name: Check out
+      env:
+        TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        REF: ${{ github.ref }}
+        SHA: ${{ github.sha }}
+        MAIN: ${{ github.event.repository.default_branch }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        umask 022
+        command -v git >/dev/null || pacman -Sy --noconfirm --needed git >/dev/null
+        git config --global --add safe.directory "$PWD"
+        git init -q .
+        auth="Authorization: Basic $(printf 'forge:%s' "$TOKEN" | base64 -w0)"
+        git -c "http.extraHeader=$auth" fetch -q --no-tags --depth 200 "$FORGE_INTERNAL_URL/$REPO.git" "+$REF:refs/lab/head" \
+          "+refs/heads/$MAIN:refs/lab/main"
+        if ! git checkout -q --detach "$SHA"; then
+          echo "::error::$SHA is not in the history of $REF that was fetched: this run tested nothing"
+          exit 1
+        fi
+        git log -1 --format="%H %s"
+    - name: Compare it with where it left main
+      id: which
+      shell: bash
+      run: |
+        python3 .forgejo/which.py
+    - name: Say on the commit how many were left out
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        SHA: ${{ github.sha }}
+        LEFT: ${{ steps.which.outputs.left }}
+        RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_number }}
+      run: |
+        [ "$LEFT" != 0 ] || exit 0
+        curl -fsS -X POST -H "Authorization: token $TOKEN" -H "Content-Type: application/json" \
+          -d "{\"state\": \"success\", \"context\": \"left out / $LEFT checks\", \"description\": \"Nothing they test changed. The run says which.\", \"target_url\": \"$RUN\"}" \
+          "$FORGE_INTERNAL_URL/api/v1/repos/$REPO/statuses/$SHA" >/dev/null
+
+  activity-tests:
+    # for: ["lib/bromigos_activity.py", "lib/bromigos_labjobs.py", "core/crates/bromigos-art/comfyui-relay/**", "lib/bromigos_alerts.py", "lib/bromigos_alerts_checks.py", "bin/bromigos-activity", "bin/bromigos-welcome-console", "tests/activity/**", "homelab/lib/bromigos_homelab/fleet.py", "homelab/tests/fixtures/fleet-mirror.json", "homelab/lib/bromigos_homelab/localprovision.py", "iso/profile/airootfs/usr/local/**", "iso/test/provision-stub"]
+    name: Activity unit tests
+    needs: which
+    strategy:
+      matrix:
+        where: ${{ fromJSON(needs.which.outputs.activity-tests) }}
+    runs-on: lab-amd64
+    container:
+      image: ghcr.io/archlinux/archlinux:base
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: sh -c 'umask 022; exec sh -e "$0"' {0}
+    steps:
+    - name: tools
+      run: pacman -Syu --noconfirm --needed git python python-pillow >/dev/null
+    - name: Check out
+      working-directory: ${{ github.workspace }}
+      env:
+        TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        REF: ${{ github.ref }}
+        SHA: ${{ github.sha }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        umask 022
+        command -v git >/dev/null || pacman -Sy --noconfirm --needed git >/dev/null
+        git config --global --add safe.directory "$PWD"
+        git init -q .
+        auth="Authorization: Basic $(printf 'forge:%s' "$TOKEN" | base64 -w0)"
+        git -c "http.extraHeader=$auth" fetch -q --no-tags --depth 50 "$FORGE_INTERNAL_URL/$REPO.git" "+$REF:refs/lab/head"
+        if ! git checkout -q --detach "$SHA"; then
+          echo "::error::$SHA is not in the history of $REF that was fetched: this run tested nothing"
+          exit 1
+        fi
+        git log -1 --format="%H %s"
+    - name: unittest
+      run: |
+        useradd -m builder
+        chown -R builder "$GITHUB_WORKSPACE"
+        su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python tools/ci/tmpguard.py --no-skips discover -s tests/activity"
+
+  alerts-tests:
+    # for: ["lib/bromigos_alerts.py", "lib/bromigos_alerts_checks.py", "lib/bromigos_notify.py", "lib/bromigos_drives.py", "lib/bromigos_backups.py", "lib/bromigos_activity.py", "bin/bromigos-alerts", "tests/alerts/**", "packaging/bromigos-core/*alerts*", "fieldkit/**"]
+    name: Alerts and Field Kit unit tests
+    needs: which
+    strategy:
+      matrix:
+        where: ${{ fromJSON(needs.which.outputs.alerts-tests) }}
+    runs-on: lab-amd64
+    container:
+      image: ghcr.io/archlinux/archlinux:base
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: sh -c 'umask 022; exec sh -e "$0"' {0}
+    steps:
+    - name: tools
+      run: pacman -Syu --noconfirm --needed git python dosfstools mtools >/dev/null
+    - name: Check out
+      working-directory: ${{ github.workspace }}
+      env:
+        TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        REF: ${{ github.ref }}
+        SHA: ${{ github.sha }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        umask 022
+        command -v git >/dev/null || pacman -Sy --noconfirm --needed git >/dev/null
+        git config --global --add safe.directory "$PWD"
+        git init -q .
+        auth="Authorization: Basic $(printf 'forge:%s' "$TOKEN" | base64 -w0)"
+        git -c "http.extraHeader=$auth" fetch -q --no-tags --depth 50 "$FORGE_INTERNAL_URL/$REPO.git" "+$REF:refs/lab/head"
+        if ! git checkout -q --detach "$SHA"; then
+          echo "::error::$SHA is not in the history of $REF that was fetched: this run tested nothing"
+          exit 1
+        fi
+        git log -1 --format="%H %s"
+    - name: unittest
+      run: |
+        useradd -m builder
+        chown -R builder "$GITHUB_WORKSPACE"
+        su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python tools/ci/tmpguard.py --no-skips discover -s tests/alerts"
+        su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=fieldkit/lib python tools/ci/tmpguard.py --no-skips discover -s fieldkit/tests"
+
+  asset-library-tests:
+    # for: ["lib/bromigos_assets.py", "bin/bromigos-assets", "tests/assets/**"]
+    name: Asset library unit tests
+    needs: which
+    strategy:
+      matrix:
+        where: ${{ fromJSON(needs.which.outputs.asset-library-tests) }}
+    runs-on: lab-amd64
+    container:
+      image: ghcr.io/archlinux/archlinux:base
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: sh -c 'umask 022; exec sh -e "$0"' {0}
+    steps:
+    - name: tools
+      run: pacman -Syu --noconfirm --needed git python >/dev/null
+    - name: Check out
+      working-directory: ${{ github.workspace }}
+      env:
+        TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        REF: ${{ github.ref }}
+        SHA: ${{ github.sha }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        umask 022
+        command -v git >/dev/null || pacman -Sy --noconfirm --needed git >/dev/null
+        git config --global --add safe.directory "$PWD"
+        git init -q .
+        auth="Authorization: Basic $(printf 'forge:%s' "$TOKEN" | base64 -w0)"
+        git -c "http.extraHeader=$auth" fetch -q --no-tags --depth 50 "$FORGE_INTERNAL_URL/$REPO.git" "+$REF:refs/lab/head"
+        if ! git checkout -q --detach "$SHA"; then
+          echo "::error::$SHA is not in the history of $REF that was fetched: this run tested nothing"
+          exit 1
+        fi
+        git log -1 --format="%H %s"
+    - name: unittest
+      run: |
+        useradd -m builder
+        chown -R builder "$GITHUB_WORKSPACE"
+        su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python tools/ci/tmpguard.py --no-skips discover -s tests/assets -v"
+
+  board-image-test:
+    # for: ["board/container/**", "board/lib/**", "board/caddy/**", "board/bromigos-board.tmpfiles", "board/bromigos-board.sysusers", "lib/bromigos_labjobs.py", "lib/bromigos_activity.py", "bin/bromigos-activity", "homelab/lib/bromigos_homelab/fleet.py", "lib/bromigos_ghostwords.py", ".github/scripts/shellcheck.sh"]
+    name: The board in a container
+    needs: which
+    strategy:
+      matrix:
+        where: ${{ fromJSON(needs.which.outputs.board-image-test) }}
+    runs-on: lab-candidate-amd64
+    container:
+      image: python:3.13-bookworm@sha256:24350ce1cdf71fde4eb3d42047cb2e822b461d9ec32308138e0fec7d450c4135
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash -c 'umask 022; exec bash -e "$0"' {0}
+    steps:
+    - name: Check out
+      working-directory: /
+      env:
+        TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        REF: ${{ github.ref }}
+        SHA: ${{ github.sha }}
+      shell: bash
+      run: |
+        mkdir -p /lab/src && cd /lab/src
+        set -euo pipefail
+        umask 022
+        command -v git >/dev/null || pacman -Sy --noconfirm --needed git >/dev/null
+        git config --global --add safe.directory "$PWD"
+        git init -q .
+        auth="Authorization: Basic $(printf 'forge:%s' "$TOKEN" | base64 -w0)"
+        git -c "http.extraHeader=$auth" fetch -q --no-tags --depth 50 "$FORGE_INTERNAL_URL/$REPO.git" "+$REF:refs/lab/head"
+        if ! git checkout -q --detach "$SHA"; then
+          echo "::error::$SHA is not in the history of $REF that was fetched: this run tested nothing"
+          exit 1
+        fi
+        git log -1 --format="%H %s"
+    - name: shellcheck
+      run: .github/scripts/shellcheck.sh board/container/bromigos-board-container board/container/test.sh
+      working-directory: /lab/src
+    - name: Build from the published packages
+      run: docker build -f board/container/Containerfile -t bromigos-board:test board/container
+      working-directory: /lab/src
+    - name: Start it and use it, with this checkout's board
+      run: board/container/test.sh bromigos-board:test --checkout
+      working-directory: /lab/src
+
+  board-tests-unit:
+    # for: ["board/**", "docs/board.md", "packaging/bromigos-board/**", "lib/bromigos_activity.py", "lib/bromigos_labjobs.py", "bin/bromigos-activity", "homelab/lib/bromigos_homelab/fleet.py", "homelab/tests/fixtures/fleet-mirror.json", "homelab/lib/bromigos_homelab/shift.py", "homelab/tests/fixtures/shift/**", "homelab/lib/bromigos_homelab/provcatalog.py", "homelab/lib/bromigos_homelab/localprovision.py", "homelab/share/provision-catalogue.toml", "server/bromigos-server"]
+    name: Board unit tests
+    needs: which
+    strategy:
+      matrix:
+        where: ${{ fromJSON(needs.which.outputs.board-tests-unit) }}
+    runs-on: lab-amd64
+    container:
+      image: ghcr.io/archlinux/archlinux:base
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: sh -c 'umask 022; exec sh -e "$0"' {0}
+    steps:
+    - name: tools
+      run: pacman -Syu --noconfirm --needed git python python-starlette uvicorn python-httpx caddy python-websockets python-pillow python-cryptography >/dev/null
+    - name: Check out
+      working-directory: ${{ github.workspace }}
+      env:
+        TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        REF: ${{ github.ref }}
+        SHA: ${{ github.sha }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        umask 022
+        command -v git >/dev/null || pacman -Sy --noconfirm --needed git >/dev/null
+        git config --global --add safe.directory "$PWD"
+        git init -q .
+        auth="Authorization: Basic $(printf 'forge:%s' "$TOKEN" | base64 -w0)"
+        git -c "http.extraHeader=$auth" fetch -q --no-tags --depth 50 "$FORGE_INTERNAL_URL/$REPO.git" "+$REF:refs/lab/head"
+        if ! git checkout -q --detach "$SHA"; then
+          echo "::error::$SHA is not in the history of $REF that was fetched: this run tested nothing"
+          exit 1
+        fi
+        git log -1 --format="%H %s"
+    - name: unittest
+      run: |
+        useradd -m builder
+        chown -R builder "$GITHUB_WORKSPACE"
+        su builder -c "cd '$GITHUB_WORKSPACE/board' && BOARD_NEED_CADDY=1 PYTHONDONTWRITEBYTECODE=1 python ../tools/ci/tmpguard.py --no-skips discover -s tests -v"
+
+  board-tests-integration:
+    # for: ["bin/bromigos-activity", "board/*.sysusers", "board/*.tmpfiles", "board/bin/**", "board/bin/bromigos-board", "board/caddy/**", "board/lib/**", "board/lib/bromigos_board/__init__.py", "board/lib/bromigos_board/auth.py", "board/lib/bromigos_board/cli.py", "board/lib/bromigos_board/paths.py", "board/placeholder/**", "board/systemd/**", "board/tests/board-integration.sh", "board/tests/fixtures/**", "homelab/lib/bromigos_homelab/__init__.py", "homelab/lib/bromigos_homelab/appdata.py", "homelab/lib/bromigos_homelab/caps.py", "homelab/lib/bromigos_homelab/config.py", "homelab/lib/bromigos_homelab/fleet.py", "homelab/lib/bromigos_homelab/fleetintent.py", "homelab/lib/bromigos_homelab/localprovision.py", "homelab/lib/bromigos_homelab/provcatalog.py", "homelab/lib/bromigos_homelab/registry.py", "homelab/lib/bromigos_homelab/secretstore.py", "homelab/lib/bromigos_homelab/shift.py", "homelab/lib/bromigos_homelab/snapshot.py", "homelab/share/provision-catalogue.toml", "lib/bromigos_activity.py", "lib/bromigos_alerts*.py", "lib/bromigos_alerts.py", "lib/bromigos_ghostwords.py", "lib/bromigos_labjobs.py"]
+    name: Board on a Server (systemd)
+    needs: which
+    strategy:
+      matrix:
+        where: ${{ fromJSON(needs.which.outputs.board-tests-integration) }}
+    runs-on: lab-candidate-amd64
+    container:
+      image: python:3.13-bookworm@sha256:24350ce1cdf71fde4eb3d42047cb2e822b461d9ec32308138e0fec7d450c4135
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: /lab/src
+        shell: bash /lab/src/.forgejo/machine/in-server.sh {0}
+    steps:
+    - name: Check out
+      working-directory: /
+      env:
+        TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        REF: ${{ github.ref }}
+        SHA: ${{ github.sha }}
+      shell: bash
+      run: |
+        mkdir -p /lab/src && cd /lab/src
+        set -euo pipefail
+        umask 022
+        command -v git >/dev/null || pacman -Sy --noconfirm --needed git >/dev/null
+        git config --global --add safe.directory "$PWD"
+        git init -q .
+        auth="Authorization: Basic $(printf 'forge:%s' "$TOKEN" | base64 -w0)"
+        git -c "http.extraHeader=$auth" fetch -q --no-tags --depth 50 "$FORGE_INTERNAL_URL/$REPO.git" "+$REF:refs/lab/head"
+        if ! git checkout -q --detach "$SHA"; then
+          echo "::error::$SHA is not in the history of $REF that was fetched: this run tested nothing"
+          exit 1
+        fi
+        git log -1 --format="%H %s"
+    - name: Start a system of its own
+      working-directory: /lab/src
+      shell: bash
+      run: bash .forgejo/machine/start.sh
+    - name: starlette and uvicorn
+      run: |
+        # (--ignore-installed: the runner's own python3-typing-extensions can't be replaced in place)
+        sudo python3 -m pip install --quiet --break-system-packages --ignore-installed starlette uvicorn websockets cryptography
+        python3 -c "import starlette, uvicorn, sys; print(sys.version.split()[0], starlette.__version__, uvicorn.__version__)"
+        systemctl --version | head -1
+      working-directory: /lab/src
+    - name: the folders, the sandboxes, sign-in, readings, actions
+      run: sudo CI=true bash board/tests/board-integration.sh
+      working-directory: /lab/src
+    - name: what happened
+      if: failure()
+      run: |
+        for u in bromigos-board.socket bromigos-board.service bromigos-board-snapshot.path bromigos-board-snapshot.service bromigos-board-act.path bromigos-board-act.service bromigos-board-lab.path bromigos-board-lab.service; do
+          echo "== $u"; systemctl status "$u" --no-pager -n 0 || true
+        done
+        sudo journalctl -u 'bromigos-board*' --no-pager -n 200 || true
+        sudo ls -la /run/bromigos-board /run/bromigos-board/requests /run/bromigos-board/results /var/lib/bromigos-board /var/lib/bromigos-board-root/codes || true
+        sudo tail -n 60 /var/lib/bromigos-board-test/calls.log || true
+        sudo python3 /usr/lib/bromigos/bin/bromigos-activity list --all || true
+        sudo cat /tmp/body /tmp/headers || true
+      working-directory: /lab/src
+    - name: It loaded nothing that its list doesn't have
+      working-directory: /lab/src
+      shell: bash
+      env:
+        PATHS: '["bin/bromigos-activity", "board/*.sysusers", "board/*.tmpfiles", "board/bin/**", "board/bin/bromigos-board", "board/caddy/**", "board/lib/**", "board/lib/bromigos_board/__init__.py", "board/lib/bromigos_board/auth.py", "board/lib/bromigos_board/cli.py", "board/lib/bromigos_board/paths.py", "board/placeholder/**", "board/systemd/**", "board/tests/board-integration.sh", "board/tests/fixtures/**", "homelab/lib/bromigos_homelab/__init__.py", "homelab/lib/bromigos_homelab/appdata.py", "homelab/lib/bromigos_homelab/caps.py", "homelab/lib/bromigos_homelab/config.py", "homelab/lib/bromigos_homelab/fleet.py", "homelab/lib/bromigos_homelab/fleetintent.py", "homelab/lib/bromigos_homelab/localprovision.py", "homelab/lib/bromigos_homelab/provcatalog.py", "homelab/lib/bromigos_homelab/registry.py", "homelab/lib/bromigos_homelab/secretstore.py", "homelab/lib/bromigos_homelab/shift.py", "homelab/lib/bromigos_homelab/snapshot.py", "homelab/share/provision-catalogue.toml", "lib/bromigos_activity.py", "lib/bromigos_alerts*.py", "lib/bromigos_alerts.py", "lib/bromigos_ghostwords.py", "lib/bromigos_labjobs.py"]'
+      run: docker exec -e PATHS lab-server python3 /lab/src/.forgejo/machine/loaded.py check
+
+  board-web-web:
+    # for: ["board/**", "packaging/bromigos-board-web/**", "desktop/art/ghosts/**", "tools/board/**", "tools/driftglass/**", "driftglass/**", "themes/**", "desktop/lib/bromigos_ghostui.py"]
+    name: Build and test the page
+    needs: which
+    strategy:
+      matrix:
+        where: ${{ fromJSON(needs.which.outputs.board-web-web) }}
+    runs-on: lab-ubuntu-amd64
+    timeout-minutes: 90
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      GEIST_VERSION: 1.7.2
+      GEIST_SHA256: 7fc800d2ac6b92844895196e5041aca55d814c15db70c44f79b3b83ab82b04e2
+      PIP_BREAK_SYSTEM_PACKAGES: '1'
+      PIPX_BIN_DIR: /usr/local/bin
+    defaults:
+      run:
+        working-directory: board/web
+        shell: bash -c 'umask 022; exec bash -e "$0"' {0}
+    steps:
+    - name: What GitHub's machines bring
+      working-directory: ${{ github.workspace }}
+      shell: bash
+      run: |
+        sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends unzip >/dev/null
+    - name: Check out
+      working-directory: ${{ github.workspace }}
+      env:
+        TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        REF: ${{ github.ref }}
+        SHA: ${{ github.sha }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        umask 022
+        command -v git >/dev/null || pacman -Sy --noconfirm --needed git >/dev/null
+        git config --global --add safe.directory "$PWD"
+        git init -q .
+        auth="Authorization: Basic $(printf 'forge:%s' "$TOKEN" | base64 -w0)"
+        git -c "http.extraHeader=$auth" fetch -q --no-tags --depth 50 "$FORGE_INTERNAL_URL/$REPO.git" "+$REF:refs/lab/head"
+        if ! git checkout -q --detach "$SHA"; then
+          echo "::error::$SHA is not in the history of $REF that was fetched: this run tested nothing"
+          exit 1
+        fi
+        git log -1 --format="%H %s"
+    - name: the Ghost UI tokens are current (tools/board/ghost-tokens.py)
+      working-directory: .
+      run: python3 tools/board/ghost-tokens.py --check
+    - name: DRIFTGLASS's one source is current (tools/driftglass/export.py)
+      working-directory: .
+      run: python3 tools/driftglass/export.py --check
+    - name: npm ci
+      run: npm ci --ignore-scripts --no-audit --no-fund
+    - name: types
+      run: npm run typecheck
+    - name: the package's build (no fixtures), twice the same
+      run: |
+        npm run build
+        test ! -e out/fixtures
+        ! grep -rlq '/fixtures/' out/_next/static
+        test -d "out/_next/static/$(git rev-parse --short=12 HEAD)"
+        cp -r out "$RUNNER_TEMP/out-first"
+        npm run build
+        diff -r "$RUNNER_TEMP/out-first" out
+    - name: Geist Mono and Geist, as ttf-geist-mono and ttf-geist install them
+      run: |
+        PINNED_CACHE=$HOME/.cache/pinned "$GITHUB_WORKSPACE/tools/ci/fetch-pinned.sh" \
+          "https://github.com/vercel/geist-font/releases/download/v${GEIST_VERSION}/geist-font-v${GEIST_VERSION}.zip" "${GEIST_SHA256}" /tmp/geist.zip
+        unzip -q -o /tmp/geist.zip -d /tmp/geist
+        mkdir -p /tmp/fonts && cp /tmp/geist/geist-font/GeistMono/ttf/GeistMono-*.ttf /tmp/geist/geist-font/Geist/ttf/Geist-*.ttf /tmp/fonts/
+    - name: the fixture build
+      run: npm run build:fixtures
+    - name: headless Chromium
+      run: npx playwright install --with-deps --only-shell chromium
+    - name: Playwright
+      env:
+        CI: '1'
+        BOARD_FONTS: /tmp/fonts
+      run: npx playwright test
+
+  board-web-shapes:
+    # for: ["board/**", "packaging/bromigos-board-web/**", "desktop/art/ghosts/**", "tools/board/**", "tools/driftglass/**", "driftglass/**", "themes/**", "desktop/lib/bromigos_ghostui.py"]
+    name: The service's shapes are the ones the page's tests hold
+    needs: which
+    strategy:
+      matrix:
+        where: ${{ fromJSON(needs.which.outputs.board-web-shapes) }}
+    runs-on: lab-ubuntu-amd64
+    timeout-minutes: 20
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      GEIST_VERSION: 1.7.2
+      GEIST_SHA256: 7fc800d2ac6b92844895196e5041aca55d814c15db70c44f79b3b83ab82b04e2
+      PIP_BREAK_SYSTEM_PACKAGES: '1'
+      PIPX_BIN_DIR: /usr/local/bin
+    defaults:
+      run:
+        shell: bash -c 'umask 022; exec bash -e "$0"' {0}
+    steps:
+    - name: What GitHub's machines bring
+      working-directory: ${{ github.workspace }}
+      shell: bash
+      run: |
+        sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends python3-pip >/dev/null
+    - name: Check out
+      working-directory: ${{ github.workspace }}
+      env:
+        TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        REF: ${{ github.ref }}
+        SHA: ${{ github.sha }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        umask 022
+        command -v git >/dev/null || pacman -Sy --noconfirm --needed git >/dev/null
+        git config --global --add safe.directory "$PWD"
+        git init -q .
+        auth="Authorization: Basic $(printf 'forge:%s' "$TOKEN" | base64 -w0)"
+        git -c "http.extraHeader=$auth" fetch -q --no-tags --depth 50 "$FORGE_INTERNAL_URL/$REPO.git" "+$REF:refs/lab/head"
+        if ! git checkout -q --detach "$SHA"; then
+          echo "::error::$SHA is not in the history of $REF that was fetched: this run tested nothing"
+          exit 1
+        fi
+        git log -1 --format="%H %s"
+    - name: An ordinary user, as at GitHub
+      shell: bash
+      run: |
+        useradd -m checks-user
+        chown -R checks-user: .
+    - name: is the service here?
+      id: service
+      run: |
+        if [ -d board/lib/bromigos_board ]; then
+          echo "here=1" >> "$GITHUB_OUTPUT"
+        else
+          echo "The board's service isn't in this checkout yet, so there is nothing to compare."
+        fi
+    - name: the service's libraries
+      if: steps.service.outputs.here == '1'
+      run: python3 -m pip install --quiet --break-system-packages starlette httpx
+      shell: runuser -u checks-user -- env HOME=/home/checks-user bash -c 'umask 022; exec bash -e "$0"' {0}
+    - name: the shapes
+      if: steps.service.outputs.here == '1'
+      run: python3 board/web/scripts/make-contract.py --shapes
+      shell: runuser -u checks-user -- env HOME=/home/checks-user bash -c 'umask 022; exec bash -e "$0"' {0}
+
+  brodec-faces-tests:
+    # for: ["packaging/ci/brodec-faces.sh", "packaging/ci/test-brodec-faces.sh"]
+    name: Tests
+    needs: which
+    strategy:
+      matrix:
+        where: ${{ fromJSON(needs.which.outputs.brodec-faces-tests) }}
+    runs-on: lab-ubuntu-amd64
+    timeout-minutes: 10
+    env:
+      PIP_BREAK_SYSTEM_PACKAGES: '1'
+      PIPX_BIN_DIR: /usr/local/bin
+    defaults:
+      run:
+        shell: bash -c 'umask 022; exec bash -e "$0"' {0}
+    steps:
+    - name: Check out
+      working-directory: ${{ github.workspace }}
+      env:
+        TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        REF: ${{ github.ref }}
+        SHA: ${{ github.sha }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        umask 022
+        command -v git >/dev/null || pacman -Sy --noconfirm --needed git >/dev/null
+        git config --global --add safe.directory "$PWD"
+        git init -q .
+        auth="Authorization: Basic $(printf 'forge:%s' "$TOKEN" | base64 -w0)"
+        git -c "http.extraHeader=$auth" fetch -q --no-tags --depth 50 "$FORGE_INTERNAL_URL/$REPO.git" "+$REF:refs/lab/head"
+        if ! git checkout -q --detach "$SHA"; then
+          echo "::error::$SHA is not in the history of $REF that was fetched: this run tested nothing"
+          exit 1
+        fi
+        git log -1 --format="%H %s"
+    - run: shellcheck -S warning packaging/ci/brodec-faces.sh packaging/ci/test-brodec-faces.sh
+      name: shellcheck -S warning packaging/ci/brodec-faces.sh packaging/ci/test-b
+    - run: packaging/ci/test-brodec-faces.sh
+      name: packaging/ci/test-brodec-faces.sh
+
+  brodec-lab-chart-tests:
+    # for: ["homelab/charts/brodec-lab/**", "packaging/prebuilt/brodec-lab/**", "packaging/ci/brodec-lab.sh"]
+    name: Chart tests
+    needs: which
+    strategy:
+      matrix:
+        where: ${{ fromJSON(needs.which.outputs.brodec-lab-chart-tests) }}
+    runs-on: lab-ubuntu-amd64
+    timeout-minutes: 20
+    env:
+      HELM_VERSION: v3.19.0
+      PIP_BREAK_SYSTEM_PACKAGES: '1'
+      PIPX_BIN_DIR: /usr/local/bin
+    defaults:
+      run:
+        shell: bash -c 'umask 022; exec bash -e "$0"' {0}
+    steps:
+    - name: What GitHub's machines bring
+      working-directory: ${{ github.workspace }}
+      shell: bash
+      run: |
+        sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends python3-pip >/dev/null
+    - name: Check out
+      working-directory: ${{ github.workspace }}
+      env:
+        TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        REF: ${{ github.ref }}
+        SHA: ${{ github.sha }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        umask 022
+        command -v git >/dev/null || pacman -Sy --noconfirm --needed git >/dev/null
+        git config --global --add safe.directory "$PWD"
+        git init -q .
+        auth="Authorization: Basic $(printf 'forge:%s' "$TOKEN" | base64 -w0)"
+        git -c "http.extraHeader=$auth" fetch -q --no-tags --depth 50 "$FORGE_INTERNAL_URL/$REPO.git" "+$REF:refs/lab/head"
+        if ! git checkout -q --detach "$SHA"; then
+          echo "::error::$SHA is not in the history of $REF that was fetched: this run tested nothing"
+          exit 1
+        fi
+        git log -1 --format="%H %s"
+    - name: Helm
+      run: |
+        curl -fsSLo /tmp/helm.tar.gz "https://get.helm.sh/helm-$HELM_VERSION-linux-amd64.tar.gz"
+        curl -fsSL "https://get.helm.sh/helm-$HELM_VERSION-linux-amd64.tar.gz.sha256sum" | awk '{print $1 "  /tmp/helm.tar.gz"}' | sha256sum -c -
+        tar -xzf /tmp/helm.tar.gz -C /tmp && install -m0755 /tmp/linux-amd64/helm /usr/local/bin/helm
+    - run: python3 -m pip install --quiet pyyaml
+      name: python3 -m pip install --quiet pyyaml
+    - run: python3 homelab/charts/brodec-lab/tests/test_chart.py
+      name: python3 homelab/charts/brodec-lab/tests/test_chart.py
+
+  browser-tests:
+    # for: ["lib/bromigos_browser.py", "bin/bromigos-open-url", "tests/browser/**"]
+    name: Quiet browser opener unit tests
+    needs: which
+    strategy:
+      matrix:
+        where: ${{ fromJSON(needs.which.outputs.browser-tests) }}
+    runs-on: lab-amd64
+    container:
+      image: ghcr.io/archlinux/archlinux:base
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: sh -c 'umask 022; exec sh -e "$0"' {0}
+    steps:
+    - name: tools
+      run: pacman -Syu --noconfirm --needed git python >/dev/null
+    - name: Check out
+      working-directory: ${{ github.workspace }}
+      env:
+        TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        REF: ${{ github.ref }}
+        SHA: ${{ github.sha }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        umask 022
+        command -v git >/dev/null || pacman -Sy --noconfirm --needed git >/dev/null
+        git config --global --add safe.directory "$PWD"
+        git init -q .
+        auth="Authorization: Basic $(printf 'forge:%s' "$TOKEN" | base64 -w0)"
+        git -c "http.extraHeader=$auth" fetch -q --no-tags --depth 50 "$FORGE_INTERNAL_URL/$REPO.git" "+$REF:refs/lab/head"
+        if ! git checkout -q --detach "$SHA"; then
+          echo "::error::$SHA is not in the history of $REF that was fetched: this run tested nothing"
+          exit 1
+        fi
+        git log -1 --format="%H %s"
+    - name: unittest
+      run: |
+        useradd -m builder
+        chown -R builder "$GITHUB_WORKSPACE"
+        su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python tools/ci/tmpguard.py --no-skips discover -s tests/browser -v"
+
+  core-python-tests-core-python-tests:
+    # for: ["bin/**", "lib/**", "migrations/**", "themes/**", "secureboot/**", "packaging/bromigos-core/**", "packaging/bromigos-secureboot/**", "tests/account/**", "tests/console/**", "tests/drift/**", "tests/keyring/**", "tests/mascot/**", "tests/qr/**", "tests/splash/**", "tests/storage/**", "tests/wake-on-lan/**", "tests/haskell-free/**", "packaging/shellcheck-bin/**", "packaging/pandoc-bin/**", "tests/git-defaults/**", "tools/ci/tmpguard.py", "tools/ci/skips-allowed.txt"]
+    name: Core Python tests
+    needs: which
+    strategy:
+      matrix:
+        where: ${{ fromJSON(needs.which.outputs.core-python-tests-core-python-tests) }}
+    runs-on: lab-amd64
+    container:
+      image: ghcr.io/archlinux/archlinux:base
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: sh -c 'umask 022; exec sh -e "$0"' {0}
+    steps:
+    - name: tools
+      env:
+        PACKAGES: openssh python-rich python-qrcode python-pillow python-numpy rsync npm zbar librsvg sudo
+      run: |
+        read -ra packages <<< "$PACKAGES"
+        pacman -Syu --noconfirm --needed git python "${packages[@]}" >/dev/null
+    - name: Check out
+      working-directory: ${{ github.workspace }}
+      env:
+        TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        REF: ${{ github.ref }}
+        SHA: ${{ github.sha }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        umask 022
+        command -v git >/dev/null || pacman -Sy --noconfirm --needed git >/dev/null
+        git config --global --add safe.directory "$PWD"
+        git init -q .
+        auth="Authorization: Basic $(printf 'forge:%s' "$TOKEN" | base64 -w0)"
+        git -c "http.extraHeader=$auth" fetch -q --no-tags --depth 50 "$FORGE_INTERNAL_URL/$REPO.git" "+$REF:refs/lab/head"
+        if ! git checkout -q --detach "$SHA"; then
+          echo "::error::$SHA is not in the history of $REF that was fetched: this run tested nothing"
+          exit 1
+        fi
+        git log -1 --format="%H %s"
+    - name: unittest (a skipped test fails, unless tools/ci/skips-allowed.txt says why)
+      env:
+        FOLDERS: tests/account tests/console tests/drift tests/keyring tests/mascot tests/splash tests/storage tests/wake-on-lan tests/haskell-free tests/git-defaults
+      run: |
+        # as makepkg runs check(): a normal user
+        useradd -m builder
+        chown -R builder "$GITHUB_WORKSPACE"
+        failed=()
+        for folder in $FOLDERS; do
+          echo "::group::$folder"
+          su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python tools/ci/tmpguard.py --no-skips discover -s '$folder' -v" || failed+=("$folder")
+          echo "::endgroup::"
+        done
+        (( ${#failed[@]} == 0 )) || { echo "::error::failed: ${failed[*]}"; exit 1; }
+
+  core-python-tests-qr-codes-in-every-theme:
+    # for: ["bin/**", "lib/**", "migrations/**", "themes/**", "secureboot/**", "packaging/bromigos-core/**", "packaging/bromigos-secureboot/**", "tests/account/**", "tests/console/**", "tests/drift/**", "tests/keyring/**", "tests/mascot/**", "tests/qr/**", "tests/splash/**", "tests/storage/**", "tests/wake-on-lan/**", "tests/haskell-free/**", "packaging/shellcheck-bin/**", "packaging/pandoc-bin/**", "tests/git-defaults/**", "tools/ci/tmpguard.py", "tools/ci/skips-allowed.txt"]
+    name: QR codes in every theme
+    needs: which
+    strategy:
+      matrix:
+        where: ${{ fromJSON(needs.which.outputs.core-python-tests-qr-codes-in-every-theme) }}
+    runs-on: lab-amd64
+    container:
+      image: ghcr.io/archlinux/archlinux:base
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: sh -c 'umask 022; exec sh -e "$0"' {0}
+    steps:
+    - name: tools
+      env:
+        PACKAGES: python-qrcode python-pillow python-numpy zbar zxing-cpp
+      run: |
+        read -ra packages <<< "$PACKAGES"
+        pacman -Syu --noconfirm --needed git python "${packages[@]}" >/dev/null
+    - name: Check out
+      working-directory: ${{ github.workspace }}
+      env:
+        TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        REF: ${{ github.ref }}
+        SHA: ${{ github.sha }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        umask 022
+        command -v git >/dev/null || pacman -Sy --noconfirm --needed git >/dev/null
+        git config --global --add safe.directory "$PWD"
+        git init -q .
+        auth="Authorization: Basic $(printf 'forge:%s' "$TOKEN" | base64 -w0)"
+        git -c "http.extraHeader=$auth" fetch -q --no-tags --depth 50 "$FORGE_INTERNAL_URL/$REPO.git" "+$REF:refs/lab/head"
+        if ! git checkout -q --detach "$SHA"; then
+          echo "::error::$SHA is not in the history of $REF that was fetched: this run tested nothing"
+          exit 1
+        fi
+        git log -1 --format="%H %s"
+    - name: unittest (a skipped test fails, unless tools/ci/skips-allowed.txt says why)
+      env:
+        FOLDERS: tests/qr
+      run: |
+        # as makepkg runs check(): a normal user
+        useradd -m builder
+        chown -R builder "$GITHUB_WORKSPACE"
+        failed=()
+        for folder in $FOLDERS; do
+          echo "::group::$folder"
+          su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python tools/ci/tmpguard.py --no-skips discover -s '$folder' -v" || failed+=("$folder")
+          echo "::endgroup::"
+        done
+        (( ${#failed[@]} == 0 )) || { echo "::error::failed: ${failed[*]}"; exit 1; }
+
+  core-python-tests-secure-boot:
+    # for: ["bin/**", "lib/**", "migrations/**", "themes/**", "secureboot/**", "packaging/bromigos-core/**", "packaging/bromigos-secureboot/**", "tests/account/**", "tests/console/**", "tests/drift/**", "tests/keyring/**", "tests/mascot/**", "tests/qr/**", "tests/splash/**", "tests/storage/**", "tests/wake-on-lan/**", "tests/haskell-free/**", "packaging/shellcheck-bin/**", "packaging/pandoc-bin/**", "tests/git-defaults/**", "tools/ci/tmpguard.py", "tools/ci/skips-allowed.txt"]
+    name: Secure Boot
+    needs: which
+    strategy:
+      matrix:
+        where: ${{ fromJSON(needs.which.outputs.core-python-tests-secure-boot) }}
+    runs-on: lab-amd64
+    container:
+      image: ghcr.io/archlinux/archlinux:base
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: sh -c 'umask 022; exec sh -e "$0"' {0}
+    steps:
+    - name: tools
+      env:
+        PACKAGES: grub openssl sbsigntools
+      run: |
+        read -ra packages <<< "$PACKAGES"
+        pacman -Syu --noconfirm --needed git python "${packages[@]}" >/dev/null
+    - name: Check out
+      working-directory: ${{ github.workspace }}
+      env:
+        TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        REF: ${{ github.ref }}
+        SHA: ${{ github.sha }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        umask 022
+        command -v git >/dev/null || pacman -Sy --noconfirm --needed git >/dev/null
+        git config --global --add safe.directory "$PWD"
+        git init -q .
+        auth="Authorization: Basic $(printf 'forge:%s' "$TOKEN" | base64 -w0)"
+        git -c "http.extraHeader=$auth" fetch -q --no-tags --depth 50 "$FORGE_INTERNAL_URL/$REPO.git" "+$REF:refs/lab/head"
+        if ! git checkout -q --detach "$SHA"; then
+          echo "::error::$SHA is not in the history of $REF that was fetched: this run tested nothing"
+          exit 1
+        fi
+        git log -1 --format="%H %s"
+    - name: unittest (a skipped test fails, unless tools/ci/skips-allowed.txt says why)
+      env:
+        FOLDERS: secureboot/tests
+      run: |
+        # as makepkg runs check(): a normal user
+        useradd -m builder
+        chown -R builder "$GITHUB_WORKSPACE"
+        failed=()
+        for folder in $FOLDERS; do
+          echo "::group::$folder"
+          su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python tools/ci/tmpguard.py --no-skips discover -s '$folder' -v" || failed+=("$folder")
+          echo "::endgroup::"
+        done
+        (( ${#failed[@]} == 0 )) || { echo "::error::failed: ${failed[*]}"; exit 1; }
+
+  core-tests:
+    # for: ["core/**", "themes/**", "theme/**", "desktop/**", "live/**", "tools/launcher/**", "packaging/bromigos-core/**"]
+    name: bromigos-core cargo test
+    needs: which
+    strategy:
+      matrix:
+        where: ${{ fromJSON(needs.which.outputs.core-tests) }}
+    runs-on: lab-amd64
+    container:
+      image: ghcr.io/archlinux/archlinux:base-devel
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: sh -c 'umask 022; exec sh -e "$0"' {0}
+    steps:
+    - name: tools
+      run: pacman -Syu --noconfirm --needed git rust python openssl >/dev/null
+    - name: Check out
+      working-directory: ${{ github.workspace }}
+      env:
+        TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        REF: ${{ github.ref }}
+        SHA: ${{ github.sha }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        umask 022
+        command -v git >/dev/null || pacman -Sy --noconfirm --needed git >/dev/null
+        git config --global --add safe.directory "$PWD"
+        git init -q .
+        auth="Authorization: Basic $(printf 'forge:%s' "$TOKEN" | base64 -w0)"
+        git -c "http.extraHeader=$auth" fetch -q --no-tags --depth 50 "$FORGE_INTERNAL_URL/$REPO.git" "+$REF:refs/lab/head"
+        if ! git checkout -q --detach "$SHA"; then
+          echo "::error::$SHA is not in the history of $REF that was fetched: this run tested nothing"
+          exit 1
+        fi
+        git log -1 --format="%H %s"
+    - name: cargo test
+      env:
+        CARGO_BUILD_JOBS: '4'
+        CARGO_PROFILE_DEV_DEBUG: '0'
+        CARGO_INCREMENTAL: '0'
+      run: |
+        if [[ -d /ci-cache ]]; then              # not the package build's cache: its files are the builder's
+          home=/ci-cache/cargo-core-tests/home target=/ci-cache/cargo-core-tests/target
+          mkdir -p "$home" "$target"
+          [[ $(du -sm "$target" | cut -f1) -lt 6144 ]] || rm -rf "${target:?}"/*
+        else
+          home=$PWD/core/.cargo-home target=$PWD/core/target
+          mkdir -p "$home" "$target"
+        fi
+        # as makepkg runs check(): a normal user (some tests rely on read-only directories)
+        useradd -m builder 2>/dev/null || true
+        chown -R builder "$GITHUB_WORKSPACE" "$home" "$target"
+        su builder -c "cd '$GITHUB_WORKSPACE/core' && CARGO_HOME='$home' CARGO_TARGET_DIR='$target' CARGO_BUILD_JOBS=4 CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0 cargo test --locked --all-features"
+
+  desktop-tests:
+    # for: ["desktop/**", "packaging/bromigos-desktop/**", "homelab/lib/bromigos_homelab/shift.py", "lib/bromigos_ghost*.py"]
+    name: Desktop unit tests
+    needs: which
+    strategy:
+      matrix:
+        where: ${{ fromJSON(needs.which.outputs.desktop-tests) }}
+    runs-on: lab-amd64
+    container:
+      image: ghcr.io/archlinux/archlinux:base
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: sh -c 'umask 022; exec sh -e "$0"' {0}
+    steps:
+    - name: tools
+      run: pacman -Syu --noconfirm --needed git python lua zsh python-pillow desktop-file-utils weston gtk4 libadwaita python-gobject python-numpy rofi python-cairo python-psutil python-gobject pango libxkbcommon gtk4 libadwaita xorg-server-xvfb xorg-xauth hyprlang pkgconf gcc >/dev/null
+    - name: Check out
+      working-directory: ${{ github.workspace }}
+      env:
+        TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        REF: ${{ github.ref }}
+        SHA: ${{ github.sha }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        umask 022
+        command -v git >/dev/null || pacman -Sy --noconfirm --needed git >/dev/null
+        git config --global --add safe.directory "$PWD"
+        git init -q .
+        auth="Authorization: Basic $(printf 'forge:%s' "$TOKEN" | base64 -w0)"
+        git -c "http.extraHeader=$auth" fetch -q --no-tags --depth 50 "$FORGE_INTERNAL_URL/$REPO.git" "+$REF:refs/lab/head"
+        if ! git checkout -q --detach "$SHA"; then
+          echo "::error::$SHA is not in the history of $REF that was fetched: this run tested nothing"
+          exit 1
+        fi
+        git log -1 --format="%H %s"
+    - name: unittest
+      run: |
+        useradd -m builder
+        chown -R builder "$GITHUB_WORKSPACE"
+        su builder -c "cd '$GITHUB_WORKSPACE/desktop' && xvfb-run -a env PYTHONPATH=lib python ../tools/ci/tmpguard.py --no-skips discover -s tests"
+    - name: the lock screen's config on the real hyprlang
+      run: |
+        if [ ! -f "$GITHUB_WORKSPACE/desktop/tests/test_hyprlock_config.py" ]; then
+          echo "::notice::desktop/tests/test_hyprlock_config.py is not on this branch yet (it comes with #243); nothing to run"
+          exit 0
+        fi
+        su builder -c "cd '$GITHUB_WORKSPACE/desktop' && PYTHONPATH=lib python ../tools/ci/tmpguard.py --no-skips -v tests/test_hyprlock_config.py" 2>&1 | tee /tmp/hyprlock-tests.log
+        if grep -q "skipped" /tmp/hyprlock-tests.log; then echo "::error::a lock screen config test was skipped"; exit 1; fi
+      shell: bash -c 'umask 022; exec bash --noprofile --norc -eo pipefail "$0"' {0}
+
+  diagrams:
+    # for: ["docs/diagrams/**"]
+    name: The diagrams render
+    needs: which
+    strategy:
+      matrix:
+        where: ${{ fromJSON(needs.which.outputs.diagrams) }}
+    runs-on: lab-ubuntu-amd64
+    timeout-minutes: 30
+    env:
+      PIP_BREAK_SYSTEM_PACKAGES: '1'
+      PIPX_BIN_DIR: /usr/local/bin
+    defaults:
+      run:
+        shell: bash -c 'umask 022; exec bash -e "$0"' {0}
+    steps:
+    - name: What GitHub's machines bring
+      working-directory: ${{ github.workspace }}
+      shell: bash
+      run: |
+        sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends libnss3 libnspr4 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libdbus-1-3 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libasound2 libpango-1.0-0 libcairo2 fonts-liberation >/dev/null
+    - name: Check out
+      working-directory: ${{ github.workspace }}
+      env:
+        TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        REF: ${{ github.ref }}
+        SHA: ${{ github.sha }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        umask 022
+        command -v git >/dev/null || pacman -Sy --noconfirm --needed git >/dev/null
+        git config --global --add safe.directory "$PWD"
+        git init -q .
+        auth="Authorization: Basic $(printf 'forge:%s' "$TOKEN" | base64 -w0)"
+        git -c "http.extraHeader=$auth" fetch -q --no-tags --depth 50 "$FORGE_INTERNAL_URL/$REPO.git" "+$REF:refs/lab/head"
+        if ! git checkout -q --detach "$SHA"; then
+          echo "::error::$SHA is not in the history of $REF that was fetched: this run tested nothing"
+          exit 1
+        fi
+        git log -1 --format="%H %s"
+    - name: Render every diagram
+      run: docs/diagrams/render.sh "$RUNNER_TEMP/diagrams"
+
+  docs-commands:
+    # for: ["**.md", "core/**", "bin/**", "desktop/bin/**", "desktop/hypr/**", "homelab/bin/**", "live/bin/**", "apps/bin/**", "server/bromigos-server*", "widgets/bromigos-widgets", "widgets/keybinds*", "packaging/*/PKGBUILD", "manual/**", "tools/docs/**"]
+    name: The command reference is current
+    needs: which
+    strategy:
+      matrix:
+        where: ${{ fromJSON(needs.which.outputs.docs-commands) }}
+    runs-on: lab-amd64
+    container:
+      image: ghcr.io/archlinux/archlinux:base-devel
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: sh -c 'umask 022; exec sh -e "$0"' {0}
+    steps:
+    - name: tools
+      run: pacman -Syu --noconfirm --needed git rust python >/dev/null
+    - name: Check out
+      working-directory: ${{ github.workspace }}
+      env:
+        TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        REF: ${{ github.ref }}
+        SHA: ${{ github.sha }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        umask 022
+        command -v git >/dev/null || pacman -Sy --noconfirm --needed git >/dev/null
+        git config --global --add safe.directory "$PWD"
+        git init -q .
+        auth="Authorization: Basic $(printf 'forge:%s' "$TOKEN" | base64 -w0)"
+        git -c "http.extraHeader=$auth" fetch -q --no-tags --depth 50 "$FORGE_INTERNAL_URL/$REPO.git" "+$REF:refs/lab/head"
+        if ! git checkout -q --detach "$SHA"; then
+          echo "::error::$SHA is not in the history of $REF that was fetched: this run tested nothing"
+          exit 1
+        fi
+        git log -1 --format="%H %s"
+    - name: the bromigos command
+      env:
+        CARGO_BUILD_JOBS: '4'
+        CARGO_PROFILE_DEV_DEBUG: '0'
+        CARGO_INCREMENTAL: '0'
+      run: |
+        if [[ -d /ci-cache ]]; then              # not the package build's cache: its files are the builder's
+          export CARGO_HOME=/ci-cache/cargo-docs/home CARGO_TARGET_DIR=/ci-cache/cargo-docs/target
+          mkdir -p "$CARGO_HOME" "$CARGO_TARGET_DIR"
+          [[ $(du -sm "$CARGO_TARGET_DIR" | cut -f1) -lt 4096 ]] || rm -rf "${CARGO_TARGET_DIR:?}"/*
+        else
+          export CARGO_TARGET_DIR="$PWD/core/target"
+        fi
+        cargo build --locked -p bromigos --manifest-path core/Cargo.toml
+        install -Dm0755 "$CARGO_TARGET_DIR/debug/bromigos" "$RUNNER_TEMP/bromigos"
+    - name: generated commands are current
+      run: python3 tools/docs/generate.py --check --bromigos "$RUNNER_TEMP/bromigos" commands
+
+  docs-docs:
+    # for: ["**.md", "core/**", "bin/**", "desktop/bin/**", "desktop/hypr/**", "homelab/bin/**", "live/bin/**", "apps/bin/**", "server/bromigos-server*", "widgets/bromigos-widgets", "widgets/keybinds*", "packaging/*/PKGBUILD", "manual/**", "tools/docs/**"]
+    name: Keys and packages, manual, links
+    needs: which
+    strategy:
+      matrix:
+        where: ${{ fromJSON(needs.which.outputs.docs-docs) }}
+    runs-on: lab-amd64
+    container:
+      image: ghcr.io/archlinux/archlinux:base
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: sh -c 'umask 022; exec sh -e "$0"' {0}
+    steps:
+    - name: tools
+      run: pacman -Syu --noconfirm --needed git lua python mdbook lychee >/dev/null
+    - name: Check out
+      working-directory: ${{ github.workspace }}
+      env:
+        TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        REF: ${{ github.ref }}
+        SHA: ${{ github.sha }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        umask 022
+        command -v git >/dev/null || pacman -Sy --noconfirm --needed git >/dev/null
+        git config --global --add safe.directory "$PWD"
+        git init -q .
+        auth="Authorization: Basic $(printf 'forge:%s' "$TOKEN" | base64 -w0)"
+        git -c "http.extraHeader=$auth" fetch -q --no-tags --depth 50 "$FORGE_INTERNAL_URL/$REPO.git" "+$REF:refs/lab/head"
+        if ! git checkout -q --detach "$SHA"; then
+          echo "::error::$SHA is not in the history of $REF that was fetched: this run tested nothing"
+          exit 1
+        fi
+        git log -1 --format="%H %s"
+    - name: generated keys and packages are current
+      run: python3 tools/docs/generate.py --check keys packages
+    - name: the manual builds
+      run: mdbook build manual -d "$RUNNER_TEMP/book"
+    - name: links and anchors
+      run: |
+        git config --global --add safe.directory "$GITHUB_WORKSPACE"
+        tools/docs/check-links.sh "$RUNNER_TEMP/book"
+
+  every-test-runs:
+    name: Every test runs in CI
+    runs-on: lab-ubuntu-amd64
+    timeout-minutes: 10
+    env:
+      PIP_BREAK_SYSTEM_PACKAGES: '1'
+      PIPX_BIN_DIR: /usr/local/bin
+    defaults:
+      run:
+        shell: bash -c 'umask 022; exec bash -e "$0"' {0}
+    steps:
+    - name: What GitHub's machines bring
+      working-directory: ${{ github.workspace }}
+      shell: bash
+      run: |
+        sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends python3-yaml jq >/dev/null
+    - name: Check out
+      working-directory: ${{ github.workspace }}
+      env:
+        TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        REF: ${{ github.ref }}
+        SHA: ${{ github.sha }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        umask 022
+        command -v git >/dev/null || pacman -Sy --noconfirm --needed git >/dev/null
+        git config --global --add safe.directory "$PWD"
+        git init -q .
+        auth="Authorization: Basic $(printf 'forge:%s' "$TOKEN" | base64 -w0)"
+        git -c "http.extraHeader=$auth" fetch -q --no-tags --depth 50 "$FORGE_INTERNAL_URL/$REPO.git" "+$REF:refs/lab/head"
+        if ! git checkout -q --detach "$SHA"; then
+          echo "::error::$SHA is not in the history of $REF that was fetched: this run tested nothing"
+          exit 1
+        fi
+        git log -1 --format="%H %s"
+    - name: tools
+      run: python3 -c 'import yaml' 2>/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq python3-yaml; }
+    - name: the check's own tests
+      run: python3 tools/ci/tmpguard.py --no-skips tools/ci/test_tests_run.py
+    - name: every workflow on a lab runner is on the re-run list (.github/workflows/rerun-stopped.yml)
+      run: python3 tools/ci/tmpguard.py --no-skips discover -s .github/scripts -p 'test_rerun_stopped.py'
+    - name: the checks on our own git server are made from these workflows (docs/ci-runners.md)
+      run: |
+        python3 tools/ci/forge_checks.py
+        python3 tools/ci/tmpguard.py --no-skips tools/ci/test_forge_checks.py
+    - name: every test file, and every suite
+      run: python3 tools/ci/tests_run.py
+
+  ghost-setup-tests-unit:
+    # for: ["bin/bromigos-ghost-setup", "bin/bromigos-ghost-tickets-key", "lib/bromigos_private.py", "lib/bromigos_ghost_coordinator.py", "tests/ghost-setup/**", "packaging/bromigos-ghost/**"]
+    name: bromigos ghost setup against a stand-in Vault
+    needs: which
+    strategy:
+      matrix:
+        where: ${{ fromJSON(needs.which.outputs.ghost-setup-tests-unit) }}
+    runs-on: lab-amd64
+    container:
+      image: ghcr.io/archlinux/archlinux:base
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: sh -c 'umask 022; exec sh -e "$0"' {0}
+    steps:
+    - name: tools
+      run: pacman -Syu --noconfirm --needed git python >/dev/null
+    - name: Check out
+      working-directory: ${{ github.workspace }}
+      env:
+        TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        REF: ${{ github.ref }}
+        SHA: ${{ github.sha }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        umask 022
+        command -v git >/dev/null || pacman -Sy --noconfirm --needed git >/dev/null
+        git config --global --add safe.directory "$PWD"
+        git init -q .
+        auth="Authorization: Basic $(printf 'forge:%s' "$TOKEN" | base64 -w0)"
+        git -c "http.extraHeader=$auth" fetch -q --no-tags --depth 50 "$FORGE_INTERNAL_URL/$REPO.git" "+$REF:refs/lab/head"
+        if ! git checkout -q --detach "$SHA"; then
+          echo "::error::$SHA is not in the history of $REF that was fetched: this run tested nothing"
+          exit 1
+        fi
+        git log -1 --format="%H %s"
+    - name: unittest
+      run: |
+        useradd -m builder
+        chown -R builder "$GITHUB_WORKSPACE"
+        su builder -c "cd '$GITHUB_WORKSPACE' && python tools/ci/tmpguard.py --no-skips discover -s tests/ghost-setup -v"
+
+  ghost-setup-tests-package:
+    # for: ["bin/bromigos-ghost-setup", "bin/bromigos-ghost-tickets-key", "lib/bromigos_private.py", "lib/bromigos_ghost_coordinator.py", "tests/ghost-setup/**", "packaging/bromigos-ghost/**"]
+    name: The bromigos-ghost package builds, passes ghost's tests and runs
+    needs: which
+    strategy:
+      matrix:
+        where: ${{ fromJSON(needs.which.outputs.ghost-setup-tests-package) }}
+    runs-on: lab-amd64
+    container:
+      image: ghcr.io/archlinux/archlinux:base-devel
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: sh -c 'umask 022; exec sh -e "$0"' {0}
+    steps:
+    - name: tools
+      run: pacman -Syu --noconfirm --needed git nodejs npm libsecret >/dev/null
+    - name: Check out
+      working-directory: ${{ github.workspace }}
+      env:
+        TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        REF: ${{ github.ref }}
+        SHA: ${{ github.sha }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        umask 022
+        command -v git >/dev/null || pacman -Sy --noconfirm --needed git >/dev/null
+        git config --global --add safe.directory "$PWD"
+        git init -q .
+        auth="Authorization: Basic $(printf 'forge:%s' "$TOKEN" | base64 -w0)"
+        git -c "http.extraHeader=$auth" fetch -q --no-tags --depth 50 "$FORGE_INTERNAL_URL/$REPO.git" "+$REF:refs/lab/head"
+        if ! git checkout -q --detach "$SHA"; then
+          echo "::error::$SHA is not in the history of $REF that was fetched: this run tested nothing"
+          exit 1
+        fi
+        git log -1 --format="%H %s"
+    - name: makepkg, then install it and run ghost
+      run: |
+        useradd -m builder
+        chown -R builder "$GITHUB_WORKSPACE"
+        su builder -c "cd '$GITHUB_WORKSPACE/packaging/bromigos-ghost' && makepkg --noconfirm"
+        pacman -U --noconfirm "$GITHUB_WORKSPACE"/packaging/bromigos-ghost/bromigos-ghost-*.pkg.tar.zst
+        test "$(readlink /usr/bin/ghost)" = /usr/lib/ghost-shift/harness/bin/ghost.mjs
+        su builder -c "ghost --help" | grep -q "ghost setup --gateway"
+        pacman -Qlq bromigos-ghost | grep -q /usr/share/licenses/bromigos-ghost/LICENSE-APACHE
+
+  ghosts-tests-unit:
+    # for: ["lib/**", "homelab/lib/bromigos_homelab/**", "homelab/tests/fixtures/shift/**", "brand/logos/bromigos-favicon-180.png", "docs/builders.md", "docs/coordinator-mcp.md", "tools/ci/tmpguard.py", "tools/ci/skips-allowed.txt", "manual/src/coordinator-mcp.md", "bin/bromigos-*", "desktop/bin/bromigos-*", "packaging/*/PKGBUILD", "packaging/bromigos-core/bromigos-builders-host.service", "packaging/bromigos-core/bromigos-builders-host.service.d/**", "tests/ghosts/**", "docs/ghosts.md", "manual/src/ghosts.md", "tools/privacy/**", "tools/release/privacy_guard.py", "board/web/views/Room.tsx", "board/web/tests/room.spec.ts", "board/web/tests/contract/shift.json", "board/tests/test_shift.py", "docs/shift.md", "manual/src/lab-board.md", "desktop/lib/bromigos_shift*.py", "desktop/art/ghosts/cast.json", "tools/ghost-cast/**", "board/web/lib/ghosts.ts"]
+    name: Ghosts client tests
+    needs: which
+    strategy:
+      matrix:
+        where: ${{ fromJSON(needs.which.outputs.ghosts-tests-unit) }}
+    runs-on: lab-amd64
+    container:
+      image: ghcr.io/archlinux/archlinux:base
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: sh -c 'umask 022; exec sh -e "$0"' {0}
+    steps:
+    - name: tools
+      run: pacman -Syu --noconfirm --needed git python python-mcp >/dev/null
+    - name: Check out
+      working-directory: ${{ github.workspace }}
+      env:
+        TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        REF: ${{ github.ref }}
+        SHA: ${{ github.sha }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        umask 022
+        command -v git >/dev/null || pacman -Sy --noconfirm --needed git >/dev/null
+        git config --global --add safe.directory "$PWD"
+        git init -q .
+        auth="Authorization: Basic $(printf 'forge:%s' "$TOKEN" | base64 -w0)"
+        git -c "http.extraHeader=$auth" fetch -q --no-tags --depth 50 "$FORGE_INTERNAL_URL/$REPO.git" "+$REF:refs/lab/head"
+        if ! git checkout -q --detach "$SHA"; then
+          echo "::error::$SHA is not in the history of $REF that was fetched: this run tested nothing"
+          exit 1
+        fi
+        git log -1 --format="%H %s"
+    - name: public hygiene (no lab host, private address, Vault path, account id or other company)
+      run: python tools/ci/tmpguard.py --no-skips discover -s tests/ghosts -p test_hygiene.py -v
+    - name: every command in bin/ is installed by a package
+      run: python tools/ci/tmpguard.py --no-skips discover -s tests/ghosts -p test_packaged.py -v
+    - name: unittest
+      run: |
+        useradd -m builder
+        chown -R builder "$GITHUB_WORKSPACE"
+        # the whole folder, so a new test file runs without being named here
+        su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python tools/ci/tmpguard.py --no-skips discover -s tests/ghosts"
+
+  ghosts-tests-builder-scopes:
+    # for: ["lib/bromigos_area.py", "lib/bromigos_builders.py", "lib/bromigos_outgoing.py", "lib/bromigos_ownpath.py", "packaging/bromigos-core/bromigos-builders-host.service.d/**", "tests/ghosts/test_area.py"]
+    name: Builders on a real systemd user manager
+    needs: which
+    strategy:
+      matrix:
+        where: ${{ fromJSON(needs.which.outputs.ghosts-tests-builder-scopes) }}
+    runs-on: lab-candidate-amd64
+    container:
+      image: python:3.13-bookworm@sha256:24350ce1cdf71fde4eb3d42047cb2e822b461d9ec32308138e0fec7d450c4135
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: /lab/src
+        shell: bash /lab/src/.forgejo/machine/in-server.sh {0}
+    steps:
+    - name: Check out
+      working-directory: /
+      env:
+        TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        REF: ${{ github.ref }}
+        SHA: ${{ github.sha }}
+      shell: bash
+      run: |
+        mkdir -p /lab/src && cd /lab/src
+        set -euo pipefail
+        umask 022
+        command -v git >/dev/null || pacman -Sy --noconfirm --needed git >/dev/null
+        git config --global --add safe.directory "$PWD"
+        git init -q .
+        auth="Authorization: Basic $(printf 'forge:%s' "$TOKEN" | base64 -w0)"
+        git -c "http.extraHeader=$auth" fetch -q --no-tags --depth 50 "$FORGE_INTERNAL_URL/$REPO.git" "+$REF:refs/lab/head"
+        if ! git checkout -q --detach "$SHA"; then
+          echo "::error::$SHA is not in the history of $REF that was fetched: this run tested nothing"
+          exit 1
+        fi
+        git log -1 --format="%H %s"
+    - name: Start a system of its own
+      working-directory: /lab/src
+      shell: bash
+      run: bash .forgejo/machine/start.sh
+    - name: bubblewrap, and the runner user's systemd user manager
+      run: |
+        sudo apt-get install -y -q bubblewrap >/dev/null
+        # Ubuntu lets no program without a profile of its own make a user namespace
+        sudo sysctl -q kernel.apparmor_restrict_unprivileged_userns=0
+        sudo loginctl enable-linger "$USER"
+        sudo systemctl start "user@$(id -u).service"
+        echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
+      working-directory: /lab/src
+    - name: every test of a real area runs and passes, by name (a skip fails here)
+      working-directory: /lab/src/tests/ghosts
+      env:
+        BROMIGOS_TEST_USER_MANAGER: '1'
+      run: |
+        systemctl --user is-system-running || true
+        for n in test_on_a_real_user_manager_the_login_survives_and_the_builder_outlives_its_host test_a_kill_of_everything_ends_the_builder_alone test_what_it_sees_and_what_it_doesnt; do
+          PYTHONPATH=../../lib python3 -m unittest -v "test_area.TheArea.$n" 2>&1 | tee "$RUNNER_TEMP/$n.log"
+          grep -qx "OK" "$RUNNER_TEMP/$n.log" || { echo "::error::$n did not run and pass"; exit 1; }
+        done
+    - name: It loaded nothing that its list doesn't have
+      working-directory: /lab/src
+      shell: bash
+      env:
+        PATHS: '["lib/bromigos_area.py", "lib/bromigos_builders.py", "lib/bromigos_outgoing.py", "lib/bromigos_ownpath.py", "packaging/bromigos-core/bromigos-builders-host.service.d/**", "tests/ghosts/test_area.py"]'
+      run: docker exec -e PATHS lab-server python3 /lab/src/.forgejo/machine/loaded.py check
+
+  ghosts-tests-site-browser:
+    # for: ["lib/bromigos_ownpath.py", "lib/bromigos_site_connect.py", "tests/ghosts/test_site_browser.py", "tools/ci/skips-allowed.txt", "tools/ci/tmpguard.py"]
+    name: Website sign-in in a real browser
+    needs: which
+    strategy:
+      matrix:
+        where: ${{ fromJSON(needs.which.outputs.ghosts-tests-site-browser) }}
+    runs-on: lab-candidate-amd64
+    container:
+      image: python:3.13-bookworm@sha256:24350ce1cdf71fde4eb3d42047cb2e822b461d9ec32308138e0fec7d450c4135
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: /lab/src
+        shell: bash /lab/src/.forgejo/machine/in-server.sh {0}
+    steps:
+    - name: Check out
+      working-directory: /
+      env:
+        TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        REF: ${{ github.ref }}
+        SHA: ${{ github.sha }}
+      shell: bash
+      run: |
+        mkdir -p /lab/src && cd /lab/src
+        set -euo pipefail
+        umask 022
+        command -v git >/dev/null || pacman -Sy --noconfirm --needed git >/dev/null
+        git config --global --add safe.directory "$PWD"
+        git init -q .
+        auth="Authorization: Basic $(printf 'forge:%s' "$TOKEN" | base64 -w0)"
+        git -c "http.extraHeader=$auth" fetch -q --no-tags --depth 50 "$FORGE_INTERNAL_URL/$REPO.git" "+$REF:refs/lab/head"
+        if ! git checkout -q --detach "$SHA"; then
+          echo "::error::$SHA is not in the history of $REF that was fetched: this run tested nothing"
+          exit 1
+        fi
+        git log -1 --format="%H %s"
+    - name: Start a system of its own
+      working-directory: /lab/src
+      shell: bash
+      run: bash .forgejo/machine/start.sh
+    - name: the browser and the display
+      run: |
+        # the current stable Chrome, what a person gets, not whichever the runner's image happened to have
+        curl -fsSLo "$RUNNER_TEMP/chrome.deb" https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
+        sudo apt-get install -y -qq "$RUNNER_TEMP/chrome.deb"
+        google-chrome-stable --version
+        # Ubuntu keeps user namespaces from programs, and the browser's own sandbox needs them. The runner is
+        # thrown away after this job; the browser keeps its sandbox, as on a person's computer.
+        sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+        command -v Xvfb || { sudo apt-get update -qq && sudo apt-get install -y -qq xvfb; }
+      working-directory: /lab/src
+    - name: unittest
+      env:
+        BROMIGOS_NEED_BROWSER: '1'
+      run: |
+        set -o pipefail
+        PYTHONPATH=lib python3 tools/ci/tmpguard.py --no-skips discover -s tests/ghosts -p test_site_browser.py -v 2>&1 | tee "$RUNNER_TEMP/site.log"
+      working-directory: /lab/src
+    - name: every real-browser test ran, by name
+      run: |
+        mapfile -t names < <(sed -n '/^class RealBrowser/,$ s/^    def \(test_[a-z_]*\).*/\1/p' tests/ghosts/test_site_browser.py)
+        [[ ${#names[@]} -ge 5 ]] || { echo "::error::found ${#names[@]} real-browser tests in the file"; exit 1; }
+        for n in "${names[@]}"; do
+          grep -E "^$n \(.*\) \.\.\. ok$" "$RUNNER_TEMP/site.log" || { echo "::error::$n did not run and pass"; exit 1; }
+        done
+      working-directory: /lab/src
+    - name: It loaded nothing that its list doesn't have
+      working-directory: /lab/src
+      shell: bash
+      env:
+        PATHS: '["lib/bromigos_ownpath.py", "lib/bromigos_site_connect.py", "tests/ghosts/test_site_browser.py", "tools/ci/skips-allowed.txt", "tools/ci/tmpguard.py"]'
+      run: docker exec -e PATHS lab-server python3 /lab/src/.forgejo/machine/loaded.py check
+
+  homelab-tests-unit:
+    # for: ["homelab/**", "bin/bromigos-activity", "bin/bromigos-connect", "bin/bromigos-mascot", "core/crates/bromigos-art/comfyui-relay/__init__.py", "docs/art.md", "docs/lab-names-triage.md", "docs/salvage.md", "iso/profile/airootfs/usr/local/lib/bromigos-iso/**", "iso/profile/airootfs/usr/local/share/bromigos-iso/archinstall.json", "lib/bromigos_account.py", "lib/bromigos_activity.py", "lib/bromigos_alerts.py", "lib/bromigos_alerts_checks.py", "lib/bromigos_backup_drive.py", "lib/bromigos_backups.py", "lib/bromigos_browser.py", "lib/bromigos_cast.py", "lib/bromigos_claude_connect.py", "lib/bromigos_drives.py", "lib/bromigos_firstrun.py", "lib/bromigos_ghostmail.py", "lib/bromigos_ghosts.py", "lib/bromigos_ghostwords.py", "lib/bromigos_keyring.py", "lib/bromigos_labjobs.py", "lib/bromigos_localpage.py", "lib/bromigos_localpage_logo.py", "lib/bromigos_login.py", "lib/bromigos_notify.py", "lib/bromigos_private.py", "lib/bromigos_qr.py", "lib/bromigos_rack.py", "lib/bromigos_static.py", "lib/bromigos_static_art.py", "lib/bromigos_static_term.py", "lib/bromigos_term.py", "lib/bromigos_textual.py", "lib/bromigos_theme.py", "lib/bromigos_tracks.py", "lib/bromigos_tv.py", "lib/bromigos_tvchannels.py", "lib/bromigos_tvconfig.py", "lib/bromigos_tvplay.py", "lib/bromigos_tvremote.py", "lib/bromigos_youtube.py", "packaging/ci/prepare-aur-lab.py", "packaging/install-lab.sh", "test/vm/vm-keeper.py", "themes/mire/**", "themes/mire/holo/**", "tools/ci/**", "tools/ci/tmpguard.py", "tools/lab/connectors-import.py", "tools/lab/connectors/checked.json", "tools/lab/connectors/starnet.json", "tools/ci/homelab_lib_paths.py", "server/bromigos-server", "tests/mascot/**", "packaging/bromigos-homelab/**", "packaging/bromigos-lab/**"]
+    name: Homelab unit tests
+    needs: which
+    strategy:
+      matrix:
+        where: ${{ fromJSON(needs.which.outputs.homelab-tests-unit) }}
+    runs-on: lab-amd64
+    container:
+      image: ghcr.io/archlinux/archlinux:base
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: sh -c 'umask 022; exec sh -e "$0"' {0}
+    steps:
+    - name: tools
+      run: pacman -Syu --noconfirm --needed git python python-pytest helm kubectl python-textual desktop-file-utils python-mcp python-qrcode adwaita-icon-theme python-cairo python-gobject pango python-psutil python-zeroconf python-tomlkit rsync restic age python-yaml python-jsonschema >/dev/null
+    - name: Check out
+      working-directory: ${{ github.workspace }}
+      env:
+        TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        REF: ${{ github.ref }}
+        SHA: ${{ github.sha }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        umask 022
+        command -v git >/dev/null || pacman -Sy --noconfirm --needed git >/dev/null
+        git config --global --add safe.directory "$PWD"
+        git init -q .
+        auth="Authorization: Basic $(printf 'forge:%s' "$TOKEN" | base64 -w0)"
+        git -c "http.extraHeader=$auth" fetch -q --no-tags --depth 50 "$FORGE_INTERNAL_URL/$REPO.git" "+$REF:refs/lab/head"
+        if ! git checkout -q --detach "$SHA"; then
+          echo "::error::$SHA is not in the history of $REF that was fetched: this run tested nothing"
+          exit 1
+        fi
+        git log -1 --format="%H %s"
+    - name: tests
+      run: |
+        useradd -m builder
+        chown -R builder "$GITHUB_WORKSPACE"
+        su builder -c "cd '$GITHUB_WORKSPACE/homelab' && BROMIGOS_NO_SKIPS=1 PYTHONPATH=lib:../lib:tests python -m pytest -q tests"
+
+  homelab-tests-apps:
+    # for: ["bin/bromigos-activity", "core/crates/bromigos-art/workflows/**", "homelab/bin/bromigos-lab", "homelab/lib/bromigos_homelab/__init__.py", "homelab/lib/bromigos_homelab/agentprovision.py", "homelab/lib/bromigos_homelab/announce.py", "homelab/lib/bromigos_homelab/appdata.py", "homelab/lib/bromigos_homelab/caps.py", "homelab/lib/bromigos_homelab/catalog.py", "homelab/lib/bromigos_homelab/catalog_bench.py", "homelab/lib/bromigos_homelab/config.py", "homelab/lib/bromigos_homelab/fleetintent.py", "homelab/lib/bromigos_homelab/hardware.py", "homelab/lib/bromigos_homelab/jobqueue.py", "homelab/lib/bromigos_homelab/jobs.py", "homelab/lib/bromigos_homelab/labapps.py", "homelab/lib/bromigos_homelab/labbackup.py", "homelab/lib/bromigos_homelab/localprovision.py", "homelab/lib/bromigos_homelab/observability.py", "homelab/lib/bromigos_homelab/provcatalog.py", "homelab/lib/bromigos_homelab/provision.py", "homelab/lib/bromigos_homelab/reach.py", "homelab/lib/bromigos_homelab/registry.py", "homelab/lib/bromigos_homelab/secretstore.py", "homelab/lib/bromigos_homelab/services.py", "homelab/lib/bromigos_homelab/snapshot.py", "homelab/lib/bromigos_homelab/studio.py", "homelab/share/lab/jobs.toml", "homelab/tests/apps-integration.sh", "homelab/tests/fixtures/apps-integration/**", "lib/bromigos_activity.py", "lib/bromigos_alerts.py", "lib/bromigos_backup_drive.py", "lib/bromigos_backups.py", "lib/bromigos_labjobs.py", "lib/bromigos_notify.py"]
+    name: Apps on a Server (Podman)
+    needs: which
+    strategy:
+      matrix:
+        where: ${{ fromJSON(needs.which.outputs.homelab-tests-apps) }}
+    runs-on: lab-candidate-amd64
+    container:
+      image: python:3.13-bookworm@sha256:24350ce1cdf71fde4eb3d42047cb2e822b461d9ec32308138e0fec7d450c4135
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: /lab/src
+        shell: bash /lab/src/.forgejo/machine/in-server.sh {0}
+    steps:
+    - name: Check out
+      working-directory: /
+      env:
+        TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        REF: ${{ github.ref }}
+        SHA: ${{ github.sha }}
+      shell: bash
+      run: |
+        mkdir -p /lab/src && cd /lab/src
+        set -euo pipefail
+        umask 022
+        command -v git >/dev/null || pacman -Sy --noconfirm --needed git >/dev/null
+        git config --global --add safe.directory "$PWD"
+        git init -q .
+        auth="Authorization: Basic $(printf 'forge:%s' "$TOKEN" | base64 -w0)"
+        git -c "http.extraHeader=$auth" fetch -q --no-tags --depth 50 "$FORGE_INTERNAL_URL/$REPO.git" "+$REF:refs/lab/head"
+        if ! git checkout -q --detach "$SHA"; then
+          echo "::error::$SHA is not in the history of $REF that was fetched: this run tested nothing"
+          exit 1
+        fi
+        git log -1 --format="%H %s"
+    - name: Start a system of its own
+      working-directory: /lab/src
+      shell: bash
+      run: bash .forgejo/machine/start.sh
+    - name: podman and quadlet
+      run: |
+        podman --version
+        # Quadlet's systemd generator: in /usr/lib on GitHub's runner (Ubuntu's podman 4.9), in
+        # /usr/local/lib on the paid runner's image (podman 5.8)
+        ls /usr/lib/systemd/system-generators/ /usr/local/lib/systemd/system-generators/ 2>/dev/null | grep -i podman
+      working-directory: /lab/src
+    - name: add, list, remove keeping data, add again, delete
+      run: sudo CI=true bash homelab/tests/apps-integration.sh
+      working-directory: /lab/src
+    - name: what happened
+      if: failure()
+      run: |
+        sudo python3 bin/bromigos-activity list --all || true
+        for j in $(sudo ls /var/lib/bromigos/activity/jobs/ 2>/dev/null | grep '\.log$'); do
+          echo "== $j"; sudo cat "/var/lib/bromigos/activity/jobs/$j"
+        done
+        sudo journalctl -u hello.service --no-pager -n 80 || true
+        sudo cat /etc/containers/systemd/hello.container || true
+      working-directory: /lab/src
+    - name: It loaded nothing that its list doesn't have
+      working-directory: /lab/src
+      shell: bash
+      env:
+        PATHS: '["bin/bromigos-activity", "core/crates/bromigos-art/workflows/**", "homelab/bin/bromigos-lab", "homelab/lib/bromigos_homelab/__init__.py", "homelab/lib/bromigos_homelab/agentprovision.py", "homelab/lib/bromigos_homelab/announce.py", "homelab/lib/bromigos_homelab/appdata.py", "homelab/lib/bromigos_homelab/caps.py", "homelab/lib/bromigos_homelab/catalog.py", "homelab/lib/bromigos_homelab/catalog_bench.py", "homelab/lib/bromigos_homelab/config.py", "homelab/lib/bromigos_homelab/fleetintent.py", "homelab/lib/bromigos_homelab/hardware.py", "homelab/lib/bromigos_homelab/jobqueue.py", "homelab/lib/bromigos_homelab/jobs.py", "homelab/lib/bromigos_homelab/labapps.py", "homelab/lib/bromigos_homelab/labbackup.py", "homelab/lib/bromigos_homelab/localprovision.py", "homelab/lib/bromigos_homelab/observability.py", "homelab/lib/bromigos_homelab/provcatalog.py", "homelab/lib/bromigos_homelab/provision.py", "homelab/lib/bromigos_homelab/reach.py", "homelab/lib/bromigos_homelab/registry.py", "homelab/lib/bromigos_homelab/secretstore.py", "homelab/lib/bromigos_homelab/services.py", "homelab/lib/bromigos_homelab/snapshot.py", "homelab/lib/bromigos_homelab/studio.py", "homelab/share/lab/jobs.toml", "homelab/tests/apps-integration.sh", "homelab/tests/fixtures/apps-integration/**", "lib/bromigos_activity.py", "lib/bromigos_alerts.py", "lib/bromigos_backup_drive.py", "lib/bromigos_backups.py", "lib/bromigos_labjobs.py", "lib/bromigos_notify.py"]'
+      run: docker exec -e PATHS lab-server python3 /lab/src/.forgejo/machine/loaded.py check
+
+  homelab-tests-databases:
+    # for: ["bin/bromigos-activity", "core/crates/bromigos-art/workflows/**", "homelab/bin/bromigos-lab", "homelab/lib/bromigos_homelab/__init__.py", "homelab/lib/bromigos_homelab/agentprovision.py", "homelab/lib/bromigos_homelab/announce.py", "homelab/lib/bromigos_homelab/appdata.py", "homelab/lib/bromigos_homelab/caps.py", "homelab/lib/bromigos_homelab/catalog.py", "homelab/lib/bromigos_homelab/catalog_bench.py", "homelab/lib/bromigos_homelab/config.py", "homelab/lib/bromigos_homelab/fleetintent.py", "homelab/lib/bromigos_homelab/hardware.py", "homelab/lib/bromigos_homelab/jobqueue.py", "homelab/lib/bromigos_homelab/jobs.py", "homelab/lib/bromigos_homelab/labapps.py", "homelab/lib/bromigos_homelab/labbackup.py", "homelab/lib/bromigos_homelab/localprovision.py", "homelab/lib/bromigos_homelab/observability.py", "homelab/lib/bromigos_homelab/provcatalog.py", "homelab/lib/bromigos_homelab/provision.py", "homelab/lib/bromigos_homelab/reach.py", "homelab/lib/bromigos_homelab/registry.py", "homelab/lib/bromigos_homelab/secretstore.py", "homelab/lib/bromigos_homelab/services.py", "homelab/lib/bromigos_homelab/snapshot.py", "homelab/lib/bromigos_homelab/studio.py", "homelab/share/lab/jobs.toml", "homelab/share/provision-catalogue.toml", "homelab/share/quadlet/**", "homelab/tests/apps-databases.sh", "lib/bromigos_activity.py", "lib/bromigos_alerts.py", "lib/bromigos_backup_drive.py", "lib/bromigos_backups.py", "lib/bromigos_labjobs.py", "lib/bromigos_notify.py"]
+    name: App databases on a Server (Podman)
+    needs: which
+    strategy:
+      matrix:
+        where: ${{ fromJSON(needs.which.outputs.homelab-tests-databases) }}
+    runs-on: lab-candidate-amd64
+    container:
+      image: python:3.13-bookworm@sha256:24350ce1cdf71fde4eb3d42047cb2e822b461d9ec32308138e0fec7d450c4135
+    timeout-minutes: 120
+    defaults:
+      run:
+        working-directory: /lab/src
+        shell: bash /lab/src/.forgejo/machine/in-server.sh {0}
+    steps:
+    - name: Check out
+      working-directory: /
+      env:
+        TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        REF: ${{ github.ref }}
+        SHA: ${{ github.sha }}
+      shell: bash
+      run: |
+        mkdir -p /lab/src && cd /lab/src
+        set -euo pipefail
+        umask 022
+        command -v git >/dev/null || pacman -Sy --noconfirm --needed git >/dev/null
+        git config --global --add safe.directory "$PWD"
+        git init -q .
+        auth="Authorization: Basic $(printf 'forge:%s' "$TOKEN" | base64 -w0)"
+        git -c "http.extraHeader=$auth" fetch -q --no-tags --depth 50 "$FORGE_INTERNAL_URL/$REPO.git" "+$REF:refs/lab/head"
+        if ! git checkout -q --detach "$SHA"; then
+          echo "::error::$SHA is not in the history of $REF that was fetched: this run tested nothing"
+          exit 1
+        fi
+        git log -1 --format="%H %s"
+    - name: Start a system of its own
+      working-directory: /lab/src
+      shell: bash
+      run: bash .forgejo/machine/start.sh
+    - name: room for the images
+      run: |
+        sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+        df -h / | tail -1
+      working-directory: /lab/src
+    - name: each app's database, copied through its hook
+      run: sudo CI=true bash homelab/tests/apps-databases.sh
+      working-directory: /lab/src
+    - name: what happened
+      if: failure()
+      run: |
+        sudo python3 bin/bromigos-activity list --all || true
+        for j in $(sudo ls /var/lib/bromigos/activity/jobs/ 2>/dev/null | grep '\.log$' | tail -6); do
+          echo "== $j"; sudo tail -40 "/var/lib/bromigos/activity/jobs/$j"
+        done
+        sudo podman ps -a || true
+      working-directory: /lab/src
+    - name: It loaded nothing that its list doesn't have
+      working-directory: /lab/src
+      shell: bash
+      env:
+        PATHS: '["bin/bromigos-activity", "core/crates/bromigos-art/workflows/**", "homelab/bin/bromigos-lab", "homelab/lib/bromigos_homelab/__init__.py", "homelab/lib/bromigos_homelab/agentprovision.py", "homelab/lib/bromigos_homelab/announce.py", "homelab/lib/bromigos_homelab/appdata.py", "homelab/lib/bromigos_homelab/caps.py", "homelab/lib/bromigos_homelab/catalog.py", "homelab/lib/bromigos_homelab/catalog_bench.py", "homelab/lib/bromigos_homelab/config.py", "homelab/lib/bromigos_homelab/fleetintent.py", "homelab/lib/bromigos_homelab/hardware.py", "homelab/lib/bromigos_homelab/jobqueue.py", "homelab/lib/bromigos_homelab/jobs.py", "homelab/lib/bromigos_homelab/labapps.py", "homelab/lib/bromigos_homelab/labbackup.py", "homelab/lib/bromigos_homelab/localprovision.py", "homelab/lib/bromigos_homelab/observability.py", "homelab/lib/bromigos_homelab/provcatalog.py", "homelab/lib/bromigos_homelab/provision.py", "homelab/lib/bromigos_homelab/reach.py", "homelab/lib/bromigos_homelab/registry.py", "homelab/lib/bromigos_homelab/secretstore.py", "homelab/lib/bromigos_homelab/services.py", "homelab/lib/bromigos_homelab/snapshot.py", "homelab/lib/bromigos_homelab/studio.py", "homelab/share/lab/jobs.toml", "homelab/share/provision-catalogue.toml", "homelab/share/quadlet/**", "homelab/tests/apps-databases.sh", "lib/bromigos_activity.py", "lib/bromigos_alerts.py", "lib/bromigos_backup_drive.py", "lib/bromigos_backups.py", "lib/bromigos_labjobs.py", "lib/bromigos_notify.py"]'
+      run: docker exec -e PATHS lab-server python3 /lab/src/.forgejo/machine/loaded.py check
+
+  image-pulls-lint:
+    # for: [".github/workflows/**", ".github/scripts/**", "iso/*.sh", "iso/fieldkit/*.sh", "packaging/ci/*.sh", "**/Containerfile*", "**/Dockerfile*"]
+    name: No CI image from Docker Hub
+    needs: which
+    strategy:
+      matrix:
+        where: ${{ fromJSON(needs.which.outputs.image-pulls-lint) }}
+    runs-on: lab-ubuntu-amd64
+    timeout-minutes: 10
+    env:
+      PIP_BREAK_SYSTEM_PACKAGES: '1'
+      PIPX_BIN_DIR: /usr/local/bin
+    defaults:
+      run:
+        shell: bash -c 'umask 022; exec bash -e "$0"' {0}
+    steps:
+    - name: Check out
+      working-directory: ${{ github.workspace }}
+      env:
+        TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        REF: ${{ github.ref }}
+        SHA: ${{ github.sha }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        umask 022
+        command -v git >/dev/null || pacman -Sy --noconfirm --needed git >/dev/null
+        git config --global --add safe.directory "$PWD"
+        git init -q .
+        auth="Authorization: Basic $(printf 'forge:%s' "$TOKEN" | base64 -w0)"
+        git -c "http.extraHeader=$auth" fetch -q --no-tags --depth 50 "$FORGE_INTERNAL_URL/$REPO.git" "+$REF:refs/lab/head"
+        if ! git checkout -q --detach "$SHA"; then
+          echo "::error::$SHA is not in the history of $REF that was fetched: this run tested nothing"
+          exit 1
+        fi
+        git log -1 --format="%H %s"
+    - run: python3 tools/ci/tmpguard.py --no-skips discover -s .github/scripts -p 'test_image_pulls.py' -v
+      name: python3 tools/ci/tmpguard.py --no-skips discover -s .github/scripts -p
+    - run: python3 .github/scripts/image_pulls.py lint
+      name: python3 .github/scripts/image_pulls.py lint
+
+  install-smoke:
+    # for: ["install.sh", "test/vm/**", "packaging/keys/**"]
+    name: install-smoke
+    needs: which
+    strategy:
+      matrix:
+        where: ${{ fromJSON(needs.which.outputs.install-smoke) }}
+    runs-on: lab-amd64
+    container:
+      image: ghcr.io/archlinux/archlinux:base
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: sh -c 'umask 022; exec sh -e "$0"' {0}
+    steps:
+    - name: tools
+      run: pacman -Syu --noconfirm --needed git shellcheck python sudo gnupg >/dev/null
+    - name: Check out
+      working-directory: ${{ github.workspace }}
+      env:
+        TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        REF: ${{ github.ref }}
+        SHA: ${{ github.sha }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        umask 022
+        command -v git >/dev/null || pacman -Sy --noconfirm --needed git >/dev/null
+        git config --global --add safe.directory "$PWD"
+        git init -q .
+        auth="Authorization: Basic $(printf 'forge:%s' "$TOKEN" | base64 -w0)"
+        git -c "http.extraHeader=$auth" fetch -q --no-tags --depth 50 "$FORGE_INTERNAL_URL/$REPO.git" "+$REF:refs/lab/head"
+        if ! git checkout -q --detach "$SHA"; then
+          echo "::error::$SHA is not in the history of $REF that was fetched: this run tested nothing"
+          exit 1
+        fi
+        git log -1 --format="%H %s"
+    - name: shellcheck
+      run: shellcheck install.sh test/vm/arch-vm.sh test/vm/checks.sh
+    - name: a stand-in repository
+      run: |
+        mkdir -p /srv/repo/bromigos
+        cp packaging/keys/bromigos.asc /srv/repo/bromigos/
+        (cd /srv/repo && python -m http.server 8000 >/dev/null 2>&1 &)
+        sleep 1
+    - name: install.sh --dry-run, as a regular user
+      run: |
+        pacman-key --init >/dev/null 2>&1
+        useradd -m tester
+        echo 'tester ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/tester
+        cp install.sh /home/tester/
+        out=$(sudo -u tester bash /home/tester/install.sh --repo http://127.0.0.1:8000 --dry-run 2>&1)
+        echo "$out"
+        grep -q 'would add to /etc/pacman.conf' <<<"$out"
+        grep -q 'would run: sudo pacman-key --lsign-key 393E7D54F7DE58FE75B97214947C9D6193D3DD8B' <<<"$out"
+        grep -q 'would run: sudo pacman -Syu --needed bromigos-keyring bromigos-core' <<<"$out"
+        ! grep -q '^\[bromigos\]' /etc/pacman.conf   # a dry run changes nothing
+    - name: piped (curl … | bash), with a terminal and without one
+      run: |
+        # the whole script is read before it runs, so nothing it starts reads the rest of it
+        out=$(script -qec "cat install.sh | sudo -u tester bash -s -- --repo http://127.0.0.1:8000 --dry-run" /dev/null 2>&1)
+        echo "$out"
+        grep -q 'would run: sudo pacman -Syu --needed bromigos-keyring bromigos-core' <<<"$out"
+        out=$(cat install.sh | sudo -u tester bash -s -- --repo http://127.0.0.1:8000 --dry-run 2>&1)
+        grep -q 'would run: sudo pacman -Syu --needed bromigos-keyring bromigos-core' <<<"$out"
+        # no terminal to ask on: a real install stops at once, unless --yes
+        if out=$(cat install.sh | sudo -u tester bash -s -- --repo http://127.0.0.1:8000 2>&1); then exit 1; fi
+        echo "$out"
+        grep -q 'no terminal to ask on' <<<"$out"
+        ! grep -q '^\[bromigos\]' /etc/pacman.conf
+    - name: a wrong key is refused
+      run: |
+        gpg --batch --quiet --passphrase '' --quick-gen-key 'not bromigos <x@y>' default default never
+        gpg --armor --export > /srv/repo/bromigos/bromigos.asc
+        cp install.sh /tmp/i.sh
+        if sudo -u tester bash /tmp/i.sh --repo http://127.0.0.1:8000 --dry-run; then exit 1; fi
+
+  iso-check:
+    # for: ["iso/**", "homelab/share/provision-catalogue.toml", "settings/plymouth/**", "settings/grub/**", "lib/bromigos_guide.py", "lib/guide/**", "tests/voice-guide/**", "tools/voice/**"]
+    name: iso-check
+    needs: which
+    strategy:
+      matrix:
+        where: ${{ fromJSON(needs.which.outputs.iso-check) }}
+    runs-on: lab-amd64
+    container:
+      image: ghcr.io/archlinux/archlinux:base
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: sh -c 'umask 022; exec sh -e "$0"' {0}
+    steps:
+    - name: tools
+      run: pacman -Syu --noconfirm --needed git shellcheck python python-pillow archinstall archiso grub rsync >/dev/null
+    - name: Check out
+      working-directory: ${{ github.workspace }}
+      env:
+        TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        REF: ${{ github.ref }}
+        SHA: ${{ github.sha }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        umask 022
+        command -v git >/dev/null || pacman -Sy --noconfirm --needed git >/dev/null
+        git config --global --add safe.directory "$PWD"
+        git init -q .
+        auth="Authorization: Basic $(printf 'forge:%s' "$TOKEN" | base64 -w0)"
+        git -c "http.extraHeader=$auth" fetch -q --no-tags --depth 50 "$FORGE_INTERNAL_URL/$REPO.git" "+$REF:refs/lab/head"
+        if ! git checkout -q --detach "$SHA"; then
+          echo "::error::$SHA is not in the history of $REF that was fetched: this run tested nothing"
+          exit 1
+        fi
+        git log -1 --format="%H %s"
+    - name: shellcheck
+      run: |
+        shellcheck -S warning iso/build.sh iso/build-in-container.sh iso/check-medium.sh iso/test.sh iso/test/live-checks.sh \
+          iso/profile/profiledef.sh iso/profile/airootfs/root/customize_airootfs.sh \
+          iso/profile/airootfs/usr/local/bin/bromigos-iso-install \
+          iso/profile/airootfs/usr/local/bin/bromigos-iso-autostart \
+          iso/profile/airootfs/usr/local/bin/bromigos-iso-secureboot \
+          iso/profile/airootfs/usr/local/bin/bromigos-installer \
+          iso/profile/airootfs/usr/local/bin/bromigos-iso-text-console \
+          iso/test/fake-windows.sh iso/test/installer/render-gui.sh \
+          iso/ci-test.sh iso/ci-local-packages.sh iso/publish.sh iso/secureboot/medium.sh \
+          iso/profile/airootfs/usr/local/lib/bromigos-iso/shims/wipefs \
+          iso/fieldkit/profiledef.sh iso/fieldkit/package.sh iso/fieldkit/server-test.sh iso/fieldkit/ventoy-test.sh \
+          iso/fieldkit/ci-test.sh iso/fieldkit/restore-drill.sh iso/fieldkit/backup-drive-drill.sh iso/fieldkit/activity-checks.sh iso/fieldkit/term-capture.sh iso/fieldkit/airootfs/root/customize_airootfs.sh
+        python -m py_compile iso/release-notes.py iso/grub-menus.py iso/fieldkit/manifest.py iso/fieldkit/test.py
+    - name: the profile's files are where profiledef.sh says
+      run: |
+        set -e
+        cd iso/profile
+        declare -A file_permissions      # as mkarchiso declares it before sourcing
+        # shellcheck disable=SC1091
+        source profiledef.sh
+        for p in "${!file_permissions[@]}"; do
+          # releng's own files are copied by build.sh; ours must be in the overlay
+          case $p in /usr/local/bin/choose-mirror|/usr/local/bin/livecd-sound|/etc/shadow|/root) continue ;; esac
+          test -e "airootfs$p" || { echo "profiledef.sh names $p but airootfs$p isn't here"; exit 1; }
+        done
+        test -n "$kernel_params_x86_64"
+        bash -n airootfs/root/customize_airootfs.sh
+        # the boot menus (docs/boot.md): GRUB on UEFI, syslinux on BIOS, both bromigOS's
+        [[ " ${bootmodes[*]} " == *" uefi.grub "* && " ${bootmodes[*]} " == *" bios.syslinux "* ]]
+      shell: bash -c 'umask 022; exec bash --noprofile --norc -eo pipefail "$0"' {0}
+    - name: the boot menus parse, and their pictures render
+      run: |
+        set -e
+        # both media's menus are generated (iso/grub-menus.py, docs/boot.md): what's here is what it writes
+        python iso/grub-menus.py --check
+        for f in iso/profile/grub/*.cfg iso/fieldkit/grub/*.cfg; do
+          sed 's/%[A-Z_]*%/x/g' "$f" > /tmp/menu.cfg && grub-script-check /tmp/menu.cfg && echo "grub-script-check: $f ok"
+        done
+        for l in Start Install "Install bromigOS Server" "Field Kit" "basic graphics" "memory" "on this computer.s disk" "speech" "Shut down" Restart; do
+          grep -qE "^ *menuentry .*$l" iso/profile/grub/grub.cfg && grep -qiE "^MENU LABEL .*$l" iso/profile/syslinux/archiso_*.cfg \
+            || { echo "no '$l' entry"; exit 1; }
+        done
+        grep -q 'bromigos.install' iso/profile/grub/grub.cfg iso/profile/syslinux/archiso_sys-linux.cfg
+        for l in "Start Field Kit" "Install bromigOS Server" "basic graphics" "Shut down" Restart; do
+          grep -qE "^ *menuentry .*$l" iso/fieldkit/grub/grub.cfg && grep -qiE "^MENU LABEL .*$l" iso/fieldkit/syslinux/archiso_*.cfg \
+            || { echo "Field Kit: no '$l' entry"; exit 1; }
+        done
+        # the fonts the theme needs: Geist Mono, as ttf-geist-mono ships it
+        # retried with backoff and checked (tools/ci/fetch-pinned.sh)
+        "$GITHUB_WORKSPACE/tools/ci/fetch-pinned.sh" https://github.com/vercel/geist-font/releases/download/v1.7.2/geist-font-v1.7.2.zip \
+          7fc800d2ac6b92844895196e5041aca55d814c15db70c44f79b3b83ab82b04e2 /tmp/geist.zip
+        pacman -S --noconfirm --needed unzip >/dev/null && unzip -q -o /tmp/geist.zip -d /tmp/geist
+        python settings/grub/build-grub-theme.py --theme-dir themes/wick --medium \
+          --font-dir /tmp/geist/geist-font/GeistMono/ttf --out /tmp/medium
+        python iso/syslinux-theme.py --font-dir /tmp/geist/geist-font/GeistMono/ttf --out /tmp/syslinux
+        test -s /tmp/medium/background.png -a -s /tmp/syslinux/splash.png -a "$(stat -c %s /tmp/syslinux/bromigos.psf)" = 4100
+      shell: bash -c 'umask 022; exec bash --noprofile --norc -eo pipefail "$0"' {0}
+    - name: archinstall parses its config
+      run: |
+        python - <<'EOF'
+        import json
+        from archinstall.lib.models.mirrors import MirrorConfiguration
+        cfg = json.load(open("iso/profile/airootfs/usr/local/share/bromigos-iso/archinstall.json"))
+        mc = MirrorConfiguration.parse_args(cfg["mirror_config"])
+        assert not mc.custom_repositories, "the medium's pacman.conf has [bromigos]; a second section breaks pacstrap"
+        assert mc.custom_servers and mc.custom_servers[0].url.startswith("file:///var/lib/bromigos/repo/")
+        assert "bromigos" in cfg["packages"] and "bromigos-keyring" in cfg["packages"]
+        assert cfg["offline"] and cfg["bootloader"] == "Grub"
+        assert {"grub", "grub-btrfs", "inotify-tools", "snapper", "snap-pac", "cryptsetup", "plymouth"} <= set(cfg["packages"])
+        assert "grub-btrfsd" in cfg["services"]
+        print("archinstall config ok:", len(cfg["packages"]), "packages,", len(cfg["services"]), "services")
+        EOF
+        a=iso/profile/airootfs/usr/local/lib/bromigos-iso/answers.py
+        python "$a" --template iso/profile/airootfs/usr/local/share/bromigos-iso/archinstall.json --disk /dev/vda --firmware bios --user t --password t --root-gib 30 --out /tmp/a >/dev/null
+        python "$a" --template iso/profile/airootfs/usr/local/share/bromigos-iso/archinstall.json --disk /dev/vda --firmware uefi --user t --password t --no-encrypt --root-gib 30 --out /tmp/b >/dev/null
+        python - <<'EOF'
+        import json
+        from archinstall.lib.models.device import DiskLayoutConfiguration
+        for f, enc in (("/tmp/a/config.json", True), ("/tmp/b/config.json", False)):
+            cfg = json.load(open(f))
+            assert ("disk_encryption" in cfg["disk_config"]) == enc, f
+            assert "disk_encryption" not in cfg and "btrfs_options" not in cfg["disk_config"], f
+            parts = cfg["disk_config"]["device_modifications"][0]["partitions"]
+            assert all(p["fs_type"] for p in parts), f      # archinstall 4.5 partitions nothing without one
+            root = parts[-1]
+            assert {v["name"] for v in root["btrfs"]} == {"@", "@home", "@log", "@pkg", "@.snapshots", "@containers", "@k3s", "@kubelet", "@srv", "@bromigos-state"}, f
+        print("answers ok: encrypted and plain layouts parse")
+        EOF
+        # the hardware packages and services `bromigos hw` plans, merged into the config
+        printf '%s' '{"detection":{"machine":{"kind":"laptop"},"gpus":[{"vendor":"NVIDIA","name":"TU117M"}]},"plan":{"want":{"packages":["nvidia-open","nvidia-utils","lib32-nvidia-utils","power-profiles-daemon"],"services":["power-profiles-daemon.service"]}}}' \
+          | python iso/profile/airootfs/usr/local/lib/bromigos-iso/hardware.py /tmp/a/config.json /tmp/a/hw.json
+        python -c 'import json; c = json.load(open("/tmp/a/hw.json")); assert {"nvidia-open", "nvidia-utils", "power-profiles-daemon", "bromigos"} <= set(c["packages"]) and "lib32-nvidia-utils" not in c["packages"]; assert "power-profiles-daemon" in c["services"] and "grub-btrfsd" in c["services"]; print("hardware merge ok")'
+    - name: the installers (both, on recorded disks; an alongside layout archinstall parses)
+      run: |
+        # weston, GTK 4 and libadwaita: the installer's GUI drawn headless, its rendered cascade in
+        # normal and high contrast (test_gui_cascade.py), required here (BROMI-396)
+        pacman -S --noconfirm --needed python-textual qrencode zbar python-pillow weston python-gobject gtk4 libadwaita noto-fonts >/dev/null
+        BROMIGOS_REQUIRE_GUI=1 python tools/ci/tmpguard.py --no-skips discover -s iso/test/installer -v
+        # iso/ci-test.sh's lanes, with a stand-in for iso/test.sh: no VM
+        python tools/ci/tmpguard.py --no-skips discover -s iso/test -p 'test_ci_*.py' -v
+        # VECTOR's voice guide (docs/voice-guide.md): every line has a clip that says its words,
+        # and the player's choices with stand-in players; no voice or sound needed
+        PYTHONPATH=lib python tools/ci/tmpguard.py --no-skips discover -s tests/voice-guide -v
+        python tools/voice/make-clips.py --check
+        python - <<'EOF'
+        import json, subprocess
+        table = {"partitiontable": {"label": "gpt", "sectorsize": 512, "firstlba": 34, "lastlba": 83886046, "partitions": [
+            {"node": "/dev/vda1", "start": 2048, "size": 204800, "type": "C12A7328-F81F-11D2-BA4B-00A0C93EC93B"},
+            {"node": "/dev/vda2", "start": 206848, "size": 32768, "type": "E3C9E316-0B5C-4DB8-817D-F92DF00215AE"},
+            {"node": "/dev/vda3", "start": 239616, "size": 40000000, "type": "EBD0A0A2-B9E5-4433-87C0-68B6B72699C7"}]}}
+        json.dump(table, open("/tmp/table.json", "w"))
+        subprocess.run(["python", "iso/profile/airootfs/usr/local/lib/bromigos-iso/answers.py", "--template",
+                        "iso/profile/airootfs/usr/local/share/bromigos-iso/archinstall.json", "--disk", "/dev/vda", "--firmware", "uefi",
+                        "--user", "t", "--password", "t", "--alongside", "--esp", "/dev/vda1", "--sfdisk-json", "/tmp/table.json",
+                        "--disk-bytes", str(83886080 * 512), "--out", "/tmp/c"], check=True, stdout=subprocess.DEVNULL)
+        cfg = json.load(open("/tmp/c/config.json"))
+        mod = cfg["disk_config"]["device_modifications"][0]
+        assert mod["wipe"] is False
+        esp, boot, root = mod["partitions"]
+        assert esp["status"] == "existing" and esp["mountpoint"] == "/boot/efi" and esp["dev_path"] == "/dev/vda1"
+        assert boot["mountpoint"] == "/boot" and boot["fs_type"] == "ext4" and root["fs_type"] == "btrfs"
+        assert cfg["bootloader_config"] == {"bootloader": "Grub", "uki": False, "removable": False}
+        assert boot["start"]["value"] * 1024 ** 2 >= (239616 + 40000000) * 512
+        print("alongside layout ok")
+        EOF
+    - name: the package list resolves
+      env:
+        ISO_REPO: ''
+        ISO_REPO_CA: ''
+      run: |
+        set -e
+        if [[ -n "$ISO_REPO" ]]; then
+          if [[ -n "$ISO_REPO_CA" ]]; then printf '%s\n' "$ISO_REPO_CA" > /etc/ca-certificates/trust-source/anchors/repo.crt; update-ca-trust; fi
+          printf '\n[bromigos]\nSigLevel = Never\nServer = %s/$repo/$arch\n' "$ISO_REPO" >> /etc/pacman.conf
+          exclude='^$'
+        else
+          echo "ISO_REPO_URL isn't set: resolving Arch's packages only"
+          exclude='^(bromigos|herdr)'
+        fi
+        pacman -Sy >/dev/null
+        mkdir -p /tmp/root/var/lib/pacman && pacman -r /tmp/root -Sy >/dev/null
+        grep -vE '^\s*(#|$)' iso/profile/packages.x86_64 | grep -vE "$exclude" | xargs pacman -r /tmp/root -Sp --print-format '%r %n' | awk '{print $1}' | sort | uniq -c
+      shell: bash -c 'umask 022; exec bash --noprofile --norc -eo pipefail "$0"' {0}
+
+  jetson-build:
+    # for: ["server/jetson/**", "server/tests/test_jetson.py", "manual/src/server-jetson.md"]
+    name: Test and build ARM64 package
+    needs: which
+    strategy:
+      matrix:
+        where: ${{ fromJSON(needs.which.outputs.jetson-build) }}
+    runs-on: lab-ubuntu-amd64
+    timeout-minutes: 30
+    env:
+      PIP_BREAK_SYSTEM_PACKAGES: '1'
+      PIPX_BIN_DIR: /usr/local/bin
+    defaults:
+      run:
+        shell: bash -c 'umask 022; exec bash -e "$0"' {0}
+    steps:
+    - name: Build tools
+      run: apt-get update -qq && apt-get install -y --no-install-recommends git ca-certificates python3 dpkg-dev
+    - name: Check out
+      working-directory: ${{ github.workspace }}
+      env:
+        TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        REF: ${{ github.ref }}
+        SHA: ${{ github.sha }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        umask 022
+        command -v git >/dev/null || pacman -Sy --noconfirm --needed git >/dev/null
+        git config --global --add safe.directory "$PWD"
+        git init -q .
+        auth="Authorization: Basic $(printf 'forge:%s' "$TOKEN" | base64 -w0)"
+        git -c "http.extraHeader=$auth" fetch -q --no-tags --depth 50 "$FORGE_INTERNAL_URL/$REPO.git" "+$REF:refs/lab/head"
+        if ! git checkout -q --detach "$SHA"; then
+          echo "::error::$SHA is not in the history of $REF that was fetched: this run tested nothing"
+          exit 1
+        fi
+        git log -1 --format="%H %s"
+    - name: Platform and workload tests
+      run: python3 -B tools/ci/tmpguard.py --no-skips discover -s server/tests -p test_jetson.py -v
+    - name: Build package and checksums
+      id: build
+      env:
+        VERSION: 0.1.0~jetson2
+      run: |
+        set -euo pipefail
+        [[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+~jetson[1-9][0-9]*$ ]] || exit 2
+        tag="jetson-v${VERSION/~jetson/-preview}"
+        bash server/jetson/build-deb.sh "$VERSION" dist
+        cp manual/src/server-jetson.md dist/INSTALL.md
+        printf 'Source: https://github.com/%s/tree/%s\nVersion: %s\n' "$GITHUB_REPOSITORY" "$GITHUB_SHA" "$VERSION" > dist/BUILD.txt
+        (cd dist && sha256sum ./*.deb INSTALL.md BUILD.txt > SHA256SUMS)
+        printf 'version=%s\ntag=%s\n' "$VERSION" "$tag" >> "$GITHUB_OUTPUT"
+      shell: bash -c 'umask 022; exec bash --noprofile --norc -eo pipefail "$0"' {0}
+
+  koji-pins:
+    # for: ["packaging/*/PKGBUILD", "iso/secureboot/**", "tools/ci/check_koji_pins.py", "tools/ci/test_check_koji_pins.py"]
+    name: koji-pins
+    needs: which
+    strategy:
+      matrix:
+        where: ${{ fromJSON(needs.which.outputs.koji-pins) }}
+    runs-on: lab-ubuntu-amd64
+    timeout-minutes: 20
+    env:
+      PIP_BREAK_SYSTEM_PACKAGES: '1'
+      PIPX_BIN_DIR: /usr/local/bin
+    defaults:
+      run:
+        shell: bash -c 'umask 022; exec bash -e "$0"' {0}
+    steps:
+    - name: Check out
+      working-directory: ${{ github.workspace }}
+      env:
+        TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        REF: ${{ github.ref }}
+        SHA: ${{ github.sha }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        umask 022
+        command -v git >/dev/null || pacman -Sy --noconfirm --needed git >/dev/null
+        git config --global --add safe.directory "$PWD"
+        git init -q .
+        auth="Authorization: Basic $(printf 'forge:%s' "$TOKEN" | base64 -w0)"
+        git -c "http.extraHeader=$auth" fetch -q --no-tags --depth 50 "$FORGE_INTERNAL_URL/$REPO.git" "+$REF:refs/lab/head"
+        if ! git checkout -q --detach "$SHA"; then
+          echo "::error::$SHA is not in the history of $REF that was fetched: this run tested nothing"
+          exit 1
+        fi
+        git log -1 --format="%H %s"
+    - name: The check's own tests
+      run: python3 tools/ci/tmpguard.py --no-skips -v tools/ci/test_check_koji_pins.py
+    - name: Every Koji pin released and reachable
+      run: python3 tools/ci/check_koji_pins.py
+
+  launcher:
+    # for: ["*/applications/**", "theme/app-icons/**", "theme/tools/build-app-icons.py", "tools/launcher/**", "bin/**", "desktop/bin/**", "desktop/lib/**", "desktop/rofi/scripts/**", "desktop/settings/bromigos-settings", "live/bin/**", "live/live/decks.py", "widgets/bromigos-widgets", "homelab/bin/**", "packaging/*/PKGBUILD"]
+    name: Launcher entries
+    needs: which
+    strategy:
+      matrix:
+        where: ${{ fromJSON(needs.which.outputs.launcher) }}
+    runs-on: lab-amd64
+    container:
+      image: ghcr.io/archlinux/archlinux:base
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: sh -c 'umask 022; exec sh -e "$0"' {0}
+    steps:
+    - name: tools
+      run: pacman -Syu --noconfirm --needed git python python-gobject desktop-file-utils lua procps-ng >/dev/null
+    - name: Check out
+      working-directory: ${{ github.workspace }}
+      env:
+        TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        REF: ${{ github.ref }}
+        SHA: ${{ github.sha }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        umask 022
+        command -v git >/dev/null || pacman -Sy --noconfirm --needed git >/dev/null
+        git config --global --add safe.directory "$PWD"
+        git init -q .
+        auth="Authorization: Basic $(printf 'forge:%s' "$TOKEN" | base64 -w0)"
+        git -c "http.extraHeader=$auth" fetch -q --no-tags --depth 50 "$FORGE_INTERNAL_URL/$REPO.git" "+$REF:refs/lab/head"
+        if ! git checkout -q --detach "$SHA"; then
+          echo "::error::$SHA is not in the history of $REF that was fetched: this run tested nothing"
+          exit 1
+        fi
+        git log -1 --format="%H %s"
+    - name: entries, their commands, the menu, the listing
+      run: python3 tools/launcher/check.py
+
+  live-tests:
+    # for: ["live/**", "packaging/bromigos-live/**"]
+    name: Live unit tests
+    needs: which
+    strategy:
+      matrix:
+        where: ${{ fromJSON(needs.which.outputs.live-tests) }}
+    runs-on: lab-amd64
+    container:
+      image: ghcr.io/archlinux/archlinux:base
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: sh -c 'umask 022; exec sh -e "$0"' {0}
+    steps:
+    - name: tools
+      run: pacman -Syu --noconfirm --needed git python python-numpy python-gobject gdk-pixbuf2 gtk3 gtk-layer-shell python-opengl python-psutil python-cairo librsvg python-pillow desktop-file-utils python-opengl python-cairo python-pillow gtk3 mpv ffmpeg yt-dlp deno python-mpv >/dev/null
+    - name: Check out
+      working-directory: ${{ github.workspace }}
+      env:
+        TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        REF: ${{ github.ref }}
+        SHA: ${{ github.sha }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        umask 022
+        command -v git >/dev/null || pacman -Sy --noconfirm --needed git >/dev/null
+        git config --global --add safe.directory "$PWD"
+        git init -q .
+        auth="Authorization: Basic $(printf 'forge:%s' "$TOKEN" | base64 -w0)"
+        git -c "http.extraHeader=$auth" fetch -q --no-tags --depth 50 "$FORGE_INTERNAL_URL/$REPO.git" "+$REF:refs/lab/head"
+        if ! git checkout -q --detach "$SHA"; then
+          echo "::error::$SHA is not in the history of $REF that was fetched: this run tested nothing"
+          exit 1
+        fi
+        git log -1 --format="%H %s"
+    - name: unittest
+      run: |
+        useradd -m builder
+        chown -R builder "$GITHUB_WORKSPACE"
+        su builder -c "cd '$GITHUB_WORKSPACE/live' && python -m compileall -q live tools >/dev/null && python ../tools/ci/tmpguard.py --no-skips discover -s tests -q"
+
+  manual:
+    # for: ["manual/**"]
+    name: Build and publish
+    needs: which
+    strategy:
+      matrix:
+        where: ${{ fromJSON(needs.which.outputs.manual) }}
+    runs-on: lab-amd64
+    container:
+      image: ghcr.io/archlinux/archlinux:base-devel
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: sh -c 'umask 022; exec sh -e "$0"' {0}
+    steps:
+    - name: No tag's scripts
+      run: case "$GITHUB_REF" in refs/tags/*) echo "::error::the manual is built from a branch, not from a tag"; exit 1 ;; esac
+    - name: mdBook and rclone
+      run: pacman -Syu --noconfirm --needed git mdbook rclone >/dev/null
+    - name: Check out
+      working-directory: ${{ github.workspace }}
+      env:
+        TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        REF: ${{ github.ref }}
+        SHA: ${{ github.sha }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        umask 022
+        command -v git >/dev/null || pacman -Sy --noconfirm --needed git >/dev/null
+        git config --global --add safe.directory "$PWD"
+        git init -q .
+        auth="Authorization: Basic $(printf 'forge:%s' "$TOKEN" | base64 -w0)"
+        git -c "http.extraHeader=$auth" fetch -q --no-tags --depth 50 "$FORGE_INTERNAL_URL/$REPO.git" "+$REF:refs/lab/head"
+        if ! git checkout -q --detach "$SHA"; then
+          echo "::error::$SHA is not in the history of $REF that was fetched: this run tested nothing"
+          exit 1
+        fi
+        git log -1 --format="%H %s"
+    - name: Build
+      run: manual/publish.sh --build-only "$RUNNER_TEMP/book"
+
+  mcp-image-test:
+    # for: ["packaging/containers/bromigos-mcp/**"]
+    name: The reads in a container
+    needs: which
+    strategy:
+      matrix:
+        where: ${{ fromJSON(needs.which.outputs.mcp-image-test) }}
+    runs-on: lab-candidate-amd64
+    container:
+      image: python:3.13-bookworm@sha256:24350ce1cdf71fde4eb3d42047cb2e822b461d9ec32308138e0fec7d450c4135
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash -c 'umask 022; exec bash -e "$0"' {0}
+    steps:
+    - name: Check out
+      working-directory: /
+      env:
+        TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        REF: ${{ github.ref }}
+        SHA: ${{ github.sha }}
+      shell: bash
+      run: |
+        mkdir -p /lab/src && cd /lab/src
+        set -euo pipefail
+        umask 022
+        command -v git >/dev/null || pacman -Sy --noconfirm --needed git >/dev/null
+        git config --global --add safe.directory "$PWD"
+        git init -q .
+        auth="Authorization: Basic $(printf 'forge:%s' "$TOKEN" | base64 -w0)"
+        git -c "http.extraHeader=$auth" fetch -q --no-tags "$FORGE_INTERNAL_URL/$REPO.git" "+$REF:refs/lab/head"
+        if ! git checkout -q --detach "$SHA"; then
+          echo "::error::$SHA is not in the history of $REF that was fetched: this run tested nothing"
+          exit 1
+        fi
+        git log -1 --format="%H %s"
+    - name: shellcheck
+      run: .github/scripts/shellcheck.sh packaging/containers/bromigos-mcp/test.sh packaging/containers/bromigos-mcp/same-commit.sh
+      working-directory: /lab/src
+    - name: The guard takes this checkout's package and refuses another commit's
+      run: |
+        own=$(cd packaging/bromigos-core && startdir=$PWD bash -c 'source ./PKGBUILD >/dev/null 2>&1; pkgver')
+        packaging/containers/bromigos-mcp/same-commit.sh "$own"
+        for other in 0.1.8.r1.g0000000 0.1.8; do
+          if packaging/containers/bromigos-mcp/same-commit.sh "$other"; then echo "::error::$other was taken"; exit 1; fi
+        done
+      working-directory: /lab/src
+    - name: Build from the published package
+      run: docker build -f packaging/containers/bromigos-mcp/Containerfile -t bromigos-mcp:test packaging/containers/bromigos-mcp
+      working-directory: /lab/src
+    - name: Start it and use it, with this checkout's server
+      run: packaging/containers/bromigos-mcp/test.sh bromigos-mcp:test --checkout
+      working-directory: /lab/src
+
+  mcp-standalone-linux:
+    # for: ["packaging/standalone/bromigos-mcp/**", "bin/bromigos-mcp", "lib/bromigos_mcp.py", "lib/bromigos_delegate.py", "lib/bromigos_ghosts.py", "lib/bromigos_ghostmail.py", "lib/bromigos_ghostwords.py", "lib/bromigos_seat.py", "tests/ghosts/test_vector_delegation.py"]
+    name: The delegation and the plain program
+    needs: which
+    strategy:
+      matrix:
+        where: ${{ fromJSON(needs.which.outputs.mcp-standalone-linux) }}
+    runs-on: lab-ubuntu-amd64
+    timeout-minutes: 30
+    env:
+      UV_VERSION: 0.12.0
+      PIP_BREAK_SYSTEM_PACKAGES: '1'
+      PIPX_BIN_DIR: /usr/local/bin
+    defaults:
+      run:
+        shell: bash -c 'umask 022; exec bash -e "$0"' {0}
+    steps:
+    - name: What GitHub's machines bring
+      working-directory: ${{ github.workspace }}
+      shell: bash
+      run: |
+        sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends pipx >/dev/null
+    - name: Check out
+      working-directory: ${{ github.workspace }}
+      env:
+        TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        REF: ${{ github.ref }}
+        SHA: ${{ github.sha }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        umask 022
+        command -v git >/dev/null || pacman -Sy --noconfirm --needed git >/dev/null
+        git config --global --add safe.directory "$PWD"
+        git init -q .
+        auth="Authorization: Basic $(printf 'forge:%s' "$TOKEN" | base64 -w0)"
+        git -c "http.extraHeader=$auth" fetch -q --no-tags --depth 50 "$FORGE_INTERNAL_URL/$REPO.git" "+$REF:refs/lab/head"
+        if ! git checkout -q --detach "$SHA"; then
+          echo "::error::$SHA is not in the history of $REF that was fetched: this run tested nothing"
+          exit 1
+        fi
+        git log -1 --format="%H %s"
+    - run: pipx install "uv==$UV_VERSION"
+      name: pipx install "uv==$UV_VERSION"
+    - name: shellcheck
+      run: |
+        shellcheck packaging/standalone/bromigos-mcp/build.sh
+        shellcheck -s sh packaging/standalone/bromigos-mcp/install.sh.in
+    - name: Unit tests, then the program end to end
+      run: |
+        uv venv --python 3.13 .venv
+        uv pip install --require-hashes --only-binary :all: -r packaging/standalone/bromigos-mcp/requirements.txt
+        . .venv/bin/activate
+        PYTHONPATH=lib python tools/ci/tmpguard.py --no-skips discover -s tests/ghosts -p test_vector_delegation.py -v
+        BROMIGOS_MCP="$PWD/bin/bromigos-mcp" python packaging/standalone/bromigos-mcp/test_installed.py
+
+  media:
+    name: Media list is whole
+    runs-on: lab-ubuntu-amd64
+    timeout-minutes: 20
+    env:
+      PIP_BREAK_SYSTEM_PACKAGES: '1'
+      PIPX_BIN_DIR: /usr/local/bin
+    defaults:
+      run:
+        shell: bash -c 'umask 022; exec bash -e "$0"' {0}
+    steps:
+    - name: What GitHub's machines bring
+      working-directory: ${{ github.workspace }}
+      shell: bash
+      run: |
+        sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends python3-yaml python3-pil >/dev/null
+    - name: Check out
+      working-directory: ${{ github.workspace }}
+      env:
+        TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        REF: ${{ github.ref }}
+        SHA: ${{ github.sha }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        umask 022
+        command -v git >/dev/null || pacman -Sy --noconfirm --needed git >/dev/null
+        git config --global --add safe.directory "$PWD"
+        git init -q .
+        auth="Authorization: Basic $(printf 'forge:%s' "$TOKEN" | base64 -w0)"
+        git -c "http.extraHeader=$auth" fetch -q --no-tags "$FORGE_INTERNAL_URL/$REPO.git" "+$REF:refs/lab/head"
+        if ! git checkout -q --detach "$SHA"; then
+          echo "::error::$SHA is not in the history of $REF that was fetched: this run tested nothing"
+          exit 1
+        fi
+        git log -1 --format="%H %s"
+    - name: tests
+      run: python3 tools/ci/tmpguard.py --no-skips discover -s tools/media -p 'test_*.py'
+    - name: check
+      run: python3 tools/media/media.py check
+    - name: what is stale
+      run: python3 tools/media/media.py status
+
+  package-builds-bromigos-board-web:
+    # for: ["packaging/ci/prepare-container.sh", "packaging/ci/makepkg-ci.conf", "LICENSE-MIT", "LICENSE-APACHE", "board/web/**", "mascot/crew/**", "mascot/static/**", "desktop/art/ghosts/**", "packaging/bromigos-board-web/**"]
+    name: makepkg and check() of bromigos-board-web
+    needs: which
+    strategy:
+      matrix:
+        where: ${{ fromJSON(needs.which.outputs.package-builds-bromigos-board-web) }}
+    runs-on: lab-amd64
+    container:
+      image: ghcr.io/archlinux/archlinux:base-devel
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: sh -c 'umask 022; exec sh -e "$0"' {0}
+    steps:
+    - name: git
+      run: pacman -Syu --noconfirm --needed git >/dev/null
+    - name: Check out
+      working-directory: ${{ github.workspace }}
+      env:
+        TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        REF: ${{ github.ref }}
+        SHA: ${{ github.sha }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        umask 022
+        command -v git >/dev/null || pacman -Sy --noconfirm --needed git >/dev/null
+        git config --global --add safe.directory "$PWD"
+        git init -q .
+        auth="Authorization: Basic $(printf 'forge:%s' "$TOKEN" | base64 -w0)"
+        git -c "http.extraHeader=$auth" fetch -q --no-tags "$FORGE_INTERNAL_URL/$REPO.git" "+$REF:refs/lab/head"
+        if ! git checkout -q --detach "$SHA"; then
+          echo "::error::$SHA is not in the history of $REF that was fetched: this run tested nothing"
+          exit 1
+        fi
+        git log -1 --format="%H %s"
+    - name: this workflow runs on every input the PKGBUILD names
+      env:
+        PKG: bromigos-board-web
+      run: |
+        mapfile -t inputs < <(cd "packaging/$PKG" && startdir=$PWD bash -c 'source ./PKGBUILD >/dev/null; printf "%s\n" "${_paths[@]}"')
+        [[ ${#inputs[@]} -gt 0 ]] || { echo "::error::packaging/$PKG/PKGBUILD names no _paths"; exit 1; }
+        wf=.github/workflows/package-builds.yml missing=()
+        for p in "${inputs[@]}"; do
+          if [[ -d $p ]]; then want="- \"$p/**\""; else want="- \"$p\""; fi
+          [[ $(grep -cF -- "$want" "$wf") -ge 2 ]] || missing+=("$p")
+        done
+        [[ ${#missing[@]} -eq 0 ]] || { echo "::error::$wf's paths (pull_request and push) miss $PKG's inputs: ${missing[*]}"; exit 1; }
+        echo "paths cover $PKG's inputs: ${inputs[*]}"
+      shell: bash -c 'umask 022; exec bash --noprofile --norc -eo pipefail "$0"' {0}
+    - name: Prepare the container
+      run: packaging/ci/prepare-container.sh "$GITHUB_WORKSPACE"
+    - name: makepkg (build, check(), package; nothing published)
+      env:
+        PKG: bromigos-board-web
+      run: |
+        cd "packaging/$PKG"
+        sudo -u builder --preserve-env=PKG,GITHUB_WORKSPACE bash -c '
+          set -euo pipefail
+          export MAKEPKG_CONF="$GITHUB_WORKSPACE/packaging/ci/makepkg-ci.conf"
+          # what publish.sh installs: makedepends and checkdepends (depends may be our own or the AUR'"'"'s)
+          mapfile -t need < <(makepkg --printsrcinfo | awk -F" = " "/^\t(makedepends|checkdepends) = / { print \$2 }" | sort -u)
+          [[ ${#need[@]} -eq 0 ]] || sudo pacman -S --noconfirm --needed "${need[@]}" >/dev/null
+          makepkg --nodeps --noconfirm --force'
+
+  package-checks-bromigos-widgets:
+    # for: ["homelab/lib/bromigos_homelab/__init__.py", "homelab/lib/bromigos_homelab/accountkeys.py", "homelab/lib/bromigos_homelab/adapters/__init__.py", "homelab/lib/bromigos_homelab/adapters/infra.py", "homelab/lib/bromigos_homelab/adapters/kube.py", "homelab/lib/bromigos_homelab/adapters/labai.py", "homelab/lib/bromigos_homelab/adapters/labbackup.py", "homelab/lib/bromigos_homelab/adapters/labcards.py", "homelab/lib/bromigos_homelab/adapters/labci.py", "homelab/lib/bromigos_homelab/adapters/labcommon.py", "homelab/lib/bromigos_homelab/adapters/labedge.py", "homelab/lib/bromigos_homelab/adapters/labenergy.py", "homelab/lib/bromigos_homelab/adapters/labfleet.py", "homelab/lib/bromigos_homelab/adapters/labgames.py", "homelab/lib/bromigos_homelab/adapters/labgpu.py", "homelab/lib/bromigos_homelab/adapters/labmedia.py", "homelab/lib/bromigos_homelab/adapters/labobserve.py", "homelab/lib/bromigos_homelab/adapters/labphotos.py", "homelab/lib/bromigos_homelab/adapters/labrequests.py", "homelab/lib/bromigos_homelab/adapters/labstorage.py", "homelab/lib/bromigos_homelab/adapters/labvideo.py", "homelab/lib/bromigos_homelab/adapters/media.py", "homelab/lib/bromigos_homelab/adapters/misc.py", "homelab/lib/bromigos_homelab/adapters/models.py", "homelab/lib/bromigos_homelab/adapters/prometheus.py", "homelab/lib/bromigos_homelab/adapters/provisioned.py", "homelab/lib/bromigos_homelab/adapters/voice.py", "homelab/lib/bromigos_homelab/agentprovision.py", "homelab/lib/bromigos_homelab/announce.py", "homelab/lib/bromigos_homelab/appdata.py", "homelab/lib/bromigos_homelab/caps.py", "homelab/lib/bromigos_homelab/cards.py", "homelab/lib/bromigos_homelab/catalog.py", "homelab/lib/bromigos_homelab/catalog_assets.py", "homelab/lib/bromigos_homelab/catalog_bench.py", "homelab/lib/bromigos_homelab/catalog_refresh.py", "homelab/lib/bromigos_homelab/catalog_review.py", "homelab/lib/bromigos_homelab/catalog_serving.py", "homelab/lib/bromigos_homelab/catalog_upgrade.py", "homelab/lib/bromigos_homelab/config.py", "homelab/lib/bromigos_homelab/connectorauth.py", "homelab/lib/bromigos_homelab/connectors.py", "homelab/lib/bromigos_homelab/console.py", "homelab/lib/bromigos_homelab/doctor.py", "homelab/lib/bromigos_homelab/findlab.py", "homelab/lib/bromigos_homelab/fleet.py", "homelab/lib/bromigos_homelab/fleetintent.py", "homelab/lib/bromigos_homelab/flowline.py", "homelab/lib/bromigos_homelab/ghostsdoctor.py", "homelab/lib/bromigos_homelab/guidedprovision.py", "homelab/lib/bromigos_homelab/hardware.py", "homelab/lib/bromigos_homelab/infrastructure.py", "homelab/lib/bromigos_homelab/jobqueue.py", "homelab/lib/bromigos_homelab/jobs.py", "homelab/lib/bromigos_homelab/labapps.py", "homelab/lib/bromigos_homelab/labbackup.py", "homelab/lib/bromigos_homelab/labmodels.py", "homelab/lib/bromigos_homelab/labnames.py", "homelab/lib/bromigos_homelab/localprovision.py", "homelab/lib/bromigos_homelab/mediareq.py", "homelab/lib/bromigos_homelab/observability.py", "homelab/lib/bromigos_homelab/opener.py", "homelab/lib/bromigos_homelab/overview.py", "homelab/lib/bromigos_homelab/pinchflat.py", "homelab/lib/bromigos_homelab/provcatalog.py", "homelab/lib/bromigos_homelab/provision.py", "homelab/lib/bromigos_homelab/reach.py", "homelab/lib/bromigos_homelab/registry.py", "homelab/lib/bromigos_homelab/secretstore.py", "homelab/lib/bromigos_homelab/services.py", "homelab/lib/bromigos_homelab/shift.py", "homelab/lib/bromigos_homelab/snapshot.py", "homelab/lib/bromigos_homelab/studio.py", "homelab/lib/bromigos_homelab/tvchannels.py", "homelab/lib/bromigos_homelab/vmproviders.py", "homelab/lib/bromigos_homelab/youtube.py", "lib/bromigos_account.py", "lib/bromigos_activity.py", "lib/bromigos_alerts.py", "lib/bromigos_alerts_checks.py", "lib/bromigos_backup_drive.py", "lib/bromigos_backups.py", "lib/bromigos_browser.py", "lib/bromigos_cast.py", "lib/bromigos_drives.py", "lib/bromigos_ghostmail.py", "lib/bromigos_ghosts.py", "lib/bromigos_ghostwords.py", "lib/bromigos_keyring.py", "lib/bromigos_labjobs.py", "lib/bromigos_localpage.py", "lib/bromigos_localpage_logo.py", "lib/bromigos_login.py", "lib/bromigos_monitors.py", "lib/bromigos_notify.py", "lib/bromigos_private.py", "lib/bromigos_projects.py", "lib/bromigos_theme.py", "lib/bromigos_tracks.py", "lib/bromigos_tv.py", "lib/bromigos_tvchannels.py", "lib/bromigos_tvconfig.py", "lib/bromigos_tvplay.py", "lib/bromigos_tvremote.py", "lib/bromigos_youtube.py", "packaging/bromigos-widgets/**", "packaging/check.sh", "tools/ci/skips-allowed.txt", "tools/ci/tmpguard.py", "tools/launcher/**", "widgets/**", "widgets/arrange.py", "widgets/bromigos-widgets", "widgets/demo.py", "widgets/demo_lab.py", "widgets/draw.py", "widgets/editmode.py", "widgets/gallery.py", "widgets/keybinds.py", "widgets/layouts.py", "widgets/panels.py", "widgets/plugins.py", "widgets/plugins/_kit.py", "widgets/plugins/calendars.py", "widgets/plugins/ci.py", "widgets/plugins/discord.py", "widgets/plugins/flow.py", "widgets/plugins/github.py", "widgets/plugins/gitlab.py", "widgets/plugins/gpu.py", "widgets/plugins/media.py", "widgets/plugins/nowplaying.py", "widgets/plugins/shift.py", "widgets/plugins/spotify.py", "widgets/plugins/twitch.py", "widgets/plugins/updates.py", "widgets/plugins/vector.py", "widgets/plugins/youtube.py", "widgets/sources.py", "widgets/tests/fitcheck.py", "widgets/tests/plugintest.py", "widgets/tests/test_account.py", "widgets/tests/test_arrange.py", "widgets/tests/test_coverage.py", "widgets/tests/test_fit_content.py", "widgets/tests/test_layout_save.py", "widgets/tests/test_layout_templates.py", "widgets/tests/test_layouts.py", "widgets/tests/test_monitors.py", "widgets/tests/test_plugin_calendars.py", "widgets/tests/test_plugin_ci.py", "widgets/tests/test_plugin_discord.py", "widgets/tests/test_plugin_flow.py", "widgets/tests/test_plugin_github.py", "widgets/tests/test_plugin_gitlab.py", "widgets/tests/test_plugin_gpu.py", "widgets/tests/test_plugin_media.py", "widgets/tests/test_plugin_nowplaying.py", "widgets/tests/test_plugin_shift.py", "widgets/tests/test_plugin_sizes.py", "widgets/tests/test_plugin_spotify.py", "widgets/tests/test_plugin_twitch.py", "widgets/tests/test_plugin_updates.py", "widgets/tests/test_plugin_vector.py", "widgets/tests/test_plugin_youtube.py", "widgets/tests/test_plugins.py", "widgets/tests/test_sizes.py", "widgets/tests/test_storage_names.py", "widgets/tests/test_visibility.py", "widgets/tests/test_widget_settings.py", "widgets/tests/test_workbench_scan.py", "widgets/widget_settings.py"]
+    name: check() of bromigos-widgets
+    needs: which
+    strategy:
+      matrix:
+        where: ${{ fromJSON(needs.which.outputs.package-checks-bromigos-widgets) }}
+    runs-on: lab-amd64
+    container:
+      image: ghcr.io/archlinux/archlinux:base
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: sh -c 'umask 022; exec sh -e "$0"' {0}
+    steps:
+    - name: git
+      run: pacman -Syu --noconfirm --needed git >/dev/null
+    - name: Check out
+      working-directory: ${{ github.workspace }}
+      env:
+        TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        REF: ${{ github.ref }}
+        SHA: ${{ github.sha }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        umask 022
+        command -v git >/dev/null || pacman -Sy --noconfirm --needed git >/dev/null
+        git config --global --add safe.directory "$PWD"
+        git init -q .
+        auth="Authorization: Basic $(printf 'forge:%s' "$TOKEN" | base64 -w0)"
+        git -c "http.extraHeader=$auth" fetch -q --no-tags "$FORGE_INTERNAL_URL/$REPO.git" "+$REF:refs/lab/head"
+        if ! git checkout -q --detach "$SHA"; then
+          echo "::error::$SHA is not in the history of $REF that was fetched: this run tested nothing"
+          exit 1
+        fi
+        git log -1 --format="%H %s"
+    - name: the package's depends, makedepends and checkdepends (as makepkg -s installs them)
+      env:
+        PKG: bromigos-widgets
+      run: |
+        deps=$(cd "packaging/$PKG" && startdir=$PWD bash -c 'source ./PKGBUILD >/dev/null; printf "%s\n" "${depends[@]}" "${makedepends[@]}" "${checkdepends[@]}"')
+        # our own packages (bromigos-*, herdr, mehshell) and the AUR's (a font) aren't in Arch's
+        # repositories: what the repositories don't have is left out, and said
+        want=() missing=()
+        while read -r p; do
+          [[ -n $p ]] || continue
+          if pacman -Si "$p" >/dev/null 2>&1; then want+=("$p"); else missing+=("$p"); fi
+        done < <(awk -F '[<>=]' '{print $1}' <<<"$deps" | sort -u)
+        echo "installing: ${want[*]}"
+        [[ ${#missing[@]} -eq 0 ]] || echo "not in Arch's repositories, left out: ${missing[*]}"
+        [[ ${#want[@]} -eq 0 ]] || pacman -S --noconfirm --needed "${want[@]}" >/dev/null
+      shell: bash -c 'umask 022; exec bash --noprofile --norc -eo pipefail "$0"' {0}
+    - name: check()
+      env:
+        PKG: bromigos-widgets
+      run: |
+        useradd -m builder
+        chown -R builder "$GITHUB_WORKSPACE"
+        su builder -c "cd '$GITHUB_WORKSPACE' && BROMIGOS_NO_SKIPS=1 packaging/check.sh '$PKG'"
+
+  package-checks-bromigos-server:
+    # for: ["homelab/lib/bromigos_homelab/__init__.py", "homelab/lib/bromigos_homelab/accountkeys.py", "homelab/lib/bromigos_homelab/adapters/__init__.py", "homelab/lib/bromigos_homelab/adapters/infra.py", "homelab/lib/bromigos_homelab/adapters/kube.py", "homelab/lib/bromigos_homelab/adapters/labai.py", "homelab/lib/bromigos_homelab/adapters/labbackup.py", "homelab/lib/bromigos_homelab/adapters/labcards.py", "homelab/lib/bromigos_homelab/adapters/labci.py", "homelab/lib/bromigos_homelab/adapters/labcommon.py", "homelab/lib/bromigos_homelab/adapters/labedge.py", "homelab/lib/bromigos_homelab/adapters/labenergy.py", "homelab/lib/bromigos_homelab/adapters/labfleet.py", "homelab/lib/bromigos_homelab/adapters/labgames.py", "homelab/lib/bromigos_homelab/adapters/labgpu.py", "homelab/lib/bromigos_homelab/adapters/labmedia.py", "homelab/lib/bromigos_homelab/adapters/labobserve.py", "homelab/lib/bromigos_homelab/adapters/labphotos.py", "homelab/lib/bromigos_homelab/adapters/labrequests.py", "homelab/lib/bromigos_homelab/adapters/labstorage.py", "homelab/lib/bromigos_homelab/adapters/labvideo.py", "homelab/lib/bromigos_homelab/adapters/media.py", "homelab/lib/bromigos_homelab/adapters/misc.py", "homelab/lib/bromigos_homelab/adapters/models.py", "homelab/lib/bromigos_homelab/adapters/prometheus.py", "homelab/lib/bromigos_homelab/adapters/provisioned.py", "homelab/lib/bromigos_homelab/adapters/voice.py", "homelab/lib/bromigos_homelab/agentprovision.py", "homelab/lib/bromigos_homelab/announce.py", "homelab/lib/bromigos_homelab/appdata.py", "homelab/lib/bromigos_homelab/caps.py", "homelab/lib/bromigos_homelab/cards.py", "homelab/lib/bromigos_homelab/catalog.py", "homelab/lib/bromigos_homelab/catalog_assets.py", "homelab/lib/bromigos_homelab/catalog_bench.py", "homelab/lib/bromigos_homelab/catalog_refresh.py", "homelab/lib/bromigos_homelab/catalog_review.py", "homelab/lib/bromigos_homelab/catalog_serving.py", "homelab/lib/bromigos_homelab/catalog_upgrade.py", "homelab/lib/bromigos_homelab/config.py", "homelab/lib/bromigos_homelab/connectorauth.py", "homelab/lib/bromigos_homelab/connectors.py", "homelab/lib/bromigos_homelab/console.py", "homelab/lib/bromigos_homelab/doctor.py", "homelab/lib/bromigos_homelab/findlab.py", "homelab/lib/bromigos_homelab/fleet.py", "homelab/lib/bromigos_homelab/fleetintent.py", "homelab/lib/bromigos_homelab/flowline.py", "homelab/lib/bromigos_homelab/ghostsdoctor.py", "homelab/lib/bromigos_homelab/guidedprovision.py", "homelab/lib/bromigos_homelab/hardware.py", "homelab/lib/bromigos_homelab/infrastructure.py", "homelab/lib/bromigos_homelab/jobqueue.py", "homelab/lib/bromigos_homelab/jobs.py", "homelab/lib/bromigos_homelab/labapps.py", "homelab/lib/bromigos_homelab/labbackup.py", "homelab/lib/bromigos_homelab/labmodels.py", "homelab/lib/bromigos_homelab/labnames.py", "homelab/lib/bromigos_homelab/localprovision.py", "homelab/lib/bromigos_homelab/mediareq.py", "homelab/lib/bromigos_homelab/observability.py", "homelab/lib/bromigos_homelab/opener.py", "homelab/lib/bromigos_homelab/overview.py", "homelab/lib/bromigos_homelab/pinchflat.py", "homelab/lib/bromigos_homelab/provcatalog.py", "homelab/lib/bromigos_homelab/provision.py", "homelab/lib/bromigos_homelab/reach.py", "homelab/lib/bromigos_homelab/registry.py", "homelab/lib/bromigos_homelab/secretstore.py", "homelab/lib/bromigos_homelab/services.py", "homelab/lib/bromigos_homelab/shift.py", "homelab/lib/bromigos_homelab/snapshot.py", "homelab/lib/bromigos_homelab/studio.py", "homelab/lib/bromigos_homelab/tvchannels.py", "homelab/lib/bromigos_homelab/vmproviders.py", "homelab/lib/bromigos_homelab/youtube.py", "lib/bromigos_account.py", "lib/bromigos_activity.py", "lib/bromigos_alerts.py", "lib/bromigos_alerts_checks.py", "lib/bromigos_backup_drive.py", "lib/bromigos_backups.py", "lib/bromigos_browser.py", "lib/bromigos_cast.py", "lib/bromigos_drives.py", "lib/bromigos_ghostmail.py", "lib/bromigos_ghosts.py", "lib/bromigos_ghostwords.py", "lib/bromigos_keyring.py", "lib/bromigos_labjobs.py", "lib/bromigos_localpage.py", "lib/bromigos_localpage_logo.py", "lib/bromigos_login.py", "lib/bromigos_notify.py", "lib/bromigos_private.py", "lib/bromigos_tracks.py", "lib/bromigos_tv.py", "lib/bromigos_tvchannels.py", "lib/bromigos_tvconfig.py", "lib/bromigos_tvplay.py", "lib/bromigos_tvremote.py", "lib/bromigos_youtube.py", "packaging/bromigos-server/**", "packaging/check.sh", "server/**", "server/bromigos-server", "server/jetson/host.py", "server/jetson/server.py", "server/jetson/workload.py", "server/tests/test_app_data.py", "server/tests/test_base_roles.py", "server/tests/test_jetson.py", "server/tests/test_server.py", "tools/ci/skips-allowed.txt", "tools/ci/tmpguard.py"]
+    name: check() of bromigos-server
+    needs: which
+    strategy:
+      matrix:
+        where: ${{ fromJSON(needs.which.outputs.package-checks-bromigos-server) }}
+    runs-on: lab-amd64
+    container:
+      image: ghcr.io/archlinux/archlinux:base
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: sh -c 'umask 022; exec sh -e "$0"' {0}
+    steps:
+    - name: git
+      run: pacman -Syu --noconfirm --needed git >/dev/null
+    - name: Check out
+      working-directory: ${{ github.workspace }}
+      env:
+        TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        REF: ${{ github.ref }}
+        SHA: ${{ github.sha }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        umask 022
+        command -v git >/dev/null || pacman -Sy --noconfirm --needed git >/dev/null
+        git config --global --add safe.directory "$PWD"
+        git init -q .
+        auth="Authorization: Basic $(printf 'forge:%s' "$TOKEN" | base64 -w0)"
+        git -c "http.extraHeader=$auth" fetch -q --no-tags "$FORGE_INTERNAL_URL/$REPO.git" "+$REF:refs/lab/head"
+        if ! git checkout -q --detach "$SHA"; then
+          echo "::error::$SHA is not in the history of $REF that was fetched: this run tested nothing"
+          exit 1
+        fi
+        git log -1 --format="%H %s"
+    - name: the package's depends, makedepends and checkdepends (as makepkg -s installs them)
+      env:
+        PKG: bromigos-server
+      run: |
+        deps=$(cd "packaging/$PKG" && startdir=$PWD bash -c 'source ./PKGBUILD >/dev/null; printf "%s\n" "${depends[@]}" "${makedepends[@]}" "${checkdepends[@]}"')
+        # our own packages (bromigos-*, herdr, mehshell) and the AUR's (a font) aren't in Arch's
+        # repositories: what the repositories don't have is left out, and said
+        want=() missing=()
+        while read -r p; do
+          [[ -n $p ]] || continue
+          if pacman -Si "$p" >/dev/null 2>&1; then want+=("$p"); else missing+=("$p"); fi
+        done < <(awk -F '[<>=]' '{print $1}' <<<"$deps" | sort -u)
+        echo "installing: ${want[*]}"
+        [[ ${#missing[@]} -eq 0 ]] || echo "not in Arch's repositories, left out: ${missing[*]}"
+        [[ ${#want[@]} -eq 0 ]] || pacman -S --noconfirm --needed "${want[@]}" >/dev/null
+      shell: bash -c 'umask 022; exec bash --noprofile --norc -eo pipefail "$0"' {0}
+    - name: check()
+      env:
+        PKG: bromigos-server
+      run: |
+        useradd -m builder
+        chown -R builder "$GITHUB_WORKSPACE"
+        su builder -c "cd '$GITHUB_WORKSPACE' && BROMIGOS_NO_SKIPS=1 packaging/check.sh '$PKG'"
+
+  package-checks-bromigos-lab-catalog:
+    # for: ["homelab/lib/bromigos_homelab/__init__.py", "homelab/lib/bromigos_homelab/accountkeys.py", "homelab/lib/bromigos_homelab/adapters/__init__.py", "homelab/lib/bromigos_homelab/adapters/infra.py", "homelab/lib/bromigos_homelab/adapters/kube.py", "homelab/lib/bromigos_homelab/adapters/labai.py", "homelab/lib/bromigos_homelab/adapters/labbackup.py", "homelab/lib/bromigos_homelab/adapters/labcards.py", "homelab/lib/bromigos_homelab/adapters/labci.py", "homelab/lib/bromigos_homelab/adapters/labcommon.py", "homelab/lib/bromigos_homelab/adapters/labedge.py", "homelab/lib/bromigos_homelab/adapters/labenergy.py", "homelab/lib/bromigos_homelab/adapters/labfleet.py", "homelab/lib/bromigos_homelab/adapters/labgames.py", "homelab/lib/bromigos_homelab/adapters/labgpu.py", "homelab/lib/bromigos_homelab/adapters/labmedia.py", "homelab/lib/bromigos_homelab/adapters/labobserve.py", "homelab/lib/bromigos_homelab/adapters/labphotos.py", "homelab/lib/bromigos_homelab/adapters/labrequests.py", "homelab/lib/bromigos_homelab/adapters/labstorage.py", "homelab/lib/bromigos_homelab/adapters/labvideo.py", "homelab/lib/bromigos_homelab/adapters/media.py", "homelab/lib/bromigos_homelab/adapters/misc.py", "homelab/lib/bromigos_homelab/adapters/models.py", "homelab/lib/bromigos_homelab/adapters/prometheus.py", "homelab/lib/bromigos_homelab/adapters/provisioned.py", "homelab/lib/bromigos_homelab/adapters/voice.py", "homelab/lib/bromigos_homelab/agentprovision.py", "homelab/lib/bromigos_homelab/announce.py", "homelab/lib/bromigos_homelab/appdata.py", "homelab/lib/bromigos_homelab/caps.py", "homelab/lib/bromigos_homelab/cards.py", "homelab/lib/bromigos_homelab/catalog.py", "homelab/lib/bromigos_homelab/catalog_assets.py", "homelab/lib/bromigos_homelab/catalog_bench.py", "homelab/lib/bromigos_homelab/catalog_refresh.py", "homelab/lib/bromigos_homelab/catalog_review.py", "homelab/lib/bromigos_homelab/catalog_serving.py", "homelab/lib/bromigos_homelab/catalog_upgrade.py", "homelab/lib/bromigos_homelab/config.py", "homelab/lib/bromigos_homelab/connectorauth.py", "homelab/lib/bromigos_homelab/connectors.py", "homelab/lib/bromigos_homelab/console.py", "homelab/lib/bromigos_homelab/doctor.py", "homelab/lib/bromigos_homelab/findlab.py", "homelab/lib/bromigos_homelab/fleet.py", "homelab/lib/bromigos_homelab/fleetintent.py", "homelab/lib/bromigos_homelab/flowline.py", "homelab/lib/bromigos_homelab/ghostsdoctor.py", "homelab/lib/bromigos_homelab/guidedprovision.py", "homelab/lib/bromigos_homelab/hardware.py", "homelab/lib/bromigos_homelab/infrastructure.py", "homelab/lib/bromigos_homelab/jobqueue.py", "homelab/lib/bromigos_homelab/jobs.py", "homelab/lib/bromigos_homelab/labapps.py", "homelab/lib/bromigos_homelab/labbackup.py", "homelab/lib/bromigos_homelab/labmodels.py", "homelab/lib/bromigos_homelab/labnames.py", "homelab/lib/bromigos_homelab/localprovision.py", "homelab/lib/bromigos_homelab/mediareq.py", "homelab/lib/bromigos_homelab/observability.py", "homelab/lib/bromigos_homelab/opener.py", "homelab/lib/bromigos_homelab/overview.py", "homelab/lib/bromigos_homelab/pinchflat.py", "homelab/lib/bromigos_homelab/provcatalog.py", "homelab/lib/bromigos_homelab/provision.py", "homelab/lib/bromigos_homelab/reach.py", "homelab/lib/bromigos_homelab/registry.py", "homelab/lib/bromigos_homelab/secretstore.py", "homelab/lib/bromigos_homelab/services.py", "homelab/lib/bromigos_homelab/shift.py", "homelab/lib/bromigos_homelab/snapshot.py", "homelab/lib/bromigos_homelab/studio.py", "homelab/lib/bromigos_homelab/tvchannels.py", "homelab/lib/bromigos_homelab/vmproviders.py", "homelab/lib/bromigos_homelab/youtube.py", "homelab/share/lab/models.toml", "lib/bromigos_account.py", "lib/bromigos_activity.py", "lib/bromigos_alerts.py", "lib/bromigos_alerts_checks.py", "lib/bromigos_backup_drive.py", "lib/bromigos_backups.py", "lib/bromigos_browser.py", "lib/bromigos_cast.py", "lib/bromigos_drives.py", "lib/bromigos_ghostmail.py", "lib/bromigos_ghosts.py", "lib/bromigos_ghostwords.py", "lib/bromigos_keyring.py", "lib/bromigos_labjobs.py", "lib/bromigos_localpage.py", "lib/bromigos_localpage_logo.py", "lib/bromigos_login.py", "lib/bromigos_notify.py", "lib/bromigos_private.py", "lib/bromigos_tracks.py", "lib/bromigos_tv.py", "lib/bromigos_tvchannels.py", "lib/bromigos_tvconfig.py", "lib/bromigos_tvplay.py", "lib/bromigos_tvremote.py", "lib/bromigos_youtube.py", "packaging/bromigos-lab-catalog/**", "packaging/check.sh", "tools/ci/skips-allowed.txt", "tools/ci/tmpguard.py"]
+    name: check() of bromigos-lab-catalog
+    needs: which
+    strategy:
+      matrix:
+        where: ${{ fromJSON(needs.which.outputs.package-checks-bromigos-lab-catalog) }}
+    runs-on: lab-amd64
+    container:
+      image: ghcr.io/archlinux/archlinux:base
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: sh -c 'umask 022; exec sh -e "$0"' {0}
+    steps:
+    - name: git
+      run: pacman -Syu --noconfirm --needed git >/dev/null
+    - name: Check out
+      working-directory: ${{ github.workspace }}
+      env:
+        TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        REF: ${{ github.ref }}
+        SHA: ${{ github.sha }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        umask 022
+        command -v git >/dev/null || pacman -Sy --noconfirm --needed git >/dev/null
+        git config --global --add safe.directory "$PWD"
+        git init -q .
+        auth="Authorization: Basic $(printf 'forge:%s' "$TOKEN" | base64 -w0)"
+        git -c "http.extraHeader=$auth" fetch -q --no-tags "$FORGE_INTERNAL_URL/$REPO.git" "+$REF:refs/lab/head"
+        if ! git checkout -q --detach "$SHA"; then
+          echo "::error::$SHA is not in the history of $REF that was fetched: this run tested nothing"
+          exit 1
+        fi
+        git log -1 --format="%H %s"
+    - name: the package's depends, makedepends and checkdepends (as makepkg -s installs them)
+      env:
+        PKG: bromigos-lab-catalog
+      run: |
+        deps=$(cd "packaging/$PKG" && startdir=$PWD bash -c 'source ./PKGBUILD >/dev/null; printf "%s\n" "${depends[@]}" "${makedepends[@]}" "${checkdepends[@]}"')
+        # our own packages (bromigos-*, herdr, mehshell) and the AUR's (a font) aren't in Arch's
+        # repositories: what the repositories don't have is left out, and said
+        want=() missing=()
+        while read -r p; do
+          [[ -n $p ]] || continue
+          if pacman -Si "$p" >/dev/null 2>&1; then want+=("$p"); else missing+=("$p"); fi
+        done < <(awk -F '[<>=]' '{print $1}' <<<"$deps" | sort -u)
+        echo "installing: ${want[*]}"
+        [[ ${#missing[@]} -eq 0 ]] || echo "not in Arch's repositories, left out: ${missing[*]}"
+        [[ ${#want[@]} -eq 0 ]] || pacman -S --noconfirm --needed "${want[@]}" >/dev/null
+      shell: bash -c 'umask 022; exec bash --noprofile --norc -eo pipefail "$0"' {0}
+    - name: check()
+      env:
+        PKG: bromigos-lab-catalog
+      run: |
+        useradd -m builder
+        chown -R builder "$GITHUB_WORKSPACE"
+        su builder -c "cd '$GITHUB_WORKSPACE' && BROMIGOS_NO_SKIPS=1 packaging/check.sh '$PKG'"
+
+  package-checks-bromigos-mascot-art:
+    # for: ["mascot/**", "packaging/bromigos-mascot-art/**", "packaging/check.sh", "tools/ci/skips-allowed.txt", "tools/ci/tmpguard.py"]
+    name: check() of bromigos-mascot-art
+    needs: which
+    strategy:
+      matrix:
+        where: ${{ fromJSON(needs.which.outputs.package-checks-bromigos-mascot-art) }}
+    runs-on: lab-amd64
+    container:
+      image: ghcr.io/archlinux/archlinux:base
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: sh -c 'umask 022; exec sh -e "$0"' {0}
+    steps:
+    - name: git
+      run: pacman -Syu --noconfirm --needed git >/dev/null
+    - name: Check out
+      working-directory: ${{ github.workspace }}
+      env:
+        TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        REF: ${{ github.ref }}
+        SHA: ${{ github.sha }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        umask 022
+        command -v git >/dev/null || pacman -Sy --noconfirm --needed git >/dev/null
+        git config --global --add safe.directory "$PWD"
+        git init -q .
+        auth="Authorization: Basic $(printf 'forge:%s' "$TOKEN" | base64 -w0)"
+        git -c "http.extraHeader=$auth" fetch -q --no-tags "$FORGE_INTERNAL_URL/$REPO.git" "+$REF:refs/lab/head"
+        if ! git checkout -q --detach "$SHA"; then
+          echo "::error::$SHA is not in the history of $REF that was fetched: this run tested nothing"
+          exit 1
+        fi
+        git log -1 --format="%H %s"
+    - name: the package's depends, makedepends and checkdepends (as makepkg -s installs them)
+      env:
+        PKG: bromigos-mascot-art
+      run: |
+        deps=$(cd "packaging/$PKG" && startdir=$PWD bash -c 'source ./PKGBUILD >/dev/null; printf "%s\n" "${depends[@]}" "${makedepends[@]}" "${checkdepends[@]}"')
+        # our own packages (bromigos-*, herdr, mehshell) and the AUR's (a font) aren't in Arch's
+        # repositories: what the repositories don't have is left out, and said
+        want=() missing=()
+        while read -r p; do
+          [[ -n $p ]] || continue
+          if pacman -Si "$p" >/dev/null 2>&1; then want+=("$p"); else missing+=("$p"); fi
+        done < <(awk -F '[<>=]' '{print $1}' <<<"$deps" | sort -u)
+        echo "installing: ${want[*]}"
+        [[ ${#missing[@]} -eq 0 ]] || echo "not in Arch's repositories, left out: ${missing[*]}"
+        [[ ${#want[@]} -eq 0 ]] || pacman -S --noconfirm --needed "${want[@]}" >/dev/null
+      shell: bash -c 'umask 022; exec bash --noprofile --norc -eo pipefail "$0"' {0}
+    - name: check()
+      env:
+        PKG: bromigos-mascot-art
+      run: |
+        useradd -m builder
+        chown -R builder "$GITHUB_WORKSPACE"
+        su builder -c "cd '$GITHUB_WORKSPACE' && BROMIGOS_NO_SKIPS=1 packaging/check.sh '$PKG'"
+
+  package-checks-bromigos-apps-terminal:
+    # for: ["apps/**", "packaging/bromigos-apps-terminal/**", "packaging/check.sh", "tools/ci/skips-allowed.txt", "tools/ci/tmpguard.py"]
+    name: check() of bromigos-apps-terminal
+    needs: which
+    strategy:
+      matrix:
+        where: ${{ fromJSON(needs.which.outputs.package-checks-bromigos-apps-terminal) }}
+    runs-on: lab-amd64
+    container:
+      image: ghcr.io/archlinux/archlinux:base
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: sh -c 'umask 022; exec sh -e "$0"' {0}
+    steps:
+    - name: git
+      run: pacman -Syu --noconfirm --needed git >/dev/null
+    - name: Check out
+      working-directory: ${{ github.workspace }}
+      env:
+        TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        REF: ${{ github.ref }}
+        SHA: ${{ github.sha }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        umask 022
+        command -v git >/dev/null || pacman -Sy --noconfirm --needed git >/dev/null
+        git config --global --add safe.directory "$PWD"
+        git init -q .
+        auth="Authorization: Basic $(printf 'forge:%s' "$TOKEN" | base64 -w0)"
+        git -c "http.extraHeader=$auth" fetch -q --no-tags "$FORGE_INTERNAL_URL/$REPO.git" "+$REF:refs/lab/head"
+        if ! git checkout -q --detach "$SHA"; then
+          echo "::error::$SHA is not in the history of $REF that was fetched: this run tested nothing"
+          exit 1
+        fi
+        git log -1 --format="%H %s"
+    - name: the package's depends, makedepends and checkdepends (as makepkg -s installs them)
+      env:
+        PKG: bromigos-apps-terminal
+      run: |
+        deps=$(cd "packaging/$PKG" && startdir=$PWD bash -c 'source ./PKGBUILD >/dev/null; printf "%s\n" "${depends[@]}" "${makedepends[@]}" "${checkdepends[@]}"')
+        # our own packages (bromigos-*, herdr, mehshell) and the AUR's (a font) aren't in Arch's
+        # repositories: what the repositories don't have is left out, and said
+        want=() missing=()
+        while read -r p; do
+          [[ -n $p ]] || continue
+          if pacman -Si "$p" >/dev/null 2>&1; then want+=("$p"); else missing+=("$p"); fi
+        done < <(awk -F '[<>=]' '{print $1}' <<<"$deps" | sort -u)
+        echo "installing: ${want[*]}"
+        [[ ${#missing[@]} -eq 0 ]] || echo "not in Arch's repositories, left out: ${missing[*]}"
+        [[ ${#want[@]} -eq 0 ]] || pacman -S --noconfirm --needed "${want[@]}" >/dev/null
+      shell: bash -c 'umask 022; exec bash --noprofile --norc -eo pipefail "$0"' {0}
+    - name: check()
+      env:
+        PKG: bromigos-apps-terminal
+      run: |
+        useradd -m builder
+        chown -R builder "$GITHUB_WORKSPACE"
+        su builder -c "cd '$GITHUB_WORKSPACE' && BROMIGOS_NO_SKIPS=1 packaging/check.sh '$PKG'"
+
+  package-checks-bromigos-boot:
+    # for: ["desktop/wallpaper/**", "packaging/bromigos-boot/**", "packaging/check.sh", "settings/**", "themes/**", "tools/ci/skips-allowed.txt", "tools/ci/tmpguard.py"]
+    name: check() of bromigos-boot
+    needs: which
+    strategy:
+      matrix:
+        where: ${{ fromJSON(needs.which.outputs.package-checks-bromigos-boot) }}
+    runs-on: lab-amd64
+    container:
+      image: ghcr.io/archlinux/archlinux:base
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: sh -c 'umask 022; exec sh -e "$0"' {0}
+    steps:
+    - name: git
+      run: pacman -Syu --noconfirm --needed git >/dev/null
+    - name: Check out
+      working-directory: ${{ github.workspace }}
+      env:
+        TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        REF: ${{ github.ref }}
+        SHA: ${{ github.sha }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        umask 022
+        command -v git >/dev/null || pacman -Sy --noconfirm --needed git >/dev/null
+        git config --global --add safe.directory "$PWD"
+        git init -q .
+        auth="Authorization: Basic $(printf 'forge:%s' "$TOKEN" | base64 -w0)"
+        git -c "http.extraHeader=$auth" fetch -q --no-tags "$FORGE_INTERNAL_URL/$REPO.git" "+$REF:refs/lab/head"
+        if ! git checkout -q --detach "$SHA"; then
+          echo "::error::$SHA is not in the history of $REF that was fetched: this run tested nothing"
+          exit 1
+        fi
+        git log -1 --format="%H %s"
+    - name: the package's depends, makedepends and checkdepends (as makepkg -s installs them)
+      env:
+        PKG: bromigos-boot
+      run: |
+        deps=$(cd "packaging/$PKG" && startdir=$PWD bash -c 'source ./PKGBUILD >/dev/null; printf "%s\n" "${depends[@]}" "${makedepends[@]}" "${checkdepends[@]}"')
+        # our own packages (bromigos-*, herdr, mehshell) and the AUR's (a font) aren't in Arch's
+        # repositories: what the repositories don't have is left out, and said
+        want=() missing=()
+        while read -r p; do
+          [[ -n $p ]] || continue
+          if pacman -Si "$p" >/dev/null 2>&1; then want+=("$p"); else missing+=("$p"); fi
+        done < <(awk -F '[<>=]' '{print $1}' <<<"$deps" | sort -u)
+        echo "installing: ${want[*]}"
+        [[ ${#missing[@]} -eq 0 ]] || echo "not in Arch's repositories, left out: ${missing[*]}"
+        [[ ${#want[@]} -eq 0 ]] || pacman -S --noconfirm --needed "${want[@]}" >/dev/null
+      shell: bash -c 'umask 022; exec bash --noprofile --norc -eo pipefail "$0"' {0}
+    - name: check()
+      env:
+        PKG: bromigos-boot
+      run: |
+        useradd -m builder
+        chown -R builder "$GITHUB_WORKSPACE"
+        su builder -c "cd '$GITHUB_WORKSPACE' && BROMIGOS_NO_SKIPS=1 packaging/check.sh '$PKG'"
+
+  package-checks-bromigos-settings:
+    # for: ["desktop/wallpaper/**", "packaging/bromigos-settings/**", "packaging/check.sh", "settings/**", "themes/**", "tools/ci/skips-allowed.txt", "tools/ci/tmpguard.py"]
+    name: check() of bromigos-settings
+    needs: which
+    strategy:
+      matrix:
+        where: ${{ fromJSON(needs.which.outputs.package-checks-bromigos-settings) }}
+    runs-on: lab-amd64
+    container:
+      image: ghcr.io/archlinux/archlinux:base
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: sh -c 'umask 022; exec sh -e "$0"' {0}
+    steps:
+    - name: git
+      run: pacman -Syu --noconfirm --needed git >/dev/null
+    - name: Check out
+      working-directory: ${{ github.workspace }}
+      env:
+        TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        REF: ${{ github.ref }}
+        SHA: ${{ github.sha }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        umask 022
+        command -v git >/dev/null || pacman -Sy --noconfirm --needed git >/dev/null
+        git config --global --add safe.directory "$PWD"
+        git init -q .
+        auth="Authorization: Basic $(printf 'forge:%s' "$TOKEN" | base64 -w0)"
+        git -c "http.extraHeader=$auth" fetch -q --no-tags "$FORGE_INTERNAL_URL/$REPO.git" "+$REF:refs/lab/head"
+        if ! git checkout -q --detach "$SHA"; then
+          echo "::error::$SHA is not in the history of $REF that was fetched: this run tested nothing"
+          exit 1
+        fi
+        git log -1 --format="%H %s"
+    - name: the package's depends, makedepends and checkdepends (as makepkg -s installs them)
+      env:
+        PKG: bromigos-settings
+      run: |
+        deps=$(cd "packaging/$PKG" && startdir=$PWD bash -c 'source ./PKGBUILD >/dev/null; printf "%s\n" "${depends[@]}" "${makedepends[@]}" "${checkdepends[@]}"')
+        # our own packages (bromigos-*, herdr, mehshell) and the AUR's (a font) aren't in Arch's
+        # repositories: what the repositories don't have is left out, and said
+        want=() missing=()
+        while read -r p; do
+          [[ -n $p ]] || continue
+          if pacman -Si "$p" >/dev/null 2>&1; then want+=("$p"); else missing+=("$p"); fi
+        done < <(awk -F '[<>=]' '{print $1}' <<<"$deps" | sort -u)
+        echo "installing: ${want[*]}"
+        [[ ${#missing[@]} -eq 0 ]] || echo "not in Arch's repositories, left out: ${missing[*]}"
+        [[ ${#want[@]} -eq 0 ]] || pacman -S --noconfirm --needed "${want[@]}" >/dev/null
+      shell: bash -c 'umask 022; exec bash --noprofile --norc -eo pipefail "$0"' {0}
+    - name: check()
+      env:
+        PKG: bromigos-settings
+      run: |
+        useradd -m builder
+        chown -R builder "$GITHUB_WORKSPACE"
+        su builder -c "cd '$GITHUB_WORKSPACE' && BROMIGOS_NO_SKIPS=1 packaging/check.sh '$PKG'"
+
+  package-imports-bromigos-core:
+    # for: ["packaging/check-python-imports.py", "packaging/bromigos-core/PKGBUILD", "bin/**", "lib/**"]
+    name: Python imports of bromigos-core are in its depends
+    needs: which
+    strategy:
+      matrix:
+        where: ${{ fromJSON(needs.which.outputs.package-imports-bromigos-core) }}
+    runs-on: lab-amd64
+    container:
+      image: ghcr.io/archlinux/archlinux:base
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: sh -c 'umask 022; exec sh -e "$0"' {0}
+    steps:
+    - name: python
+      run: pacman -Syu --noconfirm --needed python >/dev/null
+    - name: Check out
+      working-directory: ${{ github.workspace }}
+      env:
+        TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        REF: ${{ github.ref }}
+        SHA: ${{ github.sha }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        umask 022
+        command -v git >/dev/null || pacman -Sy --noconfirm --needed git >/dev/null
+        git config --global --add safe.directory "$PWD"
+        git init -q .
+        auth="Authorization: Basic $(printf 'forge:%s' "$TOKEN" | base64 -w0)"
+        git -c "http.extraHeader=$auth" fetch -q --no-tags --depth 50 "$FORGE_INTERNAL_URL/$REPO.git" "+$REF:refs/lab/head"
+        if ! git checkout -q --detach "$SHA"; then
+          echo "::error::$SHA is not in the history of $REF that was fetched: this run tested nothing"
+          exit 1
+        fi
+        git log -1 --format="%H %s"
+    - name: the imports
+      env:
+        PKG: bromigos-core
+      run: python packaging/check-python-imports.py "$PKG"
+
+  packages-build:
+    # for: ["core/**", "themes/**", "theme/**", "live/**", "widgets/**", "desktop/**", "homelab/**", "settings/**", "secureboot/**", "install.sh", "bin/**", "migrations/**", "lib/**", "packaging/**", "apps/**", "board/**", "server/**", "LICENSE-*", "manual/**"]
+    name: Build and check the changed packages (nothing signed or published)
+    needs: which
+    strategy:
+      matrix:
+        where: ${{ fromJSON(needs.which.outputs.packages-build) }}
+    runs-on: lab-amd64
+    container:
+      image: ghcr.io/archlinux/archlinux:base-devel
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: sh -c 'umask 022; exec sh -e "$0"' {0}
+    steps:
+    - name: git
+      run: pacman -Syu --noconfirm --needed git >/dev/null
+    - name: Check out
+      working-directory: ${{ github.workspace }}
+      env:
+        TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        REF: ${{ github.ref }}
+        SHA: ${{ github.sha }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        umask 022
+        command -v git >/dev/null || pacman -Sy --noconfirm --needed git >/dev/null
+        git config --global --add safe.directory "$PWD"
+        git init -q .
+        auth="Authorization: Basic $(printf 'forge:%s' "$TOKEN" | base64 -w0)"
+        git -c "http.extraHeader=$auth" fetch -q --no-tags "$FORGE_INTERNAL_URL/$REPO.git" "+$REF:refs/lab/head"
+        if ! git checkout -q --detach "$SHA"; then
+          echo "::error::$SHA is not in the history of $REF that was fetched: this run tested nothing"
+          exit 1
+        fi
+        git log -1 --format="%H %s"
+    - name: Prepare the container
+      run: packaging/ci/prepare-container.sh "$GITHUB_WORKSPACE"
+    - name: makepkg the changed packages (build, check(), package; nothing published)
+      run: |
+        # A script file, not stdin: makepkg and pacman would read the rest of it.
+        script=$(mktemp --suffix=.sh /tmp/build-changed.XXXXXX)
+        cat > "$script" <<'EOF'
+        set -euo pipefail
+        export MAKEPKG_CONF="$PWD/packaging/ci/makepkg-ci.conf"
+        PKGDEST=$(mktemp -d)
+        export PKGDEST
+        # The pull request's change: its merge commit against main (the first parent).
+        mapfile -t changed < <(git diff --name-only HEAD^1 HEAD)
+        printf 'changed: %s\n' "${changed[@]}"
+        every=0
+        for f in "${changed[@]}"; do
+          case $f in
+            .github/workflows/packages.yml|packaging/ci/makepkg-ci.conf|packaging/ci/prepare-container.sh) every=1 ;;
+          esac
+        done
+        touched() {   # touched PATH...: does the change touch one of these files or folders?
+          local p f
+          for p in "$@"; do
+            for f in "${changed[@]}"; do
+              [[ $f == "$p" || $f == "$p"/* ]] && return 0
+            done
+          done
+          return 1
+        }
+        build_one() {   # in the package's folder; false on the first step that fails
+          local need
+          mapfile -t need < <(makepkg --printsrcinfo | awk -F' = ' '/^\t(makedepends|checkdepends) = / { print $2 }' | sort -u)
+          if (( ${#need[@]} )); then sudo pacman -S --needed --noconfirm "${need[@]}" >/dev/null || return 1; fi
+          makepkg --nodeps --noconfirm --force
+        }
+        built=() failed=()
+        for d in packaging/*/; do
+          name=$(basename "$d")
+          [[ -f $d/PKGBUILD ]] || continue
+          mapfile -t paths < <(cd "$d" && startdir=$PWD bash -c 'source ./PKGBUILD >/dev/null 2>&1; printf "%s\n" "${_paths[@]}"' | grep . || true)
+          if ! { (( every )) && (( ${#paths[@]} )); } && ! touched "packaging/$name" ${paths[@]+"${paths[@]}"}; then
+            continue
+          fi
+          echo "::group::$name"
+          if (cd "$d" && build_one); then built+=("$name"); else failed+=("$name"); fi
+          echo "::endgroup::"
+        done
+        echo "built: ${built[*]:-nothing: the change touches the inputs of no package}"
+        ls -l "$PKGDEST"
+        if (( ${#failed[@]} )); then
+          echo "::error::these packages don't build: ${failed[*]}"
+          exit 1
+        fi
+        EOF
+        chmod 0755 "$script"
+        sudo -u builder --preserve-env=CARGO_HOME,BROMIGOS_CARGO_TARGET_DIR,SRCDEST bash "$script"
+      shell: bash -c 'umask 022; exec bash --noprofile --norc -eo pipefail "$0"' {0}
+
+  pkgver:
+    # for: ["packaging/*/PKGBUILD", "tools/ci/test_pkgver_width.py"]
+    name: pkgver
+    needs: which
+    strategy:
+      matrix:
+        where: ${{ fromJSON(needs.which.outputs.pkgver) }}
+    runs-on: lab-ubuntu-amd64
+    timeout-minutes: 20
+    env:
+      PIP_BREAK_SYSTEM_PACKAGES: '1'
+      PIPX_BIN_DIR: /usr/local/bin
+    defaults:
+      run:
+        shell: bash -c 'umask 022; exec bash -e "$0"' {0}
+    steps:
+    - name: Check out
+      working-directory: ${{ github.workspace }}
+      env:
+        TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        REF: ${{ github.ref }}
+        SHA: ${{ github.sha }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        umask 022
+        command -v git >/dev/null || pacman -Sy --noconfirm --needed git >/dev/null
+        git config --global --add safe.directory "$PWD"
+        git init -q .
+        auth="Authorization: Basic $(printf 'forge:%s' "$TOKEN" | base64 -w0)"
+        git -c "http.extraHeader=$auth" fetch -q --no-tags "$FORGE_INTERNAL_URL/$REPO.git" "+$REF:refs/lab/head"
+        if ! git checkout -q --detach "$SHA"; then
+          echo "::error::$SHA is not in the history of $REF that was fetched: this run tested nothing"
+          exit 1
+        fi
+        git log -1 --format="%H %s"
+    - name: Every pkgver() cuts its hash to 8 characters
+      run: python3 tools/ci/tmpguard.py --no-skips -v tools/ci/test_pkgver_width.py
+
+  release-tools:
+    # for: ["tools/release/**", "tools/pkgs-oidc/**", ".github/actions/**", ".github/workflows/*.yml", "packaging/ci/publish.sh", "tools/ci/*tmpguard.py"]
+    name: release-tools
+    needs: which
+    strategy:
+      matrix:
+        where: ${{ fromJSON(needs.which.outputs.release-tools) }}
+    runs-on: lab-amd64
+    container:
+      image: ghcr.io/archlinux/archlinux:base
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: sh -c 'umask 022; exec sh -e "$0"' {0}
+    steps:
+    - name: tools
+      run: pacman -Syu --noconfirm --needed git git-cliff python python-pytest python-yaml shellcheck jq nodejs >/dev/null
+    - name: Check out
+      working-directory: ${{ github.workspace }}
+      env:
+        TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        REF: ${{ github.ref }}
+        SHA: ${{ github.sha }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        umask 022
+        command -v git >/dev/null || pacman -Sy --noconfirm --needed git >/dev/null
+        git config --global --add safe.directory "$PWD"
+        git init -q .
+        auth="Authorization: Basic $(printf 'forge:%s' "$TOKEN" | base64 -w0)"
+        git -c "http.extraHeader=$auth" fetch -q --no-tags --depth 50 "$FORGE_INTERNAL_URL/$REPO.git" "+$REF:refs/lab/head"
+        if ! git checkout -q --detach "$SHA"; then
+          echo "::error::$SHA is not in the history of $REF that was fetched: this run tested nothing"
+          exit 1
+        fi
+        git log -1 --format="%H %s"
+    - name: tests
+      run: |
+        git config --global --add safe.directory '*'
+        git config --global user.name ci && git config --global user.email ci@localhost
+        python3 tools/ci/tmpguard.py --no-skips discover -s tools/release -v
+    - name: the temp guard the suites run under (tools/ci/tmpguard.py)
+      run: python3 tools/ci/tmpguard.py --no-skips -v tools/ci/test_tmpguard.py
+    - name: the publish-credentials exchange and its action (tools/pkgs-oidc)
+      run: node --test tools/pkgs-oidc/
+    - name: shellcheck
+      run: shellcheck -S warning tools/release/checksums.sh tools/release/go-public.sh packaging/ci/publish.sh
+    - name: the workflows parse
+      run: |
+        python3 - <<'EOF'
+        import glob, yaml
+        for f in sorted(glob.glob(".github/workflows/release*.yml")):
+            w = yaml.safe_load(open(f))
+            assert w.get("jobs"), f
+            print("ok", f)
+        EOF
+
+  rerun-stopped-test:
+    # for: [".github/scripts/rerun_stopped.py", ".github/scripts/test_rerun_stopped.py"]
+    name: Re-run helper tests
+    needs: which
+    strategy:
+      matrix:
+        where: ${{ fromJSON(needs.which.outputs.rerun-stopped-test) }}
+    runs-on: lab-ubuntu-amd64
+    timeout-minutes: 10
+    env:
+      PIP_BREAK_SYSTEM_PACKAGES: '1'
+      PIPX_BIN_DIR: /usr/local/bin
+    defaults:
+      run:
+        shell: bash -c 'umask 022; exec bash -e "$0"' {0}
+    steps:
+    - name: Check out
+      working-directory: ${{ github.workspace }}
+      env:
+        TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        REF: ${{ github.ref }}
+        SHA: ${{ github.sha }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        umask 022
+        command -v git >/dev/null || pacman -Sy --noconfirm --needed git >/dev/null
+        git config --global --add safe.directory "$PWD"
+        git init -q .
+        auth="Authorization: Basic $(printf 'forge:%s' "$TOKEN" | base64 -w0)"
+        git -c "http.extraHeader=$auth" fetch -q --no-tags --depth 50 "$FORGE_INTERNAL_URL/$REPO.git" "+$REF:refs/lab/head"
+        if ! git checkout -q --detach "$SHA"; then
+          echo "::error::$SHA is not in the history of $REF that was fetched: this run tested nothing"
+          exit 1
+        fi
+        git log -1 --format="%H %s"
+    - run: python3 tools/ci/tmpguard.py --no-skips discover -s .github/scripts -p 'test_rerun_stopped.py' -v
+      name: python3 tools/ci/tmpguard.py --no-skips discover -s .github/scripts -p
+
+  traces-tests:
+    # for: ["lib/bromigos_traces.py", "bin/bromigos-traces", "tests/traces/**"]
+    name: Trace store sign-in unit tests
+    needs: which
+    strategy:
+      matrix:
+        where: ${{ fromJSON(needs.which.outputs.traces-tests) }}
+    runs-on: lab-amd64
+    container:
+      image: ghcr.io/archlinux/archlinux:base
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: sh -c 'umask 022; exec sh -e "$0"' {0}
+    steps:
+    - name: tools
+      run: pacman -Syu --noconfirm --needed git python >/dev/null
+    - name: Check out
+      working-directory: ${{ github.workspace }}
+      env:
+        TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        REF: ${{ github.ref }}
+        SHA: ${{ github.sha }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        umask 022
+        command -v git >/dev/null || pacman -Sy --noconfirm --needed git >/dev/null
+        git config --global --add safe.directory "$PWD"
+        git init -q .
+        auth="Authorization: Basic $(printf 'forge:%s' "$TOKEN" | base64 -w0)"
+        git -c "http.extraHeader=$auth" fetch -q --no-tags --depth 50 "$FORGE_INTERNAL_URL/$REPO.git" "+$REF:refs/lab/head"
+        if ! git checkout -q --detach "$SHA"; then
+          echo "::error::$SHA is not in the history of $REF that was fetched: this run tested nothing"
+          exit 1
+        fi
+        git log -1 --format="%H %s"
+    - name: unittest
+      run: |
+        useradd -m builder
+        chown -R builder "$GITHUB_WORKSPACE"
+        su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python tools/ci/tmpguard.py --no-skips discover -s tests/traces -v"
+
+  x11-session:
+    # for: ["desktop/x11/**", "theme/templates/i3.conf.tpl", "tools/x11/**"]
+    name: The X11 session starts (Xvfb)
+    needs: which
+    strategy:
+      matrix:
+        where: ${{ fromJSON(needs.which.outputs.x11-session) }}
+    runs-on: lab-amd64
+    container:
+      image: ghcr.io/archlinux/archlinux:base
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: sh -c 'umask 022; exec sh -e "$0"' {0}
+    steps:
+    - name: Packages (the session's optional dependencies, a virtual X server)
+      run: pacman -Syu --noconfirm --needed i3-wm i3status xorg-server-xvfb dunst python >/dev/null
+    - name: Check out
+      working-directory: ${{ github.workspace }}
+      env:
+        TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        REF: ${{ github.ref }}
+        SHA: ${{ github.sha }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        umask 022
+        command -v git >/dev/null || pacman -Sy --noconfirm --needed git >/dev/null
+        git config --global --add safe.directory "$PWD"
+        git init -q .
+        auth="Authorization: Basic $(printf 'forge:%s' "$TOKEN" | base64 -w0)"
+        git -c "http.extraHeader=$auth" fetch -q --no-tags --depth 50 "$FORGE_INTERNAL_URL/$REPO.git" "+$REF:refs/lab/head"
+        if ! git checkout -q --detach "$SHA"; then
+          echo "::error::$SHA is not in the history of $REF that was fetched: this run tested nothing"
+          exit 1
+        fi
+        git log -1 --format="%H %s"
+    - name: The Wick's colours, where the session includes them
+      run: |
+        mkdir -p "$HOME/.local/state/bromigos/theme/current"
+        python3 tools/x11/render-colours.py themes/wick > "$HOME/.local/state/bromigos/theme/current/i3.conf"
+    - name: i3 accepts the config (bromigos-x11-session check)
+      env:
+        BROMIGOS_SHARE_DIR: ${{ github.workspace }}/desktop
+      run: bash desktop/x11/bromigos-x11-session check
+    - name: The session starts, runs and leaves
+      env:
+        BROMIGOS_SHARE_DIR: ${{ github.workspace }}/desktop
+      run: |
+        Xvfb :99 -screen 0 1920x1080x24 >/tmp/xvfb.log 2>&1 &
+        for _ in $(seq 50); do [ -e /tmp/.X11-unix/X99 ] && break; sleep 0.2; done
+        export DISPLAY=:99
+        bash desktop/x11/bromigos-x11-session >/tmp/session.log 2>&1 &
+        session=$!
+        up=no
+        for _ in $(seq 50); do
+          if i3-msg -t get_version >/dev/null 2>&1; then up=yes; break; fi
+          sleep 0.2
+        done
+        [ "$up" = yes ] || { echo "::error::i3 did not come up"; cat /tmp/session.log; exit 1; }
+        i3-msg -t get_version
+        # bromigOS's config, not i3's default: the theme's file included, its keys, and
+        # its bar in the Wick's colours as i3 resolved them
+        # -r: the reply as i3 sent it (JSON); without it i3-msg prints get_config's text
+        i3-msg -r -t get_config > /tmp/config.json || true
+        i3-msg -r -t get_bar_config > /tmp/bars.json || true
+        bar=$(python3 -c 'import json; print((json.load(open("/tmp/bars.json")) or [""])[0])' 2>/dev/null || true)
+        i3-msg -r -t get_bar_config "$bar" > /tmp/bar.json || true
+        python3 - <<'PY'
+        import json, sys
+        def reply(path):
+            raw = open(path).read()
+            try:
+                return json.loads(raw)
+            except ValueError:
+                print(f"FAIL i3's reply in {path} isn't JSON; it was:\n{raw[:2000]!r}")
+                sys.exit(1)
+        cfg = reply("/tmp/config.json")
+        bars = reply("/tmp/bars.json")
+        bar = reply("/tmp/bar.json")
+        print("bars:", bars)
+        included = cfg.get("included_configs") or []
+        texts = [cfg.get("config", "")] + [i.get("raw_contents", "") for i in included]
+        ok = True
+        def check(what, cond):
+            global ok
+            print(("ok   " if cond else "FAIL ") + what)
+            ok &= bool(cond)
+        check("the theme's colours are included", any(i.get("path", "").endswith("theme/current/i3.conf") for i in included))
+        check("bromigOS's keys", any("bindsym $super+space exec --no-startup-id bromigos-menu" in t for t in texts))
+        check("the bar's focused workspace in the Wick's phosphor", bar.get("colors", {}).get("focused_workspace_border", "").lower() == "#39ff14")
+        check("the bar's background the Wick's panel", bar.get("colors", {}).get("background", "").lower() == "#001300")
+        check("no colour i3 couldn't read", "Could not parse color" not in open("/tmp/session.log").read())
+        if not ok:
+            print(open("/tmp/session.log").read()[-3000:])
+        sys.exit(0 if ok else 1)
+        PY
+        i3-msg exit >/dev/null 2>&1 || true
+        for _ in $(seq 25); do kill -0 "$session" 2>/dev/null || break; sleep 0.2; done
+        ! kill -0 "$session" 2>/dev/null || { echo "::error::the session didn't leave"; exit 1; }
+        echo "i3 started with bromigOS's config and left cleanly"

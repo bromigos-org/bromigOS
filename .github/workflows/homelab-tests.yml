@@ -9,7 +9,6 @@ on:
       # the lib/ modules the homelab code and tests load, and the ones those load, and the other files of this
       # repository they read by a fixed path (tools/ci/homelab_lib_paths.py; homelab/tests/test_lib_paths.py fails when
       # this list and the code disagree): not every change under lib/
-      - ".github/workflows/**"
       - "bin/bromigos-activity"
       - "bin/bromigos-connect"
       - "bin/bromigos-mascot"
@@ -82,7 +81,6 @@ on:
       # the lib/ modules the homelab code and tests load, and the ones those load, and the other files of this
       # repository they read by a fixed path (tools/ci/homelab_lib_paths.py; homelab/tests/test_lib_paths.py fails when
       # this list and the code disagree): not every change under lib/
-      - ".github/workflows/**"
       - "bin/bromigos-activity"
       - "bin/bromigos-connect"
       - "bin/bromigos-mascot"

@@ -1,0 +1,215 @@
+"""The checks on our own git server: which of them a change starts (.forgejo/which.py), that the file is what GitHub's
+workflows say (tools/ci/forge_checks.py), and what a machine's job writes down (.forgejo/machine/loaded.py).
+
+Run: python3 -m unittest discover -s tools/ci -p test_forge_checks.py
+"""
+import contextlib
+import copy
+import io
+import json
+import os
+import pathlib
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+import yaml
+
+REPO = pathlib.Path(__file__).resolve().parents[2]
+sys.path[:0] = [str(REPO / ".forgejo"), str(REPO / ".forgejo/machine"), str(REPO / "tools/ci")]
+import forge_checks  # noqa: E402
+import loaded  # noqa: E402
+import which  # noqa: E402
+
+TEXT = (REPO / which.CHECKS).read_text()
+JOBS = yaml.safe_load(TEXT)["jobs"]
+NAMED = {"Which checks this needs", "Every test runs in CI", "Media list is whole"}
+ALWAYS = {"every-test-runs", "media"}
+READ_ALL = {"release-tools", "image-pulls-lint"}       # their tests read every workflow
+MACHINES = {job for job, about in JOBS.items() if about["runs-on"].startswith("lab-candidate-")}
+
+
+def runs(*files, before=TEXT, after=TEXT, lands=True):
+    answer, why = which.choose(list(files), before, after, lands)
+    return {job for job, yes in answer.items() if yes}, why
+
+
+class TheFile(unittest.TestCase):
+    def test_it_is_what_githubs_workflows_and_the_imports_say(self):
+        with contextlib.redirect_stderr(io.StringIO()) as said, contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(forge_checks.main([]), 0, said.getvalue())
+
+    def test_a_job_with_no_answer_is_refused_by_name(self):
+        real = forge_checks.workflows()
+        for change, words in (
+                (lambda new: new["pkgver"]["jobs"].update(more={"runs-on": "ubuntu-latest", "steps": [{"uses": "docker/build-push-action@v6"}]}), "pkgver.yml, job more: the action docker/build-push-action"),
+                (lambda new: new["pkgver"]["jobs"]["width"]["steps"].append({"run": "x", "env": {"K": "${{ secrets.K }}"}}), "pkgver.yml, job width: ${{ secrets.K }}"),
+                (lambda new: new["pkgver"]["jobs"]["width"].update({"if": "github.actor == 'x'"}), "pkgver.yml, job width: the condition"),
+                (lambda new: new["pkgver"].update(on={"pull_request": None}), "pkgver.yml, job width: it runs on every change"),
+                (lambda new: new["iso"]["jobs"].pop("build"), "aren't there any more")):
+            new = copy.deepcopy(real)
+            for data in new.values():
+                if True in data:
+                    data["on"] = data.pop(True)
+            change(new)
+            with mock.patch.object(forge_checks, "workflows", lambda new=new: new), self.assertRaises(forge_checks.Unknown) as caught:
+                forge_checks.made()
+            self.assertIn(words, str(caught.exception))
+
+    def test_what_the_landing_waits_for_by_name_always_runs(self):
+        always = {about["name"]: about for about in JOBS.values() if "needs" not in about}
+        self.assertEqual(set(always), NAMED)
+        for about in always.values():
+            self.assertFalse({"if", "strategy", "needs"} & set(about))
+        self.assertEqual({str(about.get("needs")) for about in JOBS.values() if about["name"] not in NAMED}, {"which"},
+                         "a last job over the others would never start while one of them is left out")
+
+    def test_it_has_no_secret_and_nothing_the_server_refuses(self):
+        self.assertEqual(re.findall(r"\$\{\{[^}]*\b(?:secrets|vars)\.|docker push|cosign", TEXT), [])
+        self.assertEqual(re.findall(r"(?m)^ *(?:- |[A-Za-z-]+: )[&*][a-z]+$", TEXT), [], "the server refuses a file with YAML anchors")
+        self.assertFalse([job for job, about in JOBS.items() if "if" in about])
+
+
+class Chosen(unittest.TestCase):
+    def test_what_a_change_starts(self):
+        self.assertEqual(runs("docs/lab.md")[0], ALWAYS | {"docs-docs", "docs-commands"})
+        self.assertEqual(runs("docs/images/x.png")[0], ALWAYS)
+        self.assertIn("package-checks-bromigos-server", runs("server/bromigos-server")[0])
+        self.assertNotIn("package-checks-bromigos-widgets", runs("server/bromigos-server")[0])
+        self.assertIn("ghosts-tests-builder-scopes", runs("lib/bromigos_area.py")[0])
+        self.assertFalse(MACHINES & runs("lib/bromigos_mcp.py")[0], "the server's code is tested in its image after it has landed")
+        self.assertIn("mcp-image-test", runs("packaging/containers/bromigos-mcp/test.sh")[0])
+
+    def test_the_tests_that_read_every_workflow_run_when_one_changes(self):
+        for file in ("mcp-image.yml", "release.yml", "main-watch.yml"):          # none of them has a job here
+            self.assertLessEqual(READ_ALL, runs(f".github/workflows/{file}")[0], file)
+
+    def test_everything_runs_when_it_cannot_tell(self):
+        every = set(JOBS) - {which.FIRST}
+        for got, words in ((runs("docs/lab.md", "a/new/folder.x"), "no check says it tests a/new/folder.x"), (runs(which.SELF), which.SELF),
+                           (runs(which.CHECKS, before=TEXT.replace("agent/**", "agents/**")), "how the checks are chosen"),
+                           (runs(which.CHECKS, before=TEXT.replace('"docs/images/**", ', "")), "how the checks are chosen"),
+                           (runs(which.CHECKS, before=None), "how the checks are chosen"), (runs("docs/lab.md", before="jobs: none"), "has no jobs"),
+                           (runs("docs/lab.md", after=TEXT.replace('["docs/**"', '["docs/[ab]*"', 1), before=TEXT) if '["docs/**"' in TEXT else (every, "all"), "all")):
+            self.assertEqual(got[0], every, got[1])
+            self.assertIn(words, got[1])
+        answer, why = which.choose(None, None, TEXT)
+        self.assertTrue(all(answer.values()), why)
+
+    def test_a_job_runs_when_its_own_text_changed_and_no_other_does(self):
+        before = TEXT.replace("tools/ci/check_koji_pins.py\n", "tools/ci/check_koji_pins.py --old\n")
+        self.assertNotEqual(before, TEXT)
+        self.assertEqual(runs(which.CHECKS, ".github/workflows/koji-pins.yml", before=before)[0], ALWAYS | {"koji-pins"} | READ_ALL)
+
+    def test_a_branch_being_worked_on_starts_no_machine(self):
+        self.assertEqual(len(MACHINES), 7)
+        got, _ = runs("lib/bromigos_area.py", "a/new/folder.x", lands=False)
+        self.assertEqual(got, set(JOBS) - {which.FIRST} - MACHINES)
+
+    def test_the_patterns(self):
+        for glob, path, hit in (("lib/**", "lib/a/b.py", True), ("lib/*.py", "lib/a/b.py", False), ("**/x.md", "x.md", True), ("**/x.md", "a/b/x.md", True), ("a.b", "axb", False), ("packaging/*/PKGBUILD", "packaging/a/PKGBUILD", True)):
+            self.assertEqual(which.chosen([glob], path), hit, (glob, path))
+        self.assertFalse(which.chosen(["lib/**", "!lib/x.py"], "lib/x.py"))
+        for glob in ("a?", "[ab]", "a+"):
+            with self.assertRaises(which.Unreadable):
+                which.pattern(glob)
+
+
+class ComparedWith(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(folder.name)
+        self.git("init", "-q", "-b", "main")
+        self.main = self.commit("one")
+        self.git("update-ref", "refs/lab/main", self.main)
+
+    def git(self, *args):
+        return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args], capture_output=True, text=True, check=True).stdout.strip()
+
+    def commit(self, name, text="new"):
+        pathlib.Path(name).parent.mkdir(parents=True, exist_ok=True)
+        pathlib.Path(name).write_text(text)
+        self.git("add", ".")
+        self.git("commit", "-q", "-m", name)
+        return self.git("rev-parse", "HEAD")
+
+    def test_a_commit_that_lands_with_where_it_left_main(self):
+        candidate = "refs/heads/candidate/pr-2"
+        self.assertIsNone(which.base(candidate), "it is on main already")
+        self.commit("two")
+        self.assertEqual(which.base(candidate), self.main)
+        self.git("update-ref", "-d", "refs/lab/main")
+        self.assertIsNone(which.base(candidate), "main can't be seen")
+
+    def test_changes_that_land_together_get_the_checks_of_all_of_them(self):
+        """Three candidates that stand on each other. The last one alone is looked at, and all three land on its green."""
+        self.commit(which.CHECKS, TEXT)
+        self.git("update-ref", "refs/lab/main", self.git("rev-parse", "HEAD"))
+        for number, file in enumerate(("docs/diagrams/a.mmd", "lib/bromigos_area.py", "manual/src/a.md"), 1):
+            self.git("update-ref", f"refs/lab/candidate/pr-{number}", self.commit(file))
+        with mock.patch.dict(os.environ, {"GITHUB_REF": "refs/heads/candidate/pr-3", "GITHUB_OUTPUT": "said"}), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(which.main([]), 0)
+        said = dict(line.split("=", 1) for line in pathlib.Path("said").read_text().splitlines())
+        run = {job for job, where in said.items() if where == '["lab"]'}
+        self.assertLessEqual({"diagrams", "ghosts-tests-builder-scopes", "manual"}, run)
+        self.assertNotIn("jetson-build", run, "and no more than that: it isn't everything")
+
+    def test_a_branch_being_worked_on_with_where_it_left_main(self):
+        self.commit("two")
+        self.commit("three")
+        self.assertEqual(which.base("refs/heads/builder/x"), self.main)
+        self.git("update-ref", "-d", "refs/lab/main")
+        self.assertIsNone(which.base("refs/heads/builder/x"))
+
+
+class WhatAMachineLoaded(unittest.TestCase):
+    def test_every_file_a_program_opens_is_written_down(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = os.path.realpath(tmp)
+            work, out = pathlib.Path(tmp, "work"), pathlib.Path(tmp, "out")
+            for name, text in (("lib/one.py", "import two\n"), ("lib/two.py", "open('data.toml').read()\n"), ("data.toml", "x"), ("lib/three.py", "")):
+                path = work / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text)
+            out.mkdir()
+            start = f"import sys; sys.path[:0] = [{str(REPO / '.forgejo/machine')!r}, {str(work / 'lib')!r}]; import loaded; loaded.watch({str(out)!r}, ({str(work) + '/'!r},)); import one; open('written', 'w').close()"
+            for again in range(2):         # the second time from its compiled files
+                subprocess.run([sys.executable, "-c", start], cwd=work, check=True, env={k: v for k, v in os.environ.items() if k != "PYTHONDONTWRITEBYTECODE"})
+                paths = {line for one in out.iterdir() for line in one.read_text().splitlines()}
+                blobs = {name: [name] for name in ("lib/one.py", "lib/two.py", "data.toml", "lib/three.py")}
+                self.assertEqual({n for same in loaded.names(paths, blobs, str(work) + "/").values() for n in same}, {"lib/one.py", "lib/two.py", "data.toml"}, again)
+                for one in out.iterdir():
+                    one.unlink()
+
+    def test_one_that_was_installed_elsewhere_is_known_by_its_content(self):
+        with tempfile.NamedTemporaryFile() as there:
+            there.write(b"text")
+            there.flush()
+            blob = subprocess.run(["git", "hash-object", there.name], capture_output=True, text=True, check=True).stdout.strip()
+            self.assertEqual(loaded.names([there.name, "/not/there"], {blob: ["lib/a.py"]}), {there.name: ["lib/a.py"]})
+
+    def test_a_file_that_is_not_on_the_list_fails_the_job(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            pathlib.Path(tmp, "1").write_text(loaded.WORK + "lib/bromigos_area.py\n" + loaded.WORK + "lib/bromigos_builders.py\n")
+            with mock.patch.multiple(loaded, SEEN=tmp, SOURCE=str(REPO)), contextlib.redirect_stdout(io.StringIO()) as said:
+                self.assertEqual(loaded.check(["lib/bromigos_area.py", "lib/bromigos_builders.py"]), 0)
+                self.assertEqual(loaded.check(["lib/bromigos_area.py"]), 1)
+                self.assertIn("::error::this job opens lib/bromigos_builders.py", said.getvalue())
+                pathlib.Path(tmp, "1").write_text("")
+                self.assertEqual(loaded.check(["lib/bromigos_area.py"]), 1, "seeing nothing is no pass")
+
+    def test_every_job_in_a_system_of_its_own_ends_with_that_check(self):
+        for job in MACHINES - {"board-image-test", "mcp-image-test"}:
+            last = JOBS[job]["steps"][-1]
+            self.assertIn("loaded.py check", last["run"], job)
+            self.assertNotIn("if", last)
+            self.assertEqual(json.loads(last["env"]["PATHS"]), which.listed(which.jobs(TEXT)[1][job], which.FOR), job)
+
+
+if __name__ == "__main__":
+    unittest.main()
