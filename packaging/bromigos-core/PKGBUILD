@@ -208,6 +208,8 @@ package() {
   # Textual) and bromigos_drift (the orb, the emblem and the disk map from `bromigos fieldkit
   # shapes`, for the installer's TUI)
   install -Dm0644 -t "$pkgdir/usr/lib/bromigos/lib/" "$_root"/lib/*.py
+  # lib/bromigos_outgoing.py: the finders of private names, which the repository's own checks use too
+  install -Dm0644 -t "$pkgdir/usr/lib/bromigos/lib/" "$_root"/tools/privacy/private_words.py "$_root"/tools/release/privacy_guard.py
   # VECTOR's voice guide (lib/bromigos_guide.py): the lines and their clips, made at build
   # time by tools/voice/make-clips.py (docs/voice-guide.md)
   install -Dm0644 -t "$pkgdir/usr/share/bromigos/guide/" "$_root"/lib/guide/lines.toml

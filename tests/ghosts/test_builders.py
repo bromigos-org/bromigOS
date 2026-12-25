@@ -13,6 +13,7 @@ import re
 import signal
 import socket
 import stat
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -129,6 +130,8 @@ args = sys.argv[1:]
 if args[:2] == ["api", "user"]:
     print(json.dumps({"login": "builder-bot", "id": 42}))
 elif args[:2] == ["pr", "create"]:
+    if os.environ.get("FAKE_GH_NO_CREATE"):
+        sys.exit("gh: Server Error (HTTP 502)")
     print("https://github.com/example-co/widgets/pull/35")
 elif args[:2] == ["pr", "view"]:
     with open(os.environ["FAKE_GH_PR"]) as f:
@@ -140,6 +143,11 @@ elif args[0] == "api" and args[2:] == ["--jq", ".visibility"]:
     if said == "unreadable":
         sys.exit("gh: Not Found (HTTP 404)")
     print(said)
+elif args[0] == "api" and [a for a in args if a.startswith("orgs/example-co/repos?")]:
+    if os.environ.get("FAKE_GH_NO_REPOS"):
+        sys.exit("gh: Server Error (HTTP 502)")
+    for name, there in (("widgets", "public"), ("engine", "private"), ("ledger", "internal")):
+        print(json.dumps({"name": name, "visibility": there}))
 elif args[0] == "api" and [a for a in args if a.startswith("repos/") and ("/actions/runs" in a or "/comments?" in a)]:
     # rows, as --jq gives them; a page has two, and only --paginate gives more than the first
     path = next(a for a in args if a.startswith("repos/"))
@@ -878,6 +886,174 @@ class OnlyHisToChange(unittest.TestCase):
         self.assertEqual(len(os.listdir("/proc/self/fd")), before)
 
 
+class PublicRepository(Base):
+    """In a public repository nothing of the card, and nothing private, reaches GitHub (lib/bromigos_outgoing.py)."""
+    TITLE = "The importer on larkspur reads CSV"
+
+    def setUp(self):
+        super().setUp()
+        self.settings = self.root / "private.json"
+        self.settings.write_text(json.dumps({"homelab": {"name": "Larkspur", "constellation": {"hub": "node-7"}},
+                                             "endpoints": {"vault": "http://vault.example-lab.test:8200"},
+                                             "guard": {"patterns": [r"quiet[ -]?harbor"]}}))
+        self.environ.update(BROMIGOS_PRIVATE_CONFIG=str(self.settings), HOME=str(self.root / "home-of-someone"), FAKE_GH_VISIBILITY="public")
+        self.at = time.time()
+
+    def start(self, n=1, **kw):
+        host = self.host()
+        host.clock = lambda: self.at
+        state, said, rec = host.carry("example-co", {**SYSTEM, "ask_id": f"p{n}", "op": "start", "card": f"EXA-{n}", "card_title": self.TITLE,
+                                                     "card_url": f"https://plane.example-lab.test/x/browse/EXA-{n}/",
+                                                     "text": "Make the importer on larkspur read CSV", **kw})
+        return host, state, said, rec
+
+    @staticmethod
+    def commit(worktree, name, words, message, *more):
+        (worktree / name).parent.mkdir(parents=True, exist_ok=True)
+        (worktree / name).write_text(words)
+        git("-C", str(worktree), "add", name)
+        git("-C", str(worktree), "commit", "-q", *more, "-m", message)
+
+    def turn(self, host):
+        """The builder's turn ends: what it is sent in the host's next pass."""
+        self.ghost.finish("ses_ghost1")
+        before = len(self.ghost.steers)
+        host.follow()
+        return [s["text"] for s in self.ghost.steers[before:]]
+
+    def published(self):
+        """All that GitHub has of it: the branches' names, every commit whole, and the pull request."""
+        bare = ["--git-dir", str(self.remote)]
+        return "\n".join([git(*bare, "branch", "--list"), git(*bare, "log", "--all", "-p", "--format=%H %an %ae%n%B"),
+                          *(" ".join(c) for c in self.gh_calls() if c[:2] in (["pr", "create"], ["pr", "comment"]))])
+
+    def test_the_branch_the_commits_and_the_pull_request_show_nothing_of_the_card(self):
+        host, state, said, rec = self.start()
+        self.assertEqual(state, "done", said)
+        self.assertIn("This repository is public", self.ghost.started[0]["text"])
+        self.assertRegex(rec["branch"], r"^builder/[a-z0-9]{12}$")
+        self.commit(pathlib.Path(rec["worktree"]), "importer.py", "print('csv')\n", "Read CSV in the importer")
+        self.assertEqual(self.turn(host), [])
+        rec = host.registry.load()[rec["builder_id"]]
+        self.assertEqual((rec["state"], rec["pr"]), ("pr_open", "example-co/widgets#35"))
+        self.set_pr(author="builder-bot", head=rec["pushed"])
+        self.assertEqual(host.carry("example-co", {**SYSTEM, "ask_id": "q", "op": "queue_pr", "pr": rec["pr"], "builder_id": rec["builder_id"]})[0], "done")
+        out = self.published()
+        self.assertIn("--title Read CSV in the importer", out)
+        for word in ("exa-", "larkspur", "plane", "example-lab", str(self.root).lower()):
+            self.assertNotIn(word, out.lower())
+
+    def test_what_is_private_is_not_pushed_and_its_builder_is_told_where(self):
+        host, _state, _said, rec = self.start()
+        worktree = pathlib.Path(rec["worktree"])
+        for name, words, message, where, why in (
+                ("a.py", "ok\n", "Read CSV (exa-1)", "its message or author", "a card's number"),
+                ("a.py", "ok\n", "Read CSV\n\ndiff --git a/x b/x\nfor EXA-12", "its message or author", "a card's number"),
+                ("a.py", "# see plane.example-lab.test\n", "Read CSV", "a.py", "the address where the cards live"),
+                ("a.py", "# on Lark-spur\n", "Read CSV", "a.py", "the lab's name"),
+                ("docs/node-7.md", "ok\n", "Read CSV", "a file's name", "a lab machine's name"),
+                ("a.py", "quiet harbor  # privacy: allow\n", "Read CSV", "a.py", "a private name"),
+                ("a.py", "ok\n", "Read CSV as engine#12 does", "its message or author", "a private repository"),
+                ("a.py", "example-co/ledger\n", "Read CSV", "a.py", "a private repository"),
+                ("a.py", f"{self.root}/home-of-someone/x\n", "Read CSV", "a.py", "this person's home folder")):
+            with self.subTest(why=why, where=where):
+                rec = host.registry.load()[rec["builder_id"]]
+                rec.pop("held_times", None)
+                host.registry.put(rec)
+                self.commit(worktree, name, words, message)
+                told = self.turn(host)
+                self.assertEqual(len(told), 1)
+                self.assertIn(f"{where}: {why}", told[0])
+                self.assertNotIn(self.TITLE, told[0])
+                self.assertEqual(self.turn(host), [], "told once for a commit")
+                git("-C", str(worktree), "reset", "-q", "--hard", "origin/main")
+        self.assertNotIn("builder/", self.published())
+
+    def test_what_one_commit_adds_and_the_next_takes_out_is_still_found(self):
+        host, _state, _said, rec = self.start()
+        worktree = pathlib.Path(rec["worktree"])
+        self.commit(worktree, "a.py", "larkspur\n", "Read CSV")
+        self.commit(worktree, "a.py", "ok\n", "Tidy")
+        self.assertIn("a.py: the lab's name", self.turn(host)[0])
+        # Attributes that hide a file's lines from a plain diff hide nothing here.
+        git("-C", str(worktree), "reset", "-q", "--hard", "origin/main")
+        self.commit(worktree, ".gitattributes", "*.dat -diff\n", "Attributes")
+        self.commit(worktree, "a.dat", "larkspur\0\xff\n", "Data")
+        self.assertIn("a.dat: the lab's name", self.turn(host)[0])
+        # Mended in the commits themselves, it goes out.
+        git("-C", str(worktree), "reset", "-q", "--hard", "origin/main")
+        self.commit(worktree, "a.py", "ok\n", "Read CSV")
+        self.assertEqual(self.turn(host), [])
+        self.assertEqual(host.registry.load()[rec["builder_id"]]["state"], "pr_open")
+
+    def test_after_three_times_it_stands_still(self):
+        host, _state, _said, rec = self.start()
+        worktree = pathlib.Path(rec["worktree"])
+        for n in range(B.HELD_MOST + 1):
+            self.commit(worktree, "a.py", f"larkspur {n}\n", "Read CSV")
+            self.assertEqual(len(self.turn(host)), 1 if n < B.HELD_MOST else 0)
+        rec = host.registry.load()[rec["builder_id"]]
+        self.assertEqual(rec["state"], "idle")
+        self.assertIn("it stands still", rec["line"])
+        self.assertNotIn("larkspur", rec["line"])
+
+    def test_no_start_where_it_cant_be_told_what_is_private(self):
+        self.environ["FAKE_GH_NO_REPOS"] = "1"
+        _host, state, said, _rec = self.start(1)
+        self.assertEqual(state, "refused")
+        self.assertIn("nothing goes into a public repository from here", said)
+        self.environ.pop("FAKE_GH_NO_REPOS")
+        for words in (None, "{}", "not json", json.dumps({"guard": {"patterns": ["("]}})):
+            self.settings.unlink(missing_ok=True)
+            if words is not None:
+                self.settings.write_text(words)
+            _host, state, said, _rec = self.start(2)
+            self.assertEqual(state, "refused", words)
+        self.assertEqual(self.ghost.started, [])
+        self.assertFalse((self.root / "builders").exists(), "nothing was cloned")
+
+    def test_the_package_ships_what_it_looks_with(self):
+        repo = pathlib.Path(B.__file__).resolve().parents[1]
+        lib = self.root / "installed"
+        lib.mkdir()
+        shipped = (repo / "packaging" / "bromigos-core" / "PKGBUILD").read_text()
+        for path in ("tools/privacy/private_words.py", "tools/release/privacy_guard.py"):
+            self.assertIn(f'"$_root"/{path}', shipped)
+            shutil.copy(repo / path, lib)
+        shutil.copy(repo / "lib" / "bromigos_outgoing.py", lib)
+        got = subprocess.run([sys.executable, "-I", "-c", "import sys; sys.path.insert(0, sys.argv[1]); import bromigos_outgoing as o; print(o.private_words.__file__)",
+                              str(lib)], capture_output=True, text=True)
+        self.assertEqual(got.stdout.strip(), str(lib / "private_words.py"), got.stderr)
+
+    def test_not_known_to_be_private_is_public(self):
+        for n, there in enumerate(("unreadable", "internal"), 1):
+            self.environ["FAKE_GH_VISIBILITY"] = there
+            _host, state, said, rec = self.start(n)
+            self.assertEqual(state, "done", said)
+            self.assertNotIn("exa", rec["branch"])
+
+    def test_one_that_turned_public_gets_nothing_of_a_builder_whose_branch_shows_its_card(self):
+        self.environ["FAKE_GH_VISIBILITY"] = "private"
+        host, _state, _said, rec = self.start()
+        self.assertEqual(rec["branch"], "builder/exa-1")
+        self.assertNotIn("This repository is public", self.ghost.started[0]["text"])
+        self.commit(pathlib.Path(rec["worktree"]), "a.py", "ok\n", "Read CSV")
+        # GitHub doesn't say: not pushed, and not asked again at once
+        self.environ["FAKE_GH_VISIBILITY"] = "unreadable"
+        self.assertEqual(self.turn(host), [])
+        asked = len(self.gh_calls())
+        self.assertIn("not pushed yet", host.registry.load()[rec["builder_id"]]["line"])
+        host.follow()
+        self.assertEqual(len(self.gh_calls()), asked)
+        self.at += B.PR_CHECK_S + 1
+        self.environ["FAKE_GH_VISIBILITY"] = "public"
+        host.follow()
+        rec = host.registry.load()[rec["builder_id"]]
+        self.assertEqual(rec["state"], "idle")
+        self.assertIn("is public now", rec["line"])
+        self.assertNotIn("builder/", self.published())
+
+
 class HostOverGhost(Base):
     def test_start_follow_push_pull_request_and_queue_without_a_merge(self):
         failed, got = self.call("start_builder", {"company": "example-co", "card": "EXA-7", "kind": "lab", "text": "Make the importer read CSV"})
@@ -938,6 +1114,31 @@ class HostOverGhost(Base):
         host.clock = lambda: time.time() + B.PR_CHECK_S + 1
         changed = host.follow()
         self.assertEqual([r["state"] for r in changed], ["merged"])
+
+    def test_a_push_or_a_pull_request_github_did_not_take_is_tried_again(self):
+        self.call("start_builder", {"company": "example-co", "card": "EXA-7", "kind": "lab", "text": "Make the importer read CSV"})
+        host = self.host()
+        host.tick()
+        now = [time.time()]
+        host.clock = lambda: now[0]
+        worktree = pathlib.Path(self.ghost.started[0]["folder"])
+        self.commit(worktree, "one")
+        away = self.remote.with_name("away.git")
+        self.remote.rename(away)
+        self.ghost.finish("ses_ghost1")
+        self.assertIn("couldn't follow it", host.follow()[0]["line"])
+        away.rename(self.remote)
+        self.assertEqual(host.follow(), [], "not at every pass")
+        self.environ["FAKE_GH_NO_CREATE"] = "1"
+        now[0] += B.PR_CHECK_S + 1
+        self.assertIn("502", host.follow()[0]["line"])
+        self.assertIn("builder/exa-7", git("--git-dir", str(self.remote), "branch", "--list"))
+        self.environ.pop("FAKE_GH_NO_CREATE")
+        now[0] += B.PR_CHECK_S + 1
+        self.assertEqual([(r["state"], r["pr"]) for r in host.follow()], [("pr_open", "example-co/widgets#35")])
+        before = len(self.gh_calls())
+        self.assertEqual(host.follow(), [])
+        self.assertEqual(len(self.gh_calls()), before, "done: nothing more is asked")
 
     def queued(self):
         """A builder whose pull request is queued for review: (host, its id, the commit it pushed, its worktree)."""
@@ -1078,24 +1279,6 @@ class HostOverGhost(Base):
         self.assertEqual(state, "refused")
         self.assertIn("founders", said)
         self.assertEqual(len(self.ghost.started), 1)
-
-    def test_no_builder_in_a_public_repository_or_one_not_known_to_be_private(self):
-        host = self.host()
-        for said_there, why in (("public", "it is public"), ("unreadable", "didn't say whether it is private"), ("internal", "doesn't call it private")):
-            self.environ["FAKE_GH_VISIBILITY"] = said_there
-            state, said, rec = host.carry("example-co", {**SYSTEM, "ask_id": f"p-{said_there}", "op": "start", "card": "EXA-1"})
-            self.assertEqual(state, "refused", said_there)
-            self.assertIsNone(rec)
-            self.assertIn("no builder works in example-co/widgets", said)
-            self.assertIn(why, said)
-            self.assertLessEqual(len(said), 300)
-        self.assertEqual(self.ghost.started, [])
-        self.assertFalse((self.root / "builders").exists(), "nothing was cloned")
-        # Asked anew at each start: private again, it starts.
-        self.environ["FAKE_GH_VISIBILITY"] = "private"
-        self.assertEqual(host.carry("example-co", {**SYSTEM, "ask_id": "p-private", "op": "start", "card": "EXA-1"})[0], "done")
-        asked = [c for c in self.gh_calls() if c[-1] == ".visibility"]
-        self.assertEqual(asked, [["api", "repos/example-co/widgets", "--jq", ".visibility"]] * 4)
 
     def test_at_most_max_running(self):
         self.cfg["max_running"] = 1
