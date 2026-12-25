@@ -44,6 +44,7 @@ list of shortcuts, in ember orange">
 | `labjobs` | The lab job queue: what runs, what waits and why ([below](#the-homelabs-widgets)) | No. Offered with `bromigos-homelab` and a configured homelab |
 | `solar` | Solar now: what the roof makes, what the house uses, the grid and batteries ([below](#the-homelabs-widgets)) | No. Offered when a homelab source provides energy |
 | `games` | Your homelab's game servers: up or down, and who's playing ([below](#the-homelabs-widgets)) | No. Offered when a homelab source provides games |
+| `photos` | Photo backup: "Last photo backed up:" and when, from Immich ([below](#the-homelabs-widgets)) | No. Offered when a homelab source provides photos |
 | `alerts` | The homelab's firing and pending alerts, worst first ([below](#the-homelabs-widgets)) | No. Offered when a homelab source provides alerts |
 | `media` | The den TV's now and next, and a media server's continue watching and recently added ([below](#media)) | No. Offered with a Jellyfin or Plex source, or a den TV channel |
 
@@ -1132,7 +1133,7 @@ over time. Discord's counts are approximate and can lag a few minutes.
 
 ### The homelab's widgets
 
-`bromigos-homelab` adds four widgets. The gallery offers each one only when your
+`bromigos-homelab` adds five widgets. The gallery offers each one only when your
 `homelab.toml` has a source for it ([homelab.md](homelab.md)).
 
 - **LAB JOBS** reads the lab job queue, the same as `bromigos lab jobs`. It shows the job
@@ -1151,9 +1152,14 @@ over time. Discord's counts are approximate and can lag a few minutes.
   the players' names. Click a Minecraft server to copy its address.
 - **ALERTS** shows what fires and what's pending, worst first, with how long each has
   lasted. Click one to open its page on the source that raised it.
+- **PHOTO BACKUP** reads Immich (an `immich` source) and says when it last took in a
+  photo: "Last photo backed up: 2026-12-25 14:03", in this computer's time. Under it, how
+  long ago that was and the photo's file name. The line is green when the last photo came
+  in during the last day. Click it to open that photo in Immich. When you back up a photo
+  from the Immich app, the time changes within a minute.
 
 They read every 3 seconds (LAB JOBS), 30 seconds (SOLAR, ALERTS) or a minute (GAME
-SERVERS), and stop while the panel is hidden.
+SERVERS, PHOTO BACKUP), and stop while the panel is hidden.
 
 ### MEDIA volume dial
 

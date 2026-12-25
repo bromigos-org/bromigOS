@@ -45,7 +45,9 @@ CAPABILITIES = ("metrics", "hosts", "workloads", "deployments", "models", "agent
                 # (adapters/labrequests.py; `bromigos lab media`, mediareq.py)
                 "requests", "capacity", "vms",
                 # what a fleet of coding agents is doing (adapters/labfleet.py; `bromigos lab tasks`, fleet.py)
-                "tasks")
+                "tasks",
+                # a photo library's last backed-up photo (adapters/labphotos.py; the PHOTO BACKUP widget)
+                "photos")
 EXTRAS = {"snapshot", "knowledge"}     # a whole-lab snapshot (lab); a memory/knowledge service (gnosis)
 
 
