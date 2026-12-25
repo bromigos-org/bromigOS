@@ -22,13 +22,15 @@ packages of that tag on a channel. bromigOS and VECTOR are released together: th
 version, tagged in both repositories, published to the same channel, with VECTOR's notes as
 a section of bromigOS's.
 
-Three workflows do it, all started from GitHub Actions; nothing is tagged by hand.
+Three workflows do it, all started from GitHub Actions; nothing is tagged by hand. A fourth,
+**release-schedule**, starts the first and the third on a schedule, so nobody has to (below,
+"The schedule").
 
 | Workflow | Started by | What it does |
 |---|---|---|
-| **release-prepare** | you (Run workflow) | picks the version, drafts the notes, opens the release PR |
+| **release-prepare** | the schedule, or you (Run workflow) | picks the version, drafts the notes, opens the release PR |
 | **release** | merging the release PR | checks the guard rails, tags both repositories, publishes, creates the GitHub Releases |
-| **release-promote** | you (Run workflow) | makes a release candidate the stable release, without rebuilding |
+| **release-promote** | the schedule, or you (Run workflow) | makes a release candidate the stable release, without rebuilding |
 
 The channels themselves (stable, rc, edge, dev) are in [update.md](update.md): every push to
 main is on edge; a `vX.Y.Z-rcN` tag publishes the rc channel; a `vX.Y.Z` tag the stable one.
@@ -37,7 +39,65 @@ main is on edge; a `vX.Y.Z-rcN` tag publishes the rc channel; a `vX.Y.Z` tag the
 
 ([diagrams/release-channels.mmd](diagrams/release-channels.mmd))
 
+## The schedule
+
+Releases go out by themselves (`.github/workflows/release-schedule.yml`, decided by
+`tools/release/schedule.py`):
+
+- **A release candidate every weekday morning** (Monday to Thursday at 7:00 Pacific
+  standard time, 8:00 in summer; Friday at 13:00, after the stable step), when something
+  merged to main in bromigOS or VECTOR since the last release and main is green in both
+  (`release.py ci-green`, the release's own guard). It starts release-prepare with
+  kind `rc` and the open candidate's version, else the next patch (both repositories' tags count): the next candidate of the
+  coming version (`v0.1.10-rc2` after `-rc1`; `v0.2.0-rc2` after a `v0.2.0-rc1` started by
+  hand; `v0.1.11-rc1` once 0.1.10 is stable). A run with dry run off goes from main only. The release PR lands through the merge
+  line like any other pull request, and release.yml tags and publishes it as before.
+- **Stable on Friday mornings** (10:30 Pacific standard time, 11:30 in summer): the newest
+  candidate is promoted with release-promote once it has been out 48 hours (since its
+  GitHub Release), and
+  - it wasn't withdrawn (its GitHub Release's title doesn't say "withdrawn");
+  - the rc channel wasn't rolled back since (packages.yml run by hand on an older tag, in
+    either repository);
+  - its own commit's CI is green, and main is green in both repositories;
+  - the newest ISO build that publishes (the weekly edge ISO, or one started by hand) on
+    main succeeded: the stable ISO is built by the same job, so a red one means a stable
+    release without its installer;
+  - no open issue in either repository is labelled `release-blocker`;
+  - no release workflow is running. release-promote, started by the schedule, checks all of
+    this again just before it tags (its `recheck` input), so a blocker, a withdrawal or a
+    rollback that comes while it waits still stops it.
+- **Thursday holds the candidate for Friday**: when Friday's stable run is less than 48
+  hours away and the newest candidate will have been out 48 hours by then, Thursday cuts
+  no new one (it would replace the candidate Friday promotes). What merged meanwhile goes
+  into Friday afternoon's candidate. When a check can't be read that day, it holds too.
+
+A run that isn't due skips quietly: it passes, and says why in its summary and on the
+**release schedule issue** (one open issue labelled `release-schedule`, kept up to date by
+the workflow, with the latest candidate decision and the latest stable one; a stable
+decision is also added as a comment). The reasons read like "nothing has merged since the
+last release", "the release PR #730 is still open", "main isn't green: …" or "v0.1.10-rc2
+has been out 30 hours; it needs 48". To hold the next stable release, open an issue
+labelled `release-blocker`; close it to let the next Friday promote.
+
+Run it by hand from Actions, **release-schedule**, with **what** (`rc` or `stable`): a dry
+run by default, it decides the same way, starts release-prepare or release-promote as their
+own dry runs (release-prepare without PRs), and posts nothing. With dry run off it is the
+scheduled run, on any day.
+
+The lab's shift doctor watches the schedule too: when no release has come out for three
+weekdays while merges wait, it files a ticket that says why, from this issue.
+
+**bromigos-ghost follows ghost.** ghost releases itself on weekdays (its own
+`release-schedule.yml`: it tags main's green head and publishes the GitHub Release). Here,
+`.github/workflows/ghost-package.yml` looks every three hours on weekdays: when ghost's
+newest release is newer than `packaging/bromigos-ghost/PKGBUILD`, it moves `_commit`,
+`pkgver`, `pkgrel` and `sha256sums` to it (the archive's checksum taken twice) and opens
+the pull request, with ghost's notes. It lands through the merge line.
+
 ## Cutting a release candidate
+
+By hand, when one shouldn't wait for the morning:
+
 
 1. Make sure main is green (the release refuses otherwise).
 2. Actions → **release-prepare** → Run workflow:
@@ -357,7 +417,7 @@ Besides what packages.yml already has (packaging/README.md, "What CI needs"):
 
 | Setting | Kind | What |
 |---|---|---|
-| `RELEASE_TOKEN` | secret | a fine-grained token for bromigos-org/bromigOS and bromigos-org/vector: Contents, Pull requests and Actions read and write. It pushes the release branches and tags (a tag pushed with a workflow's own token starts no workflow, so packages.yml wouldn't run) and opens the PRs (the repositories don't let Actions open them) |
+| `RELEASE_TOKEN` | secret | a fine-grained token for bromigos-org/bromigOS and bromigos-org/vector: Contents, Pull requests and Actions read and write, and Issues read (the schedule's release blockers). It pushes the release branches and tags (a tag pushed with a workflow's own token starts no workflow, so packages.yml wouldn't run) and opens the PRs (the repositories don't let Actions open them), the bromigos-ghost one included. Without it the schedule skips, saying so |
 | `LITELLM_API_KEY` | secret | a LiteLLM key that may use the `qwen3.8-flash-next` model |
 | `LITELLM_BASE_URL` | secret | the LiteLLM address the runners reach: the in-cluster one from the homelab's runners, the public one from GitHub's. A secret, because a variable's value is printed in the run's log, which anyone can read once the repository is public. A variable of the same name still works, for a fork |
 | `PRIVACY_PATTERNS` | secret | the lab's own names, one regular expression per line: the dotfiles' list, plus anything else the notes must never say |
@@ -374,6 +434,8 @@ no PRs.
 | File | What |
 |---|---|
 | `.github/workflows/release-prepare.yml`, `release.yml`, `release-promote.yml` | the three workflows |
+| `.github/workflows/release-schedule.yml`, `tools/release/schedule.py` | the schedule: whether a candidate or a promotion is due, and the release schedule issue |
+| `.github/workflows/ghost-package.yml` | bromigos-ghost moved to ghost's newest release |
 | `.github/workflows/release-tools.yml` | the tool's tests, on every change to it |
 | `tools/release/release.py` | the version, the notes, the files, the GitHub Release's text, the CI check |
 | `tools/release/prompt.md` | what the model is told |

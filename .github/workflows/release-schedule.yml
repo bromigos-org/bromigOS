@@ -1,0 +1,192 @@
+# Scheduled releases (docs/release.md, "The schedule"), so finished work goes out without
+# anyone starting it:
+#
+# - a release candidate every weekday morning, when something merged since the last release
+#   and main is green: it starts release-prepare (version patch, kind rc), whose release PR
+#   lands through the merge line like any other, and release.yml tags and publishes it;
+# - stable on Friday mornings: release-promote on the newest candidate, once it has been out
+#   48 hours with no rollback, no red CI and no open issue labelled `release-blocker`.
+#
+# Whether a run is due, and why not, is tools/release/schedule.py. A skip is quiet: the run
+# passes, its summary says why, and so does the release schedule issue (label
+# `release-schedule`). Run by hand, it's a dry run unless dry run is off: the same decision,
+# then release-prepare or release-promote started as their own dry runs, and nothing posted.
+name: release-schedule
+
+on:
+  schedule:
+    - cron: "0 15 * * 1-4"    # candidate: Monday to Thursday, 7:00 PST (8:00 PDT)
+    - cron: "30 18 * * 5"     # stable: Friday, 10:30 PST (11:30 PDT)
+    - cron: "0 21 * * 5"      # candidate: Friday, after the stable step
+  workflow_dispatch:
+    inputs:
+      what:
+        description: "rc: a release candidate, if one is due; stable: promote the newest, if it's ready"
+        type: choice
+        options: [rc, stable]
+        default: rc
+      dry_run:
+        description: "Dry run: decide, start release-prepare or release-promote as a dry run, post nothing"
+        type: boolean
+        default: true
+
+concurrency:
+  group: release-schedule
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: write          # start release-prepare and release-promote
+  issues: write           # the release schedule issue
+  pull-requests: read
+
+jobs:
+  rc:
+    name: A release candidate, if one is due
+    if: >-
+      (github.event_name == 'schedule' && github.event.schedule != '30 18 * * 5') ||
+      (github.event_name == 'workflow_dispatch' && inputs.what == 'rc')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && '1' || '' }}
+      HAVE_RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN != '' && '1' || '' }}
+    steps:
+      # the workflow's own ref (main, on the schedule); what's released is judged from origin/main's history
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: VECTOR's repository
+        if: env.HAVE_RELEASE_TOKEN
+        uses: actions/checkout@v5
+        with:
+          repository: bromigos-org/vector
+          ref: main
+          fetch-depth: 0
+          path: .release/vector
+          token: ${{ secrets.RELEASE_TOKEN }}
+          persist-credentials: false
+      - name: Is a candidate due?
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VECTOR_GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [[ ! $DRY_RUN && $GITHUB_REF != refs/heads/main ]]; then
+            printf 'due=0\nreason=%s\n' "a run with dry run off goes from main only, not $GITHUB_REF" | tee -a "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [[ ! $HAVE_RELEASE_TOKEN && ! $DRY_RUN ]]; then
+            printf 'due=0\nreason=%s\n' "the secret RELEASE_TOKEN is missing, so release-prepare can't open the release PRs (docs/release.md, \"What CI needs\")" | tee -a "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          python3 tools/release/schedule.py rc --event "$EVENT" ${HAVE_RELEASE_TOKEN:+--vector .release/vector}
+      - name: Start release-prepare
+        id: start
+        if: steps.decide.outputs.due == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          VERSION: ${{ steps.decide.outputs.version }}
+        run: |
+          since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          dry=$([[ $DRY_RUN ]] && echo true || echo false)
+          # the open candidate's version (X.Y.Z), else patch: schedule.py next_version
+          gh workflow run release-prepare.yml -R "$REPO" --ref main \
+            -f version="${VERSION:-patch}" -f kind=rc -f dry_run="$dry" -f prs="$([[ $DRY_RUN ]] && echo false || echo true)"
+          for _ in 1 2 3 4 5 6 7 8 9; do
+            sleep 10
+            url=$(gh run list -R "$REPO" --workflow release-prepare.yml --event workflow_dispatch --limit 5 \
+                    --json url,createdAt -q "[.[] | select(.createdAt >= \"$since\")][0].url // empty")
+            [[ -n $url ]] && break
+          done
+          echo "release-prepare${DRY_RUN:+ (dry run)}: ${url:-started}"
+          echo "url=${url:-}" >> "$GITHUB_OUTPUT"
+          echo "Started release-prepare${DRY_RUN:+ as a dry run}: ${url:-see its runs}" >> "$GITHUB_STEP_SUMMARY"
+      - name: Post the decision
+        if: always() && steps.decide.outputs.reason != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DUE: ${{ steps.decide.outputs.due }}
+          REASON: ${{ steps.decide.outputs.reason }}
+          STARTED: ${{ steps.start.outputs.url }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python3 tools/release/schedule.py status --kind rc --due "$DUE" --reason "$REASON" \
+            --run-url "${STARTED:-$RUN_URL}" ${DRY_RUN:+--dry-run}
+
+  stable:
+    name: Stable, if the newest candidate is ready
+    if: >-
+      (github.event_name == 'schedule' && github.event.schedule == '30 18 * * 5') ||
+      (github.event_name == 'workflow_dispatch' && inputs.what == 'stable')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && '1' || '' }}
+      HAVE_RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN != '' && '1' || '' }}
+    steps:
+      # the workflow's own ref (main, on the schedule); what's released is judged from origin/main's history
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: VECTOR's repository
+        if: env.HAVE_RELEASE_TOKEN
+        uses: actions/checkout@v5
+        with:
+          repository: bromigos-org/vector
+          ref: main
+          fetch-depth: 0
+          path: .release/vector
+          token: ${{ secrets.RELEASE_TOKEN }}
+          persist-credentials: false
+      - name: Is the newest candidate ready?
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VECTOR_GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [[ ! $DRY_RUN && $GITHUB_REF != refs/heads/main ]]; then
+            printf 'due=0\nreason=%s\n' "a run with dry run off goes from main only, not $GITHUB_REF" | tee -a "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [[ ! $HAVE_RELEASE_TOKEN && ! $DRY_RUN ]]; then
+            printf 'due=0\nreason=%s\n' "the secret RELEASE_TOKEN is missing, so release-promote can't tag VECTOR (docs/release.md, \"What CI needs\")" | tee -a "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          python3 tools/release/schedule.py stable --event "$EVENT" ${HAVE_RELEASE_TOKEN:+--vector .release/vector}
+      - name: Start release-promote
+        id: start
+        if: steps.decide.outputs.due == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RC: ${{ steps.decide.outputs.rc }}
+        run: |
+          since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          gh workflow run release-promote.yml -R "$REPO" --ref main \
+            -f rc="$RC" -f dry_run="$([[ $DRY_RUN ]] && echo true || echo false)" -f recheck=true
+          for _ in 1 2 3 4 5 6 7 8 9; do
+            sleep 10
+            url=$(gh run list -R "$REPO" --workflow release-promote.yml --event workflow_dispatch --limit 5 \
+                    --json url,createdAt -q "[.[] | select(.createdAt >= \"$since\")][0].url // empty")
+            [[ -n $url ]] && break
+          done
+          echo "release-promote $RC${DRY_RUN:+ (dry run)}: ${url:-started}"
+          echo "url=${url:-}" >> "$GITHUB_OUTPUT"
+          echo "Started release-promote for $RC${DRY_RUN:+ as a dry run}: ${url:-see its runs}" >> "$GITHUB_STEP_SUMMARY"
+      - name: Post the decision
+        if: always() && steps.decide.outputs.reason != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DUE: ${{ steps.decide.outputs.due }}
+          REASON: ${{ steps.decide.outputs.reason }}
+          STARTED: ${{ steps.start.outputs.url }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python3 tools/release/schedule.py status --kind stable --due "$DUE" --reason "$REASON" \
+            --run-url "${STARTED:-$RUN_URL}" ${DRY_RUN:+--dry-run}

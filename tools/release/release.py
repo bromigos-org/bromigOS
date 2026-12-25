@@ -715,7 +715,9 @@ def gh_api(path):
     return json.loads(run(["gh", "api", "-H", "Accept: application/vnd.github+json", path]) or "null")
 
 
-IGNORED_WORKFLOWS = {"release", "release-prepare", "release-promote"}
+# the release workflows themselves, and the schedule that starts them (release-schedule.yml,
+# ghost-package.yml): none of them is a test of main
+IGNORED_WORKFLOWS = {"release", "release-prepare", "release-promote", "release-schedule", "ghost-package"}
 PUSH_PAGES = 5
 GREEN = {"success", "neutral", "skipped"}
 # While waiting: the full line when what's pending changes, else this often.
