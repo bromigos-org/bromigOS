@@ -13,7 +13,6 @@ import bromigos_backupstatus as B  # noqa: E402
 
 NOW = 1_800_000_000
 HOUR = 3600
-SOURCE = os.path.join(HERE, "../../lib/bromigos_backupstatus.py")
 NOT_HERE = re.compile(r"safehouse|overwatch", re.I)
 
 
@@ -80,13 +79,29 @@ class Words(unittest.TestCase):
         self.assertEqual(c["command"], "wingman status")
         self.assertEqual(self.card("ok")["command"], "")
 
-    def test_no_feature_name_is_written_into_it(self):
-        with open(SOURCE) as f:
-            self.assertIsNone(NOT_HERE.search(f.read()))
+    def test_the_only_feature_name_shown_is_the_one_given(self):
+        """For every state, two cards that differ only in the name prop say the same words with
+        that name swapped in: no state puts a name of its own in the title or the sentence."""
+        full = {"last": NOW - 5 * HOUR, "used": 10 ** 12, "limit": 2 * 10 ** 12, "command": "status"}
         for kind in list(B.KINDS) + ["?"]:
-            c = B.card(None, {"kind": kind, "last": NOW - HOUR, "used": 1, "limit": 2}, now=NOW)
-            self.assertIsNone(NOT_HERE.search(" ".join(map(str, c.values()))), kind)
+            a = B.card("Wingman", dict(full, kind=kind), now=NOW)
+            b = B.card("Sentry line", dict(full, kind=kind), now=NOW)
+            self.assertEqual(a["title"], "Wingman", kind)
+            self.assertEqual(b["title"], "Sentry line", kind)
+            for key in ("line", "word", "state", "command"):
+                self.assertEqual(a[key].replace("Wingman", "{name}"), b[key].replace("Sentry line", "{name}"),
+                                 (kind, key))
+            if kind in ("full_copy", "size_limit", "offline", "unknown", "?"):    # the states whose sentence names it
+                self.assertIn("Wingman", a["line"], kind)
+                self.assertIn("Sentry line", b["line"], kind)
+            self.assertNotIn("Sentry line", a["line"], kind)
+            self.assertNotIn("Wingman", b["line"], kind)
 
+    def test_neither_old_name_is_shown_whatever_the_state(self):
+        for name in (None, "", "Wingman"):
+            for kind in list(B.KINDS) + ["?"]:
+                c = B.card(name, {"kind": kind, "last": NOW - HOUR, "used": 1, "limit": 2}, now=NOW)
+                self.assertIsNone(NOT_HERE.search(" ".join(map(str, c.values()))), (name, kind))
 
 def labels(w):
     """Every Gtk.Label's text under w, in order."""
