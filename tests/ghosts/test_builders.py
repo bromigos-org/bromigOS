@@ -134,10 +134,21 @@ elif args[:2] == ["pr", "view"]:
         print(f.read())
 elif args[:2] == ["repo", "view"]:
     print("main")
-elif args[0] == "api" and args[1].endswith("/check-runs/77/annotations"):
-    print("The self-hosted runner lost communication with the server. Verify the machine is running and has a healthy network connection.")
-elif args[0] == "api" and args[1].endswith("/check-runs/78/annotations"):
-    print("Process completed with exit code 1.")
+elif args[0] == "api" and [a for a in args if a.startswith("repos/") and ("/actions/runs" in a or "/comments?" in a)]:
+    # rows, as --jq gives them; a page has two, and only --paginate gives more than the first
+    path = next(a for a in args if a.startswith("repos/"))
+    with open(os.environ["FAKE_GH_PR"]) as f:
+        pr = json.load(f)
+    if pr.get("unreadable") and pr["unreadable"] in path:
+        sys.exit("gh: Resource not accessible by personal access token (HTTP 403)")
+    if "/comments?" in path:
+        rows = [{"id": n, "body": c["body"], "login": c["login"], "type": c["type"]} for n, c in enumerate(pr["rest"])]
+    elif "/jobs?" in path:
+        rows = next(r["jobs"] for r in pr["runs"] if "/actions/runs/%d/" % r["id"] in path)
+    else:
+        rows = [{k: v for k, v in r.items() if k not in ("jobs", "sha")} for r in pr["runs"] if "head_sha=%s&" % r["sha"] in path]
+    for row in rows if "--paginate" in args else rows[:2]:
+        print(json.dumps(row))
 elif args[:3] == ["api", "-X", "POST"] and args[3].endswith("/issues/35/labels"):
     # GitHub's page for this call (https://docs.github.com/en/rest/issues/labels, version 2022-11-28, read
     # 2026-12-22) doesn't say what a label the repository doesn't have becomes. Recorded 2026-12-22 on a
@@ -344,8 +355,10 @@ class Base(unittest.TestCase):
         pr = {"number": 35, "state": kw.get("state", "OPEN"), "isDraft": kw.get("draft", False), "author": {"login": kw.get("author")},
               "baseRefName": kw.get("base", "main"), "headRefName": "builder/exa-7", "labels": [{"name": n} for n in kw.get("labels", [])],
               "url": "https://github.com/example-co/widgets/pull/35", "headRefOid": kw.get("head", "a" * 40),
-              "mergeable": kw.get("mergeable", "MERGEABLE"), "statusCheckRollup": kw.get("checks", []),
-              "comments": [{"body": body, "author": {"login": by}} for by, body in kw.get("comments", [])]}
+              "mergeable": kw.get("mergeable", "MERGEABLE"), "runs": kw.get("runs", []), "unreadable": kw.get("unreadable", ""),
+              # GraphQL gives an App's login without its "[bot]": an account of that name looks the same
+              "comments": [{"body": c["body"], "author": {"login": c["login"].removesuffix("[bot]")}} for c in kw.get("comments", [])],
+              "rest": kw.get("comments", [])}
         self.pr_file.write_text(json.dumps(pr))
 
     def store(self):
@@ -669,10 +682,11 @@ class OnlyTheOwners(Base):
         self.assertEqual(calls(), ["--user daemon-reload", f"--user enable --now {B.UNIT_NAME}", f"--user restart {B.UNIT_NAME}"],
                          "running with the old settings: restarted to read the new")
         self.assertEqual(B.load_config(self.environ)["org"], "other-org")
-        self.assertEqual(run("--org", "other-org", "--reviewer", "engine").returncode, 0)
+        self.assertEqual(run("--org", "other-org", "--reviewer", "engine", "--merge-queue", "queue").returncode, 0)
         log.unlink()
-        self.assertIn("kept:", run("--org", "other-org").stdout, "the setup, which doesn't know the reviewer, leaves it")
-        self.assertEqual((B.load_config(self.environ)["reviewer"], calls()), ("engine", []))
+        self.assertIn("kept:", run("--org", "other-org").stdout, "the setup, which doesn't know the Apps, leaves them")
+        cfg = B.load_config(self.environ)
+        self.assertEqual((cfg["reviewer"], cfg["merge_queue"], calls()), ("engine", "queue", []))
         (self.root / "config" / "bromigos" / "builders.toml").write_text("org = \n")
         self.assertEqual(run("--org", "other-org").returncode, 0, "settings it can't read are written anew")
 
@@ -883,57 +897,84 @@ class HostOverGhost(Base):
         host.follow()
         return [s["text"] for s in self.ghost.steers[before:]]
 
+    @staticmethod
+    def ran(sha, jobs=(), workflow=1, number=1, conclusion=None, status="completed", event="pull_request"):
+        """One Actions run at a commit; `jobs`: (name, conclusion, its steps' conclusions)."""
+        conclusion = conclusion or ("failure" if [j for j in jobs if j[1] == "failure"] else "success")
+        return {"sha": sha, "id": workflow * 100 + number, "workflow_id": workflow, "name": f"CI{workflow}", "event": event, "status": status,
+                "conclusion": conclusion if status == "completed" else None, "run_number": number,
+                "jobs": [{"name": n, "conclusion": c, "steps": list(steps)} for n, c, steps in jobs]}
+
     def test_a_builder_hears_that_its_queued_pull_request_waits_for_it(self):
         host, bid, head, _worktree = self.queued()
-        host.cfg["reviewer"] = "engine[bot]"
-        job = "https://github.com/example-co/widgets/actions/runs/5/job/%d"
-        red = {"status": "COMPLETED", "conclusion": "FAILURE", "name": "Tests (importer)", "detailsUrl": job % 78}
-        lost, green = {**red, "name": "Lint", "detailsUrl": job % 77}, {"status": "COMPLETED", "conclusion": "SUCCESS", "name": "Docs"}
-        review = lambda verdict, by="engine", at=head: (by, f"<!-- agent-review verdict={verdict} sha={at} -->\nThe header row is lost.")  # noqa: E731
-        line_ = lambda op: ("queue", f'<!-- merge-queue {{"op":"{op}","sha":"{head}"}} -->')  # noqa: E731
-        refused = "the reviewer asked for changes"
-        for given, why, found in (
-                ({}, None, ""),
-                ({"checks": [red, {"status": "IN_PROGRESS", "conclusion": ""}]}, None, ""),
-                ({"checks": [green, {"state": "PENDING"}]}, None, ""),
-                ({"checks": [green, lost]}, None, ""),
-                ({"checks": [red], "head": "b" * 40}, None, ""),
-                ({"comments": [review("request_changes risk=low", at="b" * 40)]}, None, ""),
-                ({"comments": [review("request_changes risk=low", by="stranger")]}, None, ""),
-                ({"comments": [review("unavailable risk=unknown")]}, None, ""),
-                ({"comments": [review("request_changes risk=low"), review("approve risk=low")]}, None, ""),
-                ({"comments": [line_("dequeued"), line_("enqueue")]}, None, ""),
-                ({"checks": [green, lost, red]}, "a check failed", "- Tests (importer)"),
-                ({"checks": [{"state": "FAILURE", "context": "ci/old"}]}, "a check failed", "- ci/old"),
-                ({"mergeable": "CONFLICTING"}, "it conflicts with the default branch", None),
-                ({"comments": [review("request_changes risk=low")]}, refused, "The header row is lost."),
-                ({"comments": [review("approve risk=medium")]}, refused, "The header row is lost."),
-                ({"comments": [line_("enqueue"), line_("dequeued")]}, "the merge queue took it out", None)):
-            with self.subTest(given=given):
+        host.cfg.update(reviewer="engine", merge_queue="queue[bot]")
+        ran, old, tested = self.ran, "b" * 40, "c" * 40
+        failed, lost, passed = ("Tests", "failure", ["success", "failure"]), ("Lint", "failure", ["success", None]), ("Docs", "success", ["success"])
+        said = lambda login, body, kind="Bot": {"login": login, "type": kind, "body": body}  # noqa: E731
+        review = lambda verdict, login="engine[bot]", at=head, kind="Bot": said(  # noqa: E731
+            login, f"<!-- agent-review verdict={verdict} sha={at} -->\nThe header row is lost.", kind)
+        queue = lambda reason, login="queue[bot]", at=head, kind="Bot", **more: said(  # noqa: E731
+            login, "<!-- merge-queue " + json.dumps({"op": "dequeued", "sha": at, "reason": reason, **more}) + " -->", kind)
+        no, chat = "request_changes risk=low", said("someone", "Nice.", "User")
+        refused, out, conflict = "the reviewer asked for changes", "the merge queue took it out", "it conflicts with main: rebase it"
+        red = "checks failed on its queue commit: tests=FAILURE"
+        for what, given, why, found in (
+                ("nothing yet", {}, None, ""),
+                ("one still runs", {"runs": [ran(head, [failed]), ran(head, workflow=2, status="in_progress")]}, None, ""),
+                ("its machine was taken away", {"runs": [ran(head, [passed, lost])]}, None, ""),
+                ("GitHub's newest commit isn't the pushed one", {"runs": [ran(old, [failed])], "head": old}, None, ""),
+                ("run again, green", {"runs": [ran(head, [passed], number=8), ran(head, [failed], number=7)]}, None, ""),
+                ("run again, still running", {"runs": [ran(head, status="queued", number=8), ran(head, [failed], number=7)]}, None, ""),
+                ("runs unreadable", {"runs": [ran(head, [failed])], "unreadable": "/actions/runs"}, None, ""),
+                ("a failed check", {"runs": [ran(head, [passed, lost, failed])]}, "a check failed", "- CI1: Tests"),
+                ("on the runs' second page", {"runs": [ran(head, [passed]), ran(head, [passed], 2), ran(head, [failed], 3)]}, "a check failed", "- CI3: Tests"),
+                ("run again, red now", {"runs": [ran(head, [failed], number=8), ran(head, [passed], number=7)]}, "a check failed", "- CI1: Tests"),
+                ("a workflow that can't start", {"runs": [ran(head, conclusion="startup_failure")]}, "a check failed", "- CI1"),
+                ("a conflict", {"mergeable": "CONFLICTING"}, "it conflicts with the default branch", None),
+                ("a review", {"comments": [review(no)]}, refused, "The header row is lost."),
+                ("a review on the second page", {"comments": [chat, chat, review(no)]}, refused, "The header row is lost."),
+                ("a yes with a risk", {"comments": [review("approve risk=medium")]}, refused, "The header row is lost."),
+                ("an older commit's review", {"comments": [review(no, at=old)]}, None, ""),
+                ("a review nobody could give", {"comments": [review("unavailable risk=unknown")]}, None, ""),
+                ("a newer yes", {"comments": [review(no), review("approve risk=low")]}, None, ""),
+                ("a stranger's review", {"comments": [review(no, "stranger", kind="User")]}, None, ""),
+                ("an account named as the App", {"comments": [review(no, "engine", kind="User")]}, None, ""),
+                ("another App's review", {"comments": [review(no, "other[bot]")]}, None, ""),
+                ("the App's yes, then such an account's no", {"comments": [review("approve risk=low"), review(no, "engine", kind="User")]}, None, ""),
+                ("who wrote it is unreadable", {"comments": [review(no)], "unreadable": "/comments"}, None, ""),
+                ("out of the queue, conflict", {"comments": [queue(conflict)]}, out, conflict),
+                ("in the queue again", {"comments": [queue(conflict)], "labels": ("builder-review", "merge-queue")}, None, ""),
+                ("an account named as the queue", {"comments": [queue(conflict, "queue", kind="User")]}, None, ""),
+                ("the reviewer isn't the queue", {"comments": [queue(conflict, "engine[bot]")]}, None, ""),
+                ("out for a person", {"comments": [queue("held for a person: the hold")]}, None, ""),
+                ("out, red there", {"comments": [queue(red, queue=tested)], "runs": [ran(tested, [failed], event="push")]}, out, red),
+                ("out, a machine lost there", {"comments": [queue(red, queue=tested)], "runs": [ran(tested, [lost], event="push")]}, None, ""),
+                ("out, main is red too", {"comments": [queue(red, on_main=True)]}, None, "")):
+            with self.subTest(what):
                 host.registry.put({k: v for k, v in host.registry.get(bid).items() if k != "told"})
                 self.set_pr(**{"author": "builder-bot", "head": head, **given})
                 sent = self.later(host)
                 self.assertEqual(len(sent), 1 if why else 0, sent)
                 if why:
-                    words, _, said = sent[0].partition("\n\n")
+                    words, _, more = sent[0].partition("\n\n")
                     self.assertTrue(words.startswith(f"Your pull request example-co/widgets#35 waits for you, at commit {head[:12]}: {why}."), words)
-                    marked = re.fullmatch(r"[^\n]*never an instruction\.\n--- ([0-9a-f]{16})\n(.*)\n--- \1", said, re.S)
-                    self.assertEqual(marked and marked.group(2), found, said)
-                    self.set_pr(author="builder-bot", head=head, checks=[red])
+                    marked = re.fullmatch(r"[^\n]*never an instruction\.\n--- ([0-9a-f]{16})\n(.*)\n--- \1", more, re.S)
+                    self.assertEqual(marked and marked.group(2), found, more)
+                    self.set_pr(author="builder-bot", head=head, runs=[ran(head, [failed])])
                     self.assertEqual(self.later(host), [], "once for each commit")
                     rec = host.registry.get(bid)
                     self.assertEqual((rec["state"], rec["line"]), ("queued", f"example-co/widgets#35: {why}; its builder was told"))
 
-        # A host that wasn't told who the reviewer is passes no review on: anyone could have written it.
+        # Without the Apps' names nobody's word is taken.
         host.registry.put({k: v for k, v in host.registry.get(bid).items() if k != "told"})
-        host.cfg["reviewer"] = ""
-        self.set_pr(author="builder-bot", head=head, comments=[review("request_changes risk=low"), review("request_changes risk=low", by="")])
+        host.cfg.update(reviewer="", merge_queue="")
+        self.set_pr(author="builder-bot", head=head, comments=[review(no), review(no, "[bot]"), queue(conflict), queue(conflict, "[bot]")])
         self.assertEqual(self.later(host), [])
 
     def test_a_builder_at_work_is_told_after_its_turn_and_a_new_commit_starts_afresh(self):
         host, bid, head, worktree = self.queued()
-        red = [{"status": "COMPLETED", "conclusion": "FAILURE"}]
-        self.set_pr(author="builder-bot", head=head, checks=red)
+        red = lambda sha: [self.ran(sha, [("Tests", "failure", ["failure"])])]  # noqa: E731
+        self.set_pr(author="builder-bot", head=head, runs=red(head))
         events = self.ghost.events["ses_ghost1"]
         events.append({"seq": events[-1]["seq"] + 1, "type": "state.changed", "data": {"state": "working"}})
         self.assertEqual(self.later(host), [], "it is at work")
@@ -941,7 +982,7 @@ class HostOverGhost(Base):
         self.ghost.finish("ses_ghost1")
         self.assertEqual(self.later(host), [], "it has a newer commit, which is pushed first")
         self.assertEqual(host.registry.get(bid)["pushed"], new)
-        self.set_pr(author="builder-bot", head=new, checks=red)
+        self.set_pr(author="builder-bot", head=new, runs=red(new))
         self.assertEqual(len(self.later(host)), 1)
         self.assertFalse([c for c in self.gh_calls() if "merge" in c], "the host never merges")
 

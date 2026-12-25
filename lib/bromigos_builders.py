@@ -126,7 +126,8 @@ DEFAULTS = {
     "owner_sub": "",                              # the account id of the one person whose builders these are (required)
     "poll_s": 20,
     "rules": [],                                  # more rules for every brief, one line each
-    "reviewer": "",                               # the login the engine's reviews are written under: only its findings reach a builder
+    "reviewer": "",                               # the GitHub App that writes the engine's reviews: only its findings reach a builder
+    "merge_queue": "",                            # the GitHub App of the merge queue: only its word that it took one out does
 }
 
 # The founders' matters: never a builder for them (the store refuses them too).
@@ -134,10 +135,10 @@ RESERVED_LABELS = {"needs-owner", "needs-founder", "owners-only", "owner-only", 
 RESERVED_WORDS = re.compile(r"(?i)\b(money|arming|arm the|funds?|payments?|billing|legal|contracts?|secrets?|credentials?|"
                             r"passwords?|send(?:ing)? as (?:a person|him|her|the owner|the founder))\b")
 _CARD = re.compile(r"(?:(?:plane|linear):)?[A-Za-z][A-Za-z0-9]{0,11}-[0-9]{1,9}|[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}#[0-9]{1,9}")
-_MARK = re.compile(r"<!-- (?:agent-review|merge-queue) .{1,600}? -->", re.S)      # what the review and the merge queue write on a pull request
-# A machine that was taken away, as GitHub's annotation on the job says it.
-_MACHINE_LOST = re.compile(r"(?i)lost communication with the server|runner has received a shutdown signal")
-_JOB = re.compile(r"https://github\.com/[^/]+/[^/]+/actions/runs/[0-9]+/job/([0-9]+)")
+_REVIEW = re.compile(r"<!-- agent-review ([^<>]{1,600}) -->")          # what the review writes on a pull request
+_QUEUE = re.compile(r"<!-- merge-queue (\{.*?\}) -->")                  # and the merge queue
+QUEUE_LABEL = "merge-queue"                   # on a pull request while it is in the merge queue
+RED = ("failure", "timed_out", "startup_failure")
 _PR = re.compile(r"([A-Za-z0-9][A-Za-z0-9-]{0,38})/([A-Za-z0-9._-]{1,100})#([1-9][0-9]{0,8})")
 _SLUG = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
 _SUB = re.compile(r"[!-~]{1,255}")
@@ -1086,7 +1087,7 @@ class Git:
     def pr_view(self, pr):
         org, repo, n = _PR.fullmatch(pr).groups()
         raw = self.gh("pr", "view", n, "-R", f"{org}/{repo}", "--json",
-                      "number,state,isDraft,author,baseRefName,headRefName,labels,url,headRefOid,mergeable,statusCheckRollup,comments")
+                      "number,state,isDraft,author,baseRefName,headRefName,labels,url,headRefOid,mergeable,comments")
         try:
             got = json.loads(raw)
         except ValueError:
@@ -1095,16 +1096,46 @@ class Git:
         got["default_branch"] = default
         return got
 
-    def machine_lost(self, pr, check):
-        """Did this check fail only because its machine was taken away? GitHub says so on the job; unreadable counts as no."""
-        job = _JOB.match(str(check.get("detailsUrl") or ""))
-        if not job:
-            return False
-        org, repo, _n = _PR.fullmatch(pr).groups()
+    def rows(self, path, jq):
+        """Every row GitHub has at this path, on all its pages."""
         try:
-            return bool(_MACHINE_LOST.search(self.gh("api", f"repos/{org}/{repo}/check-runs/{job.group(1)}/annotations", "--jq", ".[].message")))
-        except BuilderError:
-            return False
+            return [json.loads(row) for row in self.gh("api", "--paginate", path, "--jq", jq).splitlines() if row.strip()]
+        except ValueError:
+            raise BuilderError("gh api answered something that isn't JSON") from None
+
+    def red_checks(self, pr, sha):
+        """The names of the jobs that failed at this commit, or None while some still run. By its Actions runs, since
+        GitHub lets a personal token with few rights read those, and not the checks, of a private repository. The newest
+        run of a workflow counts. A job that failed with no failed step lost its machine, and is left out."""
+        org, repo, _n = _PR.fullmatch(pr).groups()
+        newest = {}
+        for run in sorted(self.rows(f"repos/{org}/{repo}/actions/runs?head_sha={sha}&per_page=100",
+                                    ".workflow_runs[] | {id, workflow_id, name, event, status, conclusion, run_number}"), key=lambda r: r["run_number"]):
+            if run["event"] in ("pull_request", "push"):
+                newest[run["workflow_id"], run["event"]] = run
+        if any(run["status"] != "completed" for run in newest.values()):
+            return None
+        red = []
+        for run in newest.values():
+            if run["conclusion"] not in RED:
+                continue
+            jobs = [j for j in self.rows(f"repos/{org}/{repo}/actions/runs/{run['id']}/jobs?per_page=100",
+                                         ".jobs[] | {name, conclusion, steps: [.steps[]?.conclusion]}") if j["conclusion"] in RED]
+            red += [f"{run['name']}: {j['name']}" for j in jobs if j["conclusion"] != "failure" or set(j["steps"]) & set(RED)]
+            if not jobs:
+                red.append(str(run["name"]))        # it couldn't start: its file is wrong
+        return red
+
+    def said_by(self, pr, app):
+        """The comments of this GitHub App on a pull request, oldest first. GitHub's own word on who wrote each: anyone may
+        make an account with an App's name, and only this answer tells the two apart."""
+        org, repo, n = _PR.fullmatch(pr).groups()
+        app = str(app or "").lower().removesuffix("[bot]")
+        if not app:
+            return []
+        rows = self.rows(f"repos/{org}/{repo}/issues/{n}/comments?per_page=100", ".[] | {id, body, login: .user.login, type: .user.type}")
+        return [str(c["body"] or "") for c in sorted(rows, key=lambda c: c["id"])
+                if c["type"] == "Bot" and str(c["login"]).lower() == f"{app}[bot]"]
 
     def pr_queue(self, pr, comment):
         org, repo, n = _PR.fullmatch(pr).groups()
@@ -1401,34 +1432,50 @@ class Host:
         """(why, what is said of it) when an open pull request waits for its builder at its newest commit, or None."""
         if got.get("mergeable") == "CONFLICTING":
             return "it conflicts with the default branch", ""
-        checks = [c for c in got.get("statusCheckRollup") or [] if isinstance(c, dict)]
-        if any(c.get("status", "COMPLETED") != "COMPLETED" or c.get("state") in ("PENDING", "EXPECTED") for c in checks):
+        head = got["headRefOid"]
+        red = self.git.red_checks(pr, head)
+        if red is None:
             return None                 # some still run: all of them at once, when they are through
-        red = [c for c in checks if (c.get("conclusion") or c.get("state")) in ("FAILURE", "ERROR", "TIMED_OUT")]
-        red = [c for c in red if not self.git.machine_lost(pr, c)]
         if red:
-            return "a check failed", "\n".join(f"- {line(c.get('name') or c.get('context') or 'a check with no name', 120)}" for c in red[:20])
-        reviewer, found = str(self.cfg.get("reviewer") or "").lower().removesuffix("[bot]"), None
-        for comment in got.get("comments") or []:
-            by, body = str((comment.get("author") or {}).get("login") or "").lower().removesuffix("[bot]"), str(comment.get("body") or "")
-            for mark in _MARK.findall(body):
-                if str(got.get("headRefOid")) not in mark:
-                    continue            # about an older commit
-                if mark.startswith("<!-- agent-review") and reviewer and by == reviewer:
-                    if "verdict=request_changes" in mark or re.search(r"verdict=approve risk=(?!low\b)", mark):
-                        found = "the reviewer asked for changes", body.replace(mark, "").strip()[:MAX_FOUND]
-                    elif "verdict=approve" in mark:
-                        found = None
-                elif re.search(r'"op": ?"enqueue"', mark):
-                    found = None
-                elif re.search(r'"op": ?"dequeued"', mark):
-                    found = "the merge queue took it out", ""
+            return "a check failed", "\n".join(f"- {line(name, 120)}" for name in red[:20])
+        # A look at what anyone wrote costs nothing more; who wrote it is asked only when there may be something.
+        said = " ".join(mark for c in got.get("comments") or [] for body in [str(c.get("body") or "")]
+                        for mark in _REVIEW.findall(body) + _QUEUE.findall(body) if head in mark)
+        found = None
+        if "verdict=" in said:
+            for body in self.git.said_by(pr, self.cfg.get("reviewer")):
+                for mark in _REVIEW.findall(body):
+                    verdict = re.search(r"\bverdict=(request_changes|approve)\b", mark)
+                    if f"sha={head}" in mark.split() and verdict:
+                        refused = verdict.group(1) != "approve" or not re.search(r"\brisk=low\b", mark)
+                        found = ("the reviewer asked for changes", _REVIEW.sub("", body).strip()[:MAX_FOUND]) if refused else None
+        if found is None and "dequeued" in said and QUEUE_LABEL not in [lb.get("name") for lb in got.get("labels") or []]:
+            for body in self.git.said_by(pr, self.cfg.get("merge_queue")):
+                for mark in _QUEUE.findall(body):
+                    found = self._taken_out(pr, head, mark) or found
         return found
+
+    def _taken_out(self, pr, head, mark):
+        """The merge queue's record, when it took this commit out for something its builder can mend."""
+        try:
+            rec = json.loads(mark)
+        except ValueError:
+            return None
+        if not isinstance(rec, dict) or rec.get("op") != "dequeued" or rec.get("sha") != head or rec.get("on_main") is True:
+            return None                 # on_main: the default branch fails the same tests
+        reason = str(rec.get("reason") or "")
+        if reason.startswith("checks failed"):
+            tested = str(rec.get("queue") or "")
+            if re.fullmatch(r"[0-9a-f]{40}", tested) and not self.git.red_checks(pr, tested):
+                return None             # their machines were taken away
+        elif "conflict" not in reason:
+            return None                 # a draft again, held for a person: not the builder's
+        return "the merge queue took it out", reason[:MAX_FOUND]
 
     def _tell(self, rec, waits):
         """Send the builder on with it, once for each commit."""
         why, found = waits
-        if rec.get("told") == rec["pushed"] or self.git.head(rec["worktree"]) != rec["pushed"]:
+        if self.git.head(rec["worktree"]) != rec["pushed"]:
             return
         if rec.get("runner") != "ghost":
             rec.update(told=rec["pushed"], line=f"{rec['pr']}: {why}; a shell builder can't be told: stop it and start it again")
@@ -1450,8 +1497,11 @@ class Host:
             if got is not None and got.get("state") == "CLOSED":
                 rec.update(state="done", line=f"{rec['pr']} was closed without a merge")
                 return
-            if got is not None and rec.get("pushed") and got.get("headRefOid") == rec["pushed"]:
-                waits = self._waits_for_builder(rec["pr"], got)
+            if got is not None and rec.get("pushed") and got.get("headRefOid") == rec["pushed"] and rec.get("told") != rec["pushed"]:
+                try:
+                    waits = self._waits_for_builder(rec["pr"], got)
+                except BuilderError as e:
+                    self.log(f"{rec['pr']}: whether it waits for its builder couldn't be read: {e}")
         state, said = self.runner_of(rec).poll(rec)
         if state == CUT_OFF or rec.get("cut_off"):
             self._send_on(rec)
