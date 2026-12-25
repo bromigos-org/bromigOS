@@ -4,12 +4,30 @@ in his ECHOMANCER space through its gate.
 
     PYTHONPATH=lib python3 -m unittest discover -s tests/ghosts -p test_context_memories.py
 
-The gate here is a stand-in for the gnosis-gate in front of ECHOMANCER. It answers only the calls the
-real adapter makes (homelab/lib/bromigos_homelab/adapters/misc.py, Gnosis.vector_notes and
-vector_file; homelab/vector/homelab_gnosis.py's docstring: the read token lists VECTOR's own space, the
-write token files into it, nothing else), and refuses what the gate refuses: a missing or wrong token
-(401), the read token on a write (401), a scope that is not VECTOR's own (403), a body without its
-fields (422), and any other route (404). The live gate was not called from here.
+Gate below is a stand-in for the gnosis-gate, the small proxy in front of ECHOMANCER. The gate's own
+code lives in the private homelab repository, which this test can't read, and no response from the live
+gate is recorded here. So each rule of the stand-in names the real callers' code it is taken from:
+
+  routes     only what the callers use: POST /v1/memories/list and POST /v1/memories
+             (homelab/lib/bromigos_homelab/adapters/misc.py:250 and :265; homelab/vector/homelab_gnosis.py:114
+             and :224). A route the gate doesn't pass is refused: it passes only add, search, list, context
+             and delete (homelab/vector/homelab_gnosis.py:9). Search, context and delete are real routes this
+             command never calls, so the stand-in doesn't serve them.
+  tokens     the read token (auth_ref) reads VECTOR's own space; the write token (write_auth_ref) adds, lists
+             and deletes in it (homelab/vector/homelab_gnosis.py:9-10). A missing or wrong token, or the
+             read token on a write, is refused.
+  scope      VECTOR's own space only (homelab/vector/homelab_gnosis.py:9, "own space only"): the scope the
+             adapter sends (adapters/misc.py:237-239: the source's tenant, space vector, agent vector, user
+             operator, private_user). Any other scope is refused.
+  add body   the text as messages[0].content (adapters/misc.py:265-267, homelab_gnosis.py:224-226) or as
+             content (the public vector repository's holo/vector/act.py:261 and tools/kb-sync.py:317, at
+             commit 7a8b4816523e, read 2026-12-25). A body with neither is refused.
+  answers    list: {results: [{memory_id, content, metadata: {kind}}], total} (adapters/misc.py:250-257,
+             homelab_gnosis.py:114-133); add: {results: [{memory_id}]} (homelab_gnosis.py:227).
+
+The status codes (401, 403, 404, 422) are the stand-in's choice: the adapter treats any HTTP error the
+same way (an urllib HTTPError), so the command's behaviour doesn't depend on them. The same gate's
+stand-in in desktop/tests/test_memory.py:118 uses the same shapes. The live gate was not called from here.
 """
 import http.server
 import json
@@ -75,12 +93,17 @@ class Gate(http.server.BaseHTTPRequestHandler):
             if not self._own_scope(d):
                 return self._send(403, {"error": "scope"})
             msgs = d.get("messages")
-            if not isinstance(msgs, list) or not msgs or not isinstance(msgs[0].get("content"), str) or not msgs[0]["content"]:
-                return self._send(422, {"error": "messages"})
+            text = None
+            if isinstance(msgs, list) and msgs and isinstance(msgs[0], dict) and isinstance(msgs[0].get("content"), str):
+                text = msgs[0]["content"]
+            elif isinstance(d.get("content"), str):
+                text = d["content"]
+            if not text:
+                return self._send(422, {"error": "messages or content"})
             if srv.refuse_writes:
                 return self._send(422, {"error": "refused"})
             srv.n += 1
-            srv.notes[f"m{srv.n:03d}"] = (msgs[0]["content"], (d.get("metadata") or {}).get("kind", "note"))
+            srv.notes[f"m{srv.n:03d}"] = (text, (d.get("metadata") or {}).get("kind", "note"))
             return self._send(200, {"results": [{"memory_id": f"m{srv.n:03d}"}]})
         return self._send(404, {"error": "route"})
 
@@ -231,6 +254,16 @@ class ContextMemoriesTest(TC.Base):
         self.assertEqual(post("/v1/memories", {"scope": own, "messages": msg}, READ), 401)
         self.assertEqual(post("/v1/memories", {"scope": dict(own, space_id="ops"), "messages": msg}, WRITE), 403)
         self.assertEqual(post("/v1/memories", {"scope": own}, WRITE), 422)
+        self.assertEqual(post("/v1/memories", {"scope": own, "messages": []}, WRITE), 422)
+        self.assertEqual(post("/v1/memories", {"scope": own, "content": ""}, WRITE), 422)
+        self.assertEqual(post("/v1/memories", {"scope": dict(own, tenant_id="other"), "messages": msg}, WRITE), 403)
+        self.assertEqual(post("/v1/memories/list", {"scope": dict(own, user_id="someone"), "page": 1, "page_size": 10}, READ), 403)
+        self.assertEqual(post("/v1/memories/list", {"scope": own}, READ), 422)
+        self.assertEqual(post("/v1/tenants", {"scope": own}, WRITE), 404)
+        # what the real callers send is taken: messages (adapters/misc.py:265) and content (vector's act.py:261)
+        self.assertEqual(post("/v1/memories", {"scope": own, "messages": msg, "infer": False}, WRITE), 200)
+        self.assertEqual(post("/v1/memories", {"scope": own, "content": "y", "infer": False}, WRITE), 200)
+        self.assertEqual(post("/v1/memories/list", {"scope": own, "page": 1, "page_size": 10}, WRITE), 200)
         self.assertEqual(post("/v1/memories/list", {"scope": own, "page": 1, "page_size": 10}, "nope"), 401)
         self.assertEqual(post("/v1/other", {"scope": own}, WRITE), 404)
 
