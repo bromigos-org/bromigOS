@@ -33,9 +33,9 @@ On a narrow terminal (under 100 columns) the list fills the screen and Space ope
 session as a page of its own; Escape comes back with the list and its filter as they were.
 A ghost's open requests (Q-n) head Needs you; on one, `a` answers it with one of its
 options. On a session, `a` attaches: it opens the session's native place (a Herdr pane,
-BRODEC, GitHub), as the store's capabilities name it. `m` leaves the session a note (or an
+BRODEC, GitHub), as the store's capabilities name it. `q` leaves the session a note (or an
 ask) from you: information for it, never an instruction. On a session registered on this
-computer, `b` sets its mailbox (off, preview or on). `e` opens the session's proof shelf:
+computer, `m` (or `b`) sets its mailbox (off, preview or on). `e` opens the session's proof shelf:
 each edition's state, items and audience, with preview, seal and revoke. The only writes are
 yours: an answer, your read place (opening a session moves it on the store, so your phone
 stops telling you about what you've read here), your notes, your sessions' mailboxes and
@@ -1132,12 +1132,13 @@ class ShiftPane(Vertical):
 
     # ------------------------------------------------------------------ notes, mailboxes, editions (slice 2b)
     def note(self):
-        """`m`: a note (or an ask) from you for the session under the cursor."""
+        """`q`: a note (or an ask) from you for the session under the cursor. It goes to the session
+        the dialog names, whatever the pane reads while the dialog is open."""
         if not self.current:
             self.app.notify("Open a session first: a note goes to one session.", severity="warning")
             return
-        r = S.row(self.current)
-        self.app.push_screen(Note(r["short"]), lambda got: got and self._send_note(self.current["session_id"], *got))
+        r, sid = S.row(self.current), self.current["session_id"]
+        self.app.push_screen(Note(r["short"]), lambda got: got and self._send_note(sid, *got))
 
     @work(thread=True, group="shift-write")
     def _send_note(self, sid, kind, text):
@@ -1146,7 +1147,7 @@ class ShiftPane(Vertical):
             words, ok = got["words"], got.get("state") != "refused"
         except Exception as e:
             words, ok = str(e), False
-        self.app.call_from_thread(self.app.notify, words, severity="information" if ok else "warning", timeout=10)
+        self.app.call_from_thread(self._wrote, sid, words, ok)     # the MAILBOX line counts the note waiting
 
     def mailbox(self):
         if not self.current:
@@ -1158,8 +1159,8 @@ class ShiftPane(Vertical):
         if self.box.get("stale") or self.box.get("error"):
             self.app.notify("Its mailbox can't be set from here now: register the session again.", severity="warning")
             return
-        r = S.row(self.current)
-        self.app.push_screen(Mailbox(r["short"], self.box), lambda a: a and self._set_mailbox(self.current["session_id"], a))
+        r, sid = S.row(self.current), self.current["session_id"]
+        self.app.push_screen(Mailbox(r["short"], self.box), lambda a: a and self._set_mailbox(sid, a))
 
     @work(thread=True, group="shift-write")
     def _set_mailbox(self, sid, accept):
