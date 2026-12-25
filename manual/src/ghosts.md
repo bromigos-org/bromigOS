@@ -961,7 +961,8 @@ bromigos ghosts direct "pause the research job" --company example-co
 
 The same as saying it to VECTOR in your BRODEC chat: VECTOR reads it twice, the same rules
 apply, and nothing starts unless they allow it. Only an owner of the company can do this,
-from a sign-in (a personal access token can't).
+from a sign-in (a personal access token can't). [What VECTOR starts by himself](lead.md)
+lists the rules, and how to pause or stop him.
 
 ### Your mail
 

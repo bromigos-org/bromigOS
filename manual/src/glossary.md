@@ -140,6 +140,13 @@ The keeper works while you work and dozes when you leave.
 Your [homelab](#homelab). `bromigos lab` is its console. See
 [The lab console](lab.md).
 
+## Lead
+
+The part of [VECTOR](#vector) that reads what you ask him and files it as a ticket for your
+[ghosts](#ghost). A file in your company's settings decides whether the ticket starts by
+itself, waits for your yes, or isn't filed at all. See
+[What VECTOR starts by himself](lead.md).
+
 ## Live layer
 
 The program that draws the animated background, the screensaver, the [decks](#deck) and

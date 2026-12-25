@@ -88,6 +88,8 @@ BRODEC chat.
   ```
 
 He answers in your chat with him. Nothing starts unless the company's rules allow it.
+[What VECTOR starts by himself](lead.md) lists those rules: what starts by itself, what waits
+for your yes, what he never does, and how to pause or stop him.
 
 The Lab board has no box to type in. Some of its cards send their choice to VECTOR for you,
 such as a failed job's **Run it again** or a proposal's **Accept**. That works only for the
