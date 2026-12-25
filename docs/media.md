@@ -34,6 +34,10 @@ entry with no sources, or a source path that matches nothing. It only reports st
 pictures, as a summary on the run. The lab's weekly media keeper turns them into re-shoot
 tickets.
 
+The same workflow runs `tools/media/test_manifest_status.py`. It checks that every entry in
+`media.toml` has its line in `media.lock.json`, and that `status` gives each picture the state
+its recorded digests say it has. The test works those states out a second way, on its own.
+
 ## Make pictures again
 
 ```sh
