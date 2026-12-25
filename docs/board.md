@@ -38,7 +38,10 @@ gathers the readings, the Caddy site, and what the page never shows.
 - **Home.** The hero is [Lamplight](#lamplight-the-station): the lab as a living station,
   with the lab's one status line. Under it, what needs you (each item with its machine and
   a link to where it is fixed), what fixed itself (each job by its own title, with its
-  machine, opening the job), and a tile per machine.
+  machine, opening the job), a tile per machine, and the smart plugs tile: the smart plugs the
+  server lists, with a **Hard Power Cycle** button. It is read-only and marked planned:
+  nothing on the server reads smart plugs yet, so the list says none, and the button is drawn
+  but greyed out and sends nothing.
 - **A machine.** Overview: the machine on its deck tray, pulled out of the station, then
   its status line with a module per catalogue group, what needs you and what fixed itself, the Storage, Backups and Updates
   tiles, its apps as tiles with Open, and the always-on parts. Vitals: four gauges and one
@@ -76,7 +79,8 @@ gathers the readings, the Caddy site, and what the page never shows.
 - **Planned, and marked so on the page:** an app's restore points, the Stacks sheet, People ›
   Household, Den, Network, and Settings' Power, Recovery and About; Activity's History,
   Reports and upcoming jobs; and inside
-  the built pages: This week, VECTOR's plans, power, system versions, the pool's layout, a
+  the built pages: This week, VECTOR's plans, power, Home's smart plugs and their Hard Power
+  Cycle, system versions, the pool's layout, a
   new disk, replacing a drive, getting files back, a friend's lab, Move in, and the apps'
   updates. A machine's cores, memory and graphics card come from the service. How busy its
   processor and memory are, its heat, its network and its trends show as "not measured"

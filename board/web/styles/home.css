@@ -45,3 +45,8 @@
 .hm-plans { margin: 0; display: inline-flex; gap: 8px; align-items: center; }
 .spec.q, .spec.q svg { color: var(--static); }
 @container view (max-width: 860px) { .stage.lamp-wait { height: 600px; } }
+/* the smart plugs (planned): a read-only list, and a Hard Power Cycle drawn but off */
+.hm-plugs { display: grid; gap: 12px; align-content: start; justify-items: start; margin-top: 14px; }
+.hm-plugs h2 { justify-self: stretch; }
+.hm-pl:empty { display: none; }
+.hm-cycle { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px; font: inherit; font-size: 12px; font-weight: 700; letter-spacing: .12em; background: transparent; color: var(--faint); border: 1px solid color-mix(in srgb, var(--dim) 40%, transparent); border-radius: 0; cursor: not-allowed; }

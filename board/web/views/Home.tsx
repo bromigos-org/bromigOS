@@ -1,6 +1,6 @@
 // Home (IA.md §2): "Is the lab all right, and what do I do first?" The hero (Lamplight), one
 // status line, NEEDS YOU (only what a person can act on, each with its machine), This week
-// (planned), and a tile per machine with its readings.
+// (planned), a tile per machine with its readings, and the smart plugs (planned).
 import { Boundary } from "@/components/Boundary";
 import { Lamplight } from "@/components/Lamplight";
 import { NoBoard } from "@/components/NoBoard";
@@ -183,6 +183,41 @@ function MachineTile({ m, now }: { m: Machine; now: number }) {
   );
 }
 
+// The smart plugs the machines hang on, and a hard power cycle (bromigOS#875). Read-only: nothing on the server lists smart plugs yet, and the provision catalogue
+// has no power-cycle command, so the list says so and the button is drawn but sends nothing.
+function Plugs() {
+  const plugs: { name: string }[] = [];
+  return (
+    <section className="panel hm-plugs" title="The smart plugs the lab's machines are plugged into, and a hard power cycle: power off, then on again. Planned: nothing on the server reads smart plugs yet.">
+      <h2 className="ph">
+        <span>
+          <Icon id="i-power" size={16} />
+          SMART PLUGS · {plugs.length}
+        </span>
+        <Planned hint="Planned: reading the smart plugs, and a hard power cycle from the page" />
+      </h2>
+      <div className="hm-pl" role="list" aria-label="The smart plugs">
+        {plugs.map((p) => (
+          <div role="listitem" key={p.name}>
+            {p.name}
+          </div>
+        ))}
+      </div>
+      {!plugs.length && <p className="small muted">No smart plug is read yet: the server doesn't list any.</p>}
+      <button
+        type="button"
+        className="hm-cycle"
+        disabled
+        aria-disabled="true"
+        title="Hard Power Cycle: turns a machine's smart plug off and on again. Planned: it sends nothing yet."
+      >
+        <Icon id="i-restart" size={16} />
+        Hard Power Cycle
+      </button>
+    </section>
+  );
+}
+
 export function Home() {
   const { board, now } = useLab();
   if (board.state === "loading") return null;
@@ -210,6 +245,9 @@ export function Home() {
             </div>
           ))}
         </div>
+      </Boundary>
+      <Boundary what="The smart plugs">
+        <Plugs />
       </Boundary>
     </>
   );
