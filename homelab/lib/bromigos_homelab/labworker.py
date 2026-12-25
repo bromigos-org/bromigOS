@@ -126,7 +126,8 @@ def switch(cluster, opts):
         verb = "off" if before["on"] else "on"
     if verb != "status":
         want = verb == "on"
-        if before["on"] == want and before["label"] == verb and not (opts["drain"] and not want):
+        # nothing to do only when the cluster already holds both halves: the label, and whether it takes new work
+        if before["takes_new_work"] == want and before["label"] == verb and not (opts["drain"] and not want):
             say(f"it was {verb} already: nothing to change")
         else:
             # a JSON merge patch (RFC 7386): null removes unschedulable, as `kubectl uncordon` leaves it

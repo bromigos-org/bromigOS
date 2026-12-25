@@ -135,6 +135,22 @@ class Switch(unittest.TestCase):
         self.assertIn("already", out)
         self.assertFalse([c for c in k.calls if c[0] == "patch"])
 
+    def test_off_cordons_a_node_labelled_off_that_still_takes_work(self):
+        k = Kubectl()
+        k.nodes["desk"]["metadata"]["labels"][W.LABEL] = "off"      # labelled by hand, never cordoned
+        code, out, _ = run(k, "off", "--node", "desk")
+        self.assertEqual(code, W.OK)
+        self.assertIs(k.nodes["desk"]["spec"]["unschedulable"], True)
+        self.assertNotIn("nothing to change", out)
+        self.assertIn("desk is off", out)
+
+    def test_on_labels_a_node_that_takes_work_but_carries_no_label(self):
+        k = Kubectl()
+        code, out, _ = run(k, "on", "--node", "desk")
+        self.assertEqual(code, W.OK)
+        self.assertEqual(k.nodes["desk"]["metadata"]["labels"][W.LABEL], "on")
+        self.assertNotIn("nothing to change", out)
+
     def test_not_a_node_of_the_cluster(self):
         code, _, err = run(Kubectl(), "on", "--node", "laptop")
         self.assertEqual(code, W.MISSING)
