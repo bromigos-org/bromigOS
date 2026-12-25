@@ -8,7 +8,7 @@
 #   RC=v0.1.2-rc2 DRY_RUN=1 VECTOR_DIR=../vector tools/release/promote.sh
 #
 # Environment: RC (default: the newest rc tag), DRY_RUN, VECTOR_DIR, OUT, GH_TOKEN,
-# VECTOR_GH_TOKEN, PRIVACY_PATTERNS, PKGS_S3_*, PKGS_GPG_*: as in tools/release/cut.sh.
+# VECTOR_GH_TOKEN, RELEASE_TAG_BROKER, PRIVACY_PATTERNS, PKGS_S3_*, PKGS_GPG_*: as in tools/release/cut.sh.
 set -euo pipefail
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 cd "$root"
@@ -57,12 +57,10 @@ else
 fi
 
 if [[ -n $vrc && -z ${have_vtag:-} ]]; then
-  act git -C "$vdir" tag -a "$tag" -m "bromigos-vector $version: $rc, promoted to stable" "$vrc"
-  act git -C "$vdir" push -q origin "refs/tags/$tag"
+  act "$root/tools/release/tag.sh" "$vdir" bromigos-org/vector "$tag" "$vrc" "bromigos-vector $version: $rc, promoted to stable"
 fi
 if [[ -z $have_tag ]]; then
-  act git tag -a "$tag" -m "bromigOS $version: $rc, promoted to stable" "$rc_sha"
-  act git push -q origin "refs/tags/$tag"
+  act "$root/tools/release/tag.sh" "$root" bromigos-org/bromigOS "$tag" "$rc_sha" "bromigOS $version: $rc, promoted to stable"
 fi
 
 wait_for() {

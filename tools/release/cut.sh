@@ -16,6 +16,7 @@
 #   OUT               where the bodies and SHA256SUMS go (default: a temp dir)
 #   GH_TOKEN          bromigOS: CI (read), the GitHub Release (write)
 #   VECTOR_GH_TOKEN   vector: CI (read), merges and the GitHub Release (write)
+#   RELEASE_TAG_BROKER  who makes the tags on our own git server (tools/release/tag.sh); empty: they are pushed
 #   PRIVACY_PATTERNS  the lab's own names; PKGS_S3_*, PKGS_GPG_*: tools/release/checksums.sh
 set -euo pipefail
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
@@ -134,13 +135,11 @@ if [[ -n $vdir && -n $vcommit ]]; then
       -f commit_message="release: $tag: merge $vbranch" --jq .sha
   fi
   if [[ -z $vtag ]]; then
-    act git -C "$vdir" tag -a "$tag" -m "bromigos-vector ${tag#v}: released with bromigOS ${tag#v}" "$vtarget"
-    act git -C "$vdir" push -q origin "refs/tags/$tag"
+    act "$root/tools/release/tag.sh" "$vdir" bromigos-org/vector "$tag" "$vtarget" "bromigos-vector ${tag#v}: released with bromigOS ${tag#v}"
   fi
 fi
 if [[ -z $btag ]]; then
-  act git tag -a "$tag" -m "bromigOS ${tag#v}: the notes are the GitHub Release's and manual/src/whats-new.md" "$release"
-  act git push -q origin "refs/tags/$tag"
+  act "$root/tools/release/tag.sh" "$root" bromigos-org/bromigOS "$tag" "$release" "bromigOS ${tag#v}: the notes are the GitHub Release's and manual/src/whats-new.md"
 fi
 
 # ------------------------------------------------------------------ the publish, the sums

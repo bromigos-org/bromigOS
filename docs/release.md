@@ -62,6 +62,23 @@ A second candidate for the same version is the same steps: release-prepare with 
 `rc` gives `v0.1.2-rc2`, and its notes replace rc1's (they always cover everything since the
 last stable release).
 
+## Tags on our own git server
+
+Every `v*` tag publishes packages, so on our own git server one account alone may make one, and
+no job has it. There the release and release-promote workflows set `RELEASE_TAG_BROKER` (the
+address of the service that makes tags), and `tools/release/tag.sh` asks for each tag instead of
+pushing it. Without that setting everything is as described here, on GitHub.
+
+- **What it sends:** the repository, the tag and the commit, with the job's identity token, so
+  the job needs `permissions: id-token: write`. It gets no key and no other right.
+- **Which run gets one:** main's own copy of a workflow the service lists, on main, started by
+  hand or by a push to main, by the account that starts releases. A run of a pull request, of a
+  branch or of a job's own token is refused. So on that server a merged release PR can't start
+  the release itself (`pull_request: closed`): the push to main or a start by the service does.
+- **Which commit:** one that is on main. VECTOR's release commit has to be on its main first.
+- **A release that stopped halfway** is run again: a tag that is on its commit already is
+  answered as there. A tag on another commit is refused and never moved.
+
 ## Promoting a release candidate to stable
 
 Actions → **release-promote** → Run workflow, with the candidate (`v0.1.2-rc2`; empty means
