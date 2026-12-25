@@ -5,9 +5,11 @@ agent opens with the user's settings only, and `accept` puts the held files back
 The work is a real git bundle made here, with hostile hooks and settings in it; git is the
 real one. The editors are stand-ins on PATH that record how they were started. The Claude
 Code stand-in refuses an option it doesn't know, as the real one does ("error: unknown
-option"); `--setting-sources user|project|local` is the real CLI's option for which settings
-files it loads (Claude Code's CHANGELOG, github.com/anthropics/claude-code, read 2026-12-25:
-"Fixed a settings file excluded with `--setting-sources` still supplying some settings")."""
+option"). `--setting-sources` is the real CLI's option for which settings files it loads.
+Claude Code's CLI reference, https://code.claude.com/docs/en/cli-reference (read 2026-12-25),
+defines it as a "Comma-separated list of setting sources to load (`user`, `project`, `local`)",
+with the example `claude --setting-sources user,project`. So the stand-in takes a list of
+those three names, and refuses a missing value, an empty item or any other name."""
 import json
 import os
 import pathlib
@@ -114,7 +116,11 @@ args = sys.argv[1:]
 if {refuse_unknown!r}:
     i = 0
     while i < len(args):
-        if args[i] == "--setting-sources" and i + 1 < len(args) and set(args[i + 1].split(",")) <= {{"user", "project", "local"}}:
+        if args[i] == "--setting-sources":
+            given = args[i + 1].split(",") if i + 1 < len(args) else []
+            if not given or any(g not in ("user", "project", "local") for g in given):
+                print("error: option '--setting-sources' takes a comma-separated list of user, project, local", file=sys.stderr)
+                sys.exit(1)
             i += 2
             continue
         print("error: unknown option '" + args[i] + "'", file=sys.stderr)
@@ -211,6 +217,19 @@ json.dump({{"argv": args, "cwd": os.getcwd(), "seen": seen}}, open({str(log)!r},
         self.assertEqual(os.path.realpath(got["cwd"]), os.path.realpath(self.into))
         self.assertEqual(set(got["seen"]), set(ORDINARY), "the agent opens on the folder with nothing hostile in it")
         self.assertFalse((self.home / "PWNED").exists())
+
+    def test_opens_with_a_claude_stand_in_that_refuses_what_the_cli_reference_refuses(self):
+        bindir, log = self.fake_editor("claude", refuse_unknown=True)
+        stand_in = str(bindir / "claude")
+        for argv in (["--setting-sources"], ["--setting-sources", ""], ["--setting-sources", "user,"],
+                     ["--setting-sources", "everything"], ["--setting-sources", "user,managed"], ["--no-such-option"]):
+            r = subprocess.run([stand_in, *argv], cwd=self.tmp, capture_output=True, text=True)
+            self.assertEqual(r.returncode, 1, argv)
+            self.assertIn("error:", r.stderr)
+        self.assertFalse(log.exists(), "a refused start records nothing")
+        for argv in (["--setting-sources", "user"], ["--setting-sources", "user,project"]):
+            r = subprocess.run([stand_in, *argv], cwd=self.tmp, capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, (argv, r.stderr))
 
     def test_opens_codex_without_its_project_config(self):
         bindir, log = self.fake_editor("codex", refuse_unknown=False)
