@@ -11,6 +11,8 @@ client's own additions:
       AGENTS.md                   your own instructions (the first you have, as ghost reads them)
       skills/<name>/SKILL.md      each skill, with its scripts, references and assets
       org.bromigos/pages/*.md     a company's pages, each as text
+      org.bromigos/memories.jsonl VECTOR's memories (with --memories), one JSON object a line
+      memories.md                 the same memories for a person to read
 
 Everything here reads and writes files on this computer; the store's reads and writes are the
 command's (bin/bromigos-context). Secret-shaped text is masked in instructions and pages, and a skill
@@ -24,6 +26,8 @@ import os
 import pathlib
 import re
 import shutil
+import sqlite3
+import sys
 import zipfile
 
 import bromigos_claude_export as X
@@ -38,6 +42,10 @@ MAX_FILE = 5 * 1024 * 1024
 MAX_FILES = 2000
 MAX_TOTAL = 64 * 1024 * 1024
 MAX_DESCRIPTION = 1024
+MEMORIES = f"{EXT}/memories.jsonl"
+MEMORIES_MD = "memories.md"
+MAX_MEMORY = 4000                 # characters of one memory a bundle carries
+KIND_RE = re.compile(r"[a-z0-9_-]{1,32}")
 
 
 class BundleError(ValueError):
@@ -174,7 +182,7 @@ def slug(title: str) -> str:
     return (s or "page")[:60]
 
 
-def build(out: pathlib.Path, *, name: str, instructions=None, skills=None, pages=(), now=None) -> dict:
+def build(out: pathlib.Path, *, name: str, instructions=None, skills=None, pages=(), memories=None, now=None) -> dict:
     """Write the bundle into the empty or new folder `out`; its plugin.json as a dict."""
     out.mkdir(parents=True, exist_ok=True)
     if any(out.iterdir()):
@@ -199,8 +207,15 @@ def build(out: pathlib.Path, *, name: str, instructions=None, skills=None, pages
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(text, "utf-8")
         ext["pages"].append({"file": f"{EXT}/pages/{company}/{file}", "company": company, "title": title})
+    if memories is not None:
+        rows = [clean_memory(m) for m in memories]
+        rows = [m for m in rows if m]
+        (out / EXT).mkdir(parents=True, exist_ok=True)
+        (out / MEMORIES).write_text("".join(json.dumps(m, ensure_ascii=False, sort_keys=True) + "\n" for m in rows), "utf-8")
+        (out / MEMORIES_MD).write_text(memories_markdown(rows), "utf-8")
+        ext["memories"] = {"file": MEMORIES, "readable": MEMORIES_MD, "count": len(rows)}
     manifest = {"$schema": SCHEMA, "name": name, "version": moment.strftime("%Y.%m.%d"),
-                "description": "A person's instructions, Agent Skills and pages, exported by bromigos context export.",
+                "description": "A person's instructions, Agent Skills, pages and memories, exported by bromigos context export.",
                 "extensions": {EXT: ext}}
     (out / "plugin.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", "utf-8")
     return manifest
@@ -302,3 +317,84 @@ def install_skill(base: pathlib.Path, skill: str, files, force=False) -> str:
         shutil.rmtree(target)
     staging.rename(target)
     return "replaced" if was else "added"
+
+
+# ------------------------------------------------------------------ memories
+# VECTOR's long-term memory: this computer's store (~/.local/share/bromigos/vector-memory.sqlite,
+# as `bromigos memory` reads it) and his space in the homelab's ECHOMANCER (homelab.toml's gnosis
+# source with both tokens; its adapter, homelab/lib/bromigos_homelab/adapters/misc.py Gnosis, holds
+# the scope: the source's tenant, space vector, user operator, private_user).
+
+def clean_memory(m) -> dict | None:
+    """{content, kind[, created]} of one memory as a bundle carries it (secrets masked), or None."""
+    if not isinstance(m, dict) or not isinstance(m.get("content"), str):
+        return None
+    content = X.mask(" ".join(m["content"].split()))[:MAX_MEMORY]
+    if not content:
+        return None
+    kind = m.get("kind") if isinstance(m.get("kind"), str) and KIND_RE.fullmatch(m.get("kind")) else "note"
+    out = {"content": content, "kind": kind}
+    if isinstance(m.get("created"), str) and len(m["created"]) <= 40:
+        out["created"] = m["created"]
+    return out
+
+
+def memories_markdown(rows) -> str:
+    lines = ["# Memories", "", f"VECTOR's memories, {len(rows)} of them, exported by bromigos context export."
+             " `bromigos context import` files them again from org.bromigos/memories.jsonl.", ""]
+    if not rows:
+        lines.append("(none)")
+    for kind in sorted({m["kind"] for m in rows}):
+        lines += [f"## {kind}", ""] + [f"- {m['content']}" for m in rows if m["kind"] == kind] + [""]
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def local_memories(h: dict) -> list:
+    """[{content, kind, created}] of this computer's memory store, [] when it has none."""
+    db = h["home"] / ".local" / "share" / "bromigos" / "vector-memory.sqlite"
+    if not db.is_file():
+        return []
+    try:
+        with sqlite3.connect(f"file:{db}?mode=ro", uri=True, timeout=5) as conn:
+            rows = conn.execute("SELECT content, kind, created FROM notes ORDER BY id").fetchall()
+    except sqlite3.Error as e:
+        raise BundleError(f"this computer's memory store can't be read ({e})")
+    return [{"content": c, "kind": k or "note",
+             **({"created": datetime.datetime.fromtimestamp(cr, datetime.timezone.utc).replace(microsecond=0)
+                 .isoformat().replace("+00:00", "Z")} if isinstance(cr, (int, float)) else {})}
+            for c, k, cr in rows if c]
+
+
+def echomancer():
+    """homelab.toml's gnosis source when VECTOR's memories live in ECHOMANCER (both tokens resolve),
+    else None. bromigos-homelab installed, or this checkout's homelab/lib."""
+    lib = pathlib.Path(__file__).resolve().parent.parent / "homelab" / "lib"
+    if (lib / "bromigos_homelab").is_dir() and str(lib) not in sys.path:
+        sys.path.append(str(lib))
+    try:
+        import bromigos_homelab as HL
+        src = HL.source_of("gnosis")
+    except Exception:
+        return None
+    return src if src is not None and hasattr(src, "vector_ready") and src.vector_ready() else None
+
+
+def bundle_memories(bundle: dict) -> tuple:
+    """([{content, kind}], skipped lines) of a read bundle's memories.jsonl ([] when it has none)."""
+    data = bundle["files"].get(MEMORIES)
+    if data is None:
+        return [], 0
+    rows, skipped, seen = [], 0, set()
+    for line in data.decode("utf-8", "replace").splitlines():
+        if not line.strip():
+            continue
+        try:
+            m = clean_memory(json.loads(line))
+        except ValueError:
+            m = None
+        if m is None:
+            skipped += 1
+        elif m["content"] not in seen:
+            seen.add(m["content"])
+            rows.append(m)
+    return rows, skipped
