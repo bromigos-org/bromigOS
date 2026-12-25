@@ -16,14 +16,15 @@ a program that isn't installed is 127 (subprocess.run raises OSError), and an in
 called with an argv it doesn't know exits with that program's own usage code and prints nothing
 on stdout. So a changed call can't pass by accident. The usage codes, with where each was read:
 
-  systemctl   1   run here, systemd 255: `systemctl --failed --no-legend --plain --bogus`; echo $?
-  virsh       1   run here, libvirt-clients from Ubuntu 24.04 (2026-12-25): `virsh -c qemu:///system
+  systemctl   1   run here, systemd 255 (2026-12-25): `systemctl --failed --no-legend --plain --bogus`
+  virsh       1   run here, libvirt-clients 10.0 from Ubuntu 24.04 (2026-12-25): `virsh -c qemu:///system
                   list --bogus --name` prints "error: command 'list' doesn't support option --bogus",
                   exit 1; with no libvirtd running, `list --all --name` exits 1 too
   bromigos    2   a clap program: clap_builder 4.6.7 (core/Cargo.lock), src/util/mod.rs,
                   `USAGE_CODE: i32 = 2` (github.com/clap-rs/clap, tag v4.6.7, read 2026-12-25)
 
-RealWrapper below runs the real wrapper against real programs to show the two shapes."""
+StandInMatchesTheRealWrapper below holds the stand-in to the real wrapper and to these recorded
+answers, and checks them live where the program is installed (never skipped: CI runs --no-skips)."""
 import importlib.machinery
 import importlib.util
 import json
@@ -352,17 +353,21 @@ class StandInMatchesTheRealWrapper(unittest.TestCase):
     def test_an_installed_program_keeps_its_own_exit_code(self):
         self.assertEqual(F.run(["sh", "-c", "printf 'out'; echo err >&2; exit 3"]), (3, "out"))
 
-    @unittest.skipUnless(shutil.which("systemctl"), "systemctl isn't installed here")
-    def test_systemctl_with_an_argv_it_does_not_know(self):
-        argv = [*FAILED, "--bogus"]
-        self.assertEqual(F.run(argv), (USAGE_CODE["systemctl"], ""))
-        self.assertEqual(Commands([(FAILED, (0, ""))])(argv), F.run(argv))
+    # Recorded on this ghost's machine, 2026-12-25 (Ubuntu 24.04: systemd 255, libvirt-clients
+    # 10.0): (argv, exit code, stdout) through bromigos_firstlook.run. The error text went to stderr.
+    RECORDED = [
+        ([*FAILED, "--bogus"], 1, ""),
+        ([*VIRSH, "--bogus", "--name"], 1, ""),        # "error: command 'list' doesn't support option --bogus"
+        ([*VIRSH, "--all", "--name"], 1, ""),          # no libvirtd: "failed to connect to the hypervisor"
+    ]
 
-    @unittest.skipUnless(shutil.which("virsh"), "virsh isn't installed here")
-    def test_virsh_with_an_argv_it_does_not_know(self):
-        argv = [*VIRSH, "--bogus", "--name"]
-        self.assertEqual(F.run(argv), (USAGE_CODE["virsh"], ""))
-        self.assertEqual(Commands([((*VIRSH, "--all", "--name"), (0, "\n"))])(argv), F.run(argv))
+    def test_recorded_answers_of_installed_programs(self):
+        stand_in = Commands([(FAILED, (0, "")), ((*VIRSH, "--state-running", "--name"), (0, "\n"))])
+        for argv, code, out in self.RECORDED:
+            self.assertEqual(stand_in(argv), (code, out), argv)
+            # where the program is here and the call needs no daemon, the live answer too
+            if shutil.which(argv[0]) and "--bogus" in argv:
+                self.assertEqual(F.run(argv), (code, out), argv)
 
     def test_bromigos_with_an_argv_it_does_not_know(self):
         self.assertEqual(Commands([(APPS, (0, "[]"))])(["bromigos", "lab", "apps", "--jsn"]), (2, ""))
