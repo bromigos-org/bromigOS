@@ -1024,6 +1024,11 @@ class PublicRepository(Base):
         got = subprocess.run([sys.executable, "-I", "-c", "import sys; sys.path.insert(0, sys.argv[1]); import bromigos_outgoing as o; print(o.private_words.__file__)",
                               str(lib)], capture_output=True, text=True)
         self.assertEqual(got.stdout.strip(), str(lib / "private_words.py"), got.stderr)
+        # The tools that share the module without the finders (packaging/standalone/bromigos-mcp) load as before.
+        got = subprocess.run([sys.executable, "-I", "-c", "import sys; sys.path.insert(0, sys.argv[1]); sys.modules.update(dict.fromkeys(sys.argv[2:])); "
+                              "import bromigos_builders, bromigos_mcp, bromigos_route; print('loaded')",
+                              str(repo / "lib"), "bromigos_outgoing", "privacy_guard", "private_words"], capture_output=True, text=True)
+        self.assertEqual(got.stdout.strip(), "loaded", got.stderr)
 
     def test_not_known_to_be_private_is_public(self):
         for n, there in enumerate(("unreadable", "internal"), 1):
