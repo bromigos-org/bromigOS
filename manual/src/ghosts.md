@@ -1068,6 +1068,37 @@ Some things aren't kept for every kind of work. Work that ended before your lab 
 session store has no transcript and no recording of its screen. The line says so, and
 links to the place that has what there is, such as the run's log on GitHub.
 
+## Take a ghost's work onto your computer
+
+A ghost's work can hold files that run things on your computer when you open it. A Claude
+Code hook or an `.envrc` file are two examples. `bromigos ghosts take` fetches the work into
+a new folder with those files switched off. Then it opens Claude Code there, with your own
+settings only.
+
+```bash
+bromigos ghosts take ./branch.bundle
+```
+
+`./branch.bundle` is the file a ghost's run keeps its work in. A git address works too.
+The command lists each file it held back. When you've read the work and trust it, put
+them back:
+
+```bash
+bromigos ghosts accept branch
+```
+
+From then on, opening the folder uses its own settings, hooks included.
+
+For power users:
+
+- `--engine codex` opens Codex instead. `--no-open` only fetches. `--into DIR` names the
+  folder, and `--branch NAME` picks a branch.
+- Claude Code starts as `claude --setting-sources user`.
+- The held files stay in git, left out by a sparse checkout, so `git status` is clean. They
+  are `.claude/`, `.mcp.json`, `.codex/`, `CLAUDE.md`, `AGENTS.md`, `.envrc`, `.vscode/`,
+  git hook folders and more, at any depth. `git ls-files -t` marks each with `S`.
+- The full list and how it works are in [the ghosts docs](https://github.com/bromigos-org/bromigOS/blob/main/docs/ghosts.md#taking-a-ghosts-work-take-and-accept).
+
 ## Watch one live
 
 ```bash
