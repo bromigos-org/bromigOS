@@ -136,6 +136,28 @@ Beside the store's own, which come first:
 - **Nothing private in a public repository.** See [Public repositories](#public-repositories).
 - **No wrapper, no GitHub.** Without `wrapper` the host starts nothing and queues nothing: it reaches GitHub only as the builders' identity, never the signed-in person's. Before each start the host tries the wrapper with a command that does nothing. If it can't sign in, no builder starts, and the ask's answer says why in one line.
 
+## The company's own Git server
+
+A company may keep a repository on a Git server of its own, with only a copy of what landed on GitHub. A change pushed to that copy would be lost, or be a second main. So with `forge_tool` set, the host asks where a repository's changes go before each start and before each push. No answer, no start: the ask is refused, with the tool's own reason. When the repository moved after its builder started, nothing more is pushed and the builder's line says so; its commits stay in its worktree.
+
+For a repository on that server nothing is asked of GitHub: not the builders' sign-in, not whether the repository is public. The rest is as above, with these differences:
+
+- Its clone is apart from the one of its copy on GitHub (`repos-own/` under `root`), and the brief says how to fetch.
+- The pull request opens as a draft that has the label `builder-review` already, since there the label can only be set as one opens. `queue_pr` takes the draft off, and the review starts. It does so only for a builder of this computer.
+- A review counts when the server says the reviewer's word does, at the newest commit. A conflict counts when the server says so twice, 5 minutes apart, since it answers the same for one it hasn't worked out yet. What the merge queue says there isn't read yet.
+- When its file of repositories calls it public, the rules for [public repositories](#public-repositories) hold: the copy on GitHub shows whatever lands.
+
+`forge_tool` is any command with these words, signed in as the builders by itself. It ends with an error and one line of reason when it can't answer, never with a guess:
+
+| Words | What it does |
+|---|---|
+| `home ORG/REPO --json` | `{"schema": 1, "home": "github" \| "forge", "private": true \| false, "private_names": [...], "url", "author": {"name", "email"}}`: where its changes go, whether it is private, the names of the organisation's repositories that aren't public, the address to clone and the author of a builder's commits |
+| `git ARGS...` | git, signed in to that server alone |
+| `--repo ORG/REPO push BRANCH` | the folder's newest commit onto that branch |
+| `--repo ORG/REPO open BRANCH --title T --text FILE --draft` | the same, and the pull request with its label, as a draft; prints its address (`.../pulls/N`) |
+| `--repo ORG/REPO ready BRANCH` | the draft is one no more; pushes nothing |
+| `--repo ORG/REPO show BRANCH --json` | `{"schema": 1, "state": "open" \| "merged" \| "closed" \| "none", "number", "head", "draft", "mergeable", "labels", "reviews": [{"by_id", "state", "counts", "text"}], "runs": [{"id", "repo", "workflow", "event", "status"}]}`; a part that couldn't be read is `null` |
+
 ## Setting it up
 
 On the owner's workstation, `bromigos ghost setup coordinator` does it (step 5c): with the push wrapper, the Vault configuration, the platform checkout and the lab repository it already knows, and the owner's own account id from the Bromigos sign-in on that computer (`bromigos login`; `--owner-sub ID` otherwise), it runs `bromigos builders install` for the company. Run again with the same values, nothing changes and the running host is left alone ("kept"); with other values the host is restarted to read them. Without the wrapper, the lab repository or a sign-in it turns nothing on and says which is missing; `--no-builders` skips it. So after `bromigos update`, running the setup again is all it takes.
@@ -144,7 +166,7 @@ By hand, on any computer:
 
 ```
 bromigos builders install --company COMPANY --owner-sub ACCOUNT_ID --org ORG --wrapper /path/to/run-as-builders.sh \
-  --root DIR --engine-repo REPO --lab-repo REPO --vault-config FILE --reviewer APP --merge-queue APP
+  --root DIR --engine-repo REPO --lab-repo REPO --vault-config FILE --reviewer APP --merge-queue APP --forge-tool CMD
 ```
 
 writes `~/.config/bromigos/builders.toml` and `builders.env` (the Vault config and the platform checkout the seat's sign-in reads) and turns on `bromigos-builders-host.service`. The host signs in as VECTOR's seat exactly as `bromigos mcp` does ([coordinator-mcp.md](coordinator-mcp.md), "Who it is"). `wrapper` is any command that runs its arguments as the builders' GitHub identity (`wrapper git push …`, `wrapper gh pr create …`) and refuses rather than fall back to anyone else's. A wrapper that reads its credential from Vault finds the address in `VAULT_ADDR`: the host sets it from your private settings (`endpoints.vault`) when the service has none.
@@ -165,6 +187,7 @@ writes `~/.config/bromigos/builders.toml` and `builders.env` (the Vault config a
 | `poll_s` | 20 | the longest wait for an ask |
 | `rules` | | more lines for every brief |
 | `reviewer`, `merge_queue` | | the GitHub Apps that write the reviews and the merge queue's records. What anyone else writes never reaches a builder, not even an account with the App's name. Without them no review and no word of the queue does. Installing again without `--reviewer` or `--merge-queue` keeps them |
+| `forge_tool` | | the builders' tool for [the company's own Git server](#the-companys-own-git-server). Without it everything is on GitHub. Installing again without `--forge-tool` keeps it |
 
 The registry is `$XDG_STATE_HOME/bromigos/builders.json` (0600): each builder's card, repository, branch, worktree, runner and session, pull request and state.
 

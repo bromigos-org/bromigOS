@@ -1059,6 +1059,244 @@ class PublicRepository(Base):
         self.assertNotIn("builder/", self.published())
 
 
+FAKE_FORGE = r'''
+"""The builders' tool for the company's own Git server (docs/builders.md): real git, and a file for its pull request."""
+import json, os, re, subprocess, sys
+args = sys.argv[1:]
+with open(os.environ["FAKE_FORGE_LOG"], "a") as f:
+    f.write(json.dumps(args) + "\n")
+with open(os.environ["FAKE_FORGE"]) as f:
+    st = json.load(f)
+def save():
+    with open(os.environ["FAKE_FORGE"], "w") as f:
+        json.dump(st, f)
+def git(*a):
+    return subprocess.run(["git", *a], check=True, capture_output=True, text=True).stdout.strip()
+def no(why):
+    print("To the server", file=sys.stderr)
+    sys.exit("tool: " + why)
+if args[0] == "home":
+    if st.get("no_home"):
+        no(st["no_home"])
+    print(json.dumps({"schema": 1, "home": st["home"], "private": st["private"], "private_names": ["secret-garden"], "url": st["url"] if st["home"] == "forge" else None,
+                      "author": {"name": "builders", "email": "builders@example.test"}}))
+elif args[0] == "git":
+    sys.exit(subprocess.run(["git", *args[1:]]).returncode)
+else:
+    assert args[:2] == ["--repo", "example-co/widgets"], args
+    word, branch, rest = args[2], args[3], args[4:]
+    if word in ("push", "open"):
+        if st.get("down"):
+            no("the server did not answer")
+        git("push", "-q", st["url"], "HEAD:refs/heads/" + branch)
+    if word == "open":
+        with open(rest[rest.index("--text") + 1]) as f:
+            text = f.read()
+        st["pr"] = {"number": 100001, "state": "open", "title": rest[rest.index("--title") + 1], "text": text, "draft": "--draft" in rest,
+                    "labels": ["builder-review"], "mergeable": False, "reviews": [], "runs": []}
+        save()
+        print("https://git.example.test/example-co/widgets/pulls/100001")
+    elif word == "ready":
+        st["pr"].update(draft=False, mergeable=True)
+        save()
+    elif word == "show":
+        print(json.dumps({"schema": 1, **({"state": "none"} if "pr" not in st else {**st["pr"], "head": git("ls-remote", st["url"], "refs/heads/" + branch).split("\t")[0]})}))
+'''
+
+
+class OwnGitServer(Base):
+    """A repository whose main is on the company's own Git server: its builder works, pushes and is reviewed there."""
+
+    def setUp(self):
+        super().setUp()
+        (self.root / "fake_forge.py").write_text(FAKE_FORGE)
+        self.forge_file, self.forge_log = self.root / "forge.json", self.root / "forge.log"
+        self.own = self.root / "own" / "widgets.git"
+        git("clone", "-q", "--bare", str(self.remote), str(self.own))
+        git("-C", str(self.root / "seed"), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "landed there")
+        git("-C", str(self.root / "seed"), "push", "-q", str(self.own), "HEAD:main")        # the copy on GitHub is behind
+        self.forge(home="forge", private=True, url=f"file://{self.own}")
+        self.environ.update(FAKE_FORGE=str(self.forge_file), FAKE_FORGE_LOG=str(self.forge_log))
+        self.cfg["forge_tool"] = f"{sys.executable} {self.root}/fake_forge.py"
+        self.at = time.time()
+
+    def forge(self, **kw):
+        st = json.loads(self.forge_file.read_text()) if self.forge_file.exists() else {}
+        st.update({k: v for k, v in kw.items() if k != "pr"})
+        if "pr" in kw:
+            st["pr"].update(kw["pr"])
+        self.forge_file.write_text(json.dumps(st))
+        return st
+
+    def words(self):
+        """The tool's words so far, without the repository's."""
+        return [a[2] if a[0] == "--repo" else a[0] for a in map(json.loads, self.forge_log.read_text().splitlines())] if self.forge_log.exists() else []
+
+    def start(self, **kw):
+        host = self.host()
+        host.clock = lambda: self.at
+        state, said, rec = host.carry("example-co", {**SYSTEM, "ask_id": "o1", "op": "start", "card": "EXA-7", "card_title": "Count the widgets", **kw})
+        return host, state, said, rec
+
+    def commit(self, rec, words="count = 1\n", message="Count"):
+        worktree = pathlib.Path(rec["worktree"])
+        (worktree / "count.py").write_text(words)
+        git("-C", str(worktree), "add", "count.py")
+        git("-C", str(worktree), "commit", "-q", "-m", message)
+
+    def turn(self, host, rec):
+        self.ghost.finish("ses_ghost1")
+        host.follow()
+        return host.registry.load()[rec["builder_id"]]
+
+    def opened(self):
+        host, state, said, rec = self.start()
+        self.assertEqual(state, "done", said)
+        self.commit(rec)
+        return host, self.turn(host, rec)
+
+    def queue(self, host, rec, **kw):
+        return host.carry("example-co", {**SYSTEM, "ask_id": "o2", "op": "queue_pr", "pr": rec["pr"], "builder_id": rec["builder_id"], **kw})
+
+    def look(self, host, rec):
+        """The next look at a queued pull request: what its builder is sent."""
+        self.at += B.PR_CHECK_S + 1
+        before = len(self.ghost.steers)
+        host.follow()
+        return [s["text"] for s in self.ghost.steers[before:] if "text" in s]
+
+    def test_all_of_it_goes_there_and_nothing_to_github(self):
+        host, rec = self.opened()
+        self.assertEqual((rec["home"], rec["state"], rec["pr"]), ("own", "pr_open", "example-co/widgets#100001"))
+        self.assertIn("landed there", git("-C", rec["worktree"], "log", "--format=%s"), "from the main that is the main")
+        self.assertEqual(git("--git-dir", str(self.own), "rev-parse", "builder/exa-7").strip(), rec["pushed"])
+        self.assertEqual(git("--git-dir", str(self.own), "log", "-1", "--format=%an <%ae>", "builder/exa-7").strip(), "builders <builders@example.test>")
+        self.assertEqual(git("--git-dir", str(self.remote), "branch", "--list", "builder/*"), "")
+        pr = self.forge()["pr"]
+        self.assertEqual((pr["title"], pr["draft"], pr["labels"]), ("Count the widgets (EXA-7)", True, ["builder-review"]))
+        self.assertIn("## Commits\n\n- Count", pr["text"])
+        self.assertIn(f"`{self.cfg['forge_tool']} git fetch origin`", self.ghost.started[0]["text"])
+        state, said, _rec = self.queue(host, rec)
+        self.assertEqual((state, self.forge()["pr"]["draft"]), ("done", False), said)
+        self.assertIn("already", self.queue(host, rec)[1])
+        self.assertEqual(self.words().count("ready"), 1)
+        self.assertEqual(self.gh_calls(), [], "GitHub may be away")
+        self.forge(pr={"state": "merged"})
+        self.look(host, rec)
+        self.assertEqual(host.registry.load()[rec["builder_id"]]["state"], "merged")
+
+    def test_no_answer_no_start(self):
+        for change, words in (({"no_home": "widgets is on its way"}, "widgets is on its way"), ({"no_home": "", "home": "elsewhere"}, "didn't say all of where"),
+                              ({"home": "forge", "url": "git@somewhere:x"}, "didn't say all of where")):
+            self.forge(**change)
+            _host, state, said, _rec = self.start()
+            self.assertEqual(state, "refused", said)
+            self.assertIn(words, said)
+        self.cfg["forge_tool"] = str(self.root / "not-there")
+        self.assertEqual(self.start()[1], "refused")
+        self.assertEqual((self.ghost.started, self.gh_calls(), os.path.exists(self.cfg["root"] + "/repos-own")), ([], [], False))
+
+    def test_one_that_is_on_github_goes_the_way_it_always_went(self):
+        self.forge(home="github")
+        host, state, said, rec = self.start()
+        self.assertEqual(state, "done", said)
+        self.assertNotIn("home", rec)
+        self.commit(rec)
+        rec = self.turn(host, rec)
+        self.assertEqual(rec["pr"], "example-co/widgets#35")
+        self.assertEqual(set(self.words()), {"home"})
+        self.set_pr(author="builder-bot")
+        self.assertEqual(self.queue(host, rec)[0], "done")
+
+    def test_one_that_moved_meanwhile_gets_no_push(self):
+        self.forge(home="github")
+        host, _state, _said, rec = self.start()
+        self.commit(rec)
+        self.forge(no_home="on its way")
+        rec = self.turn(host, rec)
+        self.assertIn("on its way", rec["line"])
+        self.forge(no_home="", home="forge")
+        self.at += B.PR_CHECK_S + 1
+        host.follow()
+        rec = host.registry.load()[rec["builder_id"]]
+        self.assertIn("go to another place", rec["line"])
+        self.assertEqual((git("--git-dir", str(self.remote), "branch", "--list", "builder/*"), git("--git-dir", str(self.own), "branch", "--list", "builder/*")), ("", ""))
+        self.assertNotIn("pushed", rec)
+
+    def test_a_server_that_was_away_gets_it_later(self):
+        host, _state, _said, rec = self.start()
+        self.commit(rec)
+        self.forge(down=True)
+        rec = self.turn(host, rec)
+        self.assertEqual((rec.get("pr"), rec["line"]), (None, "couldn't follow it: tool: the server did not answer"))
+        self.forge(down=False)
+        self.at += B.PR_CHECK_S + 1
+        host.follow()
+        self.assertEqual(host.registry.load()[rec["builder_id"]]["pr"], "example-co/widgets#100001")
+
+    def test_its_builder_hears_what_it_waits_for_once(self):
+        host, rec = self.opened()
+        self.queue(host, rec)
+        run = {"id": 1, "repo": "example-co/widgets", "workflow": "ci.yml", "event": "pull_request", "status": "failure"}
+        self.forge(pr={"runs": [run, {**run, "id": 2, "status": "running"}]})
+        self.assertEqual(self.look(host, rec), [], "one still runs")
+        self.forge(pr={"runs": [{**run, "id": 2}, {**run, "id": 1, "status": "success"}, {**run, "id": 3, "workflow": "lint.yml", "status": "success"}]})
+        [told] = self.look(host, rec)
+        self.assertIn("a check failed", told)
+        self.assertIn("- ci.yml", told)
+        self.assertNotIn("lint", told)
+        self.assertEqual(self.look(host, rec), [], "once for a commit")
+
+    def test_a_review_counts_when_the_server_says_so(self):
+        host, rec = self.opened()
+        self.queue(host, rec)
+        no = {"by_id": 7, "state": "REQUEST_CHANGES", "counts": True, "text": "Count from zero. <!-- agent-review v=1 -->"}
+        for reviews in ([{**no, "counts": False}], [no, {**no, "state": "APPROVED"}], None):
+            self.forge(pr={"reviews": reviews})
+            self.assertEqual(self.look(host, rec), [], reviews)
+        self.forge(pr={"reviews": [no, {**no, "by_id": 9, "state": "APPROVED"}]})
+        [told] = self.look(host, rec)
+        self.assertIn("the reviewer asked for changes", told)
+        self.assertIn("Count from zero.", told)
+        self.assertNotIn("agent-review", told)
+
+    def test_a_conflict_is_believed_when_it_is_said_twice(self):
+        host, rec = self.opened()
+        self.queue(host, rec)
+        self.forge(pr={"mergeable": False})
+        self.assertEqual(self.look(host, rec), [], "it may not have been worked out yet")
+        self.assertIn("it conflicts", self.look(host, rec)[0])
+
+    def test_only_this_computers_own_builders_are_queued_there(self):
+        host = self.host()
+        state, said, _rec = host.carry("example-co", {**SYSTEM, "ask_id": "o3", "op": "queue_pr", "pr": "example-co/widgets#100009"})
+        self.assertEqual(state, "refused")
+        self.assertIn("no builder of this computer opened it", said)
+        self.assertEqual((self.gh_calls(), self.words()), ([], ["home"]))
+        host, rec = self.opened()
+        self.forge(pr={"labels": []})
+        state, said, _rec = self.queue(host, rec)
+        self.assertEqual((state, "builder-review" in said), ("refused", True))
+
+    def test_a_public_one_shows_nothing_of_its_card(self):
+        """What lands there is copied to GitHub."""
+        settings = self.root / "private.json"
+        settings.write_text(json.dumps({"endpoints": {"vault": "http://vault.example-lab.test:8200"}}))
+        self.environ.update(BROMIGOS_PRIVATE_CONFIG=str(settings), HOME=str(self.root / "home-of-someone"))
+        self.forge(private=False)
+        host, state, said, rec = self.start()
+        self.assertEqual((state, rec["public"]), ("done", True), said)
+        self.commit(rec, message="Count (EXA-7)")
+        self.assertIn("a card's number", self.turn(host, rec)["line"])
+        git("-C", rec["worktree"], "commit", "-q", "--amend", "-m", "Count as secret-garden#3 does")
+        self.assertIn("not pushed", self.turn(host, rec)["line"])
+        git("-C", rec["worktree"], "commit", "-q", "--amend", "-m", "Count")
+        self.assertEqual(self.turn(host, rec)["pr"], "example-co/widgets#100001")
+        self.assertEqual(self.forge()["pr"]["title"], "Count")
+        self.assertNotIn("EXA", json.dumps(self.forge()["pr"]))
+        self.assertEqual(self.gh_calls(), [])
+
+
 class HostOverGhost(Base):
     def test_start_follow_push_pull_request_and_queue_without_a_merge(self):
         failed, got = self.call("start_builder", {"company": "example-co", "card": "EXA-7", "kind": "lab", "text": "Make the importer read CSV"})
