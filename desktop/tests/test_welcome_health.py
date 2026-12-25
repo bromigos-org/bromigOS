@@ -10,12 +10,25 @@ computer. The readings are stand-ins shaped like the real ones:
   virsh list --all --name                                    virsh(1): one name a line, a blank line last
   /etc/passwd, /etc/group                                    passwd(5), group(5)
 
-A stand-in command answers only the exact argv the real tool is called with; anything else
-fails the way a missing command does (127), so a changed call can't pass by accident."""
+A stand-in command answers only the exact argv the real tool is called with. It fails the
+way the real wrapper, bromigos_firstlook.run (lib/bromigos_firstlook.py), passes failures on:
+a program that isn't installed is 127 (subprocess.run raises OSError), and an installed program
+called with an argv it doesn't know exits with that program's own usage code and prints nothing
+on stdout. So a changed call can't pass by accident. The usage codes, with where each was read:
+
+  systemctl   1   run here, systemd 255: `systemctl --failed --no-legend --plain --bogus`; echo $?
+  virsh       1   run here, libvirt-clients from Ubuntu 24.04 (2026-12-25): `virsh -c qemu:///system
+                  list --bogus --name` prints "error: command 'list' doesn't support option --bogus",
+                  exit 1; with no libvirtd running, `list --all --name` exits 1 too
+  bromigos    2   a clap program: clap_builder 4.6.7 (core/Cargo.lock), src/util/mod.rs,
+                  `USAGE_CODE: i32 = 2` (github.com/clap-rs/clap, tag v4.6.7, read 2026-12-25)
+
+RealWrapper below runs the real wrapper against real programs to show the two shapes."""
 import importlib.machinery
 import importlib.util
 import json
 import os
+import shutil
 import sys
 import tempfile
 import unittest
@@ -54,16 +67,25 @@ def tile(**kw):
     return dict(TILE_OK, **kw)
 
 
+USAGE_CODE = {"systemctl": 1, "virsh": 1, "bromigos": 2}
+
+
 class Commands:
-    """Answers the exact argv only: everything else is a command that isn't here."""
+    """Answers the exact argv only. A program with no answers at all isn't installed (127);
+    an installed one asked something else exits with its usage code and empty stdout."""
 
     def __init__(self, answers):
         self.answers = {tuple(k): v for k, v in answers}
         self.asked = []
 
     def __call__(self, argv, timeout=20):
-        self.asked.append(tuple(argv))
-        return self.answers.get(tuple(argv), (127, ""))
+        argv = tuple(argv)
+        self.asked.append(argv)
+        if argv in self.answers:
+            return self.answers[argv]
+        if any(k[0] == argv[0] for k in self.answers):
+            return USAGE_CODE[argv[0]], ""
+        return 127, ""
 
 
 FAILED = ("systemctl", "--failed", "--no-legend", "--plain")
@@ -241,6 +263,15 @@ class Look(unittest.TestCase):
         self.assertEqual(cards["vms"]["state"], "none")
         self.assertIn("libvirt", cards["vms"]["line"])
 
+    def test_cant_tell_when_libvirt_does_not_answer(self):
+        # virsh is installed but libvirtd isn't running: virsh exits 1 ("failed to connect to
+        # the hypervisor"), which is not the same as libvirt not being installed
+        for flags in ("--all", "--state-running", "--state-other"):
+            self.answer((*VIRSH, flags, "--name"), (1, ""))
+        cards, _ = self.look()
+        self.assertEqual(cards["vms"]["state"], "unknown")
+        self.assertNotIn("isn't installed", cards["vms"]["line"])
+
     def test_one_reading_crashing_hides_no_other(self):
         def boom(_p):
             raise RuntimeError("statvfs blew up")
@@ -289,13 +320,52 @@ class WelcomeOpensOnIt(unittest.TestCase):
         self.assertEqual(mod.start_step([]), "network")
         self.assertIn("--health", mod.__doc__)
 
-    def test_the_sample_look_is_four_cards_and_people(self):
+    def test_the_sample_has_the_shape_the_reader_gives(self):
+        """The pictures (--render) draw SAMPLE_LOOK; the live page draws F.read(). Read a real
+        document through the reader and hold the sample to it, card for card and person for
+        person, so a field the reader renames or adds can't leave the pictures behind."""
         mod = self.load()
-        self.assertEqual([c["id"] for c in mod.SAMPLE_LOOK["cards"]], list(F.ORDER))
-        for c in mod.SAMPLE_LOOK["cards"]:
-            self.assertIn(c["state"], F.WORDS)
-            self.assertEqual(c["word"], F.WORDS[c["state"]])
-        self.assertTrue(mod.SAMPLE_LOOK["people"])
+        look = Look("test_four_cards_in_order_each_with_one_line")
+        look.setUp()
+        self.addCleanup(look.doCleanups)
+        _, real = look.look()
+        sample = mod.SAMPLE_LOOK
+        self.assertEqual(set(sample), set(real))
+        self.assertEqual([c["id"] for c in sample["cards"]], [c["id"] for c in real["cards"]])
+        for s, r in zip(sample["cards"], real["cards"]):
+            self.assertEqual(set(s), set(r), s["id"])
+            self.assertEqual((s["title"], s["command"]), (r["title"], r["command"]), s["id"])
+            self.assertEqual(s, F.card(s["id"], s["state"], s["line"]))
+        self.assertTrue(real["people"])
+        for p in sample["people"]:
+            self.assertEqual(set(p), set(real["people"][0]), p["user"])
+
+
+class StandInMatchesTheRealWrapper(unittest.TestCase):
+    """What the Commands stand-in returns, next to what bromigos_firstlook.run returns for
+    real programs on this machine."""
+
+    def test_a_program_that_is_not_installed_is_127(self):
+        self.assertEqual(F.run(["bromigos-no-such-program"]), (127, ""))
+        self.assertEqual(Commands([(FAILED, (0, ""))])(["virsh", "list"]), (127, ""))
+
+    def test_an_installed_program_keeps_its_own_exit_code(self):
+        self.assertEqual(F.run(["sh", "-c", "printf 'out'; echo err >&2; exit 3"]), (3, "out"))
+
+    @unittest.skipUnless(shutil.which("systemctl"), "systemctl isn't installed here")
+    def test_systemctl_with_an_argv_it_does_not_know(self):
+        argv = [*FAILED, "--bogus"]
+        self.assertEqual(F.run(argv), (USAGE_CODE["systemctl"], ""))
+        self.assertEqual(Commands([(FAILED, (0, ""))])(argv), F.run(argv))
+
+    @unittest.skipUnless(shutil.which("virsh"), "virsh isn't installed here")
+    def test_virsh_with_an_argv_it_does_not_know(self):
+        argv = [*VIRSH, "--bogus", "--name"]
+        self.assertEqual(F.run(argv), (USAGE_CODE["virsh"], ""))
+        self.assertEqual(Commands([((*VIRSH, "--all", "--name"), (0, "\n"))])(argv), F.run(argv))
+
+    def test_bromigos_with_an_argv_it_does_not_know(self):
+        self.assertEqual(Commands([(APPS, (0, "[]"))])(["bromigos", "lab", "apps", "--jsn"]), (2, ""))
 
 
 if __name__ == "__main__":

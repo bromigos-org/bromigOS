@@ -241,7 +241,11 @@ def apps(m):
 
 
 def _virsh(m, *flags):
+    """The names virsh lists; 127 when virsh isn't installed, None when it didn't answer (exit 1:
+    libvirtd isn't running or refused)."""
     rc, out = m.run(["virsh", "-c", "qemu:///system", "list", *flags, "--name"])
+    if rc == 127:
+        return 127
     return [n.strip() for n in out.splitlines() if n.strip()] if rc == 0 else None
 
 
@@ -258,10 +262,14 @@ def vms(m):
             return card("vms", "attention", "Virtualisation is off: turn on VT-x or AMD-V in the firmware settings.")
         return card("vms", "none", "This processor can't run virtual machines at full speed.")
     every = _virsh(m, "--all")
-    if every is None:
+    if every == 127:
         return card("vms", "none", "Ready for virtual machines; none are set up (libvirt isn't installed).")
-    running = _virsh(m, "--state-running") or []
-    other = _virsh(m, "--state-other") or []
+    if every is None:
+        return card("vms", "unknown", "Couldn't ask libvirt: is its service running?")
+    running = _virsh(m, "--state-running")
+    other = _virsh(m, "--state-other")
+    running = running if isinstance(running, list) else []
+    other = other if isinstance(other, list) else []
     if other:
         return card("vms", "problem", f"{names(other)} crashed or got stuck.")
     if not every:
