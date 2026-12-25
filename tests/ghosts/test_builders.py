@@ -613,6 +613,56 @@ class OnlyTheOwners(Base):
         self.assertEqual(state, "refused")
         self.assertEqual(self.ghost.steers, [])
 
+    def as_the_service(self, vault):
+        """The host as its user service runs it: the settings and builders.env as `bromigos builders install` writes them, what
+        systemd gives a user service, and nothing of a shell's. `vault`: the address in the private settings. One thing is
+        the test's: the seat's stand-in sign-in. Returns a function that carries out what the store has."""
+        home, wrapper = self.root / "home", self.root / "as-vault-says"
+        wrapper.write_text("#!/bin/sh\n[ \"$VAULT_ADDR\" = https://vault.example ] && [ \"$VAULT_CONFIG_PATH\" = /etc/v.hcl ] || "
+                           f"{{ echo 'wrapper: no credential' >&2; exit 1; }}\necho \"$1\" >> {self.root}/wrapped\nexec {self.cfg['wrapper']} \"$@\"\n")
+        wrapper.chmod(0o755)
+        plain = {"HOME": str(home), "PATH": self.environ["PATH"], "LANG": "C.UTF-8", "USER": "person", "XDG_RUNTIME_DIR": str(self.root / "run")}
+        conf = home / ".config" / "bromigos"
+        (conf / "private").mkdir(parents=True, mode=0o700, exist_ok=True)
+        (conf / "private" / "config.json").write_text(json.dumps({"endpoints": {"vault": vault}} if vault else {}))
+        (conf / "ghosts.toml").write_text(f'url = "{self.url}"\n')
+        command = [sys.executable, str(REPO / "bin" / "bromigos-builders")]
+        got = subprocess.run([*command, "install", "--no-start", "--company", "example-co", "--owner-sub", OWNER, "--org", "example-co", "--wrapper",
+                              str(wrapper), "--engine-repo", "widgets", "--vault-config", "/etc/v.hcl"], capture_output=True, text=True, env=plain, timeout=60)
+        self.assertEqual(got.returncode, 0, got.stderr)
+        unit = (REPO / "packaging" / "bromigos-core" / B.UNIT_NAME).read_text()
+        self.assertIn("EnvironmentFile=-%h/.config/bromigos/builders.env\n", unit)
+        self.assertNotRegex(unit, r"(?m)^(Environment|PassEnvironment)=")
+        given = dict(row.split("=", 1) for row in (conf / "builders.env").read_text().splitlines())
+        gh = {k: v for k, v in self.environ.items() if k.startswith("FAKE_GH")}
+
+        def once():
+            ran = subprocess.run([*command, "host", "--once"], capture_output=True, text=True, timeout=60,
+                                 env={**plain, **given, **gh, "BROMIGOS_SEAT_TOKEN": "seat-token"})
+            self.assertEqual(ran.returncode, 0, ran.stderr)
+            return self.st.results[-1][1]
+        return once
+
+    def test_as_its_service_runs_it_the_host_reads_the_builders_sign_in(self):
+        """21 December 2026: no builder could start. The user service has no VAULT_ADDR, which only a shell set."""
+        once = self.as_the_service("https://vault.example")
+        self.call("queue_pr", {"company": "example-co", "pr": "example-co/widgets#35"})
+        self.assertEqual(once()["state"], "done")
+        self.assertIn("gh", (self.root / "wrapped").read_text().split())
+
+    def test_no_start_when_the_builders_sign_in_cant_be_read(self):
+        for card, vault, why in (("EXA-7", None, "this computer's private settings don't say where Vault is"), ("EXA-8", "https://other.example", "wrapper: no credential")):
+            with self.subTest(vault=vault):
+                once = self.as_the_service(vault)
+                self.call("start_builder", {"company": "example-co", "card": card, "kind": "engine", "text": "Make the importer read CSV"})
+                said = once()
+                self.assertEqual(said["state"], "refused")
+                self.assertTrue(said["line"].startswith(f"no builder starts on this computer, since the builders' GitHub sign-in can't be read here: {why}"), said)
+                self.assertNotIn("builder", said)
+        state = self.root / "home" / ".local"
+        self.assertEqual([str(p) for p in state.rglob("*") if p.name in ("builders.json", "repos", "worktrees")], [], "nothing was made for it")
+        self.assertFalse((self.root / "wrapped").exists())
+
     def test_the_command_says_why_and_exits_2_before_the_seat_signs_in(self):
         run = lambda *a: subprocess.run([sys.executable, str(REPO / "bin" / "bromigos-builders"), *a],  # noqa: E731
                                         capture_output=True, text=True, env=self.environ, timeout=60)
