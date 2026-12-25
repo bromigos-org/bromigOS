@@ -3038,8 +3038,12 @@ def redirect_of(auth_url):
 
 
 def resolves(host):
-    """Whether this computer can look `host` up (the lab's private-network name, for Google's redirect back)."""
+    """Whether this computer can look `host` up (the lab's private-network name, for Google's redirect back).
+    A name under `invalid` never resolves (RFC 6761, section 6.4, says lookups should answer no at once), so it
+    isn't asked: where the name server is silent the lookup would hang about 20 s first."""
     import socket
+    if str(host or "").rstrip(".").lower().rsplit(".", 1)[-1] == "invalid":
+        return False
     try:
         socket.getaddrinfo(host, 443, proto=socket.IPPROTO_TCP)
         return True
