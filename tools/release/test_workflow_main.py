@@ -113,6 +113,25 @@ class TheCatalogsBranch(unittest.TestCase):
         self.assertNotEqual(self.at(BRANCH), first)
         self.assertEqual(self.git("rev-parse", f"{self.at(BRANCH)}^"), self.main)
 
+    def test_the_same_result_from_another_file_on_main_is_a_new_commit(self):
+        for name, text, kept in (("README.md", "x\n", True), (CATALOG, "a part of two\n", False)):
+            with self.subTest(changed_on_main=name):
+                self.propose("two\n")
+                self.run_step("true")
+                first = self.at(BRANCH)
+                with open(os.path.join(self.work, name), "w", encoding="utf-8") as handle:
+                    handle.write(text)
+                self.git("add", name)
+                self.git("commit", "-q", "-m", "somebody's change")
+                self.main = self.git("rev-parse", "HEAD")
+                self.git("push", "-q", "origin", "HEAD:refs/heads/main")
+                self.git("fetch", "-q", "origin")
+                self.propose("two\n")
+                self.run_step("true")
+                self.assertEqual(self.at(BRANCH) == first, kept)
+                if not kept:
+                    self.assertEqual(self.git("rev-parse", f"{self.at(BRANCH)}^"), self.main)
+
     def test_a_branch_that_was_brought_in_is_deleted(self):
         self.assertEqual(self.run_step("false"), "")
         self.propose("two\n")

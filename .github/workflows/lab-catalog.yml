@@ -101,7 +101,8 @@ jobs:
             fi
             exit 0
           fi
-          if [ -n "$there" ] && git fetch -q origin "$there" && git diff --quiet "$there" -- "$file"; then
+          # Kept only when it was made from main's file as it is now. Else it is made anew, or it would be out of date for good.
+          if [ -n "$there" ] && git fetch -q origin "$there" && git diff --quiet "$there" -- "$file" && git diff --quiet "$there^" HEAD -- "$file"; then
             echo "$branch has this change already: $there"
           else
             day=$(date -u +%Y-%m-%d)
