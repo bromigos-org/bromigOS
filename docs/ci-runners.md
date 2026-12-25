@@ -37,11 +37,11 @@ workflows, because a test fails when it doesn't.
 
 <!-- ci-runners (tools/release/ci_runners.py; don't edit by hand) -->
 
-79 jobs in 48 workflows:
+80 jobs in 49 workflows:
 
 - 34 ask for the paid runner.
 - 21 ask for a lab runner, which they get only while the repository is private.
-- 23 name a fixed runner in the workflow.
+- 24 name a fixed runner in the workflow.
 - 1 call another workflow, whose jobs are listed on their own.
 
 | Where the runner is set | Job | Runner while the repository is public | Back to the lab | Billed minutes |
@@ -118,9 +118,10 @@ workflows, because a test fails when it doesn't.
 | `release-lab.yml:29` | `publish` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
 | `release-prepare.yml:53` | `prepare` | `ubuntu-latest` (`CI_RUNNER_SMOKE` only when private) | when private | unavailable |
 | `release-promote.yml:41` | `promote` | `ubuntu-latest` (`CI_RUNNER_SMOKE` only when private) | when private | unavailable |
+| `release-start.yml:25` | `start` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
 | `release-tools.yml:35` | `test` | `ubuntu-latest` (`CI_RUNNER_SMOKE` only when private) | when private | unavailable |
-| `release.yml:58` | `release` | `ubuntu-latest` (`CI_RUNNER_SMOKE` only when private) | when private | unavailable |
-| `release.yml:153` | `aur-lab` | the jobs of `./.github/workflows/release-lab.yml` | as that workflow's jobs | unavailable |
+| `release.yml:63` | `release` | `ubuntu-latest` (`CI_RUNNER_SMOKE` only when private) | when private | unavailable |
+| `release.yml:158` | `aur-lab` | the jobs of `./.github/workflows/release-lab.yml` | as that workflow's jobs | unavailable |
 | `rerun-stopped.yml:80` | `test` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
 | `rerun-stopped.yml:101` | `rerun` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
 | `traces-tests.yml:37` | `unit` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |

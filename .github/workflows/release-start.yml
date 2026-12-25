@@ -1,0 +1,45 @@
+# Starts release.yml for a release that landed on our own git server (docs/release.md, "When
+# main lives on our own git server"). It reaches GitHub as a plain push to main, so no pull
+# request is merged here, and that is what starts release.yml otherwise. No clock and no other
+# start: a release is still prepared by hand, and landing its pull request is the yes to it.
+# When it can't tell which of the two starts is the right one it fails, and starts nothing.
+name: release-start
+
+on:
+  push:
+    branches: [main]
+    paths: ["tools/release/current.json"]
+
+concurrency:
+  group: release-start      # not release.yml's group: a waiting run there is replaced by a newer one
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  pull-requests: read       # was this commit a pull request here?
+  actions: write            # starts release.yml
+
+jobs:
+  start:
+    name: A release that landed on our own git server
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Is it one, and does nothing else start it?
+        id: start
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.event.after }}
+        run: python3 tools/release/start.py "$BEFORE" "$AFTER"
+      - name: Start release.yml
+        if: steps.start.outputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.start.outputs.tag }}
+          SHA: ${{ steps.start.outputs.sha }}
+          AFTER: ${{ github.event.after }}
+        run: gh workflow run release.yml -R "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f tag="$TAG" -f ref="$SHA" -f merged="$AFTER" -f dry_run=false
