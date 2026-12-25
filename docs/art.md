@@ -148,6 +148,13 @@ extra = { scale = 2 }
 out = "art/loops/jelly-blue-2x.mp4"
 
 [[assets]]
+id = "water-lap"
+kind = "sound"             # a sound effect from a prompt, on a ComfyUI (Stable Audio Open)
+prompt = "slow water lapping at wooden stilts at night, close"
+duration = 20              # seconds
+out = "art/sounds/water-lap.flac"
+
+[[assets]]
 id = "layers"
 kind = "command"           # a local step: no credits
 run = ["layer-split", "{in}", "{outs}"]   # any program, on PATH or by path
@@ -156,7 +163,8 @@ outs = ["backgrounds/layers/00-sky.webp", "backgrounds/layers/10-far.webp"]
 ```
 
 The kinds are `image`, `edit`, `video`, `cutout`, `model3d` (a 3D model from a concept
-image), `upscale` (a larger, sharper image or clip) and `command`.
+image), `upscale` (a larger, sharper image or clip), `sound` (a sound effect from a
+prompt) and `command`.
 
 **`lab_only = true`** keeps the whole world on a ComfyUI. When the file is read, a model
 that isn't `homelab:<workflow>`, or a provider that isn't `comfyui:<name>`, is an error.
@@ -173,7 +181,7 @@ error. Unknown keys are errors too, so a typo never passes silently.
 |---|---|---|
 | `model` | all but `command` | The model or workflow. Required: there's no default model. |
 | `provider` | all but `command` | Who makes it: `comfyui:<name>` or `nolgia` |
-| `prompt`, `prompt_file` | `image`, `edit`, `video` | The prompt, trimmed. Required for these kinds. |
+| `prompt`, `prompt_file` | `image`, `edit`, `video`, `sound` | The prompt, trimmed. Required for these kinds. |
 | `inputs` | `image`, `command` | Reference images, or what `{in}` and `{ins}` read |
 | `input` | `edit`, `cutout`, `model3d`, `upscale` | The one image or clip to work on. Required. |
 | `mask` | `edit` | The edit's mask |
@@ -183,12 +191,12 @@ error. Unknown keys are errors too, so a typo never passes silently.
 | `images` | `image` | How many. Outputs are lettered `-a`, `-b`… |
 | `aura` | `image`, `edit` | nolgia's `aura` option |
 | `start`, `end`, `loop` | `video` | The first frame (required), the last frame, or end on the first |
-| `duration` | `video` | Seconds. Required. |
+| `duration` | `video`, `sound` | Seconds. Required. A sound's is at most what its workflow makes: 47 for Stable Audio Open |
 | `resolution` | `video` | The resolution tier: `720p`, `1080p`… |
 | `audio` | `video` | Whether to generate sound |
 | `extra` | all but `command` | A table merged into the request as it is |
 | `run`, `outs` | `command` | The command and its outputs |
-| `out` | all but `command` | Where the file goes |
+| `out` | all but `command` | Where the file goes. A sound's ends in its workflow's format: `.flac` for Stable Audio Open |
 
 In a `command`'s `run`, `{dir}` is the theme folder, `{in}` and `{out}` are the first
 input and output, and `{ins}` and `{outs}` are all of them, as whole arguments. The
@@ -201,8 +209,8 @@ shows what they cost.
 ## Creation providers
 
 `create.toml` says who makes each kind of art. Anyone can create with local tools, with
-nolgia, or with both. There are seven *capabilities*, each with a list of *providers* in
-order.
+the paid service above, or with both. There are eight *capabilities*, each with a list of
+*providers* in order.
 
 | Capability | Makes | ComfyUI workflow | nolgia model |
 |---|---|---|---|
@@ -213,6 +221,7 @@ order.
 | `video.loop` | A seamless loop from a still | `wan2.2-i2v-a14b`, `wan2.2-ti2v-5b` | `seedance-2.5` |
 | `video.upscale` | A larger, sharper MP4 of a clip, frame rate and sound kept | `seedvr2-7b-video` | none |
 | `model3d.generate` | A 3D model (GLB) from a concept image | `pixal3d`, then `hunyuan3d-2.1` | `trellis` |
+| `sound.generate` | A sound effect (FLAC) from a prompt, up to 47 seconds | `stable-audio-open-1.0` | none |
 
 These are the shipped defaults. The image models on a ComfyUI are Apache-2.0, so what they
 make may ship in a product. Each has a faster Lightning workflow, and Qwen-Image 2.1 is
@@ -316,6 +325,7 @@ builder uses it.
 bromigos art make image.generate --prompt "a brass telescope" --out telescope.png
 bromigos art make image.cutout --input telescope.png --out telescope-cut.png
 bromigos art make model3d.generate --input telescope-cut.png --out telescope.glb
+bromigos art make sound.generate --prompt "wind over ice" --duration 12 --out wind.flac
 ```
 
 Its options include `--input` (repeat for more), `--mask`, `--provider`, `--model` (needs
@@ -329,7 +339,7 @@ it ran, is logged with its provider, credits and licence.
 
 An asset made by a ComfyUI costs no credits. `plan` prices it at 0 and checks it locally.
 A run with only ComfyUI assets needs no nolgia login or catalog. `run` uploads the inputs,
-queues the workflow, waits, and downloads the PNG, GLB or MP4. It logs the job with
+queues the workflow, waits, and downloads the PNG, GLB, MP4 or FLAC. It logs the job with
 `"credits": 0`, the backend (`comfyui:<name>`) and the weights' licence.
 
 | Workflow | Capabilities | Weights | Licence |
@@ -347,6 +357,7 @@ queues the workflow, waits, and downloads the PNG, GLB or MP4. It logs the job w
 | `seedvr2-7b-video` | `video.upscale` | The same, for clips | Apache-2.0 |
 | `wan2.2-ti2v-5b` | `video.loop` | Wan 2.2 TI2V-5B with its VAE and the UMT5-XXL encoder | Apache-2.0 |
 | `wan2.2-i2v-a14b` | `video.loop` | Wan 2.2 I2V-A14B's two fp8 experts, with the Wan 2.1 VAE | Apache-2.0 |
+| `stable-audio-open-1.0` | `sound.generate` | Stable Audio Open 1.0 with the T5-base encoder, on ComfyUI's own audio nodes. 50 steps | Stability AI Community License: commercial use free under $1M annual revenue; T5-base Apache-2.0 |
 
 Measured on a 32 GB GPU, with the voice models loaded alongside:
 
@@ -483,6 +494,11 @@ each job, and `bromigos art make` prints it.
   `warning: qwen-image-2.1 is non-commercial…`, in `plan`, while it runs, and as
   `warning` in `bromigos art make --json`. What it makes isn't fine for anything sold, or
   shipped in a commercial product, without Qwen's commercial licence.
+- **Sound effects are conditional.** Stable Audio Open 1.0 is under the Stability AI
+  Community License: free for commercial use while the business makes under $1M a year,
+  an enterprise licence above that. Every sound job logs it. The lab's survey found one
+  open sound-effects model under Apache-2.0 (MOSS-SoundEffect v2.0), but no ComfyUI runs
+  it yet, so it isn't a workflow here.
 
 - **Look at the whole chain.** A model is only as clean as what it runs on. Pixal3D's
   weights are MIT, but it needs Meta's DINOv3 encoder, so its effective tier is

@@ -465,6 +465,18 @@ scale = "bandwidth"
 notes = "'Look at my screen': describe, read and point at UI. A natively multimodal LLM serves it with no extra VRAM."
 quality_basis = "OSWorld-Verified, ScreenSpot-Pro and MMMU-Pro, relative"
 
+[capability.sfx]
+title = "Sound effects"
+service = "sound.generate"
+residency = "demand"
+unit = "s/clip"
+better = "lower"
+scale = "compute"
+notes = "A sound effect from a prompt, for a world's ambient and event sounds (bromigos art's sound kind). Speeds are per clip of about ten seconds."
+quality_basis = "relative (no neutral benchmark for open sound-effects models)"
+hub = ["text-to-audio"]
+hub_name = "sound.?effect|sfx|foley|stable.?audio"
+
 # ---------------------------------------------------------------- the art pipeline's finer jobs
 # Declared here alone: a [capability] table is all a new capability needs (no code change).
 # `parent` is the service-level capability it refines; `hub`/`hub_name` are what the weekly
@@ -10578,6 +10590,53 @@ cite = ["https://github.com/google-research/frame-interpolation", "https://githu
   speed_note = "est. per generated 720p frame"
   stack = "ready"
   notes = "ComfyUI-Frame-Interpolation's FILM VFI node"
+
+[[model]]
+id = "stable-audio-open"
+name = "Stable Audio Open 1.0"
+capabilities = ["sfx"]
+repo = "stabilityai/stable-audio-open-1.0"
+url = "https://huggingface.co/stabilityai/stable-audio-open-1.0"
+released = "2024-06"
+licence = "stability-community"
+quality = { sfx = 60 }
+quality_note = "sfx: up to 47 s of 44.1 kHz stereo from a prompt; good on ambiences, textures and foley, weak on music and speech. Runs on ComfyUI's own audio nodes. Relative (no neutral benchmark). MOSS-SoundEffect v2.0 (Apache-2.0, survey:moss-soundeffect-v2) is the clean option once a ComfyUI runs it."
+in_use = [
+  { where = "docs/art.md", what = "sound.generate default (the sound kind)" },
+]
+cite = ["https://huggingface.co/stabilityai/stable-audio-open-1.0", "https://huggingface.co/Comfy-Org/stable-audio-open-1.0", "https://github.com/Comfy-Org/workflow_templates", "https://huggingface.co/google-t5/t5-base"]
+built_on = [
+  { name = "T5-base", part = "text encoder", licence = "apache-2", cite = "https://huggingface.co/google-t5/t5-base" },
+]
+  [[model.variant]]
+  id = "comfyui-fp32"
+  runtime = "comfyui"
+  quant = "FP32"
+  weights = "Comfy-Org/stable-audio-open-1.0 stable-audio-open-1.0.safetensors 4.5 GiB (the checkpoint repackaged for ComfyUI) + google-t5/t5-base model.safetensors 0.8 GiB as text_encoders/t5-base.safetensors"
+  vram_gib = 8.0
+  vram_note = "est. a 47 s clip at batch 1 (not measured on the lab's card)"
+  ram_gib = 8.0
+  vendors = ["nvidia", "amd"]
+  speed = 15
+  speed_ref = "RTX 4090"
+  speed_note = "est. 50 steps for a 10 s clip (not measured)"
+  workflow = "stable-audio-open-1.0"
+  stack = "ready"
+  notes = "ComfyUI's own nodes (EmptyLatentAudio, ConditioningStableAudio, VAEDecodeAudio, SaveAudio); AMD: PyTorch ROCm (unverified)"
+  [[model.variant.file]]
+  dest = "checkpoints/stable-audio-open-1.0.safetensors"
+  repo = "Comfy-Org/stable-audio-open-1.0"
+  rev = "3eb100708b423cf59fc5bf2a152f5cc1e7718062"
+  path = "stable-audio-open-1.0.safetensors"
+  bytes = 4853889016
+  sha256 = "7b20458a071231aaf32613b6fbc7945f28f34dbba4f295bb49bad56f5f66b57e"
+  [[model.variant.file]]
+  dest = "text_encoders/t5-base.safetensors"
+  repo = "google-t5/t5-base"
+  rev = "a9723ea7f1b39c1eae772870f3b547bf6ef7e6c1"
+  path = "model.safetensors"
+  bytes = 891646390
+  sha256 = "a90903540cc02cbeb7ff9f823f1a80eb778c7e22426a0e620b01c77a5ec8f5b4"
 
 [[pending]]
 id = "hf:black-forest-labs/flux-3-action-droid"

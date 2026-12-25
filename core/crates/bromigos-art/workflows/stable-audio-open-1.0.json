@@ -8,6 +8,7 @@
     "license": "Stability AI Community License (Stable Audio Open 1.0: commercial use free under $1M annual revenue, an enterprise licence above); T5-base text encoder Apache-2.0",
     "commercial": "conditional",
     "fill": "bind",
+    "catalog": "stable-audio-open/comfyui-fp32",
     "max_seconds": 47,
     "requires": [
       {

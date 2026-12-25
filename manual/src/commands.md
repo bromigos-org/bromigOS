@@ -443,7 +443,7 @@ Commands:
   plan    What a run would make and the exact credits, from nolgia's live catalog
   run     Make what isn't produced (or ASSET…) through nolgia, and log each job
   status  What's produced, missing, stale or new, and which backends answer (nolgia's credentials, the homelab ComfyUI)
-  make    Make one thing through create.toml's providers, outside any world (VECTOR's hologram builder and gen3d.py call this). CAPABILITY: image.generate, image.edit, image.cutout, image.upscale, video.loop, video.upscale, model3d.generate
+  make    Make one thing through create.toml's providers, outside any world (VECTOR's hologram builder and gen3d.py call this). CAPABILITY: image.generate, image.edit, image.cutout, image.upscale, video.loop, video.upscale, model3d.generate, sound.generate
   init    Start a new world's art.toml: lab-only (every asset made on the lab's own models, through its ComfyUI), with each stage's recipe commented out. Writes themes/WORLD/art.toml in the checkout you're in, or --dir; never overwrites
   mark    Record an asset made outside `art run` as produced with its current recipe
   help    Print this message or the help of the given subcommand(s)
@@ -510,7 +510,7 @@ Options:
 #### bromigos art make
 
 ```text
-Make one thing through create.toml's providers, outside any world (VECTOR's hologram builder and gen3d.py call this). CAPABILITY: image.generate, image.edit, image.cutout, image.upscale, video.loop, video.upscale, model3d.generate
+Make one thing through create.toml's providers, outside any world (VECTOR's hologram builder and gen3d.py call this). CAPABILITY: image.generate, image.edit, image.cutout, image.upscale, video.loop, video.upscale, model3d.generate, sound.generate
 
 Usage: bromigos art make [OPTIONS] --out <FILE> <CAPABILITY>
 
@@ -519,18 +519,18 @@ Arguments:
 
 Options:
       --json                     Print the JSON document (schema in core/README.md)
-      --prompt <PROMPT>          The prompt (image.generate, image.edit, video.loop; optional otherwise)
+      --prompt <PROMPT>          The prompt (image.generate, image.edit, video.loop, sound.generate; optional otherwise)
       --dir <DIR>                The world's theme directory (default: themes/WORLD/ in the checkout you're in, then ~/.config/bromigos/themes/WORLD/, then the system's)
       --input <FILE>             An input image (the image to edit, cut out, upscale or model; the start frame; references for image.generate), or the clip to upscale; repeat for more
       --mask <FILE>              An edit's mask (transparent = may change)
       --provider <ID>            Use only this provider (comfyui:<name> or nolgia)
       --model <MODEL>            The workflow (ComfyUI) or model id (nolgia); needs --provider
       --aspect <ASPECT>          W:H for a new image or video
-      --duration <DURATION>      A video's length in seconds (default 5)
+      --duration <DURATION>      A video's length in seconds (default 5), or a sound's (default 10)
       --resolution <RESOLUTION>  A video's resolution tier (nolgia's quality; a ComfyUI workflow's sizes, e.g. 720p or 480p)
       --alpha <MODE>             video.loop: make the world's loop from the raw clip with theme/tools/glow-loop.py (crop to the creature, cut at the wrap, matte): luma (glow on black, drawn additive), stacked (colour over its matte) or mask (also OUT-mask.png, a soft oval edge); the raw clip is kept as OUT-raw.mp4
       --post <ARG>               An argument for glow-loop.py with --alpha (repeat), e.g. --post=--width=960
-      --out <FILE>               Where to write the result (.png, .mp4, .glb)
+      --out <FILE>               Where to write the result (.png, .mp4, .glb, .flac)
       --max-credits <CREDITS>    Skip a provider whose job would cost more
       --extra <KEY=VALUE>        A provider option, KEY=VALUE (VALUE as JSON when it parses, else text), e.g. texture=true for a textured nolgia mesh, scale=2 for an upscale; repeat for more
   -h, --help                     Print help

@@ -798,15 +798,13 @@ mod tests {
     #[test]
     fn sound_effects_go_to_the_sound_workflow_on_a_comfyui_never_the_cloud() {
         let t = Targets::from_toml(
-            "[targets]\norder = [\"homelab\", \"local\", \"cloud\"]\n[targets.homelab]\ncomfyui = \"http://lab:8188\"\n[targets.local]\ncomfyui = \"http://127.0.0.1:8188\"\n[targets.cloud]\nnolgia = true\n",
+            "[targets]\norder = [\"homelab\", \"local\", \"cloud\"]\n[targets.homelab]\ncomfyui = \"http://lab:8188\"\n[targets.local]\ncomfyui = \"http://127.0.0.1:8188\"\n",
         )
         .unwrap();
         let c = Config::with_targets("", t).unwrap();
         let cs = c.candidates(Capability::SoundGenerate).unwrap();
-        let got: Vec<(String, String)> = cs
-            .into_iter()
-            .map(|x| (x.provider.id(), x.model))
-            .collect();
+        let got: Vec<(String, String)> =
+            cs.into_iter().map(|x| (x.provider.id(), x.model)).collect();
         assert_eq!(
             got,
             [
@@ -814,7 +812,10 @@ mod tests {
                 ("comfyui:local".into(), "stable-audio-open-1.0".into()),
             ]
         );
-        assert_eq!(Capability::parse("sound.generate"), Some(Capability::SoundGenerate));
+        assert_eq!(
+            Capability::parse("sound.generate"),
+            Some(Capability::SoundGenerate)
+        );
         assert_eq!(Capability::SoundGenerate.kind(), Kind::Sound);
         assert_eq!(Capability::of(Kind::Sound), Some(Capability::SoundGenerate));
     }

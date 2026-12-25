@@ -1631,10 +1631,7 @@ mod tests {
     #[test]
     fn the_sound_workflow_declares_its_capability_licence_and_files() {
         let w = builtin("stable-audio-open-1.0");
-        assert_eq!(
-            w.capabilities,
-            [crate::create::Capability::SoundGenerate]
-        );
+        assert_eq!(w.capabilities, [crate::create::Capability::SoundGenerate]);
         assert!(w.makes(Kind::Sound) && !w.makes(Kind::Image));
         assert_eq!(w.output, "flac");
         assert!(

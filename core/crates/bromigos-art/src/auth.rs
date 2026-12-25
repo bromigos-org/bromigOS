@@ -129,6 +129,12 @@ pub fn source() -> Option<Source> {
     }
 }
 
+/// A client with no credentials, for a run whose jobs are all on a ComfyUI or local
+/// steps: it is never asked to make anything, so nothing is signed in.
+pub fn without_credentials() -> Result<Client, Error> {
+    Ok(Client::new("comfyui-only")?)
+}
+
 /// The client, and where its credentials came from.
 pub fn client() -> Result<(Client, Source), Error> {
     let (token, source) = if let Some(k) = env("NOLGIA_API_KEY") {

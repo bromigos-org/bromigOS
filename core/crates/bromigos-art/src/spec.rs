@@ -992,8 +992,14 @@ out = "live/water.mp4"
         for (more, want) in [
             ("duration = 5\nout = \"s.flac\"\n", "needs prompt"),
             ("prompt = \"p\"\nout = \"s.flac\"\n", "needs duration"),
-            ("prompt = \"p\"\nduration = 0\nout = \"s.flac\"\n", "needs duration"),
-            ("prompt = \"p\"\nduration = 5\nout = \"s.png\"\n", "out must end in .flac"),
+            (
+                "prompt = \"p\"\nduration = 0\nout = \"s.flac\"\n",
+                "needs duration",
+            ),
+            (
+                "prompt = \"p\"\nduration = 5\nout = \"s.png\"\n",
+                "out must end in .flac",
+            ),
             (
                 "prompt = \"p\"\nduration = 5\ninput = \"a.png\"\nout = \"s.flac\"\n",
                 "takes no inputs",
