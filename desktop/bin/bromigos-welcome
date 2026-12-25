@@ -1789,7 +1789,12 @@ button.bw-link:hover {{ color: {t['ink']}; }}
             if self.render:
                 self.show_look(slot, SAMPLE_LOOK)
                 return
-            import bromigos_firstlook as look
+            try:
+                import bromigos_firstlook as look
+            except ImportError:                    # an older bromigos-core: the page without the first look
+                slot.grid.set_visible(False)
+                who.set_visible(False)
+                return
             waiting = [dict(id=cid, title=look.TITLES[cid], state="unknown", word="Reading…", line="Reading…", command="")
                        for cid in look.ORDER]
             self.show_look(slot, {"cards": waiting, "people": []})
