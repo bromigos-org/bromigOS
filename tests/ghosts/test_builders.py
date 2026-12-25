@@ -10,6 +10,7 @@ import json
 import os
 import pathlib
 import re
+import signal
 import socket
 import stat
 import subprocess
@@ -656,12 +657,28 @@ class OnlyTheOwners(Base):
         given = dict(row.split("=", 1) for row in (conf / "builders.env").read_text().splitlines())
         gh = {k: v for k, v in self.environ.items() if k.startswith("FAKE_GH")}
 
+        whole = {**plain, **given, **gh, "BROMIGOS_SEAT_TOKEN": "seat-token"}
+
         def once():
-            ran = subprocess.run([*command, "host", "--once"], capture_output=True, text=True, timeout=60,
-                                 env={**plain, **given, **gh, "BROMIGOS_SEAT_TOKEN": "seat-token"})
+            ran = subprocess.run([*command, "host", "--once"], capture_output=True, text=True, timeout=60, env=whole)
             self.assertEqual(ran.returncode, 0, ran.stderr)
             return self.st.results[-1][1]
+        once.start = lambda: subprocess.Popen([*command, "host"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=whole)
         return once
+
+    def test_a_stop_is_a_normal_end(self):
+        """systemd marks its unit failed on any other exit code: 2 until 2026-12-25, on every restart and sign-out."""
+        self.call("start_builder", {"company": "example-co", "card": "EXA-7", "kind": "engine", "text": "Make the importer read CSV"})
+        host = self.as_the_service("").start()
+        self.addCleanup(host.kill)
+        deadline = time.monotonic() + 30
+        while not self.st.results and time.monotonic() < deadline:
+            time.sleep(0.05)
+        self.assertTrue(self.st.results, "it never carried out what the store had")
+        host.send_signal(signal.SIGTERM)
+        said = host.communicate(timeout=30)[0]
+        self.assertEqual(host.returncode, 0, said)
+        self.assertIn("stopped between passes", said)
 
     def test_as_its_service_runs_it_the_host_reads_the_builders_sign_in(self):
         """21 December 2026: no builder could start. The user service has no VAULT_ADDR, which only a shell set."""

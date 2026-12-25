@@ -226,6 +226,7 @@ def main(argv):
                 print(json.dumps(done))
                 return 0
             host.run()
+            return 0                                    # asked to stop: a normal end, so its unit isn't left failed
         except B.NotReady as e:                         # exit 2: the unit doesn't restart it until this is mended
             say(str(e))
             return 2
