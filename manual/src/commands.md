@@ -3399,7 +3399,7 @@ From the `bromigos-desktop` package.
 The welcome tour after an install: Wi-Fi, your screens, a world, VECTOR and his voice, your homelab, the keys; every step skippable.
 
 ```text
-bromigos welcome [--if-pending] [--step STEP] [--render DIR]
+bromigos welcome [--if-pending] [--step STEP] [--health] [--render DIR]
 ```
 
 For example:
@@ -3407,6 +3407,7 @@ For example:
 ```text
 bromigos welcome
 bromigos welcome --step world
+bromigos welcome --health
 ```
 
 From the `bromigos-desktop` package.
