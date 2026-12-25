@@ -110,6 +110,7 @@ Beside the store's own, which come first:
 - **Never a founders' card.** A card labelled `needs-owner`, `needs-founder` or `owners-only`, or whose title or ask speaks of money, arming, funds, payments, legal terms, contracts, secrets, credentials or sending as a person, gets no builder (`refused`).
 - **One builder per card.** A second ask for a card with an open builder is refused with that builder's id.
 - **At most `max_running`** builders at once on a computer (3).
+- **Private repositories only.** A builder's branch and pull request show its card's number, title and link, which anyone could read in a public repository. So before each start the host asks GitHub whether the repository is private. If it isn't, or GitHub doesn't say, no builder starts there, and the ask's answer says so.
 - **No wrapper, no GitHub.** Without `wrapper` the host starts nothing and queues nothing: it reaches GitHub only as the builders' identity, never the signed-in person's. Before each start the host tries the wrapper with a command that does nothing. If it can't sign in, no builder starts, and the ask's answer says why in one line.
 
 ## Setting it up

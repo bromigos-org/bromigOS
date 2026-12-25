@@ -134,6 +134,11 @@ elif args[:2] == ["pr", "view"]:
         print(f.read())
 elif args[:2] == ["repo", "view"]:
     print("main")
+elif args[0] == "api" and args[2:] == ["--jq", ".visibility"]:
+    said = os.environ.get("FAKE_GH_VISIBILITY", "private")
+    if said == "unreadable":
+        sys.exit("gh: Not Found (HTTP 404)")
+    print(said)
 elif args[0] == "api" and [a for a in args if a.startswith("repos/") and ("/actions/runs" in a or "/comments?" in a)]:
     # rows, as --jq gives them; a page has two, and only --paginate gives more than the first
     path = next(a for a in args if a.startswith("repos/"))
@@ -1056,6 +1061,24 @@ class HostOverGhost(Base):
         self.assertEqual(state, "refused")
         self.assertIn("founders", said)
         self.assertEqual(len(self.ghost.started), 1)
+
+    def test_no_builder_in_a_public_repository_or_one_not_known_to_be_private(self):
+        host = self.host()
+        for said_there, why in (("public", "it is public"), ("unreadable", "didn't say whether it is private"), ("internal", "doesn't call it private")):
+            self.environ["FAKE_GH_VISIBILITY"] = said_there
+            state, said, rec = host.carry("example-co", {**SYSTEM, "ask_id": f"p-{said_there}", "op": "start", "card": "EXA-1"})
+            self.assertEqual(state, "refused", said_there)
+            self.assertIsNone(rec)
+            self.assertIn("no builder works in example-co/widgets", said)
+            self.assertIn(why, said)
+            self.assertLessEqual(len(said), 300)
+        self.assertEqual(self.ghost.started, [])
+        self.assertFalse((self.root / "builders").exists(), "nothing was cloned")
+        # Asked anew at each start: private again, it starts.
+        self.environ["FAKE_GH_VISIBILITY"] = "private"
+        self.assertEqual(host.carry("example-co", {**SYSTEM, "ask_id": "p-private", "op": "start", "card": "EXA-1"})[0], "done")
+        asked = [c for c in self.gh_calls() if c[-1] == ".visibility"]
+        self.assertEqual(asked, [["api", "repos/example-co/widgets", "--jq", ".visibility"]] * 4)
 
     def test_at_most_max_running(self):
         self.cfg["max_running"] = 1

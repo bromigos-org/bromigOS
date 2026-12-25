@@ -1023,6 +1023,15 @@ class Git:
             why = "this computer's private settings don't say where Vault is (endpoints.vault; `bromigos-private edit`)"
         raise Refused(f"no builder starts on this computer, since the builders' GitHub sign-in can't be read here: {line(why, 200)}")
 
+    def private(self, repo):
+        """(is this repository private, why it isn't known to be): GitHub's own answer, asked anew each time. Only a
+        plain `private` counts; no answer, or any other, is taken as public."""
+        try:
+            said = self.gh("api", f"repos/{self.cfg['org']}/{repo}", "--jq", ".visibility").strip()
+        except BuilderError as e:
+            return False, f"GitHub didn't say whether it is private ({line(str(e), 160)})"
+        return said == "private", None if said == "private" else "it is public" if said == "public" else "GitHub doesn't call it private"
+
     def login(self):
         """The builders' GitHub login and its noreply address, as the wrapper signs in."""
         if self._login is None:
@@ -1316,6 +1325,11 @@ class Host:
             raise Refused(f"{len(running)} builders run on this computer already (at most {self.cfg['max_running']}): asked again later")
         repo = repo_for(ask, self.cfg)
         self.git.ready()
+        private, why = self.git.private(repo)
+        if not private:
+            # A builder's branch and pull request carry its card's key, title and link: anyone could read them there.
+            raise Refused(f"no builder works in {self.cfg['org']}/{repo}: {why}, and a builder's branch and pull request show the "
+                          "card's number, title and link. Do this one by hand, or start it on a card of a private repository")
         try:
             self.area.check()
         except areas.NoArea as e:
