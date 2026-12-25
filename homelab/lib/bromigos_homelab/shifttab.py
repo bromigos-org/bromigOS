@@ -342,6 +342,7 @@ class Shelf(Dialog):
     (verb, edition row), or None."""
 
     AUTO_FOCUS = ""
+    ONLY = "You can open it; only who cut it, or an owner, previews, seals or revokes it."
 
     def __init__(self, short, rows):
         super().__init__()
@@ -361,23 +362,26 @@ class Shelf(Dialog):
                     t.append("\n" + " · ".join(r["files"]), style="dim")
                 if r["link"] and r["state"] == "sealed":
                     t.append(f"\nIn BRODEC: {r['link']}", style="cyan")
+                if not r["manage"]:
+                    t.append(f"\n{self.ONLY}", style="dim")
                 yield Static(t, markup=False)
                 with Horizontal(classes="shelf-acts"):
-                    b = Button("Preview", id=f"ed-preview-{i}")
-                    b.tooltip = _t(f"See it exactly as {r['preview_as']} would")
+                    b = Button("Preview", id=f"ed-preview-{i}", disabled=not r["can_preview"])
+                    b.tooltip = _t(f"See it exactly as {r['preview_as']} would" if r["manage"] else self.ONLY)
                     yield b
                     b = Button("Seal", id=f"ed-seal-{i}", disabled=not r["can_seal"])
-                    b.tooltip = _t("Fix it for good, as previewed. A new cut is a new edition")
+                    b.tooltip = _t("Fix it for good, as previewed. A new cut is a new edition" if r["manage"] else self.ONLY)
                     yield b
                     b = Button("Revoke", id=f"ed-revoke-{i}", disabled=not r["can_revoke"])
-                    b.tooltip = _t("Withdraw it for its whole audience at once. A download made before can't be recalled")
+                    b.tooltip = _t("Withdraw it for its whole audience at once. A download made before can't be recalled"
+                                   if r["manage"] else self.ONLY)
                     yield b
             yield Button("Close", id="ed-close")
             yield Static("Tab choose · Enter does it · Esc closes. A shared edition never grants control.",
                          classes="dialog-keys", markup=False)
 
     def on_mount(self):
-        self.query(Button).first().focus()
+        next(b for b in self.query(Button) if not b.disabled).focus()       # Close, when nothing else is yours
 
     @on(Button.Pressed)
     def choose(self, ev):
@@ -886,6 +890,8 @@ class ShiftPane(Vertical):
         self.request = None
         if extras is not None:
             self.box, self.shelf = extras
+            if self.shelf == [] and S.has_files(self.events):
+                self.shelf = None               # a follow-up read sees only new events: the files are in the earlier ones
         last = max([e.get("seq") or 0 for e in self.events] + [0])
         self.current["last_seq_shown"] = last
         if self.seen is not None and last:
@@ -1178,20 +1184,22 @@ class ShiftPane(Vertical):
                                                                   f"{S.row(self.current)['short']}." if self.shelf is None
                                                                   else ""), severity="warning")
             return
-        rows = [S.edition_row(e, tenant=self.tenant) for e in self.shelf]
+        # the session and company the dialog was opened on, whatever the pane reads while it is open
+        sid, tenant = self.current["session_id"], self.tenant
+        rows = [S.edition_row(e, tenant=tenant) for e in self.shelf]
         self.app.push_screen(Shelf(S.row(self.current)["short"], rows),
-                             lambda got: got and self._edition(self.current["session_id"], *got))
+                             lambda got: got and self._edition(tenant, sid, *got))
 
     @work(thread=True, group="shift-write")
-    def _edition(self, sid, verb, r):
+    def _edition(self, tenant, sid, verb, r):
         try:
             if verb == "preview":
-                words = S.preview_words(self.src.preview_edition(self.tenant, r["id"], r["preview_as"]))
+                words = S.preview_words(self.src.preview_edition(tenant, r["id"], r["preview_as"]))
             elif verb == "seal":
-                self.src.seal_edition(self.tenant, r["id"])
+                self.src.seal_edition(tenant, r["id"])
                 words = "Sealed. It never changes now; its audience can open it."
             else:
-                self.src.revoke_edition(self.tenant, r["id"])
+                self.src.revoke_edition(tenant, r["id"])
                 words = "Withdrawn for its whole audience: they read \"This edition was withdrawn\"."
             ok = True
         except Exception as e:

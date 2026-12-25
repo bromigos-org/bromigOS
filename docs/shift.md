@@ -137,7 +137,10 @@ registrations.json`) shows its mailbox: off (the default for your own sessions),
 note and, for who cut it or an owner, its audience. **Preview** shows exactly what one
 recipient would see (`edition_row()` picks members, else the first account, else owners);
 **Seal** fixes it for good and needs a preview first; **Revoke** withdraws it for its whole
-audience. A sealed edition shows its BRODEC link, `brodec://edition/<company>/<edn_…>`:
+audience. Only who cut an edition, or an owner, gets these three: someone who is only in its
+audience sees it once it is sealed, without its audience and with no button the store would
+refuse (`edition_row()`'s `manage`, from the store's view of the edition). A sealed edition
+shows its BRODEC link, `brodec://edition/<company>/<edn_…>`:
 posted in a BRODEC chat it is a card that opens the edition for its audience only (it holds
 no address and grants nothing by itself). New editions are cut at a terminal (`bromigos ghosts edition new`). `shift.extras()`
 reads a session's mailbox and shelf for the desktop and the TUI alike; what can't be read is
@@ -551,7 +554,7 @@ The footer is one line, as in the design: **space** peek, **↵** attach, **s** 
 | p | Profile: the ghost on the session, its name, its job and handle (`@builder`) and its work on this shift. |
 | n | The next session with events you haven't read. |
 | Tab, Ctrl+O | Switch the session between its events and the raw stream. |
-| e | The session's proof shelf: each edition, with preview, seal and revoke. |
+| e | The session's proof shelf: each edition, with preview, seal and revoke for who cut it or an owner. |
 | o | Open the session's web link. |
 | / | Filter by title or id. |
 | r | Read the store again. |
