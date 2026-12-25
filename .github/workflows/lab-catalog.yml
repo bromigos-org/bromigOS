@@ -7,14 +7,12 @@
 # `[[pending]]` review entries into homelab/share/lab/models.toml, and moves entries that waited
 # more than eight weeks without a decision to `[[archived]]`. Picks and rankings never change here.
 #
-# The change goes through the catalog's own tests first. It then lands on main by one of two
-# routes, whichever the organisation's settings allow:
-#   - a pull request the workflow opens and merges itself, when Settings › Actions › General ›
-#     Workflow permissions has "Allow GitHub Actions to create and approve pull requests" ticked
-#     (for the organisation and this repository); the owner's choice, docs/lab-models.md;
-#   - otherwise (today) a commit straight to main, the same tested change.
-# Either way it then dispatches the packages workflow (a push made with GITHUB_TOKEN triggers no
-# workflow on its own), which publishes bromigos-lab-catalog and the signed models.toml.
+# The change goes through the catalog's own tests first. It then waits on the branch
+# lab-catalog/refresh, one commit on main, for somebody to bring it in as an ordinary change
+# (docs/lab-models.md, "The weekly refresh"). This workflow never writes to main: main also
+# lives on our own git server, which copies it here, and a commit made only here would stop
+# that copy. Once the change is on main, packages.yml publishes bromigos-lab-catalog and the
+# signed models.toml, as for any change under homelab/.
 #
 # The review queue lives in one issue, "Lab catalog review", which every run updates (or opens,
 # or reopens) with each pending entry's recommendation: adopt, watch or ignore
@@ -37,20 +35,14 @@ on:
       since:
         description: "How far back new models count (days)"
         default: "60"
-      merge:
-        description: "Land the tested change on main (off: leave it on a branch)"
-        type: boolean
-        default: true
 
 concurrency:
   group: lab-catalog
   cancel-in-progress: false
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: write   # to push lab-catalog/refresh. GitHub has no permission for one branch alone: tools/release/test_workflow_main.py keeps this off main, not GitHub
   issues: write
-  actions: write
 
 jobs:
   refresh:
@@ -95,43 +87,35 @@ jobs:
           python -m bromigos_homelab.catalog check --catalog share/lab/models.toml
           python ../tools/ci/tmpguard.py --no-skips tests.test_lab_catalog tests.test_lab_catalog_review
 
-      - name: Land the tested change (a pull request, or a commit to main)
-        id: land
-        if: steps.propose.outputs.changed == 'true'
+      - name: Leave the tested change on its branch
         env:
-          GH_TOKEN: ${{ github.token }}
-          MERGE: ${{ (github.event_name == 'schedule' || inputs.merge) && 'yes' || 'no' }}
+          CHANGED: ${{ steps.propose.outputs.changed }}
         run: |
-          day=$(date -u +%Y-%m-%d)
-          branch="lab-catalog/refresh-$day"
-          git config user.name "bromigOS lab catalog"
-          git config user.email "packages@bromigos.org"
-          gh label create lab-catalog --color 5319e7 --description "Lab model catalog refresh" 2>/dev/null || true
-          gh label create pending-review --color fbca04 --description "Catalog candidates to research" 2>/dev/null || true
-          git switch -c "$branch"
-          git add homelab/share/lab/models.toml
-          git commit -q -m "lab catalog: weekly refresh $day (metadata, pending review entries, archive)" \
-            -m "Proposed by .github/workflows/lab-catalog.yml; picks and rankings unchanged. The review queue: the issue \"Lab catalog review\"."
-          git push -q -f origin "$branch"
-          if url=$(gh pr create --base main --head "$branch" --title "Lab catalog: weekly refresh $day" \
-                     --body-file /tmp/report.md --label lab-catalog 2>/tmp/pr.err); then
-            echo "pull request: $url"
-            if [ "$MERGE" = yes ]; then gh pr merge "$url" --squash --delete-branch; fi
-          else
-            # the organisation doesn't let Actions open pull requests (Settings › Actions ›
-            # General): the same change, tested above, straight to main (a refresh never changes picks)
-            echo "no pull request ($(tail -1 /tmp/pr.err))"
-            if [ "$MERGE" = yes ]; then
-              git fetch -q origin main
-              git rebase -q origin/main
-              git push -q origin "HEAD:main"
-              git push -q origin --delete "$branch" || true
-              echo "committed to main"
-            else
-              echo "left on the branch $branch (merge: off)"
+          branch=lab-catalog/refresh file=homelab/share/lab/models.toml
+          there=$(git ls-remote origin "refs/heads/$branch" | cut -f1)
+          if [ "$CHANGED" != true ]; then
+            # main has it all: a branch still there was brought in
+            if [ -n "$there" ]; then
+              git push -q origin --delete "$branch"
+              echo "main is current: $branch is deleted"
             fi
+            exit 0
           fi
-          if [ "$MERGE" = yes ]; then gh workflow run packages.yml -f only=bromigos-lab-catalog; fi
+          # Kept only when it was made from main's file as it is now. Else it is made anew, or it would be out of date for good.
+          if [ -n "$there" ] && git fetch -q origin "$there" && git diff --quiet "$there" -- "$file" && git diff --quiet "$there^" HEAD -- "$file"; then
+            echo "$branch has this change already: $there"
+          else
+            day=$(date -u +%Y-%m-%d)
+            git config user.name "bromigOS lab catalog"
+            git config user.email "packages@bromigos.org"
+            git switch -q -c "$branch"
+            git add "$file"
+            git commit -q -m "lab catalog: weekly refresh $day (metadata, pending review entries, archive)" \
+              -m "Proposed by .github/workflows/lab-catalog.yml; picks and rankings unchanged. The review queue: the issue \"Lab catalog review\"."
+            git push -q -f origin "HEAD:refs/heads/$branch"
+            there=$(git rev-parse HEAD)
+          fi
+          printf '\nThis change waits on the branch `%s`, commit %s, until somebody brings it in.\n' "$branch" "$there" | tee -a /tmp/report.md
 
       - name: The review issue
         # every run, changed or not: recommendations move as models age and gain users

@@ -544,22 +544,24 @@ It writes the metadata and `[[pending]]` entries into `models.toml`, with an evi
 report: why, sizes, licences and links. Entries that waited more than eight weeks without
 a decision move to `[[archived]]` ([below](#reviewing-what-the-refresh-finds)).
 
-The refresh never changes picks or rankings, so nobody has to approve it every week. The
-change goes through the catalog's own tests first: `bromigos lab models check` and the
-catalog's unit tests. Only then does it land on main, by one of two routes:
+The refresh never changes picks or rankings. The change goes through the catalog's own
+tests first: `bromigos lab models check` and the catalog's unit tests. It then waits on the
+branch `lab-catalog/refresh`, as one commit on main. The workflow never writes to main.
 
-- **A commit to main.** This is what happens today, because the GitHub organisation
-  doesn't let Actions open pull requests.
-- **A pull request the workflow opens and merges itself.** This happens instead when
-  Actions may open pull requests. It leaves a pull request per week in the history, with
-  its own CI run, but it merges itself all the same.
+A test holds it to that, not GitHub. To push its branch the workflow needs GitHub's
+`contents: write` permission, and GitHub has none for one branch alone: with the same token
+it could push to main. `tools/release/test_workflow_main.py` reads the steps of every
+workflow and fails when one writes to main.
 
-Which route is the owner's choice. The setting is **Settings › Actions › General ›
-Workflow permissions › Allow GitHub Actions to create and approve pull requests**. Tick it
-in the organisation's settings, then in the repository's. Untick it to go back to commits.
+Somebody brings the change in once a week, as an ordinary pull request:
 
-After either route, the workflow publishes `bromigos-lab-catalog` through the packages
-workflow.
+1. Take `homelab/share/lab/models.toml` from the newest commit of `lab-catalog/refresh`. If
+   the file changed on main since that commit, run the workflow again first.
+2. Open a pull request with that one file. Picks and rankings must be as they were.
+3. When it is on main, the packages workflow publishes `bromigos-lab-catalog` by itself.
+
+A week that nobody brings in is not lost. The next run starts from main again, so its
+change holds the missed one too. When main has everything, the run deletes the branch.
 
 The refresh lives in this repository, not a separate one. The data ships with the code
 that reads it and its tests, through the same signed package pipeline.

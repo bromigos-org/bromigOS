@@ -13,7 +13,7 @@
 The weekly CI run (.github/workflows/lab-catalog.yml) runs `propose`: the same check, written
 into models.toml as metadata (sizes, parameter counts, upstream dates) and `[[pending]]`
 entries for review (candidates, newer family members, new quantisations, licence changes),
-with an evidence report for the pull request. Picks and rankings are never changed here:
+with an evidence report. Picks and rankings are never changed here:
 a pending entry becomes a pick when someone researches it and edits the catalog by hand.
 
 Hugging Face is read through huggingface_hub (python-huggingface-hub), anonymously unless
