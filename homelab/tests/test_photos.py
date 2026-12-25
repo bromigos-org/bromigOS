@@ -5,15 +5,17 @@ the tile's line "Last photo backed up: <time>".
 The Immich here is a stand-in HTTP server on a local port that answers and refuses as
 Immich does, read from its source at two releases: v3.3.5 (commit 8303cb11, the version the
 provision catalogue pins) and v4.0.1 (commit 276e3c4d), both read on 2026-12-25:
-  * routes: GET /api/server/ping answers {"res": "pong"} (server.controller.ts,
-    server.service.ts ping()); POST /api/search/metadata searches (search.controller.ts,
+  * routes: GET /api/server/ping answers {"res": "pong"} (server.controller.ts:66,
+    server.service.ts:84-85); POST /api/search/metadata searches (search.controller.ts,
     @Post('metadata'), permission asset.read). Any other route or verb is Nest's 404.
-  * auth: the `x-api-key` header (enum.ts ImmichHeader.ApiKey); a missing or unknown key is
-    401 "Invalid API key" (auth.service.ts).
-  * body (dtos/search.dto.ts, zod): size an integer 1..1000 (default 250), page an integer
-    >= 1, createdAfter an ISO 8601 date and time with Z or an offset (validation.ts
-    isoDatetimeToDate); the flat fields can't be mixed with filter/orderBy/cursor
-    (withShapeExclusivity); unknown keys are dropped (z.object). A bad body is 400.
+  * auth: the `x-api-key` header (enum.ts:20); a missing or unknown key is 401 "Invalid API
+    key" (auth.service.ts:539). The AuthGuard is a global guard (app.module.ts:53), and Nest
+    runs guards before pipes, so it answers before the body is looked at.
+  * body: parsed by the global ZodValidationPipe (app.module.ts:47) before the handler runs
+    (FakeImmich.validate here, with a line for each rule; dtos/search.dto.ts, zod): size an
+    integer 1..1000 (default 250), page an integer >= 1, createdAfter an ISO 8601 date and
+    time with Z or an offset (validation.ts isoDatetimeToDate); the flat fields can't be
+    mixed with filter/orderBy/cursor (withShapeExclusivity); unknown keys are dropped (z.object). A bad body is 400.
   * the answer: createdAt >= createdAfter (utils/database.ts), sorted by fileCreatedAt (when
     the photo was taken) newest first, then id (search.repository.ts); one page of `size`,
     nextPage the next page's number as a string, or null (search.service.ts searchMetadata);
@@ -60,7 +62,7 @@ class FakeImmich(ThreadingHTTPServer):
 
     def __init__(self):
         super().__init__(("127.0.0.1", 0), Handler)
-        self.assets, self.asked = [], []
+        self.assets, self.asked, self.searched = [], [], []
         threading.Thread(target=self.serve_forever, daemon=True).start()
 
     @property
@@ -74,30 +76,51 @@ class FakeImmich(ThreadingHTTPServer):
                             "originalFileName": name or f"IMG_{i:04d}.HEIC", "type": "IMAGE", "_up": uploaded,
                             "_taken": taken if taken is not None else uploaded})
 
-    def search(self, body):
-        """None and a reason when Immich would answer 400, else the answer."""
+    # The DTO layer (v3.3.5): app.module.ts:47 makes nestjs-zod's ZodValidationPipe the global pipe, so
+    # MetadataSearchDto (dtos/search.dto.ts:366) is parsed before the controller or the service run. It runs
+    # after the AuthGuard (app.module.ts:53, an APP_GUARD; Nest runs guards before pipes): no key is 401
+    # whatever the body. A body that fails it is 400 and reaches no search.
+    FLAT = ("createdAfter", "page", "order")            # DEPRECATED_FLAT_FIELD ones this client could send
+    NEW = ("filter", "orderBy", "cursor")               # search.dto.ts NEW_SHAPE_FIELDS
+
+    def validate(self, body):
+        """(the parsed DTO, None), or (None, why) when Immich's validation answers 400."""
         if not isinstance(body, dict):
-            return None, "body must be an object"
-        new = [k for k in ("filter", "orderBy", "cursor") if body.get(k) is not None]
-        flat = [k for k in ("createdAfter", "page", "order") if body.get(k) is not None]
-        if new and flat:
+            return None, "Invalid input: expected object"
+        new = [k for k in self.NEW if body.get(k) is not None]
+        flat = [k for k in self.FLAT if body.get(k) is not None]
+        if new and flat:                                # withShapeExclusivity, search.dto.ts:329-349
             return None, f"Deprecated field {flat[0]} cannot be combined with {'/'.join(new)}"
         size, page = body.get("size", 250), body.get("page", 1)
+        # size: z.int().min(1).max(1000).default(250) (search.dto.ts:73); page: z.int().min(1) (:377)
         for k, v, lo, hi in (("size", size, 1, 1000), ("page", page, 1, None)):
             if not isinstance(v, int) or isinstance(v, bool) or v < lo or (hi and v > hi):
                 return None, f"{k}: invalid"
         after = body.get("createdAfter")
+        # createdAfter: isoDatetimeToDate (search.dto.ts:34), z.iso.datetime({offset: true}) (validation.ts:148-153)
         if after is not None and not (isinstance(after, str) and ISO.match(after)):
             return None, "createdAfter: Invalid input: expected ISO 8601 datetime string"
+        if new:
+            return None, "the structured search (filter/orderBy/cursor) isn't modelled by this stand-in"
+        # z.object drops keys it doesn't name; the defaults fill in
+        return {"createdAfter": after, "size": size, "page": page}, None
+
+    def search(self, dto):
+        """The service on a validated DTO (search.service.ts searchMetadata, the flat branch): createdAt >=
+        createdAfter (utils/database.ts:446), sorted by fileCreatedAt then id, newest first
+        (search.repository.ts:246-247 at v4.0.1), one page and nextPage as a string or null; the response shape
+        is search.dto.ts:445-456."""
+        after, size, page = dto["createdAfter"], dto["size"], dto["page"]
         start = dt.datetime.fromisoformat(after.replace("Z", "+00:00")).timestamp() if after else None
         hits = [a for a in self.assets if start is None or a["_up"] >= start]
         hits.sort(key=lambda a: (a["_taken"], a["id"]), reverse=True)
         chunk = hits[(page - 1) * size:(page - 1) * size + size + 1]
         more = len(chunk) > size
         items = [{k: v for k, v in a.items() if not k.startswith("_")} for a in chunk[:size]]
+        self.searched.append(dto)
         return {"albums": {"total": 0, "count": 0, "items": [], "facets": [], "nextPage": None},
                 "assets": {"total": len(items), "count": len(items), "items": items, "facets": [],
-                           "nextPage": str(page + 1) if more else None}}, None
+                           "nextPage": str(page + 1) if more else None}}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -126,10 +149,10 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             return self._send(400, {"message": "Unexpected token", "error": "Bad Request", "statusCode": 400})
         self.server.asked.append(body)
-        doc, why = self.server.search(body)
+        dto, why = self.server.validate(body)          # the global ZodValidationPipe, before the handler
         if why:
             return self._send(400, {"message": [why], "error": "Bad Request", "statusCode": 400})
-        self._send(200, doc)
+        self._send(200, self.server.search(dto))
 
     def do_GET(self):  # noqa: N802
         self._route("GET")
@@ -195,6 +218,20 @@ class ImmichAdapter(unittest.TestCase):
                     {"createdAfter": "2026-12-25T10:00:00Z", "orderBy": {"field": "fileCreatedAt"}}):
             self.assertEqual(raw(self.fake, "/api/search/metadata", bad)[0], 400, bad)
         self.assertEqual(raw(self.fake, "/api/server/ping", key=None), (200, {"res": "pong"}))
+
+    def test_the_stand_in_checks_the_key_then_the_body_then_searches(self):
+        mixed = {"createdAfter": "2026-12-25T10:00:00Z", "size": 10, "orderBy": {"field": "fileCreatedAt"}}
+        self.assertEqual(raw(self.fake, "/api/search/metadata", mixed, key=None)[0], 401)   # guard before pipe
+        self.assertEqual(raw(self.fake, "/api/search/metadata", {"size": 0}, key=None)[0], 401)
+        code, doc = raw(self.fake, "/api/search/metadata", mixed)
+        self.assertEqual(code, 400)
+        self.assertIn("cannot be combined with orderBy", doc["message"][0])
+        for bad in ({"size": 1001}, {"createdAfter": "2026-12-25"}, {"filter": {"type": {"eq": "IMAGE"}}}, [1]):
+            self.assertEqual(raw(self.fake, "/api/search/metadata", bad)[0], 400, bad)
+        self.assertEqual(self.fake.searched, [])         # nothing refused reached the search
+        code, doc = raw(self.fake, "/api/search/metadata", {"size": 5, "unknown": 1})
+        self.assertEqual(code, 200)                      # z.object drops a key it doesn't name
+        self.assertEqual(self.fake.searched, [{"createdAfter": None, "size": 5, "page": 1}])
 
     def test_probe(self):
         self.assertTrue(self.adapter().probe())
