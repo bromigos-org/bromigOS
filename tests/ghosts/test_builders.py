@@ -949,6 +949,8 @@ class PublicRepository(Base):
         for name, words, message, where, why in (
                 ("a.py", "ok\n", "Read CSV (exa-1)", "its message or author", "a card's number"),
                 ("a.py", "ok\n", "Read CSV\n\ndiff --git a/x b/x\nfor EXA-12", "its message or author", "a card's number"),
+                ("a.py", "ok\n", "Read CSV\n\n\x01commit for EXA-12", "its message or author", "a card's number"),
+                ("a.py", "ok\n", f"Read CSV\n\n\x01commit {'a' * 40} for EXA-12", "its message or author", "a card's number"),
                 ("a.py", "# see plane.example-lab.test\n", "Read CSV", "a.py", "the address where the cards live"),
                 ("a.py", "# on Lark-spur\n", "Read CSV", "a.py", "the lab's name"),
                 ("docs/node-7.md", "ok\n", "Read CSV", "a file's name", "a lab machine's name"),

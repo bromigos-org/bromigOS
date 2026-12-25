@@ -33,7 +33,7 @@ import private_words  # noqa: E402
 # What git is asked about the commits about to go out, each thing apart, so nothing in one can pass for another: who
 # wrote them and what they say, the names of their files, and their added lines. Every commit, not only their sum: what
 # one adds and the next takes out can still be read in the history.
-MARK = "\x01commit "
+MARK = re.compile(r"\x01commit ([0-9a-f]{40})")      # a whole line, or it is one of a message and looked at
 SAID = ("log", "--no-color", "--format=%x01commit %H%n%an <%ae>%n%cn <%ce>%n%B")
 NAMES = ("log", "--no-color", "--name-only", "-z", "--diff-merges=remerge", "--format=")
 ADDED = ("log", "--no-color", "--no-ext-diff", "--no-textconv", "--text", "--unified=0", "--diff-merges=remerge", "-p",
@@ -100,16 +100,16 @@ class Words:
 
         commit = ""
         for text in said.split("\n"):
-            if text.startswith(MARK):
-                commit = text[len(MARK):][:12]
+            if mark := MARK.fullmatch(text):
+                commit = mark.group(1)[:12]
             else:
                 look(commit, "its message or author", text)
         for name in {n.strip("\n") for n in names.split("\0")}:
             look("", "a file's name", name)
         commit, where, hunk = "", "", False
         for text in added.split("\n"):
-            if text.startswith(MARK):
-                commit, hunk = text[len(MARK):][:12], False
+            if mark := MARK.fullmatch(text):
+                commit, hunk = mark.group(1)[:12], False
             elif text.startswith("diff --git "):        # a line of a file starts with +, - or \\, never so
                 hunk, where = False, "a file"
             elif text.startswith("@@"):
