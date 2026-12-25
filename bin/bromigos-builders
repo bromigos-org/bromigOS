@@ -19,7 +19,7 @@ to review and the merge queue. Nothing here merges.
   bromigos builders queue-pr ORG/REPO#N [--builder BUILDER]
                                         a builder's pull request into review and the merge queue
   bromigos builders install --company C --owner-sub ID --org ORG --wrapper CMD [--root DIR] [--engine-repo R] [--lab-repo R]
-                                        [--vault-config FILE] [--max-running N]
+                                        [--vault-config FILE] [--max-running N] [--reviewer APP] [--merge-queue APP]
                                         write ~/.config/bromigos/builders.toml and turn the user service on
 
 --company and --owner-sub say whose builders these are: the companies this computer takes asks for, and the
@@ -107,6 +107,13 @@ def install(args):
               "max_running": args.max_running, "companies": args.companies, "owner_sub": args.owner_sub,
               "repos": {"engine": args.engine_repo or "", "lab": args.lab_repo or ""}}
     B.whose(values)
+    # Not given: as they are. The setup that runs this again (`bromigos ghost setup coordinator`) doesn't know them.
+    try:
+        kept = B.load_config()
+    except B.BuilderError:
+        kept = {}                       # unreadable settings: written anew below
+    for key in ("reviewer", "merge_queue"):
+        values[key] = getattr(args, key) if getattr(args, key) is not None else kept.get(key)
     given = {k: v for k, v in values.items() if v not in (None, "")}
     path = B.config_path()
     env_path = os.path.join(B.config_dir(), B.ENV_FILE)
@@ -186,6 +193,8 @@ def main(argv):
     ins.add_argument("--lab-repo")
     ins.add_argument("--vault-config")
     ins.add_argument("--max-running", type=int)
+    ins.add_argument("--reviewer")
+    ins.add_argument("--merge-queue")
     ins.add_argument("--no-start", action="store_true")
     args = p.parse_args(argv)
     if args.action == "install":
