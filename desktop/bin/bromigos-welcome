@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # bromigos:summary=The welcome tour after an install: Wi-Fi, your screens, a world, VECTOR and his voice, your homelab, the keys; every step skippable
-# bromigos:args=[--if-pending] [--step STEP] [--render DIR]
-# bromigos:examples=bromigos welcome; bromigos welcome --step world
+# bromigos:args=[--if-pending] [--step STEP] [--health] [--render DIR]
+# bromigos:examples=bromigos welcome; bromigos welcome --step world; bromigos welcome --health
 """bromigos-welcome: the first login's walkthrough (docs/first-run.md), a full-screen window in
 the Settings window's style (DRIFTGLASS: GLOW steps, the emblem as the one FLARE, no motion
 when motion is reduced). Each step is one section of `bromigos setup`, run with its flags,
@@ -22,13 +22,17 @@ so there is no second config path:
   Pair your phone             BRODEC's machine helper (brodec-desktop, installed with consent): its QR
                               and code, ticked when the phone confirms
   The keys                    a short tour: each key's card lights when you press it
-  Done
+  Done                        the first look at this computer: four health cards (System, Storage,
+                              Apps, Virtual machines), each with its state and one line why, and the
+                              people who use it with what each may do (lib/bromigos_firstlook.py);
+                              then what you chose
 
   bromigos welcome                 open it (again: Settings › About › Welcome tour opens it too)
   bromigos welcome --if-pending    the session's autostart: only when the installer left
                                    ~/.local/state/bromigos/welcome-pending (a new install)
   bromigos welcome --step STEP     open it on one step (network, screens, world, vector, lab, phone, keys);
                                    Settings › Lab opens it on the lab step
+  bromigos welcome --health        open it on the first look: the health cards and the people
   bromigos welcome --render DIR    each step drawn to DIR/welcome-STEP.png and exit (a Wayland display
                                    is needed: tests use a headless one)
 
@@ -115,6 +119,27 @@ SAMPLE_HOSTED = {"event": "hosted", "order_id": None, "order_status": None}
 # the lab step's pictures after welcome-lab.png (render_all): the code for a hosted lab and for this
 # computer, approved, paired, a hosted lab approved, turned down, and Find my lab
 LAB_STATES = ["lab-hosted", "lab-self", "lab-approved", "lab-paired", "lab-hosted-done", "lab-failed", "lab-find"]
+# the first look's sample (--render): the shape bromigos_firstlook.read() gives, nothing read
+SAMPLE_LOOK = {
+    "cards": [
+        {"id": "system", "title": "System", "state": "ok", "word": "Fine",
+         "line": "Every service is running; 5.2 GB of 16 GB memory in use, up 3 days.", "command": "systemctl --failed"},
+        {"id": "storage", "title": "Storage", "state": "attention", "word": "Look at this",
+         "line": "WD Red 8TB: watch. 1.2 TB free of 2.0 TB.", "command": "bromigos storage health"},
+        {"id": "apps", "title": "Apps", "state": "ok", "word": "Fine",
+         "line": "3 apps running: Immich, Jellyfin, Paperless.", "command": "bromigos lab apps"},
+        {"id": "vms", "title": "Virtual machines", "state": "none", "word": "Not here",
+         "line": "Ready for virtual machines; none are set up (libvirt isn't installed).",
+         "command": "virsh -c qemu:///system list --all"}],
+    "people": [
+        {"user": "alex", "name": "Alex Rivera", "role": "admin", "words": "Administrator: can change anything", "you": True},
+        {"user": "sam", "name": "Sam", "role": "person", "words": "Can sign in and use this computer", "you": False},
+        {"user": "lab", "name": "lab", "role": "lab", "words": "Your lab's machines sign in with it", "you": False}]}
+HEALTH_ICONS = {"system": "computer-symbolic", "storage": "drive-harddisk-symbolic",
+                "apps": "view-app-grid-symbolic", "vms": "computer-chip-symbolic"}
+STATE_ICONS = {"ok": "object-select-symbolic", "attention": "dialog-information-symbolic",
+               "problem": "dialog-warning-symbolic", "none": "action-unavailable-symbolic", "unknown": "dialog-question-symbolic"}
+ROLE_ICONS = {"admin": "security-high-symbolic", "person": "avatar-default-symbolic", "lab": "network-server-symbolic"}
 SAMPLE_CHOSE = {"network": "Connected to Rivera Home", "screens": "Main screen: DP-1", "world": "World: mire",
                 "vector": "Brain: your lab (connected on the next step), voice: Kokoro", "lab": "Your lab is connected",
                 "phone": "Your phone is paired", "ghosts": "Ghosts: example-co"}
@@ -187,6 +212,13 @@ def has_gpu():
         return any(g.get("vendor") in ("NVIDIA", "AMD") for g in json.loads(out).get("detection", {}).get("gpus", []))
     except ValueError:
         return False
+
+
+def start_step(argv):
+    """The step it opens on: --health is the first look (the last page), --step STEP that step."""
+    if "--health" in argv:
+        return "done"
+    return argv[argv.index("--step") + 1] if "--step" in argv and argv.index("--step") + 1 < len(argv) else "network"
 
 
 def main(argv):
@@ -319,6 +351,16 @@ button.bw-link:hover {{ color: {t['ink']}; }}
   color: {t['accentText']}; }}
 .bw-mini {{ border: none; border-radius: 16px; background-color: {t['s2']}; padding: 10px 12px; }}
 .bw-mini-title {{ color: {t['ink']}; font-weight: 600; }}
+.bw-health {{ border: none; border-radius: 20px; background-color: {t['s1']}; padding: 14px 16px; }}
+.bw-health-title {{ font-weight: 600; font-size: 1.1em; color: {t['ink']}; }}
+.bw-health-line {{ color: {t['ink2']}; }}
+.bw-health-cmd {{ font-family: "Geist Mono", monospace; font-size: 0.85em; color: {t['ink3']}; }}
+.bw-state {{ border-radius: 999px; padding: 2px 10px; font-size: 0.85em; font-weight: 600; }}
+.bw-state.ok {{ background-color: {t['accentTint']}; color: {t['accentText']}; }}
+.bw-state.attention {{ background-color: {t.get('amberTint', t['s2'])}; color: {t.get('amberText', t['ink'])}; }}
+.bw-state.problem {{ background-color: {t.get('redTint', t['s2'])}; color: {t.get('redText', t['ink'])}; }}
+.bw-state.none, .bw-state.unknown {{ background-color: {t['s2']}; color: {t['ink3']}; }}
+.bw-health.problem {{ box-shadow: inset 0 0 0 1.5px {t.get('red', t['accent'])}; }}
 .bw-ghost-name {{ font-size: 0.85em; font-weight: 600; letter-spacing: 0.07em; color: {t['ink2']}; }}
 """ + (G.css(c, bool(acc.get("high_contrast")), True) if "G" in dir() else ""))
             self.c = glass.palette(c)
@@ -1719,6 +1761,7 @@ button.bw-link:hover {{ color: {t['ink']}; }}
             col.append(intro)
             hero.append(col)
             page.append(hero)
+            self.build_look(page)
             chose = dict(self.done_steps)
             if self.render and not chose:
                 chose = SAMPLE_CHOSE
@@ -1734,6 +1777,67 @@ button.bw-link:hover {{ color: {t['ink']}; }}
                 g = self.group(page, "What you chose")
                 g.add(Adw.ActionRow(title="Nothing changed: everything stays as it was installed"))
 
+        def build_look(self, page):
+            """The first look: four health cards in two rows of two, then the people. Read in
+            the background (a slow systemctl or virsh never holds the window); pictures use the sample."""
+            page.append(lab("This computer", "bw-group-title"))
+            grid = Gtk.Grid(column_spacing=12, row_spacing=12, column_homogeneous=True)
+            page.append(grid)
+            who = self.group(page, "People", "Who signs in to this computer and your lab, and what each may do.")
+            from types import SimpleNamespace
+            slot = SimpleNamespace(grid=grid, who=who, rows=[])
+            if self.render:
+                self.show_look(slot, SAMPLE_LOOK)
+                return
+            import bromigos_firstlook as look
+            waiting = [dict(id=cid, title=look.TITLES[cid], state="unknown", word="Reading…", line="Reading…", command="")
+                       for cid in look.ORDER]
+            self.show_look(slot, {"cards": waiting, "people": []})
+            self.later(lambda: (self.show_look, slot, look.read()))
+
+        def show_look(self, slot, doc):
+            while (child := slot.grid.get_first_child()) is not None:
+                slot.grid.remove(child)
+            for i, c in enumerate(doc["cards"][:4]):
+                box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, hexpand=True)
+                box.add_css_class("bw-health")
+                box.add_css_class(c["state"])
+                top = Gtk.Box(spacing=10)
+                top.append(glass.icon(HEALTH_ICONS.get(c["id"], "computer-symbolic"), 22, "dg-row-icon"))
+                top.append(lab(c["title"], "bw-health-title", wrap=False))
+                chip = Gtk.Box(spacing=4, hexpand=True, halign=Gtk.Align.END, valign=Gtk.Align.CENTER)
+                chip.add_css_class("bw-state")
+                chip.add_css_class(c["state"])
+                chip.append(glass.icon(STATE_ICONS.get(c["state"], "dialog-question-symbolic"), 12))
+                chip.append(Gtk.Label(label=c["word"]))
+                top.append(chip)
+                box.append(top)
+                box.append(lab(c["line"], "bw-health-line"))
+                if c.get("command"):              # the power-user layer: the same in full, in a terminal
+                    cmd = lab(c["command"], "bw-health-cmd", wrap=False)
+                    hint(cmd, f"In a terminal, {c['command']} shows this in full")
+                    box.append(cmd)
+                hint(box, f"{c['title']}: {c['word']}. {c['line']}")
+                box.update_property([Gtk.AccessibleProperty.LABEL], [f"{c['title']}: {c['word']}"])
+                slot.grid.attach(box, i % 2, i // 2, 1, 1)
+            for row in slot.rows:
+                slot.who.remove(row)
+            slot.rows = []
+            for p in doc["people"]:
+                row = Adw.ActionRow(title=GLib.markup_escape_text(p["name"] + (" (you)" if p["you"] else "")),
+                                    subtitle=GLib.markup_escape_text(p["words"]))
+                row.add_prefix(glass.icon(ROLE_ICONS.get(p["role"], "avatar-default-symbolic"), 20, "dg-row-icon"))
+                if p["name"] != p["user"]:
+                    row.add_suffix(lab(p["user"], "bw-health-cmd", wrap=False))
+                hint(row, f"{p['name']}: {p['words']}")
+                slot.who.add(row)
+                slot.rows.append(row)
+            if not doc["people"] and not slot.rows:
+                row = Adw.ActionRow(title="Reading who signs in here…" if any(c["word"] == "Reading…" for c in doc["cards"])
+                                    else "No sign-in accounts found on this computer")
+                slot.who.add(row)
+                slot.rows.append(row)
+            return False
 
         # ── moving on ──────────────────────────────────────────────────────────────
         def go(self, d):
@@ -1919,8 +2023,7 @@ button.bw-link:hover {{ color: {t['ink']}; }}
         GLib.timeout_add(1200, one)
         return False
 
-    start = argv[argv.index("--step") + 1] if "--step" in argv else "network"
-    return App(start, render_dir).run([])
+    return App(start_step(argv), render_dir).run([])
 
 
 if __name__ == "__main__":
