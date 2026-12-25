@@ -395,7 +395,7 @@ class PanelsTest(CmdTest):
         self.assertEqual(d["layout"], "theme-tidewell")
         tide = {p["name"] for p in d["panels"] if p["visible"]}
         self.assertNotEqual(tide, {"system", "weather", "nowplaying"})
-        d = self.cmd("panels", "layout", "theme", "cinder")                      # the den again: Minimal back
+        d = self.cmd("panels", "layout", "theme", "lowtown")                     # the den again: Minimal back
         self.assertEqual({p["name"] for p in d["panels"] if p["visible"]}, {"system", "weather", "nowplaying"})
         d = self.cmd("panels", "layout", "theme", "wick")                        # the same den: nothing changes
         self.assertFalse(d["changed"])

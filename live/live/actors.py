@@ -8,7 +8,8 @@ says where its instances come from and which states they have:
   keeper   the world's keeper, one instance mirroring the user: working (active),
            dozing (idle), asleep (session locked). Its `lamp` dims with it.
   signal   one instance whose state is a signal's value (lab health 0/1/2, VECTOR's
-           state ...). A state with `hidden = true` hides it.
+           state ...). A state with `hidden = true` hides it. `levels = [a, b, ...]` steps
+           a reading from 0 to 1: state "0" below a, "1" from a, "2" from b ...
   crowd    a fixed flock at `spots`, following the user's activity like the keeper
            (working, dozing, asleep).
   traffic  craft crossing on lanes; whether a crossing carries one is decided once, as it
@@ -313,6 +314,10 @@ class Actors:
         key = str(int(v)) if isinstance(v, (int, float)) and not isinstance(v, bool) else str(v)
         if isinstance(v, bool):
             key = "1" if v else "0"
+        elif isinstance(v, (int, float)) and d.t.get("levels"):
+            # a reading from 0 to 1 (the CPU, the network) in steps: "0" below the first
+            # threshold, one more for each it has reached (Cinder's furnace and pours)
+            key = str(sum(1 for lv in d.t["levels"] if float(v) >= float(lv)))
         self._set_state(inst, key, t)
 
     def _sync_crowd(self, d, t, sig):

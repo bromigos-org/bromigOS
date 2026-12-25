@@ -1,4 +1,4 @@
-# Cinder: the foundry world's colours (docs/theming.md). Colours only; its world is still to be painted.
+# Cinder: the foundry world's colours (docs/theming.md). Its world is in live/world.toml.
 name = "Cinder"
 description = "Ember orange on soot: the foundries that never went out."
 mode = "dark"

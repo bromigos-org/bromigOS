@@ -1,0 +1,64 @@
+# Cinder and the desktop's widgets (docs/widgets.md, "Layouts"; the format is in
+# widgets/layouts.py). [[clear]]: the scene's focal points, as fractions of the 2560x1440
+# picture (x, y, width, height), from live/world.toml: Brask's cab and the relay under the
+# hook, the furnace doors and their pours, the floor where the golems walk, and the lava
+# river where the lab's smoke rises (soft).
+
+scene_title = "Cinder"
+
+# The layout made for Cinder: a column on the dark hall at the right edge, past the crane,
+# and the music low on the left over the river's stone wall.
+title = "Made for Cinder"
+description = "A column on the far hall, the music on the wall: the cab, the relay and the furnaces clear"
+archetype = "theme"
+
+[[clear]]
+name = "Brask's cab"
+rect = [0.73, 0.25, 0.14, 0.17]
+
+[[clear]]
+name = "the relay under the hook"
+rect = [0.56, 0.2, 0.05, 0.3]
+
+[[clear]]
+name = "the furnace doors and their pours"
+rect = [0.1, 0.55, 0.46, 0.2]
+
+[[clear]]
+name = "the far gantry, where the golems walk"
+rect = [0.56, 0.52, 0.2, 0.05]
+soft = true
+
+[[clear]]
+name = "the lava river"
+rect = [0.32, 0.74, 0.3, 0.26]
+soft = true
+
+[[widget]]
+name = "system"
+size = "standard"
+small = "compact"
+big = "large"
+side = "right"
+priority = 1
+
+[[widget]]
+name = "network"
+size = "standard"
+small = "compact"
+side = "right"
+priority = 2
+
+[[widget]]
+name = "storage"
+size = "standard"
+small = "compact"
+side = "right"
+priority = 3
+
+[[widget]]
+name = "nowplaying"
+size = "compact"
+side = "bottom"
+from = "left"
+priority = 3

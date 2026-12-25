@@ -376,7 +376,8 @@ class CardTest(unittest.TestCase):
     def test_the_wick_is_its_den_worlds_are_worlds(self):
         self.assertEqual(SW.kind_of("wick"), "den")
         self.assertEqual(SW.kind_of("mire"), "world")
-        self.assertEqual(SW.kind_of("cinder"), "colour")
+        self.assertEqual(SW.kind_of("cinder"), "world")            # its live world (themes/cinder/live/world.toml)
+        self.assertEqual(SW.kind_of("lowtown"), "colour")
         # the Wick in a world's colours is a colour theme (the den), never that world
         self.assertEqual(SW.kind_of("wick-tidewell"), "colour")
         self.assertEqual(SW.kind_of("wick-mire"), "colour")

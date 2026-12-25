@@ -984,6 +984,33 @@ out = "art/loops/smoke-raw.mp4"
 [[assets]]
 id = "smoke-loop"
 kind = "command"
-run = ["uv", "run", "--with", "numpy", "python", "../../theme/tools/glow-loop.py", "{in}", "{out}", "--width", "640"]
+run = ["uv", "run", "--with", "numpy", "python", "../../theme/tools/glow-loop.py", "{in}", "{out}", "--width", "640", "--fade", "0.25"]
 inputs = ["@smoke-raw"]
 outs = ["live/loops/smoke.mp4"]
+# The committed loop was made before --fade: its smoke ran off the top of the frame. Its four
+# edges were then faded to black in code, over 0.25 of its height or width (glow-loop.py's
+# fade_weights, multiplied in with ffmpeg, x264 at CRF 20), so it ends in a soft edge.
+
+[[assets]]
+id = "sound-furnace"
+kind = "command"
+run = ["python3", "../../theme/tools/synth.py", "furnace", "{out}"]
+outs = ["live/sounds/furnace.wav"]
+
+[[assets]]
+id = "sound-hammer"
+kind = "command"
+run = ["python3", "../../theme/tools/synth.py", "hammer", "{out}"]
+outs = ["live/sounds/hammer.wav"]
+
+[[assets]]
+id = "sound-chain"
+kind = "command"
+run = ["python3", "../../theme/tools/synth.py", "chain", "{out}"]
+outs = ["live/sounds/chain.wav"]
+
+[[assets]]
+id = "sound-crow"
+kind = "command"
+run = ["python3", "../../theme/tools/synth.py", "crow", "{out}"]
+outs = ["live/sounds/crow.wav"]
