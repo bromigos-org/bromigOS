@@ -170,10 +170,12 @@ class ProofShelf(ShelfBase):
 
     def test_the_desktop_opens_the_shelfs_session_in_brodec(self):
         eid = self.cut()
-        route = S.route(CO, SID)
-        self.assertEqual(route, f"/c/{CO}/s/{SID}")
-        # the edition names its session's route, the one every desktop entry point opens
-        self.assertEqual(M.find_edition(G.Store(self.url), [CO], eid)[1]["session_id"], SID)
+        # the route comes from the store's own record of the edition: the session it belongs to
+        _, edition = M.find_edition(G.Store(self.url), [CO], eid)
+        route = S.route(CO, edition["session_id"])
+        # what BRODEC must be given, written out as docs/shift.md says a session's route is
+        # (/c/COMPANY/s/SESSION), so a wrong session or a changed route shape fails here
+        want = "/c/example-co/s/" + FM.FILES_SES
         bindir = os.path.join(self.tmp, "bin")
         os.makedirs(bindir)
         said = os.path.join(self.tmp, "brodec-argv")
@@ -191,7 +193,7 @@ class ProofShelf(ShelfBase):
                 break
             time.sleep(0.05)
         with open(said) as f:
-            self.assertEqual(f.read().split("\n")[:-1], ["--open", "--route", route])
+            self.assertEqual(f.read().split("\n")[:-1], ["--open", "--route", want])
         # a bromigos-shift: link to the session (what any app opens) goes to the same place
         os.remove(said)
         r = subprocess.run([sys.executable, BIN, "bromigos-shift:" + route], capture_output=True, text=True,
@@ -203,8 +205,49 @@ class ProofShelf(ShelfBase):
             time.sleep(0.05)
         with open(said) as f:
             got = f.read().split("\n")[:-1]
-        self.assertEqual(got[:2], ["--open", "--route"])
-        self.assertTrue(got[2].endswith(route), got)
+        # the link reaches BRODEC as given: BRODEC registers the scheme and reads the link itself
+        # (docs/shift.md:648, manual/src/shift.md:148)
+        self.assertEqual(got, ["--open", "--route", "bromigos-shift:" + want])
+
+
+class TheStandInRefusesWhatTheStoreDocuments(ShelfBase):
+    """The stand-in store is held to the store's edition routes as docs/ghosts.md writes them
+    (its table at "Your sessions, notes and editions", lines 827-830, its exit codes at 1053, and
+    the store's own contract in the fleet's docs/sessions.md, "Proof editions"): each refusal the
+    shelf meets is asked of it raw, through the store's one client, so the stand-in can't be
+    kinder than the documented store without this failing."""
+
+    def test_each_documented_refusal(self):
+        st = G.Store(self.url)
+        eid = self.cut()
+        base = f"/v1/t/{CO}/editions/{eid}"
+        # seal before a preview: 409 not_previewed (docs/ghosts.md:830)
+        with self.assertRaises(G.Conflict) as e:
+            st.send("POST", base + "/seal", {})
+        self.assertEqual((e.exception.status, e.exception.reason), (409, "not_previewed"))
+        # a draft is seen by who cut it or an owner, and nobody else: 404 (docs/ghosts.md:1053)
+        with mock.patch.dict(os.environ, {"BROMIGOS_TOKEN": "member-token"}):
+            with self.assertRaises(G.NotFound):
+                G.Store(self.url).get(base, cached=False)
+            with self.assertRaises(G.NotFound):
+                G.Store(self.url).send("POST", base + "/seal", {})
+        # no such edition: 404
+        with self.assertRaises(G.NotFound):
+            st.send("POST", f"/v1/t/{CO}/editions/edn_{'z' * 26}/revoke", {})
+        # seal takes an empty body (docs/ghosts.md:830): anything else is refused
+        st.get(base + "/preview", {"as": "user-9"}, cached=False)
+        with self.assertRaises(G.Bad):
+            st.send("POST", base + "/seal", {"note": "x"})
+        self.assertEqual(self.state_in_store(eid), "draft")
+        st.send("POST", base + "/seal", {})
+        # sealed, its audience opens it; revoked, it is withdrawn for them: 410 (docs/ghosts.md:828)
+        with mock.patch.dict(os.environ, {"BROMIGOS_TOKEN": "faction-token"}):
+            self.assertEqual(G.Store(self.url).get(base, cached=False)["state"], "sealed")
+        st.send("POST", base + "/revoke", {})
+        with mock.patch.dict(os.environ, {"BROMIGOS_TOKEN": "faction-token"}):
+            with self.assertRaises(G.Denied) as e:
+                G.Store(self.url).get(base, cached=False)
+            self.assertEqual(e.exception.status, 410)
 
 
 if __name__ == "__main__":
