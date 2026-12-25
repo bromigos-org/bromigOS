@@ -23,6 +23,8 @@ ln -s ../lib/bromigos/bin/bromigos-lab "$dest/usr/bin/bromigos-lab"
 ln -s ../lib/bromigos/bin/bromigos-fleet "$dest/usr/bin/bromigos-fleet"
 install -Dm0644 -t "$dest/usr/lib/systemd/user/" "$root"/homelab/systemd/*
 install -Dm0644 "$root/homelab/share/provision-catalogue.toml" "$dest/usr/share/bromigos/lab/provision-catalogue.toml"
+# the salvage scan's list of parts known to cause trouble (docs/salvage.md)
+install -Dm0644 "$root/homelab/share/known-trouble-parts.toml" "$dest/usr/share/bromigos/lab/known-trouble-parts.toml"
 for tpl in "$root"/homelab/share/quadlet/*/; do
   name=${tpl%/}; name=${name##*/}
   install -Dm0644 -t "$dest/usr/share/bromigos/lab/quadlet/$name/" "$tpl"*

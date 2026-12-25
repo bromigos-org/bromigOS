@@ -14,6 +14,11 @@ fake root and recorded outputs can stand in for a whole machine. `judge` asks th
 catalogue the installer's own questions (provcatalog.fits_item, recommend, budget): there is
 one answer to "does this fit", and this module only words it.
 
+`known_trouble` holds the processor, disks and network ports against the list of parts known
+to cause trouble (share/known-trouble-parts.toml). A part on it "can cause problems"; when the
+kernel's log has the lines its trouble leaves, it "is causing problems". The log is read only
+when a listed part with such lines is there, and only the matching lines are kept.
+
 Serial numbers, MAC addresses and the hostname are never read unless identifiers=True.
 """
 import argparse
@@ -26,6 +31,7 @@ import subprocess
 import sys
 import textwrap
 import time
+import tomllib
 
 from . import hardware as H
 from . import provcatalog as PC
@@ -63,6 +69,27 @@ MAC_NAME = re.compile(r"(en|wl|ww)x[0-9a-f]{12}")
 PRIVATE_KEYS = ("SERIAL", "ASSET", "PART_NUMBER", "Serial Number", "Asset Tag", "Part Number")
 EFI_SECURE_BOOT = "/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c"
 NEEDS_ROOT = "needs administrator rights: run it with sudo, or from Field Kit"
+# the list of parts known to cause trouble (share/known-trouble-parts.toml)
+TROUBLE_KINDS = ("processor", "disk", "network")
+TROUBLE_TIERS = ("avoid", "caution")
+TROUBLE_KEYS = {"id", "kind", "name", "tier", "match", "trouble", "advice", "log", "source"}
+TIER_WORDS = {"avoid": "don't build a server on it", "caution": "it works, with care"}
+NO_LOG_LINE = "its trouble leaves no line in the log"
+LOG_DAYS = 7                    # how far back the kernel's log is read, where the journal keeps it
+
+
+def _tool(run, argv, any_status=False, timeout=5):
+    """A read-only tool's output, or None. run(argv) stands in for every tool (tests)."""
+    if run is not None:
+        return run(argv)
+    if not shutil.which(argv[0]):
+        return None
+    try:
+        r = subprocess.run(argv, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL,
+                           text=True, timeout=timeout)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return r.stdout if (r.returncode == 0 or any_status) and r.stdout else None
 
 
 # ---------------------------------------------------------------- reading the machine
@@ -84,16 +111,7 @@ def collect(root="/", run=None, euid=None, sleep=None, clock=None, identifiers=F
             return None
 
     def tool(argv, any_status=False, timeout=5):
-        if run is not None:
-            return run(argv)
-        if not shutil.which(argv[0]):
-            return None
-        try:
-            r = subprocess.run(argv, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL,
-                               text=True, timeout=timeout)
-        except (OSError, subprocess.SubprocessError):
-            return None
-        return r.stdout if (r.returncode == 0 or any_status) and r.stdout else None
+        return _tool(run, argv, any_status=any_status, timeout=timeout)
 
     raw = {"privileged": is_root, "base": H.collect(root, run=run)}
 
@@ -145,6 +163,13 @@ def collect(root="/", run=None, euid=None, sleep=None, clock=None, identifiers=F
             raw["medium"] = _disk_of(parts[0][5:])
 
     raw["ethtool"] = {n["name"]: tool(["ethtool", n["name"]]) for n in raw["base"].get("net") or [] if not n.get("wireless")}
+    # each network port's PCI device, "vendor:device", for the list of parts known to cause trouble
+    raw["nic_pci"] = {}
+    for n in raw["base"].get("net") or []:
+        dev = f"/sys/class/net/{n['name']}/device/"
+        vendor, device = read(dev + "vendor"), read(dev + "device")
+        if vendor and device and vendor.startswith("0x") and device.startswith("0x"):
+            raw["nic_pci"][n["name"]] = f"{vendor[2:].lower()}:{device[2:].lower()}"
 
     secure = read(EFI_SECURE_BOOT, binary=True)
     raw["firmware"] = {"efi": os.path.isdir(at("/sys/firmware/efi")),
@@ -662,8 +687,140 @@ def next_step(facts, hw, verdict, path=None):
             "words": "Install bromigOS Server as " + " + ".join(ROLE_NAMES[r] for r in chosen) + "."}
 
 
-def assemble(facts, path=None):
-    """The whole document from the facts: what --json prints."""
+# ---------------------------------------------------------------- parts known to cause trouble
+class TroubleListError(ValueError):
+    pass
+
+
+def trouble_paths():
+    """Where the list is looked for: $BROMIGOS_KNOWN_TROUBLE, the installed copy, the checkout's."""
+    out = [os.environ["BROMIGOS_KNOWN_TROUBLE"]] if os.environ.get("BROMIGOS_KNOWN_TROUBLE") else []
+    return out + [os.path.join(PC.SHARE, "lab", "known-trouble-parts.toml"),
+                  os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "share",
+                                                "known-trouble-parts.toml"))]
+
+
+def trouble_parts(path=None):
+    """The list of parts known to cause trouble, checked: [part]. FileNotFoundError when there is
+    none; TroubleListError naming the entry and the key when an entry is wrong."""
+    found = next((p for p in ([path] if path else trouble_paths()) if p and os.path.isfile(p)), None)
+    if not found:
+        raise FileNotFoundError("no known-trouble-parts.toml (the list of parts known to cause trouble)")
+    with open(found, "rb") as f:
+        doc = tomllib.load(f)
+    parts, seen = doc.get("part") or [], set()
+    for n, part in enumerate(parts, 1):
+        where = f"{found}: part {n} ({part.get('id', 'no id')})"
+        missing, extra = TROUBLE_KEYS - set(part), set(part) - TROUBLE_KEYS
+        if missing or extra:
+            raise TroubleListError(f"{where}: " + "; ".join(([f"missing {', '.join(sorted(missing))}"] if missing else [])
+                                                          + ([f"unknown {', '.join(sorted(extra))}"] if extra else [])))
+        if part["id"] in seen:
+            raise TroubleListError(f"{where}: the id is used twice")
+        seen.add(part["id"])
+        if part["kind"] not in TROUBLE_KINDS:
+            raise TroubleListError(f"{where}: kind is {part['kind']!r}, not one of {', '.join(TROUBLE_KINDS)}")
+        if part["tier"] not in TROUBLE_TIERS:
+            raise TroubleListError(f"{where}: tier is {part['tier']!r}, not one of {', '.join(TROUBLE_TIERS)}")
+        want = "pci" if part["kind"] == "network" else "model"
+        if set(part["match"]) != {want}:
+            raise TroubleListError(f"{where}: a {part['kind']} is matched by {want} alone")
+        try:
+            if want == "model":
+                re.compile(part["match"]["model"])
+            elif not part["match"]["pci"] or not all(re.fullmatch(r"[0-9a-f]{4}:[0-9a-f]{4}", i) for i in part["match"]["pci"]):
+                raise TroubleListError(f"{where}: pci is a list of lower-case \"vendor:device\" ids")
+            for line in part["log"]:
+                re.compile(line)
+        except re.error as e:
+            raise TroubleListError(f"{where}: a regular expression doesn't compile ({e})") from None
+        for key in ("name", "trouble", "advice", "source"):
+            if not isinstance(part[key], str) or not part[key].strip():
+                raise TroubleListError(f"{where}: {key} is empty")
+    return parts
+
+
+def trouble_matches(raw, facts, parts):
+    """[(part, where)]: each listed part this machine has, where is the disk's or port's name."""
+    out = []
+    model = facts["processor"]["cpuinfo_model"] or ""
+    disks = [d for d in facts["disks"] if not d["medium"] and d["model"]]
+    ports = raw.get("nic_pci") or {}
+    for part in parts:
+        if part["kind"] == "processor" and model and re.search(part["match"]["model"], model):
+            out.append((part, None))
+        elif part["kind"] == "disk":
+            out += [(part, d["name"]) for d in disks if re.search(part["match"]["model"], d["model"])]
+        elif part["kind"] == "network":
+            out += [(part, ("usb-ethernet" if MAC_NAME.fullmatch(name) else name)) for name, pci_id in sorted(ports.items())
+                    if pci_id in part["match"]["pci"]]
+    return out
+
+
+def read_kernel_log(run=None, privileged=False):
+    """(where it came from, its text) or (None, why it couldn't be read). The journal keeps the
+    kernel's messages over several starts; dmesg has this start's only."""
+    text = _tool(run, ["journalctl", "_TRANSPORT=kernel", f"--since=-{LOG_DAYS}d", "--quiet", "--no-pager", "--output=cat"],
+                 timeout=20)
+    if text and text.strip():
+        return f"the kernel's messages of the last {LOG_DAYS} days (journalctl)", text
+    text = _tool(run, ["dmesg"], timeout=10)
+    if text and text.strip():
+        return "the kernel's messages since this computer started (dmesg)", text
+    return None, ("journalctl and dmesg gave no kernel messages" if privileged else
+                  "reading the kernel's log needs administrator rights or the systemd-journal group: run it with sudo, or from Field Kit")
+
+
+def known_trouble(raw, facts, run=None, path=None):
+    """(cautions, unread): a caution of id "known-trouble" for each listed part this machine has,
+    with its tier and whether it "can-cause" problems or is "causing" them (the kernel's log has
+    the lines its trouble leaves); and what couldn't be read for it."""
+    try:
+        parts = trouble_parts(path)
+    except FileNotFoundError:
+        return [], [{"what": "parts known to cause trouble",
+                     "why": "the list (known-trouble-parts.toml) isn't installed; it comes with the bromigos-lab package"}]
+    found = trouble_matches(raw, facts, parts)
+    if not found:
+        return [], []
+    log_from, log_text = (None, None)
+    if any(part["log"] for part, _ in found):
+        log_from, log_text = read_kernel_log(run, bool(raw.get("privileged")))
+    lines = (log_text or "").splitlines() if log_from else []
+    out, unread = [], []
+    for part, where in found:
+        label = part["name"] + (f" ({where})" if where else "")
+        log = {"checked": False, "from": None, "count": 0, "example": None, "why": None}
+        if not part["log"]:
+            log["why"] = NO_LOG_LINE
+        elif not log_from:
+            log["why"] = log_text
+        else:
+            hits = [line for line in lines if any(re.search(p, line) for p in part["log"])
+                    and (not where or part["kind"] != "network" or where in line or where.startswith("usb-"))]
+            log.update(checked=True, **{"from": log_from}, count=len(hits),
+                       example=MAC.sub("[left out]", hits[-1].strip())[:200] if hits else None)
+        causing = log["count"] > 0
+        tier = TIER_WORDS[part["tier"]]
+        if causing:
+            seen = f"the kernel logged its trouble {log['count']} time{'s' if log['count'] != 1 else ''} in {log['from']}"
+            text = f"{label} is causing problems ({tier}): {seen}. {part['trouble']} {part['advice']}"
+        else:
+            note = (f"none of its trouble is in {log['from']}, but it can start" if log["checked"]
+                    else f"{log['why']}, so the scan can't tell whether it is happening" if log["why"] == NO_LOG_LINE
+                    else f"whether it is causing them now wasn't checked: {log['why']}")
+            text = f"{label} can cause problems ({tier}); {note}. {part['trouble']} {part['advice']}"
+        out.append({"id": "known-trouble", "text": text, "part": part["id"], "name": part["name"], "kind": part["kind"],
+                    "where": where, "tier": part["tier"], "status": "causing" if causing else "can-cause",
+                    "trouble": part["trouble"], "advice": part["advice"], "source": part["source"], "log": log})
+        if part["log"] and not log_from and not unread:
+            unread.append({"what": "whether the parts known to cause trouble are causing problems now", "why": log_text})
+    return out, unread
+
+
+def assemble(facts, path=None, trouble=None):
+    """The whole document from the facts: what --json prints. trouble: known_trouble's cautions,
+    added after the others."""
     hw = budget_hardware(facts)
     stop = fatal(facts)
     if stop:
@@ -677,12 +834,16 @@ def assemble(facts, path=None):
         ups = upgrades(facts, hw, verdict, path)
         nxt = next_step(facts, hw, verdict, path)
     return {"schema": SCHEMA, "scan": "salvage", "machine": facts, "budget_hardware": hw, "fatal": stop,
-            "verdict": dict(verdict, cautions=cautions(facts)), "upgrades": ups, "next": nxt}
+            "verdict": dict(verdict, cautions=cautions(facts) + list(trouble or [])), "upgrades": ups, "next": nxt}
 
 
-def scan(root="/", run=None, euid=None, sleep=None, clock=None, identifiers=False, path=None):
-    """Read this machine and judge it."""
-    return assemble(parse(collect(root, run=run, euid=euid, sleep=sleep, clock=clock, identifiers=identifiers)), path)
+def scan(root="/", run=None, euid=None, sleep=None, clock=None, identifiers=False, path=None, trouble_path=None):
+    """Read this machine and judge it, and hold its parts against the list of parts known to cause trouble."""
+    raw = collect(root, run=run, euid=euid, sleep=sleep, clock=clock, identifiers=identifiers)
+    facts = parse(raw)
+    trouble, unread = known_trouble(raw, facts, run=run, path=trouble_path)
+    facts["unread"] += unread
+    return assemble(facts, path, trouble=trouble)
 
 
 # ---------------------------------------------------------------- for people
@@ -815,6 +976,26 @@ def report(doc, attach_hint=True):
         for u in m["unread"]:
             out.extend(_wrap(f"{u['what']}: {u['why']}.", "  - "))
 
+    trouble = [c for c in doc["verdict"]["cautions"] if c["id"] == "known-trouble"]
+    if trouble:
+        out += ["", "PARTS KNOWN TO CAUSE TROUBLE (bromigOS's list; a match by model or chip, not a test)"]
+        mark = {"causing": "is causing problems", "can-cause": "can cause problems"}
+        for c in sorted(trouble, key=lambda c: c["status"] != "causing"):
+            label = c["name"] + (f" ({c['where']})" if c["where"] else "")
+            out.extend(_wrap(f"{label}: {mark[c['status']].upper() if c['status'] == 'causing' else mark[c['status']]}. "
+                             f"Tier: {c['tier']} ({TIER_WORDS[c['tier']]}).", "  - "))
+            lg = c["log"]
+            if lg["count"]:
+                out.extend(_wrap(f"The kernel logged its trouble {lg['count']} time{'s' if lg['count'] != 1 else ''} in {lg['from']}, "
+                                 f"most recently: \"{lg['example']}\"", "    "))
+            elif lg["checked"]:
+                out.extend(_wrap(f"None of its trouble is in {lg['from']}.", "    "))
+            elif lg["why"] == NO_LOG_LINE:
+                out.extend(_wrap("Its trouble leaves no line in the kernel's log, so the scan can't tell whether it is happening.", "    "))
+            else:
+                out.extend(_wrap(f"Whether it is causing problems now wasn't checked: {lg['why']}.", "    "))
+            out.extend(_wrap(f"{c['trouble']} {c['advice']}", "    "))
+
     v = doc["verdict"]
     hw = doc["budget_hardware"]
     out += ["", "WHAT IT'S GOOD FOR"]
@@ -851,9 +1032,10 @@ def report(doc, attach_hint=True):
             out.append(f"    {title} ({len(rows)}):")
             for line in _by_cause(rows, hw, tight=fit == "tradeoff"):
                 out.extend(_wrap(line, "      - "))
-    if v["cautions"]:
+    general = [c for c in v["cautions"] if c["id"] != "known-trouble"]       # those have their own part, above
+    if general:
         out += ["", "  Whatever it runs"]
-        for c in v["cautions"]:
+        for c in general:
             out.extend(_wrap(c["text"], "    - "))
 
     if doc["upgrades"]:
