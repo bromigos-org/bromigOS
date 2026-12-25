@@ -1,0 +1,2334 @@
+{
+ "about": "Who may see and manage a proof edition, as the real session store decides it. 'cases' were recorded on 2026-12-25 by running the store's own Store.edition_access (sessions/sessions.py lines 4721-4729) over every reader, author, state and audience below, the function lifted out of the file by its syntax tree so no database was needed. 'rules' are the store's answers built on it, read from the same file. FixtureSource, the lab console's test and demo source (homelab/lib/bromigos_homelab/shift.py), is held to both by tests/ghosts/test_shift_shelf.py (SameShelfAsTheRealStore). Change this file only by recording it again from the store.",
+ "source": "bromigos-org/ghost-shift@d8328f0c1d962620da2ee424f12cc0ca405f0f13, sessions/sessions.py (the public tree of the session store)",
+ "recorded": "2026-12-25",
+ "rules": {
+  "list": "GET /v1/t/{tenant}/sessions/{id}/editions lists an edition when access is manage, or audience and the edition is neither revoked nor past its expiry (editions_of, lines 4914-4934)",
+  "show": "GET /v1/t/{tenant}/editions/{id}: no access is 404; audience on a revoked edition is 410 withdrawn, on an expired one 410 expired; otherwise the view, whose 'manage' is true only for manage, and only then with 'audience', 'created_by' and 'previewed_at' (edition and _edition_view, lines 4738-4772)",
+  "write": "preview, seal and revoke answer 404 unless access is manage (preview_edition line 4781, seal_edition line 4831, revoke_edition line 4870)"
+ },
+ "cases": [
+  {
+   "reader": {
+    "sub": "user-1",
+    "role": "owner"
+   },
+   "edition": {
+    "created_by": "user-1",
+    "state": "draft",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "owner"
+     ]
+    }
+   },
+   "access": "manage"
+  },
+  {
+   "reader": {
+    "sub": "user-1",
+    "role": "owner"
+   },
+   "edition": {
+    "created_by": "user-1",
+    "state": "draft",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "member"
+     ]
+    }
+   },
+   "access": "manage"
+  },
+  {
+   "reader": {
+    "sub": "user-1",
+    "role": "owner"
+   },
+   "edition": {
+    "created_by": "user-1",
+    "state": "draft",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "owner",
+      "member"
+     ]
+    }
+   },
+   "access": "manage"
+  },
+  {
+   "reader": {
+    "sub": "user-1",
+    "role": "owner"
+   },
+   "edition": {
+    "created_by": "user-1",
+    "state": "draft",
+    "audience": {
+     "subs": [
+      "user-9"
+     ],
+     "roles": []
+    }
+   },
+   "access": "manage"
+  },
+  {
+   "reader": {
+    "sub": "user-1",
+    "role": "owner"
+   },
+   "edition": {
+    "created_by": "user-1",
+    "state": "draft",
+    "audience": {
+     "subs": [
+      "user-2"
+     ],
+     "roles": []
+    }
+   },
+   "access": "manage"
+  },
+  {
+   "reader": {
+    "sub": "user-1",
+    "role": "owner"
+   },
+   "edition": {
+    "created_by": "user-1",
+    "state": "sealed",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "owner"
+     ]
+    }
+   },
+   "access": "manage"
+  },
+  {
+   "reader": {
+    "sub": "user-1",
+    "role": "owner"
+   },
+   "edition": {
+    "created_by": "user-1",
+    "state": "sealed",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "member"
+     ]
+    }
+   },
+   "access": "manage"
+  },
+  {
+   "reader": {
+    "sub": "user-1",
+    "role": "owner"
+   },
+   "edition": {
+    "created_by": "user-1",
+    "state": "sealed",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "owner",
+      "member"
+     ]
+    }
+   },
+   "access": "manage"
+  },
+  {
+   "reader": {
+    "sub": "user-1",
+    "role": "owner"
+   },
+   "edition": {
+    "created_by": "user-1",
+    "state": "sealed",
+    "audience": {
+     "subs": [
+      "user-9"
+     ],
+     "roles": []
+    }
+   },
+   "access": "manage"
+  },
+  {
+   "reader": {
+    "sub": "user-1",
+    "role": "owner"
+   },
+   "edition": {
+    "created_by": "user-1",
+    "state": "sealed",
+    "audience": {
+     "subs": [
+      "user-2"
+     ],
+     "roles": []
+    }
+   },
+   "access": "manage"
+  },
+  {
+   "reader": {
+    "sub": "user-1",
+    "role": "owner"
+   },
+   "edition": {
+    "created_by": "user-1",
+    "state": "revoked",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "owner"
+     ]
+    }
+   },
+   "access": "manage"
+  },
+  {
+   "reader": {
+    "sub": "user-1",
+    "role": "owner"
+   },
+   "edition": {
+    "created_by": "user-1",
+    "state": "revoked",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "member"
+     ]
+    }
+   },
+   "access": "manage"
+  },
+  {
+   "reader": {
+    "sub": "user-1",
+    "role": "owner"
+   },
+   "edition": {
+    "created_by": "user-1",
+    "state": "revoked",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "owner",
+      "member"
+     ]
+    }
+   },
+   "access": "manage"
+  },
+  {
+   "reader": {
+    "sub": "user-1",
+    "role": "owner"
+   },
+   "edition": {
+    "created_by": "user-1",
+    "state": "revoked",
+    "audience": {
+     "subs": [
+      "user-9"
+     ],
+     "roles": []
+    }
+   },
+   "access": "manage"
+  },
+  {
+   "reader": {
+    "sub": "user-1",
+    "role": "owner"
+   },
+   "edition": {
+    "created_by": "user-1",
+    "state": "revoked",
+    "audience": {
+     "subs": [
+      "user-2"
+     ],
+     "roles": []
+    }
+   },
+   "access": "manage"
+  },
+  {
+   "reader": {
+    "sub": "user-1",
+    "role": "owner"
+   },
+   "edition": {
+    "created_by": "user-2",
+    "state": "draft",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "owner"
+     ]
+    }
+   },
+   "access": "manage"
+  },
+  {
+   "reader": {
+    "sub": "user-1",
+    "role": "owner"
+   },
+   "edition": {
+    "created_by": "user-2",
+    "state": "draft",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "member"
+     ]
+    }
+   },
+   "access": "manage"
+  },
+  {
+   "reader": {
+    "sub": "user-1",
+    "role": "owner"
+   },
+   "edition": {
+    "created_by": "user-2",
+    "state": "draft",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "owner",
+      "member"
+     ]
+    }
+   },
+   "access": "manage"
+  },
+  {
+   "reader": {
+    "sub": "user-1",
+    "role": "owner"
+   },
+   "edition": {
+    "created_by": "user-2",
+    "state": "draft",
+    "audience": {
+     "subs": [
+      "user-9"
+     ],
+     "roles": []
+    }
+   },
+   "access": "manage"
+  },
+  {
+   "reader": {
+    "sub": "user-1",
+    "role": "owner"
+   },
+   "edition": {
+    "created_by": "user-2",
+    "state": "draft",
+    "audience": {
+     "subs": [
+      "user-2"
+     ],
+     "roles": []
+    }
+   },
+   "access": "manage"
+  },
+  {
+   "reader": {
+    "sub": "user-1",
+    "role": "owner"
+   },
+   "edition": {
+    "created_by": "user-2",
+    "state": "sealed",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "owner"
+     ]
+    }
+   },
+   "access": "manage"
+  },
+  {
+   "reader": {
+    "sub": "user-1",
+    "role": "owner"
+   },
+   "edition": {
+    "created_by": "user-2",
+    "state": "sealed",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "member"
+     ]
+    }
+   },
+   "access": "manage"
+  },
+  {
+   "reader": {
+    "sub": "user-1",
+    "role": "owner"
+   },
+   "edition": {
+    "created_by": "user-2",
+    "state": "sealed",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "owner",
+      "member"
+     ]
+    }
+   },
+   "access": "manage"
+  },
+  {
+   "reader": {
+    "sub": "user-1",
+    "role": "owner"
+   },
+   "edition": {
+    "created_by": "user-2",
+    "state": "sealed",
+    "audience": {
+     "subs": [
+      "user-9"
+     ],
+     "roles": []
+    }
+   },
+   "access": "manage"
+  },
+  {
+   "reader": {
+    "sub": "user-1",
+    "role": "owner"
+   },
+   "edition": {
+    "created_by": "user-2",
+    "state": "sealed",
+    "audience": {
+     "subs": [
+      "user-2"
+     ],
+     "roles": []
+    }
+   },
+   "access": "manage"
+  },
+  {
+   "reader": {
+    "sub": "user-1",
+    "role": "owner"
+   },
+   "edition": {
+    "created_by": "user-2",
+    "state": "revoked",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "owner"
+     ]
+    }
+   },
+   "access": "manage"
+  },
+  {
+   "reader": {
+    "sub": "user-1",
+    "role": "owner"
+   },
+   "edition": {
+    "created_by": "user-2",
+    "state": "revoked",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "member"
+     ]
+    }
+   },
+   "access": "manage"
+  },
+  {
+   "reader": {
+    "sub": "user-1",
+    "role": "owner"
+   },
+   "edition": {
+    "created_by": "user-2",
+    "state": "revoked",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "owner",
+      "member"
+     ]
+    }
+   },
+   "access": "manage"
+  },
+  {
+   "reader": {
+    "sub": "user-1",
+    "role": "owner"
+   },
+   "edition": {
+    "created_by": "user-2",
+    "state": "revoked",
+    "audience": {
+     "subs": [
+      "user-9"
+     ],
+     "roles": []
+    }
+   },
+   "access": "manage"
+  },
+  {
+   "reader": {
+    "sub": "user-1",
+    "role": "owner"
+   },
+   "edition": {
+    "created_by": "user-2",
+    "state": "revoked",
+    "audience": {
+     "subs": [
+      "user-2"
+     ],
+     "roles": []
+    }
+   },
+   "access": "manage"
+  },
+  {
+   "reader": {
+    "sub": "user-1",
+    "role": "owner"
+   },
+   "edition": {
+    "created_by": "user-3",
+    "state": "draft",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "owner"
+     ]
+    }
+   },
+   "access": "manage"
+  },
+  {
+   "reader": {
+    "sub": "user-1",
+    "role": "owner"
+   },
+   "edition": {
+    "created_by": "user-3",
+    "state": "draft",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "member"
+     ]
+    }
+   },
+   "access": "manage"
+  },
+  {
+   "reader": {
+    "sub": "user-1",
+    "role": "owner"
+   },
+   "edition": {
+    "created_by": "user-3",
+    "state": "draft",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "owner",
+      "member"
+     ]
+    }
+   },
+   "access": "manage"
+  },
+  {
+   "reader": {
+    "sub": "user-1",
+    "role": "owner"
+   },
+   "edition": {
+    "created_by": "user-3",
+    "state": "draft",
+    "audience": {
+     "subs": [
+      "user-9"
+     ],
+     "roles": []
+    }
+   },
+   "access": "manage"
+  },
+  {
+   "reader": {
+    "sub": "user-1",
+    "role": "owner"
+   },
+   "edition": {
+    "created_by": "user-3",
+    "state": "draft",
+    "audience": {
+     "subs": [
+      "user-2"
+     ],
+     "roles": []
+    }
+   },
+   "access": "manage"
+  },
+  {
+   "reader": {
+    "sub": "user-1",
+    "role": "owner"
+   },
+   "edition": {
+    "created_by": "user-3",
+    "state": "sealed",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "owner"
+     ]
+    }
+   },
+   "access": "manage"
+  },
+  {
+   "reader": {
+    "sub": "user-1",
+    "role": "owner"
+   },
+   "edition": {
+    "created_by": "user-3",
+    "state": "sealed",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "member"
+     ]
+    }
+   },
+   "access": "manage"
+  },
+  {
+   "reader": {
+    "sub": "user-1",
+    "role": "owner"
+   },
+   "edition": {
+    "created_by": "user-3",
+    "state": "sealed",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "owner",
+      "member"
+     ]
+    }
+   },
+   "access": "manage"
+  },
+  {
+   "reader": {
+    "sub": "user-1",
+    "role": "owner"
+   },
+   "edition": {
+    "created_by": "user-3",
+    "state": "sealed",
+    "audience": {
+     "subs": [
+      "user-9"
+     ],
+     "roles": []
+    }
+   },
+   "access": "manage"
+  },
+  {
+   "reader": {
+    "sub": "user-1",
+    "role": "owner"
+   },
+   "edition": {
+    "created_by": "user-3",
+    "state": "sealed",
+    "audience": {
+     "subs": [
+      "user-2"
+     ],
+     "roles": []
+    }
+   },
+   "access": "manage"
+  },
+  {
+   "reader": {
+    "sub": "user-1",
+    "role": "owner"
+   },
+   "edition": {
+    "created_by": "user-3",
+    "state": "revoked",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "owner"
+     ]
+    }
+   },
+   "access": "manage"
+  },
+  {
+   "reader": {
+    "sub": "user-1",
+    "role": "owner"
+   },
+   "edition": {
+    "created_by": "user-3",
+    "state": "revoked",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "member"
+     ]
+    }
+   },
+   "access": "manage"
+  },
+  {
+   "reader": {
+    "sub": "user-1",
+    "role": "owner"
+   },
+   "edition": {
+    "created_by": "user-3",
+    "state": "revoked",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "owner",
+      "member"
+     ]
+    }
+   },
+   "access": "manage"
+  },
+  {
+   "reader": {
+    "sub": "user-1",
+    "role": "owner"
+   },
+   "edition": {
+    "created_by": "user-3",
+    "state": "revoked",
+    "audience": {
+     "subs": [
+      "user-9"
+     ],
+     "roles": []
+    }
+   },
+   "access": "manage"
+  },
+  {
+   "reader": {
+    "sub": "user-1",
+    "role": "owner"
+   },
+   "edition": {
+    "created_by": "user-3",
+    "state": "revoked",
+    "audience": {
+     "subs": [
+      "user-2"
+     ],
+     "roles": []
+    }
+   },
+   "access": "manage"
+  },
+  {
+   "reader": {
+    "sub": "user-2",
+    "role": "member"
+   },
+   "edition": {
+    "created_by": "user-1",
+    "state": "draft",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "owner"
+     ]
+    }
+   },
+   "access": null
+  },
+  {
+   "reader": {
+    "sub": "user-2",
+    "role": "member"
+   },
+   "edition": {
+    "created_by": "user-1",
+    "state": "draft",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "member"
+     ]
+    }
+   },
+   "access": null
+  },
+  {
+   "reader": {
+    "sub": "user-2",
+    "role": "member"
+   },
+   "edition": {
+    "created_by": "user-1",
+    "state": "draft",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "owner",
+      "member"
+     ]
+    }
+   },
+   "access": null
+  },
+  {
+   "reader": {
+    "sub": "user-2",
+    "role": "member"
+   },
+   "edition": {
+    "created_by": "user-1",
+    "state": "draft",
+    "audience": {
+     "subs": [
+      "user-9"
+     ],
+     "roles": []
+    }
+   },
+   "access": null
+  },
+  {
+   "reader": {
+    "sub": "user-2",
+    "role": "member"
+   },
+   "edition": {
+    "created_by": "user-1",
+    "state": "draft",
+    "audience": {
+     "subs": [
+      "user-2"
+     ],
+     "roles": []
+    }
+   },
+   "access": null
+  },
+  {
+   "reader": {
+    "sub": "user-2",
+    "role": "member"
+   },
+   "edition": {
+    "created_by": "user-1",
+    "state": "sealed",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "owner"
+     ]
+    }
+   },
+   "access": null
+  },
+  {
+   "reader": {
+    "sub": "user-2",
+    "role": "member"
+   },
+   "edition": {
+    "created_by": "user-1",
+    "state": "sealed",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "member"
+     ]
+    }
+   },
+   "access": "audience"
+  },
+  {
+   "reader": {
+    "sub": "user-2",
+    "role": "member"
+   },
+   "edition": {
+    "created_by": "user-1",
+    "state": "sealed",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "owner",
+      "member"
+     ]
+    }
+   },
+   "access": "audience"
+  },
+  {
+   "reader": {
+    "sub": "user-2",
+    "role": "member"
+   },
+   "edition": {
+    "created_by": "user-1",
+    "state": "sealed",
+    "audience": {
+     "subs": [
+      "user-9"
+     ],
+     "roles": []
+    }
+   },
+   "access": null
+  },
+  {
+   "reader": {
+    "sub": "user-2",
+    "role": "member"
+   },
+   "edition": {
+    "created_by": "user-1",
+    "state": "sealed",
+    "audience": {
+     "subs": [
+      "user-2"
+     ],
+     "roles": []
+    }
+   },
+   "access": "audience"
+  },
+  {
+   "reader": {
+    "sub": "user-2",
+    "role": "member"
+   },
+   "edition": {
+    "created_by": "user-1",
+    "state": "revoked",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "owner"
+     ]
+    }
+   },
+   "access": null
+  },
+  {
+   "reader": {
+    "sub": "user-2",
+    "role": "member"
+   },
+   "edition": {
+    "created_by": "user-1",
+    "state": "revoked",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "member"
+     ]
+    }
+   },
+   "access": "audience"
+  },
+  {
+   "reader": {
+    "sub": "user-2",
+    "role": "member"
+   },
+   "edition": {
+    "created_by": "user-1",
+    "state": "revoked",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "owner",
+      "member"
+     ]
+    }
+   },
+   "access": "audience"
+  },
+  {
+   "reader": {
+    "sub": "user-2",
+    "role": "member"
+   },
+   "edition": {
+    "created_by": "user-1",
+    "state": "revoked",
+    "audience": {
+     "subs": [
+      "user-9"
+     ],
+     "roles": []
+    }
+   },
+   "access": null
+  },
+  {
+   "reader": {
+    "sub": "user-2",
+    "role": "member"
+   },
+   "edition": {
+    "created_by": "user-1",
+    "state": "revoked",
+    "audience": {
+     "subs": [
+      "user-2"
+     ],
+     "roles": []
+    }
+   },
+   "access": "audience"
+  },
+  {
+   "reader": {
+    "sub": "user-2",
+    "role": "member"
+   },
+   "edition": {
+    "created_by": "user-2",
+    "state": "draft",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "owner"
+     ]
+    }
+   },
+   "access": "manage"
+  },
+  {
+   "reader": {
+    "sub": "user-2",
+    "role": "member"
+   },
+   "edition": {
+    "created_by": "user-2",
+    "state": "draft",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "member"
+     ]
+    }
+   },
+   "access": "manage"
+  },
+  {
+   "reader": {
+    "sub": "user-2",
+    "role": "member"
+   },
+   "edition": {
+    "created_by": "user-2",
+    "state": "draft",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "owner",
+      "member"
+     ]
+    }
+   },
+   "access": "manage"
+  },
+  {
+   "reader": {
+    "sub": "user-2",
+    "role": "member"
+   },
+   "edition": {
+    "created_by": "user-2",
+    "state": "draft",
+    "audience": {
+     "subs": [
+      "user-9"
+     ],
+     "roles": []
+    }
+   },
+   "access": "manage"
+  },
+  {
+   "reader": {
+    "sub": "user-2",
+    "role": "member"
+   },
+   "edition": {
+    "created_by": "user-2",
+    "state": "draft",
+    "audience": {
+     "subs": [
+      "user-2"
+     ],
+     "roles": []
+    }
+   },
+   "access": "manage"
+  },
+  {
+   "reader": {
+    "sub": "user-2",
+    "role": "member"
+   },
+   "edition": {
+    "created_by": "user-2",
+    "state": "sealed",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "owner"
+     ]
+    }
+   },
+   "access": "manage"
+  },
+  {
+   "reader": {
+    "sub": "user-2",
+    "role": "member"
+   },
+   "edition": {
+    "created_by": "user-2",
+    "state": "sealed",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "member"
+     ]
+    }
+   },
+   "access": "manage"
+  },
+  {
+   "reader": {
+    "sub": "user-2",
+    "role": "member"
+   },
+   "edition": {
+    "created_by": "user-2",
+    "state": "sealed",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "owner",
+      "member"
+     ]
+    }
+   },
+   "access": "manage"
+  },
+  {
+   "reader": {
+    "sub": "user-2",
+    "role": "member"
+   },
+   "edition": {
+    "created_by": "user-2",
+    "state": "sealed",
+    "audience": {
+     "subs": [
+      "user-9"
+     ],
+     "roles": []
+    }
+   },
+   "access": "manage"
+  },
+  {
+   "reader": {
+    "sub": "user-2",
+    "role": "member"
+   },
+   "edition": {
+    "created_by": "user-2",
+    "state": "sealed",
+    "audience": {
+     "subs": [
+      "user-2"
+     ],
+     "roles": []
+    }
+   },
+   "access": "manage"
+  },
+  {
+   "reader": {
+    "sub": "user-2",
+    "role": "member"
+   },
+   "edition": {
+    "created_by": "user-2",
+    "state": "revoked",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "owner"
+     ]
+    }
+   },
+   "access": "manage"
+  },
+  {
+   "reader": {
+    "sub": "user-2",
+    "role": "member"
+   },
+   "edition": {
+    "created_by": "user-2",
+    "state": "revoked",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "member"
+     ]
+    }
+   },
+   "access": "manage"
+  },
+  {
+   "reader": {
+    "sub": "user-2",
+    "role": "member"
+   },
+   "edition": {
+    "created_by": "user-2",
+    "state": "revoked",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "owner",
+      "member"
+     ]
+    }
+   },
+   "access": "manage"
+  },
+  {
+   "reader": {
+    "sub": "user-2",
+    "role": "member"
+   },
+   "edition": {
+    "created_by": "user-2",
+    "state": "revoked",
+    "audience": {
+     "subs": [
+      "user-9"
+     ],
+     "roles": []
+    }
+   },
+   "access": "manage"
+  },
+  {
+   "reader": {
+    "sub": "user-2",
+    "role": "member"
+   },
+   "edition": {
+    "created_by": "user-2",
+    "state": "revoked",
+    "audience": {
+     "subs": [
+      "user-2"
+     ],
+     "roles": []
+    }
+   },
+   "access": "manage"
+  },
+  {
+   "reader": {
+    "sub": "user-2",
+    "role": "member"
+   },
+   "edition": {
+    "created_by": "user-3",
+    "state": "draft",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "owner"
+     ]
+    }
+   },
+   "access": null
+  },
+  {
+   "reader": {
+    "sub": "user-2",
+    "role": "member"
+   },
+   "edition": {
+    "created_by": "user-3",
+    "state": "draft",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "member"
+     ]
+    }
+   },
+   "access": null
+  },
+  {
+   "reader": {
+    "sub": "user-2",
+    "role": "member"
+   },
+   "edition": {
+    "created_by": "user-3",
+    "state": "draft",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "owner",
+      "member"
+     ]
+    }
+   },
+   "access": null
+  },
+  {
+   "reader": {
+    "sub": "user-2",
+    "role": "member"
+   },
+   "edition": {
+    "created_by": "user-3",
+    "state": "draft",
+    "audience": {
+     "subs": [
+      "user-9"
+     ],
+     "roles": []
+    }
+   },
+   "access": null
+  },
+  {
+   "reader": {
+    "sub": "user-2",
+    "role": "member"
+   },
+   "edition": {
+    "created_by": "user-3",
+    "state": "draft",
+    "audience": {
+     "subs": [
+      "user-2"
+     ],
+     "roles": []
+    }
+   },
+   "access": null
+  },
+  {
+   "reader": {
+    "sub": "user-2",
+    "role": "member"
+   },
+   "edition": {
+    "created_by": "user-3",
+    "state": "sealed",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "owner"
+     ]
+    }
+   },
+   "access": null
+  },
+  {
+   "reader": {
+    "sub": "user-2",
+    "role": "member"
+   },
+   "edition": {
+    "created_by": "user-3",
+    "state": "sealed",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "member"
+     ]
+    }
+   },
+   "access": "audience"
+  },
+  {
+   "reader": {
+    "sub": "user-2",
+    "role": "member"
+   },
+   "edition": {
+    "created_by": "user-3",
+    "state": "sealed",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "owner",
+      "member"
+     ]
+    }
+   },
+   "access": "audience"
+  },
+  {
+   "reader": {
+    "sub": "user-2",
+    "role": "member"
+   },
+   "edition": {
+    "created_by": "user-3",
+    "state": "sealed",
+    "audience": {
+     "subs": [
+      "user-9"
+     ],
+     "roles": []
+    }
+   },
+   "access": null
+  },
+  {
+   "reader": {
+    "sub": "user-2",
+    "role": "member"
+   },
+   "edition": {
+    "created_by": "user-3",
+    "state": "sealed",
+    "audience": {
+     "subs": [
+      "user-2"
+     ],
+     "roles": []
+    }
+   },
+   "access": "audience"
+  },
+  {
+   "reader": {
+    "sub": "user-2",
+    "role": "member"
+   },
+   "edition": {
+    "created_by": "user-3",
+    "state": "revoked",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "owner"
+     ]
+    }
+   },
+   "access": null
+  },
+  {
+   "reader": {
+    "sub": "user-2",
+    "role": "member"
+   },
+   "edition": {
+    "created_by": "user-3",
+    "state": "revoked",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "member"
+     ]
+    }
+   },
+   "access": "audience"
+  },
+  {
+   "reader": {
+    "sub": "user-2",
+    "role": "member"
+   },
+   "edition": {
+    "created_by": "user-3",
+    "state": "revoked",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "owner",
+      "member"
+     ]
+    }
+   },
+   "access": "audience"
+  },
+  {
+   "reader": {
+    "sub": "user-2",
+    "role": "member"
+   },
+   "edition": {
+    "created_by": "user-3",
+    "state": "revoked",
+    "audience": {
+     "subs": [
+      "user-9"
+     ],
+     "roles": []
+    }
+   },
+   "access": null
+  },
+  {
+   "reader": {
+    "sub": "user-2",
+    "role": "member"
+   },
+   "edition": {
+    "created_by": "user-3",
+    "state": "revoked",
+    "audience": {
+     "subs": [
+      "user-2"
+     ],
+     "roles": []
+    }
+   },
+   "access": "audience"
+  },
+  {
+   "reader": {
+    "sub": "user-9",
+    "role": null
+   },
+   "edition": {
+    "created_by": "user-1",
+    "state": "draft",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "owner"
+     ]
+    }
+   },
+   "access": null
+  },
+  {
+   "reader": {
+    "sub": "user-9",
+    "role": null
+   },
+   "edition": {
+    "created_by": "user-1",
+    "state": "draft",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "member"
+     ]
+    }
+   },
+   "access": null
+  },
+  {
+   "reader": {
+    "sub": "user-9",
+    "role": null
+   },
+   "edition": {
+    "created_by": "user-1",
+    "state": "draft",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "owner",
+      "member"
+     ]
+    }
+   },
+   "access": null
+  },
+  {
+   "reader": {
+    "sub": "user-9",
+    "role": null
+   },
+   "edition": {
+    "created_by": "user-1",
+    "state": "draft",
+    "audience": {
+     "subs": [
+      "user-9"
+     ],
+     "roles": []
+    }
+   },
+   "access": null
+  },
+  {
+   "reader": {
+    "sub": "user-9",
+    "role": null
+   },
+   "edition": {
+    "created_by": "user-1",
+    "state": "draft",
+    "audience": {
+     "subs": [
+      "user-2"
+     ],
+     "roles": []
+    }
+   },
+   "access": null
+  },
+  {
+   "reader": {
+    "sub": "user-9",
+    "role": null
+   },
+   "edition": {
+    "created_by": "user-1",
+    "state": "sealed",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "owner"
+     ]
+    }
+   },
+   "access": null
+  },
+  {
+   "reader": {
+    "sub": "user-9",
+    "role": null
+   },
+   "edition": {
+    "created_by": "user-1",
+    "state": "sealed",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "member"
+     ]
+    }
+   },
+   "access": null
+  },
+  {
+   "reader": {
+    "sub": "user-9",
+    "role": null
+   },
+   "edition": {
+    "created_by": "user-1",
+    "state": "sealed",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "owner",
+      "member"
+     ]
+    }
+   },
+   "access": null
+  },
+  {
+   "reader": {
+    "sub": "user-9",
+    "role": null
+   },
+   "edition": {
+    "created_by": "user-1",
+    "state": "sealed",
+    "audience": {
+     "subs": [
+      "user-9"
+     ],
+     "roles": []
+    }
+   },
+   "access": "audience"
+  },
+  {
+   "reader": {
+    "sub": "user-9",
+    "role": null
+   },
+   "edition": {
+    "created_by": "user-1",
+    "state": "sealed",
+    "audience": {
+     "subs": [
+      "user-2"
+     ],
+     "roles": []
+    }
+   },
+   "access": null
+  },
+  {
+   "reader": {
+    "sub": "user-9",
+    "role": null
+   },
+   "edition": {
+    "created_by": "user-1",
+    "state": "revoked",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "owner"
+     ]
+    }
+   },
+   "access": null
+  },
+  {
+   "reader": {
+    "sub": "user-9",
+    "role": null
+   },
+   "edition": {
+    "created_by": "user-1",
+    "state": "revoked",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "member"
+     ]
+    }
+   },
+   "access": null
+  },
+  {
+   "reader": {
+    "sub": "user-9",
+    "role": null
+   },
+   "edition": {
+    "created_by": "user-1",
+    "state": "revoked",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "owner",
+      "member"
+     ]
+    }
+   },
+   "access": null
+  },
+  {
+   "reader": {
+    "sub": "user-9",
+    "role": null
+   },
+   "edition": {
+    "created_by": "user-1",
+    "state": "revoked",
+    "audience": {
+     "subs": [
+      "user-9"
+     ],
+     "roles": []
+    }
+   },
+   "access": "audience"
+  },
+  {
+   "reader": {
+    "sub": "user-9",
+    "role": null
+   },
+   "edition": {
+    "created_by": "user-1",
+    "state": "revoked",
+    "audience": {
+     "subs": [
+      "user-2"
+     ],
+     "roles": []
+    }
+   },
+   "access": null
+  },
+  {
+   "reader": {
+    "sub": "user-9",
+    "role": null
+   },
+   "edition": {
+    "created_by": "user-2",
+    "state": "draft",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "owner"
+     ]
+    }
+   },
+   "access": null
+  },
+  {
+   "reader": {
+    "sub": "user-9",
+    "role": null
+   },
+   "edition": {
+    "created_by": "user-2",
+    "state": "draft",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "member"
+     ]
+    }
+   },
+   "access": null
+  },
+  {
+   "reader": {
+    "sub": "user-9",
+    "role": null
+   },
+   "edition": {
+    "created_by": "user-2",
+    "state": "draft",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "owner",
+      "member"
+     ]
+    }
+   },
+   "access": null
+  },
+  {
+   "reader": {
+    "sub": "user-9",
+    "role": null
+   },
+   "edition": {
+    "created_by": "user-2",
+    "state": "draft",
+    "audience": {
+     "subs": [
+      "user-9"
+     ],
+     "roles": []
+    }
+   },
+   "access": null
+  },
+  {
+   "reader": {
+    "sub": "user-9",
+    "role": null
+   },
+   "edition": {
+    "created_by": "user-2",
+    "state": "draft",
+    "audience": {
+     "subs": [
+      "user-2"
+     ],
+     "roles": []
+    }
+   },
+   "access": null
+  },
+  {
+   "reader": {
+    "sub": "user-9",
+    "role": null
+   },
+   "edition": {
+    "created_by": "user-2",
+    "state": "sealed",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "owner"
+     ]
+    }
+   },
+   "access": null
+  },
+  {
+   "reader": {
+    "sub": "user-9",
+    "role": null
+   },
+   "edition": {
+    "created_by": "user-2",
+    "state": "sealed",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "member"
+     ]
+    }
+   },
+   "access": null
+  },
+  {
+   "reader": {
+    "sub": "user-9",
+    "role": null
+   },
+   "edition": {
+    "created_by": "user-2",
+    "state": "sealed",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "owner",
+      "member"
+     ]
+    }
+   },
+   "access": null
+  },
+  {
+   "reader": {
+    "sub": "user-9",
+    "role": null
+   },
+   "edition": {
+    "created_by": "user-2",
+    "state": "sealed",
+    "audience": {
+     "subs": [
+      "user-9"
+     ],
+     "roles": []
+    }
+   },
+   "access": "audience"
+  },
+  {
+   "reader": {
+    "sub": "user-9",
+    "role": null
+   },
+   "edition": {
+    "created_by": "user-2",
+    "state": "sealed",
+    "audience": {
+     "subs": [
+      "user-2"
+     ],
+     "roles": []
+    }
+   },
+   "access": null
+  },
+  {
+   "reader": {
+    "sub": "user-9",
+    "role": null
+   },
+   "edition": {
+    "created_by": "user-2",
+    "state": "revoked",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "owner"
+     ]
+    }
+   },
+   "access": null
+  },
+  {
+   "reader": {
+    "sub": "user-9",
+    "role": null
+   },
+   "edition": {
+    "created_by": "user-2",
+    "state": "revoked",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "member"
+     ]
+    }
+   },
+   "access": null
+  },
+  {
+   "reader": {
+    "sub": "user-9",
+    "role": null
+   },
+   "edition": {
+    "created_by": "user-2",
+    "state": "revoked",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "owner",
+      "member"
+     ]
+    }
+   },
+   "access": null
+  },
+  {
+   "reader": {
+    "sub": "user-9",
+    "role": null
+   },
+   "edition": {
+    "created_by": "user-2",
+    "state": "revoked",
+    "audience": {
+     "subs": [
+      "user-9"
+     ],
+     "roles": []
+    }
+   },
+   "access": "audience"
+  },
+  {
+   "reader": {
+    "sub": "user-9",
+    "role": null
+   },
+   "edition": {
+    "created_by": "user-2",
+    "state": "revoked",
+    "audience": {
+     "subs": [
+      "user-2"
+     ],
+     "roles": []
+    }
+   },
+   "access": null
+  },
+  {
+   "reader": {
+    "sub": "user-9",
+    "role": null
+   },
+   "edition": {
+    "created_by": "user-3",
+    "state": "draft",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "owner"
+     ]
+    }
+   },
+   "access": null
+  },
+  {
+   "reader": {
+    "sub": "user-9",
+    "role": null
+   },
+   "edition": {
+    "created_by": "user-3",
+    "state": "draft",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "member"
+     ]
+    }
+   },
+   "access": null
+  },
+  {
+   "reader": {
+    "sub": "user-9",
+    "role": null
+   },
+   "edition": {
+    "created_by": "user-3",
+    "state": "draft",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "owner",
+      "member"
+     ]
+    }
+   },
+   "access": null
+  },
+  {
+   "reader": {
+    "sub": "user-9",
+    "role": null
+   },
+   "edition": {
+    "created_by": "user-3",
+    "state": "draft",
+    "audience": {
+     "subs": [
+      "user-9"
+     ],
+     "roles": []
+    }
+   },
+   "access": null
+  },
+  {
+   "reader": {
+    "sub": "user-9",
+    "role": null
+   },
+   "edition": {
+    "created_by": "user-3",
+    "state": "draft",
+    "audience": {
+     "subs": [
+      "user-2"
+     ],
+     "roles": []
+    }
+   },
+   "access": null
+  },
+  {
+   "reader": {
+    "sub": "user-9",
+    "role": null
+   },
+   "edition": {
+    "created_by": "user-3",
+    "state": "sealed",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "owner"
+     ]
+    }
+   },
+   "access": null
+  },
+  {
+   "reader": {
+    "sub": "user-9",
+    "role": null
+   },
+   "edition": {
+    "created_by": "user-3",
+    "state": "sealed",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "member"
+     ]
+    }
+   },
+   "access": null
+  },
+  {
+   "reader": {
+    "sub": "user-9",
+    "role": null
+   },
+   "edition": {
+    "created_by": "user-3",
+    "state": "sealed",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "owner",
+      "member"
+     ]
+    }
+   },
+   "access": null
+  },
+  {
+   "reader": {
+    "sub": "user-9",
+    "role": null
+   },
+   "edition": {
+    "created_by": "user-3",
+    "state": "sealed",
+    "audience": {
+     "subs": [
+      "user-9"
+     ],
+     "roles": []
+    }
+   },
+   "access": "audience"
+  },
+  {
+   "reader": {
+    "sub": "user-9",
+    "role": null
+   },
+   "edition": {
+    "created_by": "user-3",
+    "state": "sealed",
+    "audience": {
+     "subs": [
+      "user-2"
+     ],
+     "roles": []
+    }
+   },
+   "access": null
+  },
+  {
+   "reader": {
+    "sub": "user-9",
+    "role": null
+   },
+   "edition": {
+    "created_by": "user-3",
+    "state": "revoked",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "owner"
+     ]
+    }
+   },
+   "access": null
+  },
+  {
+   "reader": {
+    "sub": "user-9",
+    "role": null
+   },
+   "edition": {
+    "created_by": "user-3",
+    "state": "revoked",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "member"
+     ]
+    }
+   },
+   "access": null
+  },
+  {
+   "reader": {
+    "sub": "user-9",
+    "role": null
+   },
+   "edition": {
+    "created_by": "user-3",
+    "state": "revoked",
+    "audience": {
+     "subs": [],
+     "roles": [
+      "owner",
+      "member"
+     ]
+    }
+   },
+   "access": null
+  },
+  {
+   "reader": {
+    "sub": "user-9",
+    "role": null
+   },
+   "edition": {
+    "created_by": "user-3",
+    "state": "revoked",
+    "audience": {
+     "subs": [
+      "user-9"
+     ],
+     "roles": []
+    }
+   },
+   "access": "audience"
+  },
+  {
+   "reader": {
+    "sub": "user-9",
+    "role": null
+   },
+   "edition": {
+    "created_by": "user-3",
+    "state": "revoked",
+    "audience": {
+     "subs": [
+      "user-2"
+     ],
+     "roles": []
+    }
+   },
+   "access": null
+  }
+ ]
+}

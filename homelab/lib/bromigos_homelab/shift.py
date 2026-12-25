@@ -950,6 +950,7 @@ class FixtureSource(Source):
             except (OSError, ValueError):
                 raw["command"] = None
         self.data = _relative(raw, now or datetime.now(timezone.utc))
+        self.now = now                  # when an edition's expiry is judged; None: the clock
 
     def _tenant(self, tenant):
         t = self.data.get("tenants", {}).get(tenant)
@@ -1111,10 +1112,10 @@ class FixtureSource(Source):
         return self._tenant(tenant).setdefault("editions", {})
 
     def _access(self, tenant, e):
-        """The store's rule for who sees an edition (docs/ghosts.md, "Your sessions, notes and
-        editions"; tests/ghosts/test_shift_shelf.py holds this to the stand-in store): who cut it,
-        or an owner, manages it; its audience sees it once it is no longer a draft; nobody else
-        sees it at all. "manage", "audience" or None, for the fixture's `me`."""
+        """The store's rule for who sees an edition (its Store.edition_access; recorded from the
+        store in tests/ghosts/store_edition_access.json, which test_shift_shelf.py holds this to):
+        who cut it, or an owner, manages it; its audience sees it once it is no longer a draft;
+        nobody else sees it at all. "manage", "audience" or None, for the fixture's `me`."""
         me = self.me()
         sub = me.get("sub")
         role = next((t.get("role") for t in me.get("tenants") or [] if isinstance(t, dict) and t.get("slug") == tenant), None)
@@ -1130,7 +1131,16 @@ class FixtureSource(Source):
         return [{"edition_id": e["edition_id"], "number": e.get("number"), "state": e.get("state"), "items": len(e.get("items") or []),
                  "note": e.get("note"), "expires_at": e.get("expires_at"), "sealed_at": e.get("sealed_at"),
                  "published": bool((e.get("published") or {}).get("state") == "live")}
-                for e in self._editions(tenant).get(session_id) or [] if isinstance(e, dict) and self._access(tenant, e)]
+                for e in self._editions(tenant).get(session_id) or [] if isinstance(e, dict) and self._shown(tenant, e)]
+
+    def _gone(self, e):
+        """For its audience: withdrawn or expired (the store lists it to them no more and answers 410)."""
+        exp = moment(e.get("expires_at"))
+        return e.get("state") == "revoked" or (exp is not None and exp <= (self.now or datetime.now(timezone.utc)))
+
+    def _shown(self, tenant, e):
+        acc = self._access(tenant, e)
+        return acc == "manage" or (acc == "audience" and not self._gone(e))
 
     def edition(self, tenant, edition_id):
         for rows in self._editions(tenant).values():
@@ -1143,6 +1153,8 @@ class FixtureSource(Source):
                 if acc == "audience":
                     if e.get("state") == "revoked":
                         raise ShiftError("This edition was withdrawn.", 3)          # the store's 410
+                    if self._gone(e):
+                        raise ShiftError("This edition has expired.", 3)
                     return dict({k: v for k, v in e.items() if k not in ("audience", "created_by", "previewed_at")},
                                 manage=False)
         raise ShiftError("Not found, or not an edition you can see.", 3)

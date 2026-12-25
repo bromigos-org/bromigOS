@@ -4,7 +4,8 @@ store's edition routes (fake_mail.py, written to the store's documented contract
 "Your sessions, notes and editions"). And the tab's test stand-in, FixtureSource, given the same
 editions: it shows the same shelf and refuses what the store path refuses, for an owner and for a
 member who is only in an edition's audience (homelab/tests/test_lab_shift_shelf.py drives the
-tab on it).
+tab on it). Both of those are stand-ins, so FixtureSource is also held to the real store's own
+answers, recorded from its code in store_edition_access.json (SameShelfAsTheRealStore).
 
     PYTHONPATH=lib python3 -m unittest discover -s tests/ghosts -p 'test_shift_shelf.py'
 """
@@ -14,7 +15,8 @@ import os
 import pathlib
 import sys
 import tempfile
-from datetime import datetime, timezone
+import unittest
+from datetime import datetime, timedelta, timezone
 from unittest import mock
 
 from test_mail import FM, MailBase
@@ -110,9 +112,11 @@ class StoreShelf(Base):
 
 
 class SameShelf(Base):
-    """FixtureSource, which the SHIFT tab's own tests drive, against StoreSource: given the
-    editions the store holds, the same shelf rows, the same refusals and the same states, read
-    as the owner and as a member."""
+    """FixtureSource, which the SHIFT tab's own tests drive, against StoreSource on the stand-in
+    store: given the editions the stand-in holds, the same shelf rows, the same refusals and the
+    same states, read as the owner and as a member. This ties the tab's tests to the store path
+    the TUI takes; it is two stand-ins side by side, so what the real store decides is checked
+    in SameShelfAsTheRealStore, against answers recorded from the store itself."""
 
     def setUp(self):
         super().setUp()
@@ -182,4 +186,77 @@ class SameShelf(Base):
         with self.as_member() as member:
             self.assertEqual(self.outcome(lambda: fx.edition(CO, sealed)),
                              self.outcome(lambda: member.edition(CO, sealed)))     # 410 withdrawn, said as refused
-            self.assertEqual(shelf_rows(fx, self.evs), shelf_rows(member, self.evs))
+        # The real store lists no withdrawn edition to its audience (store_edition_access.json, "list"); the
+        # stand-in (fake_mail.py) still does, so the shelf is held to the real rule here, not to the stand-in.
+        self.assertIsNone(shelf_rows(fx, self.evs))     # nothing left to show: "stored files, no edition yet"
+
+
+REAL = json.loads((pathlib.Path(__file__).resolve().parent / "store_edition_access.json").read_text())
+
+
+class SameShelfAsTheRealStore(unittest.TestCase):
+    """FixtureSource against the real session store's own decisions: every reader, author, state
+    and audience in store_edition_access.json, recorded by running the store's
+    Store.edition_access, and the store's list, show and write answers built on it ("rules").
+    Seen through what the SHIFT tab reads: the list, the edition, the shelf row, and Preview,
+    Seal and Revoke."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(prefix="shift-real-")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def fixture(self, reader, edition, expires=NOW + timedelta(days=30)):
+        tenants = [{"slug": CO, "role": reader["role"]}] if reader["role"] else []
+        ed = dict(edition, edition_id="edn_" + "a" * 26, session_id=FM.FILES_SES, number=1, note=None,
+                  expires_at=expires.strftime("%Y-%m-%dT%H:%M:%SZ"), sealed_at=None, published=None,
+                  previewed_at=None, items=[{"n": 1, "artifact_id": FM.ART[0], "name": "demo.webm"}])
+        fx = {"schema": 1, "me": {"sub": reader["sub"], "tenants": tenants}, "tenants": {CO: {
+            "sessions": [{"session_id": FM.FILES_SES, "short_id": "GS-14", "kind": "fleet_task", "title": ""}],
+            "events": {FM.FILES_SES: []}, "editions": {FM.FILES_SES: [ed]}}}}
+        path = pathlib.Path(self.tmp.name) / "fx.json"
+        path.write_text(json.dumps(fx))
+        return S.FixtureSource(str(path), now=NOW), ed["edition_id"]
+
+    def refused(self, call):
+        with self.assertRaises(S.ShiftError) as e:
+            call()
+        self.assertEqual(e.exception.code, 3)          # the store's 404 or 410, as every screen says it
+
+    def test_every_recorded_case(self):
+        self.assertEqual(len(REAL["cases"]), 135)
+        for case in REAL["cases"]:
+            access, state = case["access"], case["edition"]["state"]
+            with self.subTest(**case["reader"], **case["edition"]):
+                fx, eid = self.fixture(case["reader"], case["edition"])
+                listed = [e["edition_id"] for e in fx.editions(CO, FM.FILES_SES)]
+                # list: manage, or audience while neither withdrawn nor expired
+                self.assertEqual(listed, [eid] if access == "manage" or (access == "audience" and state != "revoked") else [])
+                # show: 404 without access, 410 for the audience of a withdrawn edition; the view's manage
+                if access is None or (access == "audience" and state == "revoked"):
+                    self.refused(lambda: fx.edition(CO, eid))
+                else:
+                    view = fx.edition(CO, eid)
+                    self.assertIs(view["manage"], access == "manage")
+                    self.assertEqual("audience" in view, access == "manage")
+                    row = S.edition_row(view, NOW, tenant=CO)
+                    self.assertEqual((row["can_preview"], row["can_revoke"]),
+                                     (access == "manage", access == "manage" and state != "revoked"))
+                    self.assertEqual(row["can_seal"], access == "manage" and state == "draft")
+                # write: 404 unless manage
+                if access != "manage":
+                    self.refused(lambda: fx.preview_edition(CO, eid, "owner"))
+                    self.refused(lambda: fx.seal_edition(CO, eid))
+                    self.refused(lambda: fx.revoke_edition(CO, eid))
+
+    def test_an_expired_edition_is_gone_for_its_audience_only(self):
+        """"list" and "show": past its expiry, the audience no longer sees it (410 expired); who cut it does."""
+        edition = {"created_by": "user-3", "state": "sealed", "audience": {"subs": [], "roles": ["member"]}}
+        past = NOW - timedelta(hours=1)
+        fx, eid = self.fixture({"sub": "user-2", "role": "member"}, edition, expires=past)
+        self.assertEqual(fx.editions(CO, FM.FILES_SES), [])
+        self.refused(lambda: fx.edition(CO, eid))
+        fx, eid = self.fixture({"sub": "user-3", "role": "member"}, edition, expires=past)
+        self.assertEqual([e["edition_id"] for e in fx.editions(CO, FM.FILES_SES)], [eid])
+        self.assertTrue(fx.edition(CO, eid)["manage"])
