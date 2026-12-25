@@ -707,6 +707,13 @@ The same three views as a short loop, made from the pictures above by `tools/med
     window says that it ends the run now and sends the work to checks and review.
     Restart the ticket manually.
 
+  A session that came from another one, such as your stretch at a ghost's wheel, shows
+  **Came from** first: a button with the parent's short name and title that opens the
+  parent's session in the same window. The parent is read with one more session read
+  (`came_from()` in `desktop/lib/bromigos_shiftwin.py`, from `parent_session_id`); one the
+  store won't give this reader is said as "a session you can't open", never by id.
+  `desktop/tests/test_shift_came_from.py` checks it on real GTK 4.
+
   Below them come a ghost's open question as a decision card, the top finding (red when the
   last attempt failed or a review blocks), the result card of finished work (Done, what was
   delivered, its checks), the plan, and the work folded to one line a step under "Worked

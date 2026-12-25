@@ -115,7 +115,10 @@ A session can come from another one: taking the wheel of a ghost's session opens
 of it. The session detail names the parent in `parent_session_id` (a session id, or null).
 When it is set, `show` prints it under "Linked sessions", after the goal, as "Came from":
 the parent's short name, title, kind, ghost and state, then the `bromigos ghosts show GS-n`
-command that opens it (with `--company` when the account is in more than one company).
+command that opens it (with `--company` when the account is in more than one company), and
+its `bromigos-shift:/c/{company}/s/GS-n` link: a click on it (or `xdg-open`) opens the parent
+in [the shift window](shift.md#the-shift-window), which shows the same link as a
+**Came from** button.
 
 - The parent is read with one more `GET /v1/t/{tenant}/sessions/{id}`, so its name is the
   store's current one.
@@ -127,7 +130,7 @@ command that opens it (with `--company` when the account is in more than one com
   list the sessions that came from it. Open the child's page to see the link.
 
 `show --json` adds it as `linked`: `{parent}`. `parent` is a row
-`{session_id, short_id, title, kind, ghost, phrase, closed_at}`, `{"hidden": true}` (can't
+`{session_id, short_id, title, kind, ghost, phrase, closed_at, link}`, `{"hidden": true}` (can't
 open), `{"unread": true}` (the store didn't send it), or null.
 `lib/bromigos_ghosts.py` `linked()` reads it and `link_lines()` prints it.
 `tests/ghosts/test_linked_sessions.py` checks the page and the cases above.

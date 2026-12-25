@@ -23,7 +23,9 @@ copy of the session store, on 2026-12-24:
     PYTHONPATH=lib python3 -m unittest discover -s tests/ghosts -p test_linked_sessions.py
 """
 import json
+import os
 import re
+import sys
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -124,6 +126,19 @@ class Linked(Base):
         self.enterContext(mock.patch.dict(fake.RESOLVE, {"GS-20": GHOST}))
         self.assertTrue(self.show(cmd).startswith("GS-20  Make the backup page"))
 
+    def test_the_page_carries_a_link_that_opens_the_parent_with_a_click(self):
+        """The narrowed Done when: a clickable link to the parent. A `bromigos-shift:` address is the
+        one the shift window registers (docs/shift.md): a click on it opens the parent's page."""
+        part = self.section(self.show(WHEEL))
+        link = f"bromigos-shift:/c/{fake.COMPANY}/s/GS-20"
+        self.assertIn("\n" + " " * 14 + link, "\n" + part)
+        # the shift's own reader opens that address at the parent
+        lab = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "homelab", "lib")
+        sys.path.insert(0, lab)
+        self.addCleanup(sys.path.remove, lab)
+        from bromigos_homelab import shift
+        self.assertEqual(shift.parse_route(link), (fake.COMPANY, "GS-20", None))
+
     def test_a_closed_parent_says_closed(self):
         self.store.sessions[LATER] = detail(LATER_ROW, parent=WHEEL)
         part = self.section(self.show(LATER))
@@ -191,7 +206,9 @@ class Linked(Base):
             parent_reads = [p for p, _ in self.store.requests if p.split("?")[0].endswith(f"/sessions/{GHOST}")]
             self.assertEqual(len(parent_reads), 1)      # the title came from reading the parent
             parent = d["linked"]["parent"]
-            self.assertEqual(set(parent), {"session_id", "short_id", "title", "kind", "ghost", "phrase", "closed_at"})
+            self.assertEqual(set(parent), {"session_id", "short_id", "title", "kind", "ghost", "phrase", "closed_at",
+                                           "link"})
+            self.assertEqual(parent["link"], f"bromigos-shift:/c/{fake.COMPANY}/s/GS-20")
             names.append(parent["title"])
         self.assertEqual(names, ["Make the backup page say when the last backup ran", "Say when the last backup ran"])
         # and with the parent's read answered 404, nothing of it is left: the child's detail never had it

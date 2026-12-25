@@ -715,16 +715,20 @@ def linked(store, slug, s):
     """The session's parent, ready for a page: {"parent": row} with the parent read once more
     from the store, {"hidden": True} when the store names a parent this account can't open,
     {"unread": True} when the store didn't answer for it, or None when the session has no parent.
-    The store names the parent in the detail's `parent_session_id`."""
+    The store names the parent in the detail's `parent_session_id`. The row's `link` is the
+    `bromigos-shift:` address that opens the parent in the shift window with a click."""
     pid = s.get("parent_session_id")
     if not (isinstance(pid, str) and _SES.fullmatch(pid) and pid != s.get("session_id")):
         return {"parent": None}
     try:
-        return {"parent": _link_row(detail(store, slug, pid))}
+        row = _link_row(detail(store, slug, pid))
     except (Denied, Bad):                           # 404 or 403: gone, or not this account's to see;
         return {"parent": {"hidden": True}}         # 400: an id the store doesn't take
     except Unreachable:                             # the store went quiet and kept nothing for it
         return {"parent": {"unread": True}}
+    ref = row["short_id"] or row["session_id"]
+    row["link"] = f"bromigos-shift:/c/{slug}/s/{ref}" if ref and isinstance(slug, str) and _SLUG.fullmatch(slug) else None
+    return {"parent": row}
 
 
 def events_after(store, slug, sid, after, pages=EVENT_PAGES):
@@ -935,6 +939,8 @@ def link_lines(slug, links, company_flag=False):
         out.extend(wrap(tail, " " * len(lead)))
     if ref:
         out.append(" " * len(lead) + f"bromigos ghosts show {ref}" + (f" --company {slug}" if company_flag else ""))
+    if row.get("link"):                             # a click opens it in the shift window (docs/shift.md)
+        out.append(" " * len(lead) + row["link"])
     return out
 
 

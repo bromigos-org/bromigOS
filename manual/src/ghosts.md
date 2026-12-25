@@ -1039,7 +1039,8 @@ What you can do, and where
   Stop:        In GitHub: take the agent-ready label off to stop.
 ```
 
-The session it came from has its short name, its title, and the command that opens it.
+The session it came from has its short name, its title, the command that opens it, and a
+link: click it to open that session in the shift window.
 On the session of your stretch at a ghost's wheel:
 
 ```text
@@ -1047,6 +1048,7 @@ Linked sessions
   Came from   GS-20  Make the backup page say when the last backup ran
               fleet task · Fandroid · Writing the change
               bromigos ghosts show GS-20
+              bromigos-shift:/c/example-co/s/GS-20
 ```
 
 A session you can't open is said as "a session you can't open". The ghost's own page

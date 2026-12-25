@@ -84,6 +84,7 @@ EXTRA_CSS = """
 .sw-work-good .sw-work-when { color: @ghost_accentText; }
 .sw-work-icon { color: @ghost_ink3; }
 .sw-work-bad .sw-work-icon { color: @ghost_red; }
+.sw-came-from { margin-bottom: 2px; }
 .sw-raw { color: @ghost_ink2; font-family: "Geist Mono", monospace; font-size: 11.5px; }
 .sw-step { color: @ghost_ink; font-size: 13.5px; }
 .sw-step.done { color: @ghost_ink3; }
@@ -197,6 +198,7 @@ class Window:
         self.box = None              # the selected session's mailbox, when it's registered here
         self.shelf = []              # the selected session's editions, in full when this reader may see them
         self.shelf_said = {}         # edition id -> (words, ok): what its last preview, seal or revoke said
+        self.parent = None           # the session the selected one came from (came_from), or None
         self.mail_said = None        # (words, ok) of the last mailbox change
         self.said = None             # (words, ok): what the last note, VECTOR ask or place said
         self.mode = "queue"          # the session composer: queue, steer or stop
@@ -478,7 +480,8 @@ class Window:
                 self.GLib.idle_add(self._session_error, sid, e)
                 return
             box, shelf = self._extras(src, tenant, sid, evs)
-            self.GLib.idle_add(self._show_session, sid, full, evs, seq, box, shelf)
+            parent = came_from(src, tenant, full)
+            self.GLib.idle_add(self._show_session, sid, full, evs, seq, box, shelf, parent)
         threading.Thread(target=go, daemon=True).start()
 
     @staticmethod
@@ -808,11 +811,11 @@ class Window:
         self.pane.append(self._label(body, "sw-empty", wrap=True))
 
     # ------------------------------------------------------------------ the session
-    def _show_session(self, sid, full, evs, seq, box=None, shelf=()):
+    def _show_session(self, sid, full, evs, seq, box=None, shelf=(), parent=None):
         if not self.current or self.current.get("session_id") != sid:
             self.shelf_said, self.mail_said, self.said, self.cap = {}, None, None, None
         self.current, self.events, self.request = full, evs, None
-        self.box, self.shelf = box, shelf
+        self.box, self.shelf, self.parent = box, shelf, parent
         last = max([e.get("seq") or 0 for e in evs] + [0])
         if last:
             self.seen.mark(self.tenant, sid, last)
@@ -827,6 +830,8 @@ class Window:
         r = S.row(s)
         self._header(s, r)
         _clear(self.pane)
+        if self.parent:
+            self.pane.append(self._came_from(self.parent))
         for v in [v for v in self.requests if v["session_id"] == s["session_id"]]:
             self.pane.append(self._decision(v))
         finding = S.top_finding(s, self.events)
@@ -938,6 +943,26 @@ class Window:
         acts.append(self._pill("Answer", "primary", "Read the options and answer", lambda: self._select_request(v["short"])))
         card.append(acts)
         return card
+
+    def _came_from(self, parent):
+        """The session this one came from, such as the ghost's session whose wheel you took: a
+        button that opens it here. One you can't open is said in words, never by id."""
+        Gtk = self.Gtk
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        row.add_css_class("sw-came-from")
+        row.append(self._label("Came from", "sw-label", "The session this one came from"))
+        if parent.get("hidden") or parent.get("unread"):
+            row.append(self._label("a session you can't open" if parent.get("hidden")
+                                   else "a session the store didn't send", "sw-meta", hexpand=True))
+            return row
+        words = " · ".join(b for b in (parent["short"], parent["title"]) if b)
+        tip = (f"Open the session this one came from: {parent['title']}"
+               + (f" (bromigos ghosts show {parent['short']})" if parent["short"] else ""))
+        b = self._pill(words, "line", tip, lambda: self._select(parent["id"]), icon="insert-link-symbolic", small=True)
+        b.set_halign(Gtk.Align.START)
+        b.update_property([Gtk.AccessibleProperty.LABEL], [f"Came from {words}: open it"])
+        row.append(b)
+        return row
 
     def _finding(self, f):
         bad = f["verb"].startswith(("Last attempt failed", "Blocking"))
@@ -1781,6 +1806,24 @@ class Window:
     def _ready(self):
         if self.on_ready:
             self.on_ready()
+
+
+def came_from(src, tenant, s):
+    """The session `s` came from, read once more from the store: {"id", "short", "title"}, then
+    {"hidden": True} when the store won't give it to this reader (400, 403, 404, a sign-in) or
+    {"unread": True} when it didn't answer. None when the detail names no parent
+    (`parent_session_id`), or names the session itself."""
+    pid = s.get("parent_session_id") if isinstance(s, dict) else None
+    if not (isinstance(pid, str) and 0 < len(pid) <= 64 and pid != s.get("session_id")):
+        return None
+    try:
+        p = src.session(tenant, pid)
+    except S.ShiftError as e:
+        return {"hidden": True} if e.code in (2, 3) else {"unread": True}
+    except Exception:                    # the read broke: the page still opens, without the parent's name
+        return {"unread": True}
+    r = S.row(p)
+    return {"id": r["id"] or pid, "short": r["short"], "title": r["title"]}
 
 
 def _quietly(fn, *a):

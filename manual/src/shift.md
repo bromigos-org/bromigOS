@@ -128,6 +128,8 @@ Run `bromigos shift`, or right-click the pill. The window opens on
 In the shift view, your company's ghosts are on the left, as faces grouped by who moves next.
 The ghosts' questions head **Needs you**. In the middle is the session you chose: its latest
 finding, its plan and its work, one line a step. Its ids and engines are under **Details**.
+A session that came from another one, such as your stretch at a ghost's wheel, starts with
+**Came from**: click it to open the ghost's session it came from.
 On the right is what it can show you, and **Proof so far**: its checks, and its proof shelf.
 Click a ghost's face for its profile: its role and its other work.
 
