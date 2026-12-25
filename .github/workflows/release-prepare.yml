@@ -122,7 +122,7 @@ jobs:
             echo "## ${DRY_RUN:+Dry run: }release ${TAG:-}"
             echo
             if [[ -n ${PR_LINKS// /} ]]; then echo "PRs: $PR_LINKS"
-            else echo "No PRs (no RELEASE_TOKEN): the PR's text is below, the commit in the artifact."; fi
+            else echo "No PRs opened here (no RELEASE_TOKEN, or main lives on our own git server): the PR's text is below, the commit in the artifact."; fi
             echo
             [[ -f $RUNNER_TEMP/out/pr-body.md ]] && cat "$RUNNER_TEMP/out/pr-body.md"
           } >> "$GITHUB_STEP_SUMMARY"

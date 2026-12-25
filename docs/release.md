@@ -22,12 +22,13 @@ packages of that tag on a channel. bromigOS and VECTOR are released together: th
 version, tagged in both repositories, published to the same channel, with VECTOR's notes as
 a section of bromigOS's.
 
-Three workflows do it, all started from GitHub Actions; nothing is tagged by hand.
+Four workflows do it, all started from GitHub Actions; nothing is tagged by hand.
 
 | Workflow | Started by | What it does |
 |---|---|---|
 | **release-prepare** | you (Run workflow) | picks the version, drafts the notes, opens the release PR |
 | **release** | merging the release PR | checks the guard rails, tags both repositories, publishes, creates the GitHub Releases |
+| **release-start** | a release that landed on our own git server | starts **release** for it ([below](#when-main-lives-on-our-own-git-server)) |
 | **release-promote** | you (Run workflow) | makes a release candidate the stable release, without rebuilding |
 
 The channels themselves (stable, rc, edge, dev) are in [update.md](update.md): every push to
@@ -61,6 +62,25 @@ Anyone on the rc channel (`bromigos channel rc`) gets it with `bromigos update`.
 A second candidate for the same version is the same steps: release-prepare with `patch` and
 `rc` gives `v0.1.2-rc2`, and its notes replace rc1's (they always cover everything since the
 last stable release).
+
+### When main lives on our own git server
+
+bromigOS's main is moving to our own git server, which copies it to GitHub. Everything that
+publishes stays at GitHub. A release is as deliberate as before: you prepare it by hand, and
+landing its pull request is the yes to it. Nothing here runs on a clock.
+
+- **release-prepare** pushes the `release/v0.1.2-rc1` branch at GitHub and opens no bromigOS
+  pull request there: merging one at GitHub would stop the copy. It tells the two cases apart
+  by who made main's newest commit. Bring the branch to our git server, open the pull request
+  there with the text from the run's summary, and read it as in step 3 above. VECTOR's side is
+  as before.
+- **release-start** (`release-start.yml`) runs when the landed release reaches GitHub's main.
+  It starts **release** with the release's tag and commit. A release merged at GitHub starts
+  **release** by itself, and then release-start does nothing.
+- It fails and starts nothing when it can't tell which of the two it was, or when the commit
+  isn't one that release-prepare makes: more files than the five a release changes, two
+  release commits in one push, or a tag that exists. Read its reason. When the release is
+  right, run **release** by hand with the tag, the release commit as **ref**, and dry run off.
 
 ## Promoting a release candidate to stable
 

@@ -715,7 +715,7 @@ def gh_api(path):
     return json.loads(run(["gh", "api", "-H", "Accept: application/vnd.github+json", path]) or "null")
 
 
-IGNORED_WORKFLOWS = {"release", "release-prepare", "release-promote"}
+IGNORED_WORKFLOWS = {"release", "release-start", "release-prepare", "release-promote"}
 PUSH_PAGES = 5
 GREEN = {"success", "neutral", "skipped"}
 # While waiting: the full line when what's pending changes, else this often.
