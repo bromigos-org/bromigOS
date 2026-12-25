@@ -857,30 +857,35 @@ outs = ["lock/plate.webp"]
 [[assets]]
 id = "sound-wind"
 kind = "command"
+note = "Kept code-based (bromigOS#858): bromigos art has no sound-effects workflow yet (no sound kind, and the lab serves no sound-effects model), so there is no workflow output to load or compare. Remake it with that workflow once it lands; keep this only if the new one is not better."
 run = ["python3", "../../theme/tools/synth.py", "wind", "{out}"]
 outs = ["live/sounds/wind.wav"]
 
 [[assets]]
 id = "sound-motor"
 kind = "command"
+note = "Kept code-based (bromigOS#858): bromigos art has no sound-effects workflow yet (no sound kind, and the lab serves no sound-effects model), so there is no workflow output to load or compare. Remake it with that workflow once it lands; keep this only if the new one is not better."
 run = ["python3", "../../theme/tools/synth.py", "motor", "{out}"]
 outs = ["live/sounds/motor.wav"]
 
 [[assets]]
 id = "sound-radio"
 kind = "command"
+note = "Kept code-based (bromigOS#858): bromigos art has no sound-effects workflow yet (no sound kind, and the lab serves no sound-effects model), so there is no workflow output to load or compare. Remake it with that workflow once it lands; keep this only if the new one is not better."
 run = ["python3", "../../theme/tools/synth.py", "radio", "{out}"]
 outs = ["live/sounds/radio.wav"]
 
 [[assets]]
 id = "sound-grind"
 kind = "command"
+note = "Kept code-based (bromigOS#858): bromigos art has no sound-effects workflow yet (no sound kind, and the lab serves no sound-effects model), so there is no workflow output to load or compare. Remake it with that workflow once it lands; keep this only if the new one is not better."
 run = ["python3", "../../theme/tools/synth.py", "grind", "{out}"]
 outs = ["live/sounds/grind.wav"]
 
 [[assets]]
 id = "sound-crack"
 kind = "command"
+note = "Kept code-based (bromigOS#858): bromigos art has no sound-effects workflow yet (no sound kind, and the lab serves no sound-effects model), so there is no workflow output to load or compare. Remake it with that workflow once it lands; keep this only if the new one is not better."
 run = ["python3", "../../theme/tools/synth.py", "crack", "{out}"]
 outs = ["live/sounds/crack.wav"]
 

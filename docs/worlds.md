@@ -276,7 +276,7 @@ Every asset of Rime was made on the lab ([Lab only](#lab-only)). Its recipes are
   turns them off.
 - **Sounds:** the wind over the glacier, Juno's radio, the dish slewing, a crawler's tracks
   far off, and the ice settling. They're synthesised in code (`theme/tools/synth.py`) until
-  the lab has a sound-effects model.
+  `bromigos art` has a sound-effects workflow to remake them with.
 - **The lock screen:** Rime's own plate, its scene through a frozen window, and frost that
   creeps over the burn-in after the screen locks ([theming.md, "A world's lock
   screen"](theming.md#a-worlds-lock-screen)).

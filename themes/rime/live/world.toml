@@ -281,7 +281,8 @@ lights = [
 [loops."live/loops/aurora.mp4"]
 alpha = "luma"               # glow on black: its brightness is its coverage
 
-[sounds]                     # synthesised in code (theme/tools/synth.py) until the lab has a sound model
+[sounds]                     # synthesised in code (theme/tools/synth.py), kept until the sound-effects
+                             # workflow lands in bromigos art: no workflow output exists yet (bromigOS#858)
 ambient = [
   { file = "live/sounds/wind.wav", every = [20, 45], gain = 0.45 },     # the wind over the glacier
   { file = "live/sounds/radio.wav", every = [35, 80], gain = 0.25 },    # Juno's radio, its hiss and squelch
