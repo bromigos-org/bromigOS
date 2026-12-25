@@ -94,6 +94,13 @@ class TheShiftTab(unittest.TestCase):
         self.assertEqual(keys["steer"], "Steer")
         self.assertEqual(keys["note"], "Queue")
 
+    def test_the_stop_line_on_a_session_that_can_stop(self):
+        # shifttab.py writes S.W.STOP_WORDS on the Queue, steer, stop line when W.can_stop(c)
+        tree = shifttab_tree()
+        self.assertIn("S.W.STOP_WORDS", {ast.unparse(n) for n in ast.walk(tree) if isinstance(n, ast.Attribute)})
+        self.assertEqual(S.W.STOP_WORDS.split()[0], S.MESSAGE_WORD["stop"])
+        self.assertEqual(action_words(S.W.STOP_WORDS), ["stop"])
+
     def test_the_note_dialog_buttons(self):
         note = next(n for n in ast.walk(shifttab_tree()) if isinstance(n, ast.ClassDef) and n.name == "Note")
         buttons = {}

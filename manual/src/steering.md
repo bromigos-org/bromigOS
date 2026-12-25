@@ -36,7 +36,7 @@ for what the message does:
 | **Steer** | A note with standing: the ghost must say what it changes, or why it can't. | <kbd>s</kbd> in the lab console opens the place where the session is steered. **STEER (VECTOR)** on the Swarm deck asks VECTOR to send one |
 | **Queue** | The message waits for the session to finish its turn, then reaches it. Notes and steers are queued today. | <kbd>q</kbd> in the lab console |
 | **Interrupt** | The message cuts the session's turn short and reaches it at once. | Not offered yet: the session store doesn't take it |
-| **Stop** | The session's run ends now. | **Stop** in `bromigos ghosts show`, and where the session is steered |
+| **Stop** | The session's run ends now. | The line "Stop ends the run now" in a session's capabilities, in the lab console's SHIFT tab and in `bromigos ghosts show`, when the session can be stopped. You stop it where the session is steered |
 
 Ghosts don't wait in the background, so there's no word for speaking into a wait.
 
