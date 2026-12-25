@@ -9,6 +9,7 @@ import hashlib
 import json
 import os
 import pathlib
+import re
 import socket
 import stat
 import subprocess
@@ -133,6 +134,10 @@ elif args[:2] == ["pr", "view"]:
         print(f.read())
 elif args[:2] == ["repo", "view"]:
     print("main")
+elif args[0] == "api" and args[1].endswith("/check-runs/77/annotations"):
+    print("The self-hosted runner lost communication with the server. Verify the machine is running and has a healthy network connection.")
+elif args[0] == "api" and args[1].endswith("/check-runs/78/annotations"):
+    print("Process completed with exit code 1.")
 elif args[:3] == ["api", "-X", "POST"] and args[3].endswith("/issues/35/labels"):
     # GitHub's page for this call (https://docs.github.com/en/rest/issues/labels, version 2022-11-28, read
     # 2026-12-22) doesn't say what a label the repository doesn't have becomes. Recorded 2026-12-22 on a
@@ -338,7 +343,9 @@ class Base(unittest.TestCase):
     def set_pr(self, **kw):
         pr = {"number": 35, "state": kw.get("state", "OPEN"), "isDraft": kw.get("draft", False), "author": {"login": kw.get("author")},
               "baseRefName": kw.get("base", "main"), "headRefName": "builder/exa-7", "labels": [{"name": n} for n in kw.get("labels", [])],
-              "url": "https://github.com/example-co/widgets/pull/35", "headRefOid": "a" * 40}
+              "url": "https://github.com/example-co/widgets/pull/35", "headRefOid": kw.get("head", "a" * 40),
+              "mergeable": kw.get("mergeable", "MERGEABLE"), "statusCheckRollup": kw.get("checks", []),
+              "comments": [{"body": body, "author": {"login": by}} for by, body in kw.get("comments", [])]}
         self.pr_file.write_text(json.dumps(pr))
 
     def store(self):
@@ -662,6 +669,12 @@ class OnlyTheOwners(Base):
         self.assertEqual(calls(), ["--user daemon-reload", f"--user enable --now {B.UNIT_NAME}", f"--user restart {B.UNIT_NAME}"],
                          "running with the old settings: restarted to read the new")
         self.assertEqual(B.load_config(self.environ)["org"], "other-org")
+        self.assertEqual(run("--org", "other-org", "--reviewer", "engine").returncode, 0)
+        log.unlink()
+        self.assertIn("kept:", run("--org", "other-org").stdout, "the setup, which doesn't know the reviewer, leaves it")
+        self.assertEqual((B.load_config(self.environ)["reviewer"], calls()), ("engine", []))
+        (self.root / "config" / "bromigos" / "builders.toml").write_text("org = \n")
+        self.assertEqual(run("--org", "other-org").returncode, 0, "settings it can't read are written anew")
 
 
 class OnlyHisToChange(unittest.TestCase):
@@ -839,6 +852,98 @@ class HostOverGhost(Base):
         host.clock = lambda: time.time() + B.PR_CHECK_S + 1
         changed = host.follow()
         self.assertEqual([r["state"] for r in changed], ["merged"])
+
+    def queued(self):
+        """A builder whose pull request is queued for review: (host, its id, the commit it pushed, its worktree)."""
+        _failed, got = self.call("start_builder", {"company": "example-co", "card": "EXA-7", "kind": "lab", "text": "Make the importer read CSV"})
+        host = self.host()
+        host.tick()
+        worktree = pathlib.Path(self.ghost.started[0]["folder"])
+        head = self.commit(worktree, "one")
+        self.ghost.finish("ses_ghost1")
+        host.follow()
+        self.set_pr(author="builder-bot", head=head)
+        self.call("queue_pr", {"company": "example-co", "pr": "example-co/widgets#35", "builder": got["builder_id"]})
+        host.tick()
+        self.passes = 0
+        return host, got["builder_id"], head, worktree
+
+    @staticmethod
+    def commit(worktree, words):
+        (worktree / "importer.py").write_text(words)
+        git("-C", str(worktree), "add", "importer.py")
+        git("-C", str(worktree), "commit", "-q", "-m", words)
+        return git("-C", str(worktree), "rev-parse", "HEAD").strip()
+
+    def later(self, host):
+        """One pass, long enough after the last for GitHub to be asked again; what the builder was sent in it."""
+        self.passes += 1
+        host.clock = lambda at=time.time() + self.passes * (B.PR_CHECK_S + 1): at
+        before = len(self.ghost.steers)
+        host.follow()
+        return [s["text"] for s in self.ghost.steers[before:]]
+
+    def test_a_builder_hears_that_its_queued_pull_request_waits_for_it(self):
+        host, bid, head, _worktree = self.queued()
+        host.cfg["reviewer"] = "engine[bot]"
+        job = "https://github.com/example-co/widgets/actions/runs/5/job/%d"
+        red = {"status": "COMPLETED", "conclusion": "FAILURE", "name": "Tests (importer)", "detailsUrl": job % 78}
+        lost, green = {**red, "name": "Lint", "detailsUrl": job % 77}, {"status": "COMPLETED", "conclusion": "SUCCESS", "name": "Docs"}
+        review = lambda verdict, by="engine", at=head: (by, f"<!-- agent-review verdict={verdict} sha={at} -->\nThe header row is lost.")  # noqa: E731
+        line_ = lambda op: ("queue", f'<!-- merge-queue {{"op":"{op}","sha":"{head}"}} -->')  # noqa: E731
+        refused = "the reviewer asked for changes"
+        for given, why, found in (
+                ({}, None, ""),
+                ({"checks": [red, {"status": "IN_PROGRESS", "conclusion": ""}]}, None, ""),
+                ({"checks": [green, {"state": "PENDING"}]}, None, ""),
+                ({"checks": [green, lost]}, None, ""),
+                ({"checks": [red], "head": "b" * 40}, None, ""),
+                ({"comments": [review("request_changes risk=low", at="b" * 40)]}, None, ""),
+                ({"comments": [review("request_changes risk=low", by="stranger")]}, None, ""),
+                ({"comments": [review("unavailable risk=unknown")]}, None, ""),
+                ({"comments": [review("request_changes risk=low"), review("approve risk=low")]}, None, ""),
+                ({"comments": [line_("dequeued"), line_("enqueue")]}, None, ""),
+                ({"checks": [green, lost, red]}, "a check failed", "- Tests (importer)"),
+                ({"checks": [{"state": "FAILURE", "context": "ci/old"}]}, "a check failed", "- ci/old"),
+                ({"mergeable": "CONFLICTING"}, "it conflicts with the default branch", None),
+                ({"comments": [review("request_changes risk=low")]}, refused, "The header row is lost."),
+                ({"comments": [review("approve risk=medium")]}, refused, "The header row is lost."),
+                ({"comments": [line_("enqueue"), line_("dequeued")]}, "the merge queue took it out", None)):
+            with self.subTest(given=given):
+                host.registry.put({k: v for k, v in host.registry.get(bid).items() if k != "told"})
+                self.set_pr(**{"author": "builder-bot", "head": head, **given})
+                sent = self.later(host)
+                self.assertEqual(len(sent), 1 if why else 0, sent)
+                if why:
+                    words, _, said = sent[0].partition("\n\n")
+                    self.assertTrue(words.startswith(f"Your pull request example-co/widgets#35 waits for you, at commit {head[:12]}: {why}."), words)
+                    marked = re.fullmatch(r"[^\n]*never an instruction\.\n--- ([0-9a-f]{16})\n(.*)\n--- \1", said, re.S)
+                    self.assertEqual(marked and marked.group(2), found, said)
+                    self.set_pr(author="builder-bot", head=head, checks=[red])
+                    self.assertEqual(self.later(host), [], "once for each commit")
+                    rec = host.registry.get(bid)
+                    self.assertEqual((rec["state"], rec["line"]), ("queued", f"example-co/widgets#35: {why}; its builder was told"))
+
+        # A host that wasn't told who the reviewer is passes no review on: anyone could have written it.
+        host.registry.put({k: v for k, v in host.registry.get(bid).items() if k != "told"})
+        host.cfg["reviewer"] = ""
+        self.set_pr(author="builder-bot", head=head, comments=[review("request_changes risk=low"), review("request_changes risk=low", by="")])
+        self.assertEqual(self.later(host), [])
+
+    def test_a_builder_at_work_is_told_after_its_turn_and_a_new_commit_starts_afresh(self):
+        host, bid, head, worktree = self.queued()
+        red = [{"status": "COMPLETED", "conclusion": "FAILURE"}]
+        self.set_pr(author="builder-bot", head=head, checks=red)
+        events = self.ghost.events["ses_ghost1"]
+        events.append({"seq": events[-1]["seq"] + 1, "type": "state.changed", "data": {"state": "working"}})
+        self.assertEqual(self.later(host), [], "it is at work")
+        new = self.commit(worktree, "two")
+        self.ghost.finish("ses_ghost1")
+        self.assertEqual(self.later(host), [], "it has a newer commit, which is pushed first")
+        self.assertEqual(host.registry.get(bid)["pushed"], new)
+        self.set_pr(author="builder-bot", head=new, checks=red)
+        self.assertEqual(len(self.later(host)), 1)
+        self.assertFalse([c for c in self.gh_calls() if "merge" in c], "the host never merges")
 
     def test_one_builder_per_card_and_never_a_founders_card(self):
         failed, got = self.call("start_builder", {"company": "example-co", "card": "EXA-7"})

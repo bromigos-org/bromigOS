@@ -44,6 +44,8 @@ The brief says what the card is, where to work and what was asked, and gives the
 
 **follow.** Every pass reads each builder's events from its ghost (`state.changed`, a question or a permission waiting). When a turn ends with commits on the branch, the host pushes the branch (`builder/<card>` only, never forced) and opens the pull request into the default branch through the wrapper. The pull request names the card and the builder. More commits after a steer are pushed to the same pull request. A turn with no commit opens nothing and says so. A queued pull request that merged ends the builder (`merged`); one closed without a merge ends it too (`done`).
 
+**When a queued pull request waits for its builder.** Every 5 minutes the host also looks whether a check failed, the pull request conflicts with the default branch, the reviewer asked for changes, or the merge queue took it out. If so, and the builder isn't at work, the host sends it on with a message, once for each commit. The message says which of the four it is, with the names of the failed checks or the reviewer's findings, marked as information and not as instructions. A check whose machine was taken away doesn't count as failed. Its next commit is pushed, checked and reviewed again. A `ghost run` job can't be told, so its line says that it waits.
+
 **A restart in the middle of a turn.** A builder whose ghost ended before its turn did (the computer was restarted, or that ghost was ended) is never "working" while nothing runs, and hasn't failed: the host starts its ghost again on the same session and sends it on with a message: look at the worktree first, then go on from there. It says "working" again only once its session has that message, and half a turn is never pushed. One sent on 3 times in the same turn stands still and says so, with its log; a steer sends it on. A builder from before it had a ghost of its own is sent on once your ghost is back and has marked its session (`run.ended` with `cut_off`, ghost 0.1.28).
 
 **When the store can't give the asks** (it is down, or doesn't have the builders routes yet: a 404 or a 503), the host asks again every pass, never trusting a remembered outage, but waits twice as long each time, from 4 seconds up to 5 minutes. It logs a failure once, and the same one again at most every 10 minutes with how many times it came. The first good answer is logged ("asks read again") and the passes are 2 seconds apart again.
@@ -118,7 +120,7 @@ By hand, on any computer:
 
 ```
 bromigos builders install --company COMPANY --owner-sub ACCOUNT_ID --org ORG --wrapper /path/to/run-as-builders.sh \
-  --root DIR --engine-repo REPO --lab-repo REPO --vault-config FILE
+  --root DIR --engine-repo REPO --lab-repo REPO --vault-config FILE --reviewer LOGIN
 ```
 
 writes `~/.config/bromigos/builders.toml` and `builders.env` (the Vault config and the platform checkout the seat's sign-in reads) and turns on `bromigos-builders-host.service`. The host signs in as VECTOR's seat exactly as `bromigos mcp` does ([coordinator-mcp.md](coordinator-mcp.md), "Who it is"). `wrapper` is any command that runs its arguments as the builders' GitHub identity (`wrapper git push …`, `wrapper gh pr create …`) and refuses rather than fall back to anyone else's.
@@ -138,6 +140,7 @@ writes `~/.config/bromigos/builders.toml` and `builders.env` (the Vault config a
 | `owner_sub` | (required) | the account id of the one person whose builders these are |
 | `poll_s` | 20 | the longest wait for an ask |
 | `rules` | | more lines for every brief |
+| `reviewer` | | the login that the engine's reviews are written under. Without it no review reaches a builder, for anyone could have written it. Installing again without `--reviewer` keeps it |
 
 The registry is `$XDG_STATE_HOME/bromigos/builders.json` (0600): each builder's card, repository, branch, worktree, runner and session, pull request and state.
 
