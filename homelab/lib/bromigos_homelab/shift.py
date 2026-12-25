@@ -778,7 +778,8 @@ class StoreSource(Source):
         except self._g.Problem as e:
             raise self._problem(e) from None
         said = M.sent_words("the session", got, True).split("\n")
-        return {"words": " ".join(said[:2]), "state": got.get("state")}
+        # each line is a sentence; "the session" may start one ("the session's mailbox doesn't…")
+        return {"words": " ".join(ln[:1].upper() + ln[1:] for ln in said[:2]), "state": got.get("state")}
 
     def editions(self, tenant, session_id):
         try:
@@ -1060,8 +1061,10 @@ class FixtureSource(Source):
         if not any(r.get("session_id") == session_id for r in self.local_sessions(tenant)):
             raise ShiftError("This session isn't registered on this computer.", 3)
         box = (self._tenant(tenant).get("mailboxes") or {}).get(session_id) or {}
-        return {"accept": box.get("accept", "off"), "from": list(box.get("from", MAIL_SENDERS)),
-                "waiting": int(box.get("waiting") or 0)} if not box.get("stale") else {"stale": True}
+        accept = box.get("accept", "off")
+        # the store lists a mailbox's waiting notes only while it takes them: none when off
+        return {"accept": accept, "from": list(box.get("from", MAIL_SENDERS)),
+                "waiting": int(box.get("waiting") or 0) if accept != "off" else 0} if not box.get("stale") else {"stale": True}
 
     def set_mailbox(self, tenant, session_id, accept, senders=None):
         if accept not in MAIL_ACCEPT:
@@ -1072,9 +1075,37 @@ class FixtureSource(Source):
         return mailbox_words(accept, box.get("from", MAIL_SENDERS))
 
     def send_note(self, tenant, session_id, text, kind="note"):
+        """What the store path does with a person's note (StoreSource.send_note: bromigos_ghostmail.send,
+        then the store's POST /v1/t/{slug}/sessions/{id}/messages, docs/sessions.md "Messages" in the
+        fleet's repository; tests/ghosts/fake_mail.py post_message): the same refusals, with the same
+        words and codes, and queued, held at the cap or refused by the mailbox as the store decides."""
+        t = self._tenant(tenant)
+        if kind not in MAIL_KINDS:
+            raise ShiftError("A message is a note or an ask", 2)
+        if not clean(text, NOTE_MAX):
+            raise ShiftError("A note needs some text", 2)
+        if not re.fullmatch(r"ses_[0-9a-z]{26}", str(session_id or "")):
+            raise ShiftError("The store didn't accept that (400) and gave no reason.", 2)
+        if not any(s.get("session_id") == session_id for s in t.get("sessions") or [] if isinstance(s, dict)):
+            raise ShiftError("The store refused it.", 3)
+        box = (t.get("mailboxes") or {}).get(session_id)
+        notes = self.__dict__.setdefault("notes", [])
+        if box is not None and "person" not in box.get("from", MAIL_SENDERS):
+            state = "refused"
+        elif sum(1 for n in notes if n["to"] == (tenant, session_id) and n["state"] != "refused") >= NOTE_CAP:
+            state = "held"
+        else:
+            state = "queued"
+        notes.append({"to": (tenant, session_id), "kind": kind, "text": text, "state": state})
         self.__dict__.setdefault("sent", []).append((tenant, session_id, kind, text))
-        return {"words": "Sent. It waits in the session's mailbox and reaches it at the start of its next turn, if its "
-                         "mailbox takes notes.", "state": "queued"}
+        if state == "queued" and box is not None:
+            box["waiting"] = int(box.get("waiting") or 0) + 1
+        return {"words": {"queued": "Sent. It waits in the session's mailbox and reaches it at the start of its next turn, "
+                                    "if its mailbox takes notes.",
+                          "held": "Sent. It's held: the session and its sender reached their cap of notes. An owner can "
+                                  "release it.",
+                          "refused": "Sent. The session's mailbox doesn't take notes from people: it was recorded and won't "
+                                     "be delivered."}[state], "state": state}
 
     def _editions(self, tenant):
         return self._tenant(tenant).setdefault("editions", {})
@@ -1596,6 +1627,9 @@ def ghost_cards(rows):
 # ------------------------------------------------------------------ mailboxes and proof editions (slice 2b)
 MAIL_ACCEPT = ("off", "preview", "on")
 MAIL_SENDERS = ("ghost", "vector", "person")
+MAIL_KINDS = ("note", "ask")            # bromigos_ghostmail.KINDS
+NOTE_MAX = 2000                         # bromigos_ghostmail.MAX_TEXT: a note's text, at most
+NOTE_CAP = 8                            # notes between one sender and one session before the store holds the next
 MAIL_TIPS = {"off": "Off: no note reaches the session. The default for your own sessions",
              "preview": "Preview: you see each note first, and it's added only when you say +note",
              "on": "On: notes are added at the start of each turn, as notes, never instructions"}
