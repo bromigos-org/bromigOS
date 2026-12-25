@@ -96,7 +96,7 @@ says how old the report is. No surface shows a percentage the source didn't give
 |---|---|
 | `source()` | The store from the config, or the demo fixture when `BROMIGOS_SHIFT_DEMO` is set |
 | `shift_view(sessions, seen)` | Four lanes (Needs you, Working, Waiting, Finished), counts, a headline and the next unread session |
-| `capabilities(session)` | Events, Transcript, Diff, Receipt, Terminal, Screen, control (queue, steer and stop) and Message, each with the store's own sentence (`say`) and where it lives (`open`) |
+| `capabilities(session)` | Events, Transcript, Diff, Receipt, Terminal, Screen, control (queue, steer and stop) and Note (the store's `message` capability: whether the session takes notes), each with the store's own sentence (`say`) and where it lives (`open`) |
 | `places(session)` | The native places to attach to: a Herdr pane, BRODEC, GitHub or Plane |
 | `top_finding(session, events)` | The one thing worth knowing before you open a session, from its evidence |
 | `usage_lines(usage)` | Account windows, with reset times or the report's age |
