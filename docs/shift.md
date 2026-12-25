@@ -821,6 +821,7 @@ cd homelab && BROMIGOS_NO_SKIPS=1 PYTHONPATH=lib:../lib:tests python -m pytest -
 cd desktop && PYTHONPATH=lib python -m unittest discover -s tests -p 'test_shift_desktop.py'
 cd desktop && PYTHONPATH=lib python -m unittest discover -s tests -p 'test_shift_notices.py'   # the old sender stays off; `bromigos shift notify`
 cd desktop && PYTHONPATH=lib python -m unittest discover -s tests -p 'test_shift_proof_shelf.py'   # a session's proof shelf from the store
+cd desktop && PYTHONPATH=lib python -m unittest discover -s tests -p 'test_shift_notes_desktop.py'   # a session's notes, saved and loaded
 cd widgets && python -m unittest discover -s tests -p 'test_plugin_shift.py'
 cd widgets && python -m unittest discover -s tests -p 'test_plugin_flow.py'
 ```
@@ -834,3 +835,13 @@ edition's files, audience and BRODEC link. It checks that Preview, Seal and Revo
 store, that Seal before Preview is refused, and that the shelf then loads with the new state.
 It also checks that `bromigos shift open` opens that session in BRODEC. BRODEC's own shelf
 screen belongs to the brodec repository.
+
+`test_shift_notes_desktop.py` does the same for a session's notes. It uses the reader the
+desktop builds from `ghosts.toml`, and a session registered with `bromigos ghosts register`.
+It checks that a note and an ask are saved in the store and that the session's mailbox then
+loads with them waiting. It checks that a mailbox set to off or preview changes what loads. It
+checks that a refused or held note says so, that an empty note never reaches the store, and that
+an unregistered session or an unreachable store shows no made-up count. It also checks that
+`bromigos shift open` opens that session in BRODEC, whose session page has the note box. And it
+checks that the stand-in refuses what the store's note routes refuse (docs/ghosts.md). BRODEC's
+own note box belongs to the brodec repository.
