@@ -110,7 +110,7 @@ Beside the store's own, which come first:
 - **Never a founders' card.** A card labelled `needs-owner`, `needs-founder` or `owners-only`, or whose title or ask speaks of money, arming, funds, payments, legal terms, contracts, secrets, credentials or sending as a person, gets no builder (`refused`).
 - **One builder per card.** A second ask for a card with an open builder is refused with that builder's id.
 - **At most `max_running`** builders at once on a computer (3).
-- **No wrapper, no GitHub.** Without `wrapper` the host starts nothing and queues nothing: it reaches GitHub only as the builders' identity, never the signed-in person's.
+- **No wrapper, no GitHub.** Without `wrapper` the host starts nothing and queues nothing: it reaches GitHub only as the builders' identity, never the signed-in person's. Before each start the host tries the wrapper with a command that does nothing. If it can't sign in, no builder starts, and the ask's answer says why in one line.
 
 ## Setting it up
 
@@ -123,7 +123,7 @@ bromigos builders install --company COMPANY --owner-sub ACCOUNT_ID --org ORG --w
   --root DIR --engine-repo REPO --lab-repo REPO --vault-config FILE --reviewer APP --merge-queue APP
 ```
 
-writes `~/.config/bromigos/builders.toml` and `builders.env` (the Vault config and the platform checkout the seat's sign-in reads) and turns on `bromigos-builders-host.service`. The host signs in as VECTOR's seat exactly as `bromigos mcp` does ([coordinator-mcp.md](coordinator-mcp.md), "Who it is"). `wrapper` is any command that runs its arguments as the builders' GitHub identity (`wrapper git push …`, `wrapper gh pr create …`) and refuses rather than fall back to anyone else's.
+writes `~/.config/bromigos/builders.toml` and `builders.env` (the Vault config and the platform checkout the seat's sign-in reads) and turns on `bromigos-builders-host.service`. The host signs in as VECTOR's seat exactly as `bromigos mcp` does ([coordinator-mcp.md](coordinator-mcp.md), "Who it is"). `wrapper` is any command that runs its arguments as the builders' GitHub identity (`wrapper git push …`, `wrapper gh pr create …`) and refuses rather than fall back to anyone else's. A wrapper that reads its credential from Vault finds the address in `VAULT_ADDR`: the host sets it from your private settings (`endpoints.vault`) when the service has none.
 
 `builders.toml`:
 

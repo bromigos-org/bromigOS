@@ -1008,6 +1008,21 @@ class Git:
     def gh(self, *args, timeout=GH_TIMEOUT_S):
         return self.run(["gh", *args], wrapped=True, timeout=timeout)
 
+    def ready(self):
+        """Raise Refused, in words for the person who asked, unless the wrapper can sign in as the builders right now. It
+        runs a command that does nothing, so nothing is asked of GitHub."""
+        argv = shlex.split(self.cfg["wrapper"]) + ["true"]
+        try:
+            got = self.run_(argv, capture_output=True, text=True, timeout=GH_TIMEOUT_S, env=self._env(), stdin=subprocess.DEVNULL)
+            why = None if got.returncode == 0 else ((got.stderr or got.stdout or "").strip().splitlines() or [f"exit status {got.returncode}"])[-1]
+        except (OSError, subprocess.TimeoutExpired) as e:
+            why = type(e).__name__
+        if why is None:
+            return
+        if self.cfg.get("vault_config") and not self.environ.get("VAULT_ADDR"):
+            why = "this computer's private settings don't say where Vault is (endpoints.vault; `bromigos-private edit`)"
+        raise Refused(f"no builder starts on this computer, since the builders' GitHub sign-in can't be read here: {line(why, 200)}")
+
     def login(self):
         """The builders' GitHub login and its noreply address, as the wrapper signs in."""
         if self._login is None:
@@ -1300,6 +1315,7 @@ class Host:
         if len(running) >= int(self.cfg["max_running"]):
             raise Refused(f"{len(running)} builders run on this computer already (at most {self.cfg['max_running']}): asked again later")
         repo = repo_for(ask, self.cfg)
+        self.git.ready()
         try:
             self.area.check()
         except areas.NoArea as e:

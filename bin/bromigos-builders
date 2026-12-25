@@ -46,6 +46,7 @@ for candidate in reversed((os.path.join(os.path.dirname(here), "lib"), "/usr/lib
 import bromigos_builders as B  # noqa: E402
 import bromigos_ghosts as G  # noqa: E402
 import bromigos_mcp as T  # noqa: E402
+import bromigos_private  # noqa: E402
 
 
 def seat_store(seat_name, environ=os.environ):
@@ -215,6 +216,10 @@ def main(argv):
                     raise B.NotReady(f"builders.toml doesn't name {args.company}: --company only narrows what it names")
                 cfg = dict(cfg, companies=[args.company])
             B.whose(cfg)                                # before the seat signs in or the store is asked
+            # The service starts with no shell's settings: where Vault is, for the wrapper, the seat and the builders.
+            at = bromigos_private.url("vault")
+            if at:
+                os.environ.setdefault("VAULT_ADDR", at)
             host = B.Host(cfg, seat_store(args.seat), log=lambda w: print(w, flush=True))
             if args.once:
                 done = host.tick(wait=0)
