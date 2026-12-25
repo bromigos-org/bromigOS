@@ -817,9 +817,17 @@ cd homelab && BROMIGOS_NO_SKIPS=1 PYTHONPATH=lib:../lib:tests python -m pytest -
 ```sh
 cd desktop && PYTHONPATH=lib python -m unittest discover -s tests -p 'test_shift_desktop.py'
 cd desktop && PYTHONPATH=lib python -m unittest discover -s tests -p 'test_shift_notices.py'   # the old sender stays off; `bromigos shift notify`
+cd desktop && PYTHONPATH=lib python -m unittest discover -s tests -p 'test_shift_proof_shelf.py'   # a session's proof shelf from the store
 cd widgets && python -m unittest discover -s tests -p 'test_plugin_shift.py'
 cd widgets && python -m unittest discover -s tests -p 'test_plugin_flow.py'
 ```
 
 The desktop tests draw Peek on a private headless weston when GTK 4 and weston are installed.
 They skip otherwise.
+
+`test_shift_proof_shelf.py` checks the desktop's half of a session's proof shelf against the
+stand-in session store (`tests/ghosts/fake.py`). It checks that the shelf loads, with each
+edition's files, audience and BRODEC link. It checks that Preview, Seal and Revoke reach the
+store, that Seal before Preview is refused, and that the shelf then loads with the new state.
+It also checks that `bromigos shift open` opens that session in BRODEC. BRODEC's own shelf
+screen belongs to the brodec repository.
