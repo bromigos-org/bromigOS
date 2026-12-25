@@ -16,6 +16,33 @@ MARK = {"ok": "●", "warn": "▲", "crit": "✖", "unreachable": "?", "empty": 
         "skip": "·"}
 
 
+TRUST = {"lab": ("Lab only", "it runs on your lab's own models, and its prompt, text and files are not sent to a "
+                            "paid cloud provider"),
+         "cloud": ("Cloud allowed", "it was started with --cloud, so its prompt, text and files may be sent to a paid "
+                                    "cloud provider")}
+
+
+def job_trust(j):
+    """(label, meaning) of where a lab job's data may go: the `trust` that `bromigos lab jobs list
+    --json` sends with each job, else (an older lab) its own `cloud` flag."""
+    t = j.get("trust")
+    level = t.get("level") if isinstance(t, dict) and t.get("level") in TRUST else ("cloud" if j.get("cloud") else "lab")
+    return TRUST[level]
+
+
+def job_view(j):
+    """(title, subtitle, hint) of one Recent jobs row: what it is, its state and its trust label."""
+    what = j.get("preset") or j["kind"]
+    outs = j.get("outputs") or []
+    detail = j.get("why") if j["state"] in ("waiting", "failed", "cancelled") else (
+        f"{int((j.get('progress') or 0) * 100)}% {j.get('progress_text') or ''}" if j["state"] == "running" else
+        ", ".join(os.path.basename(o) for o in outs[:2]) or (j.get("prompt") or j.get("text") or ""))
+    label, meaning = job_trust(j)
+    hint = (f"{j['id']} (by {j.get('by') or 'you'}): {label}: {meaning}. " + (j.get("why") or "") +
+            (f"\nResults: {', '.join(outs)}" if outs else ""))
+    return f"{what} · {j['state']} · {label}", (detail or "")[:120], hint
+
+
 def _find_button(ctx):
     """The Find my lab button: `bromigos lab connect --find` in a terminal, where it asks first."""
     return ("Find my lab…", lambda: ctx.terminal(["bromigos", "lab", "connect", "--find"]),
@@ -269,11 +296,8 @@ def build(ctx):
             ctx.row(gj, "No jobs yet", "bromigos lab run image --prompt …, or n in the dashboard",
                     hint="A job runs on the lab's GPU when it has room; the voice service keeps its share")
         for j in js[:8]:
-            what = j.get("preset") or j["kind"]
+            title, detail, hint = job_view(j)
             outs = j.get("outputs") or []
-            detail = j.get("why") if j["state"] in ("waiting", "failed", "cancelled") else (
-                f"{int((j.get('progress') or 0) * 100)}% {j.get('progress_text') or ''}" if j["state"] == "running" else
-                ", ".join(os.path.basename(o) for o in outs[:2]) or (j.get("prompt") or j.get("text") or ""))
             buttons = []
             if outs:
                 buttons.append(("Open", lambda o=outs[0]: ctx.launch(["xdg-open", o]), f"Opens {outs[0]}"))
@@ -281,9 +305,7 @@ def build(ctx):
                                 "Opens the folder it landed in"))
             if j["state"] in ("queued", "waiting", "running"):
                 buttons.append(("Cancel", lambda i=j["id"]: _cancel(ctx, i), f"bromigos lab jobs cancel {j['id']}"))
-            ctx.row(gj, f"{what} · {j['state']}", (detail or "")[:120], buttons=buttons,
-                    hint=f"{j['id']} (by {j.get('by') or 'you'}): " + (j.get("why") or "") +
-                         (f"\nResults: {', '.join(outs)}" if outs else ""))
+            ctx.row(gj, title, detail, buttons=buttons, hint=hint)
         ctx.row(gj, f"The queue's service: {doc.get('service', '?')}", "bromigos-lab.service runs the jobs",
                 hint="bromigos lab run starts it when it isn't running; `systemctl --user enable --now "
                      "bromigos-lab.service` keeps it up")

@@ -130,6 +130,14 @@ jobs:
           else
             version=$(date -u +%Y.%m.%d)
           fi
+          # the keys go only to main's scripts: a run by hand on another branch publishes nothing
+          if [[ $GITHUB_REF != refs/heads/main && ( $publish == true || $import == true ) ]]; then
+            echo "::error::publishing runs on main. To build a branch without publishing: --ref BRANCH -f publish=false -f ref=BRANCH"; exit 1
+          fi
+          # one commit for the whole run: `main` may move between the checkouts of its jobs
+          if [[ $import != true && ! $ref =~ ^[0-9a-f]{40}$ ]]; then
+            ref=$(gh api "repos/$GITHUB_REPOSITORY/commits/$(jq -rn --arg ref "$ref" '$ref | @uri')" --jq .sha)
+          fi
           [[ $import == true && $channel != stable ]] && { echo "::error::import_release_parts is for a stable release"; exit 1; }
           for k in channel tag ref version publish tests import; do echo "$k=${!k}" | tee -a "$GITHUB_OUTPUT"; done
       - uses: actions/checkout@v5
@@ -157,7 +165,9 @@ jobs:
     name: ISO (${{ matrix.profile.dir }})
     permissions:
       contents: read
-      id-token: write   # pkgs.bromigos.org's short-lived credentials (.github/actions/pkgs-credentials)
+      # pkgs.bromigos.org's short-lived credentials (.github/actions/pkgs-credentials). A branch's run has this
+      # too, and its token opens nothing: the token names the ref, and the service takes main and v* tags alone
+      id-token: write
     needs: plan
     if: needs.plan.outputs.import != 'true'
     strategy:
@@ -181,6 +191,22 @@ jobs:
           ref: ${{ needs.plan.outputs.ref }}
           path: src
           fetch-depth: 0               # the packages' versions count commits; a pull request's diff
+
+      # A run on main or a release tag can get the package bucket with this job's identity
+      # token, and one that publishes gives src/iso/build.sh the Secure Boot key: so both
+      # checkouts are main's. A branch is built by a run on that
+      # branch, which gets neither: the bucket's service refuses its token (tools/pkgs-oidc).
+      - name: The source of a run on main is on main
+        shell: bash
+        run: |
+          set -euo pipefail
+          case $GITHUB_REF in refs/heads/main|refs/tags/*) ;; *) exit 0 ;; esac
+          for d in ci src; do      # refs/heads/: a tag called main would come first
+            git -C "$d" fetch -q origin refs/heads/main $([[ $(git -C "$d" rev-parse --is-shallow-repository) == false ]] || echo --unshallow)
+            if ! git -C "$d" merge-base --is-ancestor HEAD FETCH_HEAD; then
+              echo "::error::$(git -C "$d" rev-parse HEAD) isn't on main. To build a branch: gh workflow run iso --ref BRANCH -f publish=false -f ref=BRANCH"; exit 1
+            fi
+          done
 
       - name: The runner (disk, KVM, tools)
         shell: bash

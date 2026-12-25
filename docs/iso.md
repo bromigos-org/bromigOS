@@ -1006,13 +1006,13 @@ reach a homelab runner ([public.md](public.md)).
 | `channel` | `stable`, a release's ISO; or `edge`, the edge channel's |
 | `tag` | The release, for `stable`. Empty: the newest |
 | `ref` | Build from this ref's `iso/` instead of the tag's: a fix made after the release, as v0.1.2's was. The packages are still the channel's |
-| `publish` | Off: build, check and test only, for any branch |
+| `publish` | Off: build, check and test only. Only a run on main publishes; a branch is built by a run on that branch, with this off |
 | `tests` | Off only to publish again a medium already tested |
 | `import_release_parts` | Moves an ISO attached to a GitHub Release in parts (v0.1.2's) into the bucket, verified, and removes the parts |
 
 ```bash
 gh workflow run iso -R bromigos-org/bromigOS -f channel=stable -f tag=v0.1.3 -f ref=main
-gh workflow run iso -R bromigos-org/bromigOS -f channel=edge -f publish=false -f ref=<branch>
+gh workflow run iso -R bromigos-org/bromigOS --ref <branch> -f channel=edge -f publish=false -f ref=<branch>
 ```
 
 **Edge** is built every Monday from main, from the edge channel, and kept alone: each one

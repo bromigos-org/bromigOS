@@ -116,9 +116,9 @@ of it. The session detail names the parent in `parent_session_id` (a session id,
 When it is set, `show` prints it under "Linked sessions", after the goal, as "Came from":
 the parent's short name, title, kind, ghost and state, then the `bromigos ghosts show GS-n`
 command that opens it (with `--company` when the account is in more than one company), and
-its `bromigos-shift:/c/{company}/s/GS-n` link: a click on it (or `xdg-open`) opens the parent
-in [the shift window](shift.md#the-shift-window), which shows the same link as a
-**Came from** button.
+its `bromigos-shift:/c/{company}/s/GS-n` link: a click on it (or `xdg-open`, or
+`bromigos shift open` with it) opens the parent's page in BRODEC
+([One route for every entry point](shift.md#one-route-for-every-entry-point)).
 
 - The parent is read with one more `GET /v1/t/{tenant}/sessions/{id}`, so its name is the
   store's current one.
@@ -169,7 +169,7 @@ control and invisible characters, and cuts it to length before printing (`clean(
 `bromigos ghosts` with no command opens on the *Command Center*: one answer across every
 company the account is a member of, never one company at a time. `--company` narrows it
 (a comma list is fine); `ghosts.toml`'s `company` does not apply here, so a default company
-never hides another company's request. The desktop's shift window, the lab console's SHIFT
+never hides another company's request. BRODEC on the desktop, the lab console's SHIFT
 tab and the Lab board show the same sections from the same routes ([shift.md](shift.md)).
 
 | Section | From | What a line says |
@@ -821,7 +821,7 @@ A ghost with no portrait yet shows its job's icon or initials ("B", "CD") beside
 
 **Old posts.** Text written before the cast still names the old roster: "@FANDROID I narrowed
 agents#1286 to…", "@Governor Voss approved agents#1136". Every surface (the CLI, mail notes,
-the shift window and its notices, the lab console, the Lab board and its station) shows the
+BRODEC, the lab console, the Lab board and its station) shows the
 new ghost there instead, at the moment it prints it: "@Builder · Max I narrowed…". The words
 read as a name are a mention (`@` and an old callsign, at the start of a word) and an old
 callsign just before " on the shift", " picked this up", " asks ", " takes it", or between

@@ -15,8 +15,8 @@ class Controls:
         self.digits = None
         self.digits_at = 0.0
 
-    def feedback(self, screen, text):
-        self.decks[screen].feedback = (time.monotonic(), text)
+    def feedback(self, screen, text, seconds=1.5):
+        self.decks[screen].feedback = (time.monotonic(), text, seconds)
         self._changed()
 
     def play_json(self, text):
@@ -73,7 +73,7 @@ class Controls:
         if not o:
             return None
         d = self.decks[s]
-        if self.full_session and self.full_session.screen == s and self.full_session.proc.poll() is None:
+        if self.full_on(s):
             offset = o.get("full_position", o["offset"])
         elif d.player and d.loaded and d.loaded[0] == ch["key"] and d.player.started:
             pos = d.player.position()
@@ -206,8 +206,10 @@ class Controls:
             return self.skip_item(s, action == "previous")
         if action in ("mute", "sound"):
             return self.set_sound(s, on=True if action == "sound" else not self.screens[s]["sound"])
+        if action == "open" and self.full_on(s):            # again: window and full screen take turns
+            return self.fullscreen()
         if action in ("open", "guide"):
-            self.feedback(s, "FULL SCREEN" if action == "open" else "GUIDE")
+            self.feedback(s, {"full": "FULL SCREEN", "window": "IN A WINDOW"}[self.viewer_mode()] if action == "open" else "GUIDE")
             return self.open_full(s) if action == "open" else self.open_guide(s)
         return "Unknown TV remote action"
 

@@ -15,6 +15,7 @@
 import json
 import os
 import shlex
+import shutil
 import subprocess
 import time
 
@@ -56,9 +57,15 @@ def session_env():
     return env
 
 
-def spawn(argv, env=None):
+def ghost_installed():
+    """ghost, the coding agent, is there to start: where `bromigos code` looks for it."""
+    harness = os.environ.get("BROMIGOS_GHOST_HARNESS") or "/usr/lib/ghost-shift/harness/bin/ghost.mjs"
+    return shutil.which("ghost") is not None or (os.path.isfile(harness) and os.access(harness, os.X_OK))
+
+
+def spawn(argv, env=None, cwd=None):
     """Start `argv` in its own session, detached, with the live session's environment."""
-    subprocess.Popen(argv, env=env or session_env(), stdin=subprocess.DEVNULL,
+    subprocess.Popen(argv, env=env or session_env(), cwd=cwd, stdin=subprocess.DEVNULL,
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
 
 

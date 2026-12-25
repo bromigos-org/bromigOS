@@ -50,7 +50,7 @@ def files():
     # the shift's surfaces that show requests, faces and notices (desktop and lab console)
     out += [REPO / "homelab" / "lib" / "bromigos_homelab" / n for n in ("shift.py", "shifttab.py")]
     out += sorted((REPO / "desktop" / "lib").glob("bromigos_shift*.py"))
-    out += [REPO / "desktop" / "bin" / "bromigos-shift", REPO / "desktop" / "systemd" / "bromigos-shift-notices.service",
+    out += [REPO / "desktop" / "bin" / "bromigos-shift", REPO / "desktop" / "systemd" / "shift-notices-hook",
             REPO / "desktop" / "settings" / "pages" / "shift.py", REPO / "docs" / "shift.md",
             REPO / "homelab" / "tests" / "fixtures" / "shift" / "example-co.json",
             REPO / "homelab" / "tests" / "fixtures" / "shift" / "example-co.command.json",
@@ -61,7 +61,7 @@ def files():
     out += [REPO / "bin" / "bromigos-mcp", REPO / "lib" / "bromigos_mcp.py", REPO / "lib" / "bromigos_seat.py",
             REPO / "docs" / "coordinator-mcp.md", REPO / "manual" / "src" / "coordinator-mcp.md",
             # VECTOR's builders: the host, its command, its unit and its page
-            REPO / "lib" / "bromigos_builders.py", REPO / "lib" / "bromigos_ownpath.py", REPO / "lib" / "bromigos_site_connect.py", REPO / "bin" / "bromigos-builders", REPO / "docs" / "builders.md",
+            REPO / "lib" / "bromigos_builders.py", REPO / "lib" / "bromigos_area.py", REPO / "lib" / "bromigos_ownpath.py", REPO / "lib" / "bromigos_site_connect.py", REPO / "bin" / "bromigos-builders", REPO / "docs" / "builders.md",
             REPO / "packaging" / "bromigos-core" / "bromigos-builders-host.service"]
     # a person's delegation, and the standalone build a Mac gets
     out += [REPO / "lib" / "bromigos_delegate.py", REPO / ".github" / "workflows" / "mcp-standalone.yml"]

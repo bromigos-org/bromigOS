@@ -115,8 +115,8 @@ close that app and open it again after logging out and back in following an upda
 ## Notifications
 
 Notifications appear in a corner of the screen and go after a few seconds. Critical ones
-stay until you close them. Click a notification to do what it offers, such as opening a
-ghost's question or annotating a screenshot. It closes too. A right-click closes them all.
+stay until you close them. Click a notification to do what it offers, such as
+annotating a screenshot. It closes too. A right-click closes them all.
 To stop them
 for a while, turn on **Do not disturb** in **Settings › Notifications**, or run
 `bromigos notifications dnd on`. The same page sets which corner they use and how long

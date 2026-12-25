@@ -353,6 +353,17 @@ it. VECTOR's voice always keeps its share. A job that has to wait says why.
 Jobs run on your lab, which costs nothing. A paid cloud service is only used for a job if
 you add `--cloud` to it.
 
+Each job shows a label that says where its data may go:
+
+- **Lab only**: it runs on your lab's own models. What you gave it isn't sent to a paid
+  cloud service.
+- **Cloud allowed**: you added `--cloud`, so what you gave it may be sent to a paid cloud
+  service.
+
+You see the label in `bromigos lab jobs`, in the dashboard's Jobs tab, in Settings › Lab
+under Recent jobs, and on the LAB JOBS widget. `bromigos lab jobs list --json` gives it to
+scripts as each job's `trust` (`level` is `lab` or `cloud`).
+
 ## The Creation studio
 
 The Creation studio makes pictures, edits, cutouts, video loops and 3D models on your own
@@ -875,9 +886,9 @@ ghost that isn't in the cast shows as `◇`.
 
 ### On the desktop
 
-The same shift is on the desktop: a pill on the bar, Peek, the shift window, notices and the
+The same shift is on the desktop: a pill on the bar, Peek, BRODEC and the
 Shift panel. Every way in opens the same session. See [The shift](shift.md) for each of them,
-[The Command Center](command-center.md) for the view the window opens on, and
+[The Command Center](command-center.md) for the view BRODEC opens on, and
 [Steer a ghost](steering.md) for what you can change from where.
 
 ## Shortcuts to other commands
@@ -1264,6 +1275,13 @@ The command keeps no copy. It prints a public key, which goes into the lab repos
 anyone may see that one. `--second` makes another key for the same backups, to keep in
 another place, so a lost key isn't a lost backup. It never replaces a key unless you ask
 twice.
+[docs/lab.md](https://github.com/bromigos-org/bromigOS/blob/main/docs/lab.md)
+
+**The key for a frozen machine's outlet.** When a lab machine freezes or stays off after a
+power cut, the lab's gateway can switch its outlet off and on. For that it needs the network
+controller's key. The lab's owner puts it there once with `bromigos lab power-key --apply`,
+and again when that key changes. It goes from the lab's Vault to the gateway and is never
+shown. Without `--apply` it only checks.
 [docs/lab.md](https://github.com/bromigos-org/bromigOS/blob/main/docs/lab.md)
 
 **An app's earlier version, by hand.** When an app's newest version is broken and you can't

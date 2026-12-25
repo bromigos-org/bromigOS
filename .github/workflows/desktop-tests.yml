@@ -57,11 +57,6 @@ jobs:
           useradd -m builder
           chown -R builder "$GITHUB_WORKSPACE"
           su builder -c "cd '$GITHUB_WORKSPACE/desktop' && xvfb-run -a env PYTHONPATH=lib python ../tools/ci/tmpguard.py --no-skips discover -s tests"
-      - name: the shift calendar's clicks on real GTK 4
-        # BROMI-404: the four real-widget tests, required: a missing GTK or display fails them
-        # here instead of skipping them, and -v lists each one as it runs.
-        run: |
-          su builder -c "cd '$GITHUB_WORKSPACE/desktop' && xvfb-run -a env BROMIGOS_REQUIRE_GTK=1 PYTHONPATH=lib python ../tools/ci/tmpguard.py --no-skips -v tests/test_shift_calendar_gtk.py"
       - name: the lock screen's config on the real hyprlang
         # #541: hyprlang (found by pkg-config) and gcc (C++23) from the tools step let
         # RealHyprlangTest build its harness; any skipped test fails this step. The

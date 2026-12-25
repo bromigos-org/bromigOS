@@ -2,7 +2,7 @@
 """Turn a raw generated clip of a glowing creature on black into a world's loop.
 
   glow-loop.py RAW.mp4 OUT.mp4 [--width 1280] [--black 0.025] [--margin 0.04]
-               [--stacked LO HI [--fill SIGMA]] [--mask [FEATHER]]
+               [--stacked LO HI [--fill SIGMA]] [--mask [FEATHER]] [--fade [SPAN]]
 
 The clip was made to loop (its end frame is its first), so the frame most like the
 first one near the end is where it wraps: everything from there on is dropped. The
@@ -25,13 +25,20 @@ the middle, fading to black at its edge over FEATHER of the radius, default 0.5)
 layer finds it by name and multiplies the loop's alpha by it, so a cloud or a reef thins out
 at its edge instead of ending at a box (Tidewell's lampfry shoals).
 
+--fade [SPAN]: where the glow runs off the raw frame (smoke rising out of the top of the clip),
+the crop has no margin to give it and the loop would end at a hard edge. This fades each such
+edge, and only those, to black over SPAN of the loop's height or width (default 0.15), the
+colour and the matte alike, so the smoke thins out instead (Cinder's smoking ground).
+
 The raw clip may come from nolgia (an end-frame loop) or a ComfyUI (`bromigos art make
 video.loop --alpha …` runs this on what Wan 2.2 made); either way its last frame is next to
 its first.
 """
 import argparse
 import json
+import os
 import subprocess
+import tempfile
 
 import numpy as np
 
@@ -52,7 +59,7 @@ def frames(path, w, h, scale=4):
     return np.frombuffer(raw, np.uint8).reshape(-1, sh, sw).astype(np.float32) / 255.0, scale
 
 
-def fill_stacked(a, base, lut, lo, hi, ow, oh, fps):
+def fill_stacked(a, base, lut, lo, hi, ow, oh, fps, fade=None):
     """The stacked layout with a filled matte, frame by frame (see --fill)."""
     from scipy import ndimage as ndi
     dec = subprocess.Popen(["ffmpeg", "-v", "error", "-i", a.raw, "-vf", f"{base},{lut}", "-f", "rawvideo",
@@ -72,11 +79,39 @@ def fill_stacked(a, base, lut, lo, hi, ow, oh, fps):
         ramp = np.clip((y - lo) / (hi - lo), 0.0, 1.0)
         solid = ndi.binary_fill_holes(ndi.binary_closing(ramp > 0.25, structure=disk))
         core = ndi.gaussian_filter(solid.astype(np.float32), 1.0)
-        alpha = (np.maximum(ramp, core) * 255.0 + 0.5).astype(np.uint8)
+        alpha = np.maximum(ramp, core)
+        if fade is not None:
+            rgb = (rgb * fade[..., None] + 0.5).astype(np.uint8)
+            alpha = alpha * fade
+        alpha = (alpha * 255.0 + 0.5).astype(np.uint8)
         enc.stdin.write(np.concatenate([rgb, np.repeat(alpha[..., None], 3, -1)], 0).tobytes())
     enc.stdin.close()
     if enc.wait() or dec.wait():
         raise SystemExit("ffmpeg failed")
+
+
+def touching(xs, ys, sc, w, h, mx, my):
+    """The edges of the raw frame the lit area reaches, where the crop has no margin left."""
+    return [e for e, hit in (("top", ys.min() * sc - my <= 0), ("bottom", (ys.max() + 1) * sc + my >= h),
+                             ("left", xs.min() * sc - mx <= 0), ("right", (xs.max() + 1) * sc + mx >= w)) if hit]
+
+
+def fade_weights(w, h, edges, span):
+    """h x w, 1 inside, smoothly 0 at each of the edges named, over span of the height or width."""
+    y, x = np.mgrid[0:h, 0:w].astype(np.float32)
+    weight = np.ones((h, w), np.float32)
+    for e in edges:
+        d = {"top": y + 0.5, "bottom": h - y - 0.5, "left": x + 0.5, "right": w - x - 0.5}[e]
+        size = (h if e in ("top", "bottom") else w) * max(1e-3, min(1.0, span))
+        t = np.clip(d / size - 0.5 / size, 0.0, 1.0)
+        weight *= t * t * (3 - 2 * t)
+    return weight
+
+
+def write_fade(path, w, h, edges, span):
+    m = (fade_weights(w, h, edges, span) * 255 + 0.5).astype(np.uint8)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "gray", "-s", f"{w}x{h}",
+                    "-i", "-", "-frames:v", "1", path], input=m.tobytes(), check=True)
 
 
 def write_mask(out, w, h, feather):
@@ -102,6 +137,7 @@ def main():
     ap.add_argument("--stacked", type=float, nargs=2, metavar=("LO", "HI"))
     ap.add_argument("--fill", type=float, default=0.0)
     ap.add_argument("--mask", type=float, nargs="?", const=0.5, default=None, metavar="FEATHER")
+    ap.add_argument("--fade", type=float, nargs="?", const=0.15, default=None, metavar="SPAN")
     a = ap.parse_args()
     w, h, fps = probe(a.raw)
     f, sc = frames(a.raw, w, h)
@@ -124,24 +160,40 @@ def main():
     base = f"trim=end_frame={cut},setpts=PTS-STARTPTS,crop={cw}:{ch}:{x0}:{y0},scale={ow}:{oh}:flags=lanczos"
     if a.mask is not None:
         write_mask(a.out, ow, oh, a.mask)
-    if a.stacked:
-        lo, hi = a.stacked[0] * 255, a.stacked[1] * 255
-        ramp = f"lut=y='clip((val-{lo:.1f})*255/({hi - lo:.1f}),0,255)'"
-        if a.fill > 0:
-            fill_stacked(a, base, lut, lo, hi, ow, oh, fps)
-            print(f"{a.out}: frames 0..{cut - 1} of {n} (wrap error {min(err):.5f}), crop {cw}x{ch}+{x0}+{y0} -> {ow}x{oh}"
-                  " + its alpha below (stacked, filled)")
-            return
-        matte = f"[m]format=gray,{ramp},format=yuv420p[aa];"
-        graph = (f"[0:v]{base},split[c][m];[c]{lut},format=yuv420p[cc];" + matte +
-                 f"[cc][aa]vstack,format=yuv420p[v]")
-        args = ["-filter_complex", graph, "-map", "[v]"]
-    else:
-        args = ["-vf", f"{base},{lut},format=yuv420p"]
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", a.raw, "-an", *args, "-r", f"{fps:g}",
-                    "-c:v", "libx264", "-preset", "slow", "-crf", "17", "-movflags", "+faststart", a.out], check=True)
+    edges = touching(xs, ys, sc, w, h, mx, my) if a.fade is not None else []
+    faded = f", {' and '.join(edges)} faded" if edges else ""
+    with tempfile.TemporaryDirectory() as tmp:
+        fade_png = os.path.join(tmp, "fade.png")
+        if edges:
+            write_fade(fade_png, ow, oh, edges, a.fade)
+
+        def faded_by(src, k, out):
+            """src multiplied by the edge fade (the k-th copy of it), as out; or as it is."""
+            if not edges:
+                return f"[{src}]format=yuv420p[{out}];"
+            return (f"[{src}]format=gbrp[{src}g];[{src}g][f{k}]blend=all_mode=multiply:shortest=1,"
+                    f"format=yuv420p[{out}];")
+
+        if a.stacked:
+            lo, hi = a.stacked[0] * 255, a.stacked[1] * 255
+            ramp = f"lut=y='clip((val-{lo:.1f})*255/({hi - lo:.1f}),0,255)'"
+            if a.fill > 0:
+                fill_stacked(a, base, lut, lo, hi, ow, oh, fps, fade_weights(ow, oh, edges, a.fade) if edges else None)
+                print(f"{a.out}: frames 0..{cut - 1} of {n} (wrap error {min(err):.5f}), crop {cw}x{ch}+{x0}+{y0}"
+                      f" -> {ow}x{oh}{faded} + its alpha below (stacked, filled)")
+                return
+            graph = (f"[0:v]{base},split[c][m];[c]{lut}[c1];[m]format=gray,{ramp}[m1];"
+                     + ("[1:v]format=gbrp,split[f0][f1];" if edges else "")
+                     + faded_by("c1", 0, "cc") + faded_by("m1", 1, "aa") + "[cc][aa]vstack,format=yuv420p[v]")
+        else:
+            graph = (f"[0:v]{base},{lut}[c1];" + ("[1:v]format=gbrp[f0];" if edges else "")
+                     + faded_by("c1", 0, "v")).rstrip(";")
+        fade_in = ["-framerate", f"{fps:g}", "-loop", "1", "-i", fade_png] if edges else []
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", a.raw, *fade_in, "-an", "-filter_complex", graph,
+                        "-map", "[v]", "-r", f"{fps:g}", "-c:v", "libx264", "-preset", "slow", "-crf", "17",
+                        "-movflags", "+faststart", a.out], check=True)
     print(f"{a.out}: frames 0..{cut - 1} of {n} (wrap error {min(err):.5f}), crop {cw}x{ch}+{x0}+{y0} -> {ow}x{oh}"
-          + (" + its alpha below (stacked)" if a.stacked else ""))
+          + faded + (" + its alpha below (stacked)" if a.stacked else ""))
 
 
 if __name__ == "__main__":

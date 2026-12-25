@@ -17,7 +17,7 @@ kept for the voice service, what's free) and the jobs, running, waiting and done
 
 Click a rack part, a node or a card on the right to drill into it: the side panel lists
 its items as `bromigos lab status --card ID` does, each with its hover hint. < ALL CARDS
-(or Backspace) goes back. On the Tasks card a task opens its session in the shift window
+(or Backspace) goes back. On the Tasks card a task opens its session in BRODEC
 (`bromigos shift open --ref repo#n`; docs/shift.md), the same route every entry point uses. Without VECTOR's renderer the rack is drawn as a wireframe, lit the same way.
 
 Polling (only while open): the console's cards every 10 s, the queue every 2 s.
@@ -562,7 +562,7 @@ class LabDeck(Deck3D):
                 b.text(vals.upper()[:84], x + 38 * s, yy + 16 * s, col("dim"), font="xs", track=0.4)
                 hint = it.get("hint") or vals
                 if _session_ref(c, it):
-                    hint = (hint + ". " if hint else "") + "Click to open its session in the shift window"
+                    hint = (hint + ". " if hint else "") + "Click to open its session in BRODEC"
                 self.side_rows.append((yy - 16 * s, yy + 22 * s, "item", k, hint))
                 yy += 42 * s
                 if yy > y + h - 60 * s:

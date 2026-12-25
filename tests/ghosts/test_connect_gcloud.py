@@ -121,7 +121,7 @@ class FakeTools:
         if argv[:4] == ["gcloud", "iam", "service-accounts", "get-iam-policy"] and EMAIL not in argv:
             name = argv[4].split("@", 1)[0]
             users = [{"role": "roles/iam.serviceAccountUser", "members": [f"serviceAccount:{EMAIL}"]}] if name in self.acting else []
-            users += [{"role": "roles/iam.serviceAccountUser", "members": [f"serviceAccount:{EMAIL}"], "condition": {"title": "weekdays"}}
+            users += [{"role": "roles/iam.serviceAccountUser", "members": [f"serviceAccount:{EMAIL}"], "condition": {"title": "weekdays", "expression": "request.time.getDayOfWeek() < 5"}}
                       ] if name in self.conditional else []
             return 0, json.dumps({"bindings": users + self.on_account.get(argv[4], [])}), ""
         if argv[:4] == ["gcloud", "iam", "service-accounts", "get-iam-policy"]:
@@ -1081,7 +1081,7 @@ class RunAsPower(GcloudCase):
                 ({"holds": holds, "on_account": {self.API: [acts]}}, "on itself holds iam.serviceAccounts.signBlob"),
                 ({"holds": holds, "on_account": {"other@example-prod.iam.gserviceaccount.com": [dict(acts, role="roles/iam.serviceAccountUser")]}},
                  "on other@example-prod.iam.gserviceaccount.com holds iam.serviceAccounts.actAs"),
-                ({"above": [{"role": "roles/editor", "members": [f"serviceAccount:{self.API}"], "condition": {"title": "x"}}]}, "its roles/editor gives nearly everything")):
+                ({"above": [{"role": "roles/editor", "members": [f"serviceAccount:{self.API}"], "condition": {"title": "x", "expression": "request.time.getDayOfWeek() < 5"}}]}, "its roles/editor gives nearly everything")):
             tools = self.tools(**over)
             code, _out, err = self.ask(tools, self.API)
             self.assertEqual((code, tools.changes()), (G.BAD, []), words)

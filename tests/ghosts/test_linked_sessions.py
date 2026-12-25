@@ -25,13 +25,66 @@ copy of the session store, on 2026-12-24:
 import json
 import os
 import re
+import stat
+import subprocess
 import sys
+import tempfile
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from unittest import mock
 
 from test_ghosts import Base, G, fake
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+SHIFT_BIN = os.path.join(ROOT, "desktop", "bin", "bromigos-shift")
+
+# BRODEC desktop as bromigOS calls it: `--help-all` lists `--route` (brodec#1158, read by
+# bromigos_shiftdesk.brodec_takes_routes), and it is started as `--open`, `--open --route ROUTE` or
+# `--open --ref REF` (bromigos_shiftdesk.brodec_argv). A route is one `bromigos shift open` documents:
+# command, calendar[/day|/month], crew, or /c/COMPANY/s/SESSION[/event/N|/request/Q-n], bare or as a
+# bromigos-shift: link. Anything else is refused with 2. The real BRODEC isn't run here.
+BRODEC_STAND_IN = r'''#!/usr/bin/env python3
+import json, os, re, sys
+a = sys.argv[1:]
+if a == ["--help-all"]:
+    print("  --open   Open the window\n  --route  With --open: the screen to show\n  --ref    With --open: a native id")
+    sys.exit(0)
+route = re.compile(r"(bromigos-shift:)?(command|calendar(/day|/month)?|crew|/c/[a-z0-9][a-z0-9-]{0,62}/s/"
+                   r"(GS-[0-9]{1,12}|ses_[0-9a-hjkmnp-tv-z]{26})(/event/[0-9]+|/request/Q-[0-9]+)?)")
+ok = a == ["--open"] or (len(a) == 3 and a[:2] == ["--open", "--route"] and route.fullmatch(a[2])) or \
+    (len(a) == 3 and a[:2] == ["--open", "--ref"] and a[2])
+if not ok:
+    print("brodec-desktop: unknown arguments", file=sys.stderr)
+    sys.exit(2)
+with open(os.environ["BRODEC_CALLS"], "a") as f:
+    f.write(json.dumps(a) + "\n")
+'''
+
+
+def brodec_stand_in(tmp):
+    exe = os.path.join(tmp, "brodec-desktop")
+    with open(exe, "w") as f:
+        f.write(BRODEC_STAND_IN)
+    os.chmod(exe, os.stat(exe).st_mode | stat.S_IXUSR)
+    return exe
+
+
+def open_in_brodec(tmp, link):
+    """`bromigos shift open LINK` with the stand-in BRODEC first on PATH; the argv BRODEC got."""
+    brodec_stand_in(tmp)
+    calls = os.path.join(tmp, "calls")
+    env = dict(os.environ, PATH=tmp + os.pathsep + os.environ.get("PATH", ""), BRODEC_CALLS=calls,
+               XDG_CONFIG_HOME=tmp, XDG_STATE_HOME=tmp, XDG_RUNTIME_DIR=tmp)
+    r = subprocess.run([sys.executable, SHIFT_BIN, "open", link], capture_output=True, text=True, env=env, timeout=60)
+    assert r.returncode == 0, r.stderr
+    deadline = time.monotonic() + 10                # BRODEC is started detached
+    while not os.path.exists(calls) and time.monotonic() < deadline:
+        time.sleep(0.05)
+    with open(calls) as f:
+        return json.loads(f.readline())
+
 
 STORE_ID = re.compile(r"ses_[0-9a-hjkmnp-tv-z]{26}")     # ids.ID_RE with the ses_ prefix
 GHOST = "ses_0gh0st0parent0000000000000"     # GS-20: a ghost's fleet task
@@ -128,7 +181,7 @@ class Linked(Base):
 
     def test_the_page_carries_a_link_that_opens_the_parent_with_a_click(self):
         """The narrowed Done when: a clickable link to the parent. A `bromigos-shift:` address is the
-        one the shift window registers (docs/shift.md): a click on it opens the parent's page."""
+        scheme BRODEC registers (docs/shift.md): a click on it opens the parent's page."""
         part = self.section(self.show(WHEEL))
         link = f"bromigos-shift:/c/{fake.COMPANY}/s/GS-20"
         self.assertIn("\n" + " " * 14 + link, "\n" + part)
@@ -138,6 +191,25 @@ class Linked(Base):
         self.addCleanup(sys.path.remove, lab)
         from bromigos_homelab import shift
         self.assertEqual(shift.parse_route(link), (fake.COMPANY, "GS-20", None))
+
+    def test_the_link_opens_the_parent_in_brodec(self):
+        """The desktop's session page is BRODEC's (docs/shift.md, "One route for every entry point"):
+        `bromigos shift open` with the printed link, as a click on it does through the scheme BRODEC
+        registers, starts BRODEC at the parent's route. BRODEC is a stand-in that takes only the calls
+        bromigOS makes of it (bromigos_shiftdesk.brodec_argv) and the routes `bromigos shift open`
+        documents, and refuses anything else."""
+        link = re.search(r"bromigos-shift:\S+", self.section(self.show(WHEEL))).group(0)
+        argv = open_in_brodec(self.enterContext(tempfile.TemporaryDirectory()), link)
+        self.assertEqual(argv, ["--open", "--route", f"bromigos-shift:/c/{fake.COMPANY}/s/GS-20"])
+
+    def test_the_brodec_stand_in_refuses_what_bromigos_never_asks(self):
+        tmp = self.enterContext(tempfile.TemporaryDirectory())
+        exe = brodec_stand_in(tmp)
+        env = dict(os.environ, BRODEC_CALLS=os.path.join(tmp, "calls"))
+        for args in (["--route", "command"], ["--open", "--route", "/c/x/s/not-an-id"], ["--open", "--frobnicate"]):
+            self.assertEqual(subprocess.run([exe, *args], capture_output=True, env=env).returncode, 2, args)
+        self.assertEqual(subprocess.run([exe, "--open", "--route", "bromigos-shift:/c/x/s/GS-3"],
+                                        env=env).returncode, 0)
 
     def test_a_closed_parent_says_closed(self):
         self.store.sessions[LATER] = detail(LATER_ROW, parent=WHEEL)

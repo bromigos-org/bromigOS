@@ -221,6 +221,23 @@ class ReadTools(Base):
         self.assertEqual(got["jobs_wrote"], {"claude": 4, "gateway": 9, "local": 20})
         self.assertEqual(got["gateway"]["state"], "unavailable")
 
+    def test_evaluation_gives_the_stores_numbers_as_they_are(self):
+        failed, got = self.call("evaluation", {})
+        self.assertFalse(failed, got)
+        self.assertEqual([q for _m, p, q in self.asked() if p == "/v1/evaluation"], [{"companies": "example-co"}])
+        self.assertEqual((got["generated_at"], got["by_company"], got["plans"][0]["id"]), ("2026-12-16T12:00:00Z", F.EVALUATION["by_company"], "plan-1"))
+        self.assertEqual(T.summary("evaluation", False, got), "evaluation: example-co: of 48 h of places in 24 hours, ghosts at work 12.5 h, "
+                         "waiting for a machine 9 h, empty with work ready 14 h; the numbers are in structuredContent.")
+        blind = {"by_company": [{"company": "a", "state": "unavailable", "reason": "No work yet."}, {"company": "b", "state": "ok", "places": {"day": {"now": None}}}]}
+        self.assertEqual(T.summary("evaluation", False, blind), "evaluation: a: No work yet.; b: where the places' hours went is not known; the numbers are in structuredContent.")
+
+    def test_evaluation_on_a_store_from_before_it(self):
+        with unittest.mock.patch.object(F, "EVALUATION", None):
+            failed, got = self.call("evaluation", {"companies": ["example-co"]})
+        self.assertFalse(failed, got)
+        self.assertEqual(got["by_company"], [])
+        self.assertIn("can't evaluate the system yet", got["say"])
+
     def test_rounds_reads_what_vector_did(self):
         failed, got = self.call("rounds", {"company": "example-co"})
         self.assertFalse(failed, got)
@@ -423,6 +440,18 @@ class WriteTools(Base):
         self.assertTrue(failed)
         self.assertEqual(got["status"], 403)
         self.assertTrue(self.call("save_page", {"company": "example-co", "page": {"title": "no name"}})[0])
+        # The format is in the tool itself: a model can't open the store's docs/pages.md.
+        page = T.TOOLS["save_page"][2]["properties"]["page"]
+        example = page["examples"][0]
+        self.assertNotIn("docs/", T.TOOLS["save_page"][1] + page["description"])
+        for widget in example["widgets"]:
+            self.assertLessEqual(set(widget), {"id", "kind", "title", "size", "hint", "source", "map", "options", "every"})
+        chart = example["widgets"][0]
+        self.assertEqual((chart["kind"], chart["map"]), ("series", {"select": "landed.series", "x": "at", "y": "count"}))
+        self.assertFalse(self.call("save_page", {"company": "example-co", "page": example})[0])
+        failed, got = self.call("act", {"tool": "save_page", "describe": True})
+        self.assertFalse(failed)
+        self.assertEqual(got["definition"]["inputSchema"]["properties"]["page"]["examples"], [example])
         self.assertEqual(self.call("comment_page", {"company": "example-co", "page_id": "pg_abcd1234", "body": "Numbers look stale", "widget": "merged"})[1]["status"], "kept")
         self.store_state.seat = True            # its member row says seat: coordinator (agents#2255)
         self.assertEqual(self.call("decide_proposal", {"company": "example-co", "ref": "exa-7", "choice": "accept"})[1]["ref"], "EXA-7")
@@ -577,7 +606,7 @@ class WriteTools(Base):
         self.assertEqual(self.audit()[0]["named"]["key"], "coord-2026-12-09-1")
         hints = {n: T.TOOLS[n][3]["idempotentHint"] for n in T.WRITES}
         self.assertEqual(sorted(n for n, h in hints.items() if h), ["answer_request", "close_card", "decide_proposal", "label_item", "link_issue",
-                                                                   "order_session", "queue_pr", "set_priority", "stop_builder"])
+                                                                   "order_session", "put_first", "queue_pr", "set_priority", "stop_builder"])
 
     def test_a_job_run_now_is_a_task_followed_to_its_outcome(self):
         self.store_state.seat = True

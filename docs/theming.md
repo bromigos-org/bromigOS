@@ -1586,6 +1586,9 @@ bromigos-live world rollcall               # play the login roll call
   the others where the theme shows. A preview drawn in the nested desktop must have been
   captured at the size it asked for. The switcher fails a render if any part of it has no
   hover hint. `--previews DIR` reuses an earlier run's previews.
+  It needs Pillow (`python-pillow`), and it imports it as soon as it starts, before it
+  looks at any picture. Without Pillow it stops at once with Python's own
+  `No module named 'PIL'` and checks nothing.
 - **The den's recolouring.** `live/tests/test_retint.py` and
   `live/tests/offscreen_retint.py`.
 - **Zettlr.** `core/crates/bromigos/tests/theme_cli.rs` renders every theme in a

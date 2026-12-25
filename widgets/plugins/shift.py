@@ -2,13 +2,13 @@
 session store, grouped by who moves next (docs/shift.md, "On the desktop").
 
 It wears the Ghost UI (desktop/lib/bromigos_ghostui; docs/DRIFTGLASS.md, "Shape and type"),
-like the shift window it opens: a rounded card in the theme's Ghost UI colours, each row a
+like BRODEC, which it opens: a rounded card in the theme's Ghost UI colours, each row a
 ghost's round face with its state's ring and dot, a plain title, one line of state and the
 time, in Geist. At its compact size it collapses to one line: the faces, then who moves next.
 
 It reads the snapshot the bar keeps (bromigos_shiftdesk.snapshot), every 30 seconds while
 the panel is on screen, so the bar, Peek and this panel always agree. Each row opens its
-session in the shift window, at the same route every entry point uses. Read-only.
+session in BRODEC, at the same route every entry point uses. Read-only.
 
 No store set up: the panel says so and offers Settings › Lab › Shift. Account windows show
 available, resting with the reset time, or unknown with the report's age; never a made-up
@@ -294,7 +294,7 @@ class ShiftPanel(K.KitPanel):
             words = s.get("headline") or "Nothing needs you"
             self._text(cr, t, fx + 10, h / 2 - 9, words, 13, "amberText" if c.get("needs_you") else "ink", "semibold",
                        width=x1 - fx - 10)
-            self.region(0, 0, w, h, f"{SD.sentence(s)}. Click to open the shift", lambda: SD.open_route(None))
+            self.region(0, 0, w, h, f"{SD.sentence(s)}. Click to open BRODEC's Command Center", lambda: SD.open_route(None))
             return
         limit = int(self.conf.get("rows", 8) or 8)
         row_h = 48
@@ -335,7 +335,7 @@ class ShiftPanel(K.KitPanel):
     @staticmethod
     def _tip(r):
         return (f"{r['ghost'] or 'Your session'}: {r['title']}. {r['phrase']}" + (f" · next: {r['next']}" if r["next"] else "")
-                + (" · unread" if r["unread"] else "") + ". Click to open it in the shift window.")
+                + (" · unread" if r["unread"] else "") + ". Click to open it in BRODEC.")
 
 
 PANEL = ShiftPanel

@@ -548,19 +548,20 @@ fn the_vfio_script_runs_in_a_shell_against_a_fixture_sysfs() {
     let script = files[0]
         .1
         .replace("/sys/", &format!("{}/sys/", root.display()));
-    // modprobe is a stand-in that records it was asked
+    // modprobe is a stand-in that records it was asked. A short-lived sh writes it,
+    // never this process: another test's fork holds every file open for writing here
+    // until it execs, and the script's run of it could then fail "text file busy"
+    // (ETXTBSY), as the lock-screen test's fake lockers did (#768, lock.rs `fake`).
     let bin = root.join("bin");
     fs::create_dir_all(&bin).unwrap();
-    fs::write(
-        bin.join("modprobe"),
-        format!("#!/bin/sh\necho \"$@\" > {}/modprobe.log\n", root.display()),
-    )
-    .unwrap();
-    std::process::Command::new("chmod")
-        .arg("+x")
+    let stub = format!("#!/bin/sh\necho \"$@\" > {}/modprobe.log\n", root.display());
+    let wrote = std::process::Command::new(&sh)
+        .args(["-c", "printf '%s' \"$1\" > \"$2\" && chmod +x \"$2\"", "sh"])
+        .arg(&stub)
         .arg(bin.join("modprobe"))
         .status()
         .unwrap();
+    assert!(wrote.success(), "writing the modprobe stand-in failed");
     let run = |script: &str| {
         let out = std::process::Command::new(&sh)
             .arg("-c")

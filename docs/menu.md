@@ -26,7 +26,7 @@ The top level lists the groups, followed by every item of every group, written a
 
 | Group | Read from |
 |---|---|
-| LAUNCH | The desktop entries, through `Gio.AppInfo`, with their icons |
+| LAUNCH | Start ghost, then the desktop entries, through `Gio.AppInfo`, with their icons |
 | STYLE | `bromigos theme list --json`: Customize's Themes and Widgets tabs, the next wallpaper, each theme |
 | TOGGLE | Animations, the mute, the live layer, the panels, the screensaver, power profiles, accessibility, idle |
 | VECTOR | `bromigos-holo`'s verbs, when VECTOR is installed |
@@ -90,6 +90,27 @@ terminal, with the typed argument added at the end. It still appears under COMMA
 The groups are LAUNCH, STYLE, TOGGLE, VECTOR, HOLOGRAMS, SETUP, INSTALL, REMOVE, UPDATE,
 COMMANDS and ABOUT.
 
+## Start ghost
+
+ghost is the coding agent you drive ([the manual](../manual/src/ghosts.md#start-a-coding-session)).
+`bromigos-ghost-start` starts it, whichever way you ask:
+
+| From | Runs | Folder |
+|---|---|---|
+| LAUNCH › Start ghost | `bromigos-ghost-start` | you pick it |
+| Super+Enter | `bromigos-ghost-start` | you pick it |
+| The app launcher's **ghost** | `bromigos-ghost-start --home` | your home folder |
+
+- The list comes from `lib/bromigos_projects.py`, which the WORKBENCH panel reads too: the
+  Git repositories you last worked in, then the folders you visit most (zoxide), then home.
+  Nothing new is stored. You can also type a path: Ctrl+Enter takes it as typed, where
+  Enter takes the highlighted row while one still matches.
+- It runs `bromigos terminal --keep -- bromigos code` in that folder. `--keep` closes the
+  terminal when you quit ghost. When ghost fails, it leaves your shell open under what ghost
+  said, in the same folder.
+- Without ghost (`bromigos-ghost`), the entry is hidden, the menu's line says how to install
+  it, and the key opens a terminal that says the same.
+
 ## In the app launcher
 
 Every bromigOS window is also an app. Alt+P opens rofi's app launcher, which lists them,
@@ -112,6 +133,7 @@ Each package ships the entries for what it owns:
 | Key List | `bromigos setup keybindings` | bromigos-desktop | SETUP › Keybindings |
 | Extensions | `bromigos extensions` | bromigos-desktop | INSTALL › Extension catalog… |
 | bromigOS Menu | this menu | bromigos-desktop | none, it's the menu |
+| ghost | `bromigos code` in a terminal, in the home folder | bromigos-desktop | LAUNCH › Start ghost |
 | Power Menu | lock, suspend, log out, reboot, shut down | bromigos-desktop | LAUNCH |
 | Update bromigOS | `bromigos update` in a terminal | bromigos-core | UPDATE › Update bromigOS |
 | Holo Deck, Drift Map, Timeline, Swarm | `bromigos-live open <deck>` | bromigos-live | HOLOGRAMS |
@@ -130,9 +152,9 @@ to type in.
 - `bromigos-live open` shows a deck that's already up, rather than closing it. It starts
   the live layer first when it isn't running.
 - `bromigos-widgets show` and `notes` start the panels when they aren't running.
-- An entry that needs a terminal runs `bromigos terminal [--hold] -- COMMAND`. The
+- An entry that needs a terminal runs `bromigos terminal [--hold | --keep] -- COMMAND`. The
   terminal is `$TERMINAL`, or kitty, as in the menu. `--hold` keeps it open so you can
-  read the outcome.
+  read the outcome; `--keep` does only when the command failed.
 - Each entry has `TryExec`, so it's listed only while its program is installed. The Lab
   Console appears only with `bromigos lab`.
 

@@ -73,6 +73,7 @@ When your lab says no to one of these, the tool says why in plain words. If your
 | `file_ticket` | file a decision-ready ticket in your tracker directly, not through the lead; it never starts work by itself |
 | `answer_request` | answer a question on the system's behalf: never a reserved one, never a question for the founders |
 | `note_session`, `order_session` | leave a session a note; ask to stop, pause or resume it (your yes carries it out) |
+| `put_first` | put a ticket first in the fleet's line: only when you typed it yourself in your ghost, and your company turned that on |
 | `save_page`, `comment_page` | make or update a members' page or Dossier; comment on one |
 | `run_job` | run a scheduled job now, such as the shift doctor (yours alone until you grant it to the seat); it answers at once, and `task` says when the run ends and how |
 | `start_builder` | start a builder for a card no ghost can do (engine or lab work): your builder host runs it in its own worktree, and opens its pull request as your builders' GitHub account. Never for a card that waits for you, and one per card |

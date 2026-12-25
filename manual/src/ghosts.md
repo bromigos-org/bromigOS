@@ -232,8 +232,8 @@ The tracker also shows on the other screens:
 - **The Lab board** shows due dates and cycles in its calendar, proposals under Needs you,
   and plates on the Crew tab. It has no person of its own, so it never shows your own
   tickets.
-- **The shift window** on the desktop shows your tickets that are due under Needs you, and
-  due dates in its calendar. Click a ticket's due date there, or on the Lab board, to open
+- **BRODEC** on the desktop shows your tickets that are due under Needs you, and due dates
+  in its calendar. Click a ticket's due date there, or on the Lab board, to open
   the ticket in your tracker.
 
 ### Pages
@@ -274,8 +274,27 @@ prints, such as Chrome's "Opening in existing browser session.", lands in your t
 
 To connect your company's own tools, a founder runs `bromigos connect admin --company NAME`
 (its admin system's client) or `bromigos connect token --company NAME --name CONNECTION` (a
-product's token). It asks for the secret without showing it, and waits until your lab says it's
-connected, about seven minutes.
+product's token). It asks for the secret without showing it and stores it in your lab. Then it
+waits until your lab says it's connected, usually about seven minutes.
+
+The wait never goes past the limit the command prints, such as `at most 17 minutes`. Press
+Ctrl-C to stop waiting. The value stays stored. Add `--no-wait` to skip the wait.
+
+Your lab may hold the value with nothing using it yet, for example while the part of your lab
+that reads it is switched off. Then the wait ends at once. The command says the value is stored
+and not in use yet, and what will use it when your lab says:
+
+```
+Stored: the lab holds the studio connection of example-co, not in use yet. It is
+used once the part of the lab that reads it is switched on. `bromigos connect
+--company example-co` shows it as connected once it is.
+```
+
+`bromigos connect` lists such a value as `stored, not in use yet`.
+
+If the limit passes before your lab reports the value in use, the command says the same: the
+value is stored. It adds what your lab reports now, and that `bromigos lab doctor` checks why.
+It still exits with 0, because storing the value worked.
 
 To connect a company's Google Workspace the first time, a founder runs
 `bromigos connect google setup` ([below](#set-up-a-companys-google-sign-in)).
@@ -539,7 +558,7 @@ answer.
 
 ### Take your context with you
 
-Your instructions, your skills and your company's pages are yours to take to another AI tool or
+Your instructions, your skills, your company's pages and VECTOR's memories are yours to take to another AI tool or
 another computer, and to bring back. `bromigos context` puts them in one folder in the open formats
 most AI tools now read:
 
@@ -548,12 +567,15 @@ most AI tools now read:
 - **Your skills** as [Agent Skills](https://agentskills.io): every skill in `~/.agents/skills`,
   `~/.claude/skills` and the other tools' skill folders, each once.
 - **A company's pages** (its Dossiers) as Markdown, with `--company`.
+- **VECTOR's memories**, with `--memories`: the notes he keeps on this computer and in his space in
+  your [homelab](homelab.md)'s ECHOMANCER. They go in `org.bromigos/memories.jsonl`, one memory a
+  line, and in `memories.md`, the same list for you to read.
 
 The folder is an [Agent Plugin](https://agent-plugins.org), so Codex, Copilot, Cursor, VS Code and
 other tools that take Agent Plugins install it as it is.
 
 ```
-bromigos context export --out ~/my-context.zip --company example-co
+bromigos context export --out ~/my-context.zip --company example-co --memories
 bromigos context import ~/my-context.zip --check                       # a dry run
 bromigos context import ~/my-context.zip --company example-co
 ```
@@ -565,10 +587,14 @@ each page becomes one of that company's Dossiers, written as yours; the same pag
 is not doubled. A skill you already have stays as it is unless you add `--force`. `import` also
 takes any other Agent Plugin, and installs its skills.
 
+**Memories** come back into VECTOR's own space in your homelab's ECHOMANCER, filed as they were
+written. A memory that is there already is not filed twice. With no ECHOMANCER set up (a `gnosis`
+source with both tokens in `homelab.toml`), the memories are left out and the command says so.
+
 **Left out and masked.** A skill another tool would refuse (its name, or no description) is left
 out and named. So is a skill with something shaped like a secret in it. Keys, tokens and passwords
-in your instructions and pages are masked. Pages are read and written with your own sign-in
-(`bromigos login`). Nothing else is sent anywhere.
+in your instructions, pages and memories are masked. Pages are read and written with your own sign-in
+(`bromigos login`), memories with your homelab's ECHOMANCER tokens. Nothing else is sent anywhere.
 
 ### Give your ghosts read access to your code
 
@@ -935,7 +961,8 @@ bromigos ghosts direct "pause the research job" --company example-co
 
 The same as saying it to VECTOR in your BRODEC chat: VECTOR reads it twice, the same rules
 apply, and nothing starts unless they allow it. Only an owner of the company can do this,
-from a sign-in (a personal access token can't).
+from a sign-in (a personal access token can't). [What VECTOR starts by himself](lead.md)
+lists the rules, and how to pause or stop him.
 
 ### Your mail
 
@@ -1040,7 +1067,7 @@ What you can do, and where
 ```
 
 The session it came from has its short name, its title, the command that opens it, and a
-link: click it to open that session in the shift window.
+link: click it to open that session in BRODEC.
 On the session of your stretch at a ghost's wheel:
 
 ```text
@@ -1112,8 +1139,26 @@ ghost's own `ghost setup --gateway URL`, for example with Ollama on this compute
 
 ### Start a coding session
 
-Open a terminal in your project folder and run `bromigos code`. If you are in another
-folder, switch to the project first:
+You can start ghost from the desktop in three ways:
+
+- **The menu.** Press <kbd>Super</kbd>+<kbd>Space</kbd>, type `ghost` and choose **Start
+  ghost**. Then choose the folder it should work in.
+- **A key.** <kbd>Super</kbd>+<kbd>Enter</kbd> asks for the folder straight away. If your
+  window keys use Super, it's <kbd>Alt</kbd>+<kbd>Enter</kbd>.
+- **The app launcher.** Press <kbd>Alt</kbd>+<kbd>P</kbd> and choose **ghost**. It starts in
+  your home folder.
+
+The list of folders has your recent projects first, then the folders you use most, then
+your home folder. For any other folder, type its path and press
+<kbd>Ctrl</kbd>+<kbd>Enter</kbd>.
+
+ghost opens in your terminal, and the terminal closes when you quit it. If ghost can't
+start, for example because no model is connected yet, the terminal stays open: read what
+ghost says and type the command it names right there. If ghost isn't installed, the app
+launcher doesn't list it, and the menu's line says how to get it.
+
+In a terminal, run `bromigos code` in your project folder. If you are in another folder,
+switch to the project first:
 
 ```bash
 cd your-project
@@ -1159,6 +1204,15 @@ mark, such as `▣ Builder · Max`, and you still call it by its job: `@builder`
 - Where your lab runs VECTOR's rounds, the Company block's top line is the newest line of
   VECTOR's record: what it did, and why. Click it, or type `/vector`, for the whole record,
   newest first; Enter opens the ticket a line is about (ghost 0.1.26).
+- When your ChatGPT plan runs out, the Lead goes on with your own signed-in Claude Code, then
+  with your lab's model (ghost 0.1.27).
+- `ghost evaluate`, or `/evaluate` in a session, draws a company's work and machines as
+  charts, with a reading in plain words. With a session store too old for it, it says so
+  (ghost 0.1.27).
+- A spent ChatGPT plan is remembered: a new session starts on the next model at once, and the
+  plan is asked again at its reset, after six hours at the latest (ghost 0.1.28).
+- `ghost dossiers`, `ghost evaluate`, `ghost history` and `ghost continue` use the company the
+  folder belongs to, unless you give `--company` (ghost 0.1.28).
 
 ghost has its own colours for dark and light terminals. To use another theme, pick one in
 the session, and ghost keeps your choice. To turn colour off in ghost's own messages, set
@@ -1299,6 +1353,10 @@ those calls, never the model. Your session store allows each signed call once, s
 from it, and builders never merge. Anything that can drive your ghost session, or run as you on this computer, can
 start builders in your name: that is the trust this gives. To stop it, run `ghost logout`, or remove the computer
 in BRODEC (Settings, Devices, Ghosts that act for you).
+
+If VECTOR's tools were sometimes missing in a session on a busy computer, run `bromigos ghost setup coordinator` once
+more: it now tells ghost which protocol they speak, so tools that start late still arrive a moment later. It keeps
+everything else as it is.
 
 `ghost login` trusts the certificates your computer trusts, and for registering this computer also the CA ghost.json
 names, so it reaches a session store served under your lab's own CA (ghost 0.1.23). If it can't, it says why. It opens
@@ -1492,7 +1550,7 @@ bromigos ghosts mailbox accept off       # nothing reaches the session
 bromigos ghosts mailbox                  # how each of your sessions' mailboxes is set
 ```
 
-You can set it on screen too: the shift window's **MAILBOX** (OFF, PREVIEW, ON) on a
+You can set it on screen too: BRODEC's **Mailbox** (Off, Preview, On) on a
 session registered on this computer, or <kbd>m</kbd> in the lab console's
 [Shift tab](lab.md#the-shift).
 
@@ -1556,7 +1614,7 @@ Once it's sealed, `edition seal` and `edition show` print its BRODEC link, such 
 opens the edition. Only the people it's for can open it: the link holds no address and
 grants nothing by itself.
 
-The same shelf is on screen: **PROOF SHELF** in the shift window and <kbd>e</kbd> in the lab
+The same shelf is on screen: **Proof shelf** on a session's page in BRODEC and <kbd>e</kbd> in the lab
 console's Shift tab preview, seal and revoke an edition. The Lab board's company room lists
 each session's sealed editions: what each is (its number, how many files, its note and when
 it expires), never its files, who it's for or a link ([The Lab board](lab-board.md)).

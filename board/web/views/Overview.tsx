@@ -16,6 +16,7 @@ import { ActWhy, Choices } from "@/components/Choices";
 import { sendChoice } from "@/lib/act";
 import { Capped } from "@/components/More";
 import { needChoices } from "@/lib/choices";
+import { SNOOZE_KEY, alive, choices as snoozeChoices, clamp, endWord, limitOf, needKey } from "@/lib/snooze";
 import { Icon } from "@/components/ui";
 import { CAST_GHOSTS, castGhost, ghostName, monogram } from "@/lib/ghosts";
 import { api } from "@/lib/api/client";
@@ -76,6 +77,56 @@ function useFilter(): [Set<string>, (slug: string | null) => void] {
       return next;
     });
   return [on, flip];
+}
+
+interface Snoozes {
+  /** Each snoozed item's key (lib/snooze.ts needKey) and when it comes back, in ms. */
+  until: Record<string, number>;
+  /** The browser's own clock, read every 15 seconds and at each wake, so a snooze ends by itself. */
+  clock: number;
+  set: (key: string, until: number) => void;
+  wake: (key: string) => void;
+}
+
+/** Needs you items set aside until later. Private to this browser, like the company chips. */
+function useSnoozes(): Snoozes {
+  const [until, setUntil] = useState<Record<string, number>>({});
+  const [clock, setClock] = useState(() => Date.now());
+  useEffect(() => {
+    try {
+      setUntil(alive(JSON.parse(localStorage.getItem(SNOOZE_KEY) ?? "{}"), Date.now()));
+    } catch {
+      /* nothing snoozed */
+    }
+    const t = window.setInterval(() => setClock(Date.now()), 15_000);
+    return () => window.clearInterval(t);
+  }, []);
+  // the next one to wake is woken on time, not at the next 15-second read
+  const next = Math.min(...Object.values(until).filter((t) => t > clock));
+  useEffect(() => {
+    if (!Number.isFinite(next)) return;
+    const t = window.setTimeout(() => setClock(Date.now()), Math.min(next - Date.now() + 50, 2 ** 31 - 1));
+    return () => window.clearTimeout(t);
+  }, [next]);
+  const keep = (f: (m: Record<string, number>) => Record<string, number>) =>
+    setUntil((m) => {
+      const n = alive(f({ ...m }), Date.now());
+      try {
+        localStorage.setItem(SNOOZE_KEY, JSON.stringify(n));
+      } catch {
+        /* not remembered past this page */
+      }
+      setClock(Date.now());
+      return n;
+    });
+  return {
+    until, clock,
+    set: (key, t) => keep((m) => ({ ...m, [key]: t })),
+    wake: (key) => keep((m) => {
+      delete m[key];
+      return m;
+    }),
+  };
 }
 
 // ---------------------------------------------------------------- time, as of the follower's read
@@ -172,7 +223,72 @@ const waitsOn = (q: OvNeed["request"] & object, now: number): string => {
   return `${what} waits on you${left ? ` · expires ${left}` : ""}`;
 };
 
-function NeedCard({ n, co, now, canAct }: { n: OvNeed; co: OvCompany | undefined; now: number; canAct: boolean }) {
+/** "HH:MM" today, else "Tue 25 09:00", in this browser's time zone. */
+const backAt = (t: number, now: number) =>
+  `${dayStart(t) === dayStart(now) ? "" : `${dayName(t)} `}${new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false })}`;
+/** A datetime-local input's value: "2026-12-24T18:30", local time. */
+const localInput = (t: number) => {
+  const d = new Date(t - new Date(t).getTimezoneOffset() * MIN);
+  return d.toISOString().slice(0, 16);
+};
+
+/** The clock icon on a Needs you card: set it aside until a chosen time, never past its expiry. */
+function SnoozeMenu({ n, title, wall, onSnooze }: { n: OvNeed; title: string; wall: number; onSnooze: (until: number) => void }) {
+  const [at, setAt] = useState("");
+  const offer = snoozeChoices(n, wall);
+  if (!offer.length) return null;
+  const limit = limitOf(n, wall);
+  const cap = limit === null ? "" : ` It comes back when ${endWord(n, wall)} (${backAt(limit, wall)}) at the latest.`;
+  const pick = (t: number, e: { currentTarget: HTMLElement }) => {
+    const until = clamp(n, t, Date.now());
+    if (until === null) return;
+    (e.currentTarget.closest("details") as HTMLDetailsElement | null)?.removeAttribute("open");
+    onSnooze(until);
+  };
+  return (
+    <details className="ov-snooze">
+      <summary className="gx-ib" aria-label={`Snooze: set "${title}" aside until later`}
+        title={`Snooze: set this aside until a time you pick; it comes back by itself, and the column counts it meanwhile.${cap}`}>
+        <Icon id="i-snooze" size={16} />
+      </summary>
+      <span className="ov-snooze-menu" role="group" aria-label={`Snooze "${title}" until`}>
+        {offer.map((c) => (
+          <button key={c.label} type="button" className="chip ov-snooze-pick" title={c.hint} onClick={(e) => pick(c.until, e)}>{c.label}</button>
+        ))}
+        <span className="ov-snooze-at">
+          <input type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} min={localInput(wall)} max={limit === null ? undefined : localInput(limit)}
+            aria-label={`Snooze "${title}" until a date and time`} title={`A date and time of your own${cap}`} />
+          <button type="button" className="chip ov-snooze-pick" disabled={!at} onClick={(e) => pick(Date.parse(at), e)}
+            title={at ? `Snooze until the time you picked${limit !== null ? `, or until ${endWord(n, wall)} if that comes first` : ""}` : "Pick a date and time first"}>Snooze</button>
+        </span>
+      </span>
+    </details>
+  );
+}
+
+/** A snoozed item, folded under the Needs you column: what it is, when it comes back, and Wake. */
+function SnoozedLine({ n, co, until, wall, onWake }: { n: OvNeed; co: OvCompany | undefined; until: number; wall: number; onWake: () => void }) {
+  const title = n.title || `${NEED_WORD[n.kind]}${n.ref || n.short_id ? ` ${n.ref || n.short_id}` : ""}`;
+  const limit = limitOf(n, wall);
+  const atEnd = limit !== null && until >= limit;
+  return (
+    <li className="gx-card ov-asleep" title={`${co?.name ?? n.company} · ${NEED_WORD[n.kind]}: ${title}. Snoozed in this browser; it comes back by itself`}>
+      <span className="gx-row gx-top">
+        <span className="rq-word">{NEED_WORD[n.kind]}</span>
+        <Co c={co} />
+        <span className="rm-when ov-back" title={`Comes back ${new Date(until).toLocaleString()}${atEnd ? `, when ${endWord(n, wall)}` : ""}`}>
+          {atEnd ? `until ${endWord(n, wall)} · ${backAt(until, wall)}` : `back ${backAt(until, wall)}`}
+        </span>
+        <button type="button" className="gx-ib ov-wake" onClick={onWake} aria-label={`Wake: put "${title}" back in Needs you now`} title="Wake: put it back in Needs you now">
+          <Icon id="i-undo" size={16} />
+        </button>
+      </span>
+      <span className="small ov-asleep-title">{title}</span>
+    </li>
+  );
+}
+
+function NeedCard({ n, co, now, canAct, wall, onSnooze }: { n: OvNeed; co: OvCompany | undefined; now: number; canAct: boolean; wall: number; onSnooze: (until: number) => void }) {
   const link = n.open ? routeHash(n.open) : null;
   const due = n.due_at ? ahead(n.due_at, now) : "";
   const q = n.request;
@@ -199,6 +315,7 @@ function NeedCard({ n, co, now, canAct }: { n: OvNeed; co: OvCompany | undefined
             {due ? (due === "now" ? "due now" : `due ${due}`) : ago(n.at, now)}
           </span>
         )}
+        <SnoozeMenu n={n} title={title} wall={wall} onSnooze={onSnooze} />
       </span>
       {link ? (
         <a className="rq-question ov-link" href={link} title={`${title}: open it in its company's room`}>{title}</a>
@@ -392,18 +509,41 @@ function ComingUp({ doc, items, cos, now }: { doc: OverviewDoc; items: OvCalItem
   );
 }
 
+/** Needs you without what is snoozed, and what is snoozed, at the browser's clock. */
+function splitNeeds(needs: OvNeed[], snooze: Snoozes): { awake: OvNeed[]; asleep: OvNeed[] } {
+  const asleep = needs.filter((n) => (snooze.until[needKey(n)] ?? 0) > snooze.clock);
+  return { awake: needs.filter((n) => !asleep.includes(n)), asleep };
+}
+
 // How many a column shows before "Show N more", so the Command Center fits one screen
 const CAP = { needs: 2, now: 5, done: 5 };
 
-function Command({ doc, view, cos, now }: { doc: OverviewDoc; view: Narrowed; cos: Map<string, OvCompany>; now: number }) {
+function Command({ doc, view, cos, now, snooze }: { doc: OverviewDoc; view: Narrowed; cos: Map<string, OvCompany>; now: number; snooze: Snoozes }) {
   const done = doneLines(view.done);
+  const [showAsleep, setShowAsleep] = useState(false);
+  const { awake, asleep } = splitNeeds(view.needs, snooze);
   return (
     <ActWhy.Provider value={doc.act_why}>
     <div className="ov-cols gx-cols">
       <section className="gx-col rq" aria-label="Needs you" title="Needs you: decisions, stuck work, failed jobs and proposals, every company, the most urgent first. A choice is sent from here when you're the owner, signed in with your account; otherwise it gives the words to tell VECTOR">
-        <ColHead icon="i-ask" tone="amber" title="Needs you" count={view.needs.length} hint="What only a person can move on, the most urgent first" />
-        {view.needs.length === 0 ? <p className="small muted gx-empty">Nothing needs you.</p> : (
-          <Capped className="rq-list" cap={CAP.needs} what="things that need you" items={view.needs.map((n, k) => <NeedCard key={k} n={n} co={cos.get(n.company)} now={now} canAct={doc.can_act && doc.act_companies.includes(n.company)} />)} />
+        <ColHead icon="i-ask" tone="amber" title="Needs you" count={awake.length} hint={`What only a person can move on, the most urgent first${asleep.length ? `; ${asleep.length} more snoozed` : ""}`} />
+        {awake.length === 0 ? <p className="small muted gx-empty">{asleep.length ? "Nothing else needs you now." : "Nothing needs you."}</p> : (
+          <Capped className="rq-list" cap={CAP.needs} what="things that need you" items={awake.map((n, k) => <NeedCard key={k} n={n} co={cos.get(n.company)} now={now}
+            canAct={doc.can_act && doc.act_companies.includes(n.company)} wall={snooze.clock} onSnooze={(t) => snooze.set(needKey(n), t)} />)} />
+        )}
+        {asleep.length > 0 && (
+          <>
+            <button type="button" className={`gx-ib ov-snoozed${showAsleep ? " on" : ""}`} aria-expanded={showAsleep} onClick={() => setShowAsleep((o) => !o)}
+              title={showAsleep ? "Hide the snoozed items again" : `Show the ${asleep.length} snoozed: each comes back by itself at its time, never past its expiry`}>
+              <Icon id="i-snooze" size={16} />
+              <span>{asleep.length} snoozed</span>
+            </button>
+            {showAsleep && (
+              <ul className="rq-list ov-asleep-list" aria-label={`${asleep.length} snoozed`}>
+                {asleep.map((n, k) => <SnoozedLine key={k} n={n} co={cos.get(n.company)} until={snooze.until[needKey(n)]} wall={snooze.clock} onWake={() => snooze.wake(needKey(n))} />)}
+              </ul>
+            )}
+          </>
         )}
       </section>
       <section className="gx-col" aria-label="Going on now" title="Going on now: the ghosts at work and the jobs running, one line each">
@@ -730,6 +870,7 @@ const TABS = [
 export function Overview({ route }: { route: Route }) {
   const doc = useOverview();
   const [only, flip] = useFilter();
+  const snooze = useSnoozes();
   const ok = doc && doc !== "error" && doc.available ? doc : null;
   const cos = useMemo(() => new Map((ok?.companies ?? []).map((c) => [c.slug, c])), [ok]);
   const view = useMemo<Narrowed>(() => {
@@ -743,6 +884,7 @@ export function Overview({ route }: { route: Route }) {
   const now = ok?.generated_at ? Date.parse(ok.generated_at) : ok?.read_at ?? Date.now();
   const tab = TABS.some((t) => t.id === route.tab) ? route.tab : "";
   const needsOf = (slug: string) => (ok?.needs_you ?? []).filter((n) => n.company === slug).length;
+  const { awake, asleep } = splitNeeds(view.needs, snooze);
   return (
     <section className="page room gx ov" aria-label="Shift">
       <header className="gx-head" title="Every company at once: what each company's ghosts are doing, read from its session store by the lab's follower (docs/shift.md)">
@@ -772,7 +914,7 @@ export function Overview({ route }: { route: Route }) {
         </span>
         {ok && (
           <p className="gx-sub" title="When the lab's follower last read the stores">
-            {view.needs.length ? `${view.needs.length} need${view.needs.length === 1 ? "s" : ""} you` : "Nothing needs you"} · {view.now.length} at work
+            {awake.length ? `${awake.length} need${awake.length === 1 ? "s" : ""} you` : "Nothing needs you"}{asleep.length ? ` · ${asleep.length} snoozed` : ""} · {view.now.length} at work
             <span className="muted">
               {" "}· read {ok.read_at ? ago(new Date(ok.read_at).toISOString(), Date.now()) : "never"}
               {!ok.following ? " · the follower isn't running" : ""}
@@ -800,7 +942,7 @@ export function Overview({ route }: { route: Route }) {
         <>
           <CrewStrip view={view} cos={cos} />
           <ProjectsStrip view={view} cos={cos} now={now} />
-          <Command doc={ok} view={view} cos={cos} now={now} />
+          <Command doc={ok} view={view} cos={cos} now={now} snooze={snooze} />
         </>
       )}
       {ok && tab === "calendar" && <Week doc={ok} view={view} cos={cos} now={now} />}

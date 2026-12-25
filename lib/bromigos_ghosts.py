@@ -716,7 +716,7 @@ def linked(store, slug, s):
     from the store, {"hidden": True} when the store names a parent this account can't open,
     {"unread": True} when the store didn't answer for it, or None when the session has no parent.
     The store names the parent in the detail's `parent_session_id`. The row's `link` is the
-    `bromigos-shift:` address that opens the parent in the shift window with a click."""
+    `bromigos-shift:` address that opens the parent's page in BRODEC with a click."""
     pid = s.get("parent_session_id")
     if not (isinstance(pid, str) and _SES.fullmatch(pid) and pid != s.get("session_id")):
         return {"parent": None}
@@ -939,7 +939,7 @@ def link_lines(slug, links, company_flag=False):
         out.extend(wrap(tail, " " * len(lead)))
     if ref:
         out.append(" " * len(lead) + f"bromigos ghosts show {ref}" + (f" --company {slug}" if company_flag else ""))
-    if row.get("link"):                             # a click opens it in the shift window (docs/shift.md)
+    if row.get("link"):                             # a click opens it in BRODEC (docs/shift.md)
         out.append(" " * len(lead) + row["link"])
     return out
 

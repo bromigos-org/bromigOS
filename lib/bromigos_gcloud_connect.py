@@ -595,14 +595,13 @@ EXPR_FIELDS = frozenset({"expression", "title", "description", "location"})
 
 
 def _condition(found) -> bool:
-    """A binding's condition, when there: an Expr object with only Expr's fields, each a string, not
-    all of them blank (whitespace alone is blank), and its `expression` (what decides when the role
-    holds), when there, not blank. `{}`, `{"title": " "}` or a field that is not a string says
-    nothing of when the role holds, and an empty one would read as no condition at all
-    (bromigOS#666). An expression is not required here yet: the command's own stand-in gives
-    `{"title": ...}` alone."""
+    """A binding's condition, when there: an Expr object with only Expr's fields, each a string, and
+    its `expression` (what decides when the role holds) there and not blank (whitespace alone is
+    blank); Google requires it in every IAM condition. `{}`, `{"title": "weekdays"}` alone or a
+    field that is not a string says nothing of when the role holds, and an empty one would read as
+    no condition at all (bromigOS#666, bromigOS#811)."""
     return (isinstance(found, dict) and not set(found) - EXPR_FIELDS and all(isinstance(v, str) for v in found.values())
-            and any(v.strip() for v in found.values()) and ("expression" not in found or bool(found["expression"].strip())))
+            and "expression" in found and bool(found["expression"].strip()))
 
 
 def is_policy(found) -> bool:

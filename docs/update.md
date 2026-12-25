@@ -34,7 +34,9 @@ Update now button, the last update, and what an update would do now](images/sett
    That includes the user services other packages declare in
    `/usr/share/bromigos/restart.d/`, so an app's background services restart with the
    desktop's. Other user services still running a replaced program are listed, not
-   restarted. When a new kernel or graphics driver waits for a restart of the computer, it leaves
+   restarted. When one of those services takes long to stop, the update says it's waiting
+   for it ([below](#when-a-restart-waits-for-work-under-way)).
+   When a new kernel or graphics driver waits for a restart of the computer, it leaves
    alone what needs the GPU, and says so last
    ([below](#when-the-kernel-or-the-graphics-driver-changes)).
 
@@ -58,6 +60,36 @@ bromigos update --check
 
 It lists the upgrades waiting, the migrations pending, the restarts needed, how this
 machine takes snapshots, and the updates that can be rolled back.
+
+## When a restart waits for work under way
+
+The update restarts a service that a package declares in `restart.d` with
+`systemctl --user try-restart`, and waits for it. Most services stop in a moment. Some
+finish the work they're doing first. VECTOR's builder host
+(`bromigos-builders-host.service`, [builders.md](builders.md)) ends only after the ask
+it's carrying out, so its unit allows `TimeoutStopSec=1900`, about 32 minutes.
+
+Before that wait, the update asks systemd for the unit's `ActiveState` and
+`TimeoutStopUSec`. When the unit is running and its stop timeout is over a minute, it
+prints one line on stderr:
+
+```text
+bromigos update: waiting for bromigos-builders-host.service to finish the work under way before it restarts (at most 32 min)
+```
+
+The number is the stop timeout in whole minutes, rounded up. A unit that isn't running
+says nothing, because `try-restart` leaves it alone. `bromigos restart` waits the same way
+and prints the same line.
+
+The update isn't stuck. Let it wait, so the work finishes. When the unit has stopped, it
+starts again and the update goes on with its next step. If the stop takes longer than
+the timeout, systemd stops the unit anyway and the restart goes ahead. The builder
+host's builders run in scopes of their own, so they keep running, and the new host
+follows them again from its registry.
+
+`long_stop_note` in `core/crates/bromigos-core/src/restartd.rs` writes the line, and
+`execute` in `update.rs` prints it. The test
+`a_unit_that_stops_slowly_is_said_before_its_restart_is_waited_on` covers it.
 
 ## When the kernel or the graphics driver changes
 

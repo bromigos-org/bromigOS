@@ -1,34 +1,38 @@
 #!/usr/bin/env python3
-# bromigos:summary=Take your context with you, or bring it in: your instructions, Agent Skills and a company's pages as one Agent Plugin folder other AI tools install
-# bromigos:args=export [--out DIR|FILE.zip] [--company NAME] [--skills DIR]... [--json] | import BUNDLE [--company NAME] [--claude] [--force] [--check] [--json]
-# bromigos:examples=bromigos context export; bromigos context export --out ~/my-context.zip --company example-co; bromigos context import ~/my-context.zip --check; bromigos context import ~/my-context --company example-co
+# bromigos:summary=Take your context with you, or bring it in: your instructions, Agent Skills, a company's pages and VECTOR's memories as one Agent Plugin folder other AI tools install
+# bromigos:args=export [--out DIR|FILE.zip] [--company NAME] [--skills DIR]... [--memories] [--json] | import BUNDLE [--company NAME] [--claude] [--force] [--check] [--json]
+# bromigos:examples=bromigos context export; bromigos context export --out ~/my-context.zip --company example-co; bromigos context export --memories; bromigos context import ~/my-context.zip --check; bromigos context import ~/my-context --company example-co
 """bromigos-context (`bromigos context`): your context as one portable folder (docs/context.md).
 
-  bromigos context export [--out DIR|FILE.zip] [--company NAME] [--skills DIR]...
+  bromigos context export [--out DIR|FILE.zip] [--company NAME] [--skills DIR]... [--memories]
                                       your own instructions (the first you have of OpenCode's,
                                       Codex's, Claude Code's, Copilot's and Gemini CLI's), your Agent
                                       Skills (~/.agents/skills, ~/.claude/skills and the other tools'
-                                      folders, each once) and, with --company, that company's pages,
-                                      as one Agent Plugin: a folder, or a zip when --out ends in .zip.
+                                      folders, each once), with --company that company's pages and,
+                                      with --memories, VECTOR's memories (this computer's and his
+                                      space in your homelab's ECHOMANCER) as org.bromigos/memories.jsonl
+                                      and memories.md, as one Agent Plugin: a folder, or a zip when --out ends in .zip.
                                       Codex, Copilot, Cursor, VS Code and other tools that take Agent
                                       Plugins install it as it is
   bromigos context import BUNDLE [--company NAME]
                                       a bundle (a folder or a zip; any Agent Plugin's skills too) in:
                                       skills into ~/.agents/skills (--claude: ~/.claude/skills too),
                                       the instructions as your OpenCode AGENTS.md when you have none
-                                      (ghost reads it), and with --company its pages as that company's
-                                      Dossiers, written as yours
+                                      (ghost reads it), with --company its pages as that company's
+                                      Dossiers, written as yours, and its memories filed again in
+                                      VECTOR's space in your homelab's ECHOMANCER (one already there
+                                      is kept, not filed twice)
       --check                         say what it would do, change nothing (import)
       --force                         replace skills you have under the same name (import)
       --json                          the result as JSON
 
-Secret-shaped text (keys, tokens, passwords) is masked in instructions and pages, and a skill with
+Secret-shaped text (keys, tokens, passwords) is masked in instructions, pages and memories, and a skill with
 some in it is left out and named. A skill a tool would refuse (its name, its description) is left
-out and named. Pages are read and written with your own sign-in (`bromigos login`); nothing else is
-sent anywhere.
+out and named. Pages are read and written with your own sign-in (`bromigos login`), memories with
+homelab.toml's gnosis source and its two tokens; nothing else is sent anywhere.
 
 Exit status: 0 done, 1 something was left out or refused, 2 a bad option or bundle, 3 not signed in
-or not a member of that company, 4 the lab didn't answer.
+or not a member of that company, 4 the lab or ECHOMANCER didn't answer.
 """
 import hashlib
 import json
@@ -37,6 +41,7 @@ import pathlib
 import sys
 import tempfile
 import time
+import urllib.error
 import urllib.parse
 
 here = os.path.dirname(os.path.realpath(__file__))
@@ -50,6 +55,13 @@ import bromigos_pages as P  # noqa: E402
 
 USAGE = __doc__.split("\n\n", 1)[1]
 LEFT_OUT = 1
+NO_ECHOMANCER = ("your homelab has no ECHOMANCER for VECTOR's memories (homelab.toml's gnosis source with "
+                 "both tokens, docs/homelab.md)")
+
+
+class EchoDown(G.Problem):
+    """ECHOMANCER (its gate) didn't answer, or refused a read."""
+    code = G.UNREACHABLE
 
 
 def say(words):
@@ -69,7 +81,7 @@ def parse(argv, valued=("--out", "--company", "--skills")):
                 got[a].append(value)
             else:
                 got[a] = value
-        elif a in ("--json", "--check", "--force", "--claude"):
+        elif a in ("--json", "--check", "--force", "--claude", "--memories"):
             got[a] = True
         elif a.startswith("-"):
             raise G.Bad(f"unknown option {G.clean(a, 30)}. `bromigos context --help` lists them.")
@@ -100,6 +112,19 @@ def company_pages(company):
     return out
 
 
+def memories_to_export(h):
+    """[{content, kind, created?}]: this computer's memory store, then VECTOR's ECHOMANCER space."""
+    rows = C.local_memories(h)
+    echo = C.echomancer()
+    if echo is not None:
+        try:
+            rows += echo.vector_notes()
+        except Exception as e:
+            raise EchoDown(f"VECTOR's memories are in your homelab's ECHOMANCER, which didn't answer "
+                           f"({G.clean(str(e), 120)}); nothing exported")
+    return rows, echo is not None
+
+
 def export(argv):
     got, rest = parse(argv)
     if rest:
@@ -109,6 +134,7 @@ def export(argv):
     instructions = (found[0], found[1].read_text("utf-8", "replace")) if found else None
     skills, left = C.gather_skills(C.skill_roots(h, got["--skills"]))
     pages = company_pages(got["--company"]) if got.get("--company") else []
+    memories, from_echo = memories_to_export(h) if got.get("--memories") else (None, False)
     target = pathlib.Path(os.path.expanduser(got.get("--out") or f"my-context-{time.strftime('%Y-%m-%d', time.gmtime(G.now()))}"))
     as_zip = target.suffix == ".zip"
     if target.exists() and (as_zip or any(target.iterdir())):
@@ -116,13 +142,16 @@ def export(argv):
     if as_zip:
         with tempfile.TemporaryDirectory(prefix="bromigos-context-") as tmp:
             folder = pathlib.Path(tmp) / "my-context"
-            manifest = C.build(folder, name="my-context", instructions=instructions, skills=skills, pages=pages)
+            manifest = C.build(folder, name="my-context", instructions=instructions, skills=skills, pages=pages,
+                               memories=memories)
             C.zip_folder(folder, target)
     else:
-        manifest = C.build(target, name="my-context", instructions=instructions, skills=skills, pages=pages)
+        manifest = C.build(target, name="my-context", instructions=instructions, skills=skills, pages=pages,
+                           memories=memories)
     ext = manifest["extensions"][C.EXT]
     doc = {"kind": "context.export", "out": str(target), "instructions": ext.get("instructions"), "skills": ext["skills"],
-           "pages": [{"company": p["company"], "title": p["title"]} for p in ext["pages"]], "left_out": left}
+           "pages": [{"company": p["company"], "title": p["title"]} for p in ext["pages"]], "left_out": left,
+           "memories": ext["memories"]["count"] if "memories" in ext else None}
     if got.get("--json"):
         print(json.dumps(doc, indent=1, ensure_ascii=False))
     else:
@@ -130,6 +159,11 @@ def export(argv):
         print(f"  Instructions: {'from ' + ext['instructions']['from'] if ext.get('instructions') else 'none found'}")
         print(f"  Skills: {len(ext['skills'])}" + (f" ({', '.join(ext['skills'][:8])}{', …' if len(ext['skills']) > 8 else ''})" if ext["skills"] else ""))
         print(f"  Pages: {len(ext['pages'])}" + (f" from {got['--company']}" if got.get("--company") else " (add --company NAME for a company's pages)"))
+        if "memories" in ext:
+            print(f"  Memories: {ext['memories']['count']}"
+                  + (" (this computer's and ECHOMANCER's)" if from_echo else " (this computer's; your homelab has no ECHOMANCER for them)"))
+        else:
+            print("  Memories: not included (add --memories for VECTOR's)")
         for row in left:
             print(f"  Left out {row['skill']}: {row['why']}")
         print("Install it in another tool as an Agent Plugin, or bring it in on another computer with `bromigos context import`.")
@@ -147,6 +181,41 @@ def save_page(s, company, page):
     return str(answer.get("status") or "saved")
 
 
+def restore_memories(memories, check):
+    """{echomancer, restored, kept, would_restore, error}: each memory filed in VECTOR's ECHOMANCER space as
+    it was written (no fact extraction); one whose text is there already is kept, not filed twice."""
+    out = {"in_bundle": len(memories), "restored": 0, "kept": 0, "would_restore": 0, "echomancer": False, "error": None}
+    echo = C.echomancer()
+    if echo is None:
+        out["error"] = NO_ECHOMANCER
+        return out
+    out["echomancer"] = True
+    try:
+        have = {" ".join(n["content"].split()) for n in echo.vector_notes()}
+    except Exception as e:
+        raise EchoDown(f"your homelab's ECHOMANCER didn't answer ({G.clean(str(e), 120)}); no memory was filed")
+    for m in memories:
+        if m["content"] in have:
+            out["kept"] += 1
+            continue
+        if check:
+            out["would_restore"] += 1
+            continue
+        try:
+            echo.vector_file(m["content"], m["kind"])
+        except urllib.error.HTTPError as e:
+            out["error"] = f"ECHOMANCER refused a memory (HTTP {e.code}) after {out['restored']}"
+            e.close()
+            break
+        except Exception as e:
+            out["error"] = f"ECHOMANCER stopped answering after {out['restored']} memories ({G.clean(str(e), 120)})"
+            out["down"] = True
+            break
+        have.add(m["content"])
+        out["restored"] += 1
+    return out
+
+
 def import_(argv):
     got, rest = parse(argv)
     if len(rest) != 1:
@@ -158,6 +227,7 @@ def import_(argv):
     h = C.homes()
     skills, left = C.bundle_skills(bundle)
     pages = C.bundle_pages(bundle)
+    memories, skipped = C.bundle_memories(bundle)
     check, force = bool(got.get("--check")), bool(got.get("--force"))
     bases = [h["home"] / ".agents" / "skills"] + ([h["claude"] / "skills"] if got.get("--claude") else [])
     done = {"added": [], "replaced": [], "kept": []}
@@ -183,8 +253,11 @@ def import_(argv):
         s = None if check else store()
         for page in pages:
             saved.append({"title": page["title"], "status": "would save" if check else save_page(s, got["--company"], page)})
+    restored = restore_memories(memories, check) if memories else None
+    if restored is not None:
+        restored["skipped"] = skipped
     doc = {"kind": "context.import", "check": check, "bundle": bundle["manifest"].get("name"), "skills": done, "left_out": left,
-           "instructions": instructions, "pages": saved, "pages_in_bundle": len(pages)}
+           "instructions": instructions, "pages": saved, "pages_in_bundle": len(pages), "memories": restored}
     if got.get("--json"):
         print(json.dumps(doc, indent=1, ensure_ascii=False))
     else:
@@ -203,7 +276,18 @@ def import_(argv):
             print(f"  Pages: {len(pages)} in the bundle; add --company NAME to save them as that company's Dossiers")
         elif saved:
             print(f"  Pages: {len(saved)} {'would be saved' if check else 'saved'} as {got['--company']}'s Dossiers")
-    return LEFT_OUT if left else G.OK
+        if restored is not None:
+            if restored["echomancer"]:
+                done_n = restored["would_restore"] if check else restored["restored"]
+                print(f"  Memories: {done_n} {'would be filed' if check else 'filed'} in VECTOR's ECHOMANCER space, "
+                      f"{restored['kept']} there already")
+            if restored["error"]:
+                print(f"  Memories left out: {restored['error']}")
+            if skipped:
+                print(f"  Memories left out: {skipped} lines of memories.jsonl are not memories")
+    if restored is not None and restored.get("down"):
+        return G.UNREACHABLE
+    return LEFT_OUT if left or (restored and (restored["error"] or skipped)) else G.OK
 
 
 def main(argv):

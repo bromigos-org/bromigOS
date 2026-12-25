@@ -120,6 +120,10 @@ TRACKER = {"schema": 1, "items": [
                   "age_minutes": 4, "age": "4 minutes", "stale": False}]}
 CHANNEL = {"schema": 1, "items": [{"id": "dir_1", "kind": "message", "author": {"kind": "person", "name": "Coordinator"}, "text": "Status?",
                                    "state": "answered", "answers": [{"author": {"kind": "vector"}, "text": "On it"}]}]}
+EVALUATION = {"schema": 1, "generated_at": "2026-12-16T12:00:00Z", "companies": [{"slug": COMPANY}], "windows": {"day": 24, "week": 168},
+              "plans": [{"id": "plan-1", "state": "ok"}],
+              "by_company": [{"company": COMPANY, "state": "ok", "places": {"day": {"before": None, "now": {
+                  "places_h": 48.0, "ghost_h": 12.5, "other_steps_h": 10.5, "waiting_machine_h": 9.0, "empty_ready_h": 14.0}}}}]}
 ROUNDS = {"schema": 1, "company": COMPANY, "mode": "watch", "off_by_an_owner": False, "next": None, "asks": [], "record": [
     {"n": 3, "at": "2026-12-08T17:00:00Z", "kind": "round", "line": "2 things stand still.", "ref": None, "title": None, "link": None, "ask": None, "model": None,
      "mode": "watch", "lines": [{"n": 2, "at": "2026-12-08T17:00:00Z", "kind": "saw", "line": "I would ask the Lead to get PROJ-5 moving.", "ref": "PROJ-5",
@@ -201,6 +205,7 @@ class StoreState:
         self.says_whose = False  # a store that says whether a message comes from one of the owner's (agents docs/sessions.md)
         self.evidence = []      # (method, path, the Vector-Evidence header or None) of every builder request
         self.ghost_owner = []   # (method, path, the Ghost-Owner header or None) of every builder request
+        self.acts = "ghost_acts_off"        # what a person's ghost's signed act gets beyond builders: a refusal's code, or None: taken as theirs
         self.results = []       # (ask_id, body) the host posted
         self.states = []        # (builder_id, body) the host's follow loop posted
 
@@ -264,6 +269,8 @@ class StoreHandler(BaseHTTPRequestHandler):
             return self.send_json(200, {"schema": 1, "sub": "seat-uid-1", "tenants": [{"slug": COMPANY, "role": st.role}]})
         if parts == ["v1", "stats"]:
             return self.send_json(200, STATS)
+        if parts == ["v1", "evaluation"] and EVALUATION:
+            return self.send_json(200, EVALUATION)
         if parts == ["v1", "command"]:
             return self.send_json(200, COMMAND)
         if parts == ["v1", "tracker"]:
@@ -457,6 +464,18 @@ class StoreHandler(BaseHTTPRequestHandler):
             return self._seat_read(body)
         if rest == ["seat", "tracker"]:
             return self._seat_tracker(body)
+        act = rest == ["direction"] or (len(rest) == 3 and (rest[0], rest[2]) in (("sessions", "orders"), ("tickets", "order")))
+        if act:
+            signed = self.headers.get("Ghost-Owner")
+            st.ghost_owner.append(("POST", "/".join(rest), signed))
+            if signed and st.acts:
+                status = 429 if st.acts == "too_many" else 403
+                return self.send_json(status, {"schema": 1, "error": {"code": st.acts, "message": st.acts}, "say": "Not done as you: it says why."})
+            if signed:
+                more = {"order": body["order"]} if "order" in body else {"status": "queued", "direction_id": "dir_1"}
+                return self.send_json(200 if rest[0] == "tickets" else 202, {"schema": 1, "status": "queued", **more, "as": {"name": "the owner", "by_ghost": True}})
+            if rest[0] == "tickets":
+                return self.send_json(403, {"schema": 1, "error": {"code": "forbidden", "message": "an owner says what goes first"}})
         with st.lock:
             dup = body.get("key") in st.keys or body.get("answer_key") in st.keys
             st.keys.add(body.get("key") or body.get("answer_key"))

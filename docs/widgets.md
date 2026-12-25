@@ -770,7 +770,7 @@ The media panel, `widgets/plugins/media.py`, is a remote for the den TV
 `bromigos-live tv state`, and shows all three screens at once, which hovering one screen
 can't: each one's channel, what's on, how far in and where the sound comes from. Click a
 screen's row to choose it. The buttons act on that screen: the previous and next channel,
-its sound, **SKIP** for the next item, full screen, and the channel guide. When the den isn't drawn, it works out its
+its sound, **SKIP** for the next item, the TV viewer (in a window or full screen), and the channel guide. When the den isn't drawn, it works out its
 own channel's schedule from the same cache (`lib/bromigos_tv.py`).
 
 | Size class | Shows |
@@ -1138,8 +1138,9 @@ over time. Discord's counts are approximate and can lag a few minutes.
 - **LAB JOBS** reads the lab job queue, the same as `bromigos lab jobs`. It shows the job
   that runs and how far along it is, the jobs that wait and why, and the GPU's free
   memory, with what the next job needs outlined. Large adds the last 6 hours and each
-  kind's count and time. Click a finished job to open what it made, or another job to
-  read its log. The × cancels a job after a second click.
+  kind's count and time. Each job's row says LAB ONLY or, in amber, CLOUD ALLOWED: where
+  its data may go ([lab.md](lab.md#jobs)). Click a finished job to open what it made, or
+  another job to read its log. The × cancels a job after a second click.
 - **SOLAR** reads an Enphase gateway (an `enphase` source): what the roof makes, what the
   house uses, what goes to or comes from the grid, and the batteries. Large draws them
   joined by lines as thick as the power on them, and today's curve. The gateway keeps no

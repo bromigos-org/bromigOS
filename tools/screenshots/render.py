@@ -544,31 +544,12 @@ def _pointer(n, x, y, click=False):
     subprocess.run([SYS_PY, "-c", code], env=n.env, capture_output=True, timeout=20)
 
 
-def _shift_hook(ctx, n, peek=True, notice=True):
-    """In the nested desktop: the real dunst with bromigOS's dunstrc and the theme's colours,
-    a shift notice sent the way `bromigos shift notices` sends one (the fixture's request),
-    and Peek opened under the bar's island, all from the example-co fixture."""
+def _shift_hook(ctx, n, peek=True):
+    """In the nested desktop: Peek opened under the bar's island, all from the example-co fixture."""
     from PIL import Image
-    cfg = os.path.join(n.box.dir, "config", "dunst")
-    os.makedirs(os.path.join(cfg, "dunstrc.d"), exist_ok=True)
-    shutil.copy(os.path.join(ROOT, "desktop", "dunst", "dunstrc"), os.path.join(cfg, "dunstrc"))
-    link = os.path.join(cfg, "dunstrc.d", "90-bromigos-theme.conf")
-    if not os.path.lexists(link):
-        os.symlink(os.path.join(n.box.current, "dunst.conf"), link)
     env = dict(n.env, BROMIGOS_SHIFT_DEMO=SHIFT_FIXTURE, GSK_RENDERER="cairo", NO_AT_BRIDGE="1",
                PYTHONPATH=os.pathsep.join([os.path.join(ROOT, "desktop", "lib"), PV.SRC.pylib]))
     log = open(os.path.join(ctx.work, "shift.log"), "a")
-    if notice:
-        n.procs.append(subprocess.Popen(["dunst"], env=dict(env, PATH="/usr/bin:/bin"), stdout=log, stderr=log,
-                                        start_new_session=True))
-        time.sleep(1.0)
-        code = ("import json, bromigos_shiftnotices as N; S = N.S; src = S.FixtureSource(%r); "
-                "n = json.load(open(%r))['notices'][0]; "
-                "f = N.Follower(src, N.NotifySend(opener=lambda **k: None), path=%r, bar=lambda: None); "
-                "f.handle(n, {'idle': False, 'locked': False})"
-                % (SHIFT_FIXTURE, SHIFT_FIXTURE, os.path.join(ctx.work, "notices.json")))
-        n.procs.append(subprocess.Popen([SYS_PY, "-c", code], env=dict(env, PATH="/usr/bin:/bin"), stdout=log,
-                                        stderr=log, start_new_session=True))
     # the island: find its amber dot on the bar (once the bar has read the fixture), and click it
     probe = os.path.join(ctx.work, "shift-probe.png")
     x, w = None, PV.DESK_W
@@ -595,7 +576,7 @@ def _shift_hook(ctx, n, peek=True, notice=True):
 
 @shot("shift-desk", "The shift on the desktop",
       "The shift at a glance: the bar's island (who needs you, who's working, what's unread), Peek open under it "
-      "with a ghost's question as a decision card and face rows, and a ghost's notice with its face, over the "
+      "with a ghost's question as a decision card and face rows, over the "
       "Wick. The made-up example-co shift.")
 def _shift_desk(ctx, m):
     scn = {"panels": [{"name": "system", "x": 28, "y": 16}, {"name": "network", "x": 28, "y": 502}],
