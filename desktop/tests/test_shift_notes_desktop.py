@@ -273,6 +273,18 @@ class TheStandInRefusesWhatTheStoreDocuments(NotesBase):
         with mock.patch.dict(os.environ, {"BROMIGOS_TOKEN": "faction-token"}):
             with self.assertRaises(G.NotFound):
                 G.Store(self.url).send("POST", msgs, dict(good, key="1" * 32))
+            with self.assertRaises(G.NotFound):
+                G.Store(self.url).get(box, live, cached=False)
+        self.assertEqual(len(self.kept(sid)), 1, "a refused note is not kept")
+        # a session that doesn't exist: 404 for a member too, the same answer (docs/ghosts.md:919)
+        nobody = "ses_" + "z" * 26
+        with self.assertRaises(G.NotFound):
+            st.send("POST", f"/v1/t/{CO}/sessions/{nobody}/messages", dict(good, key="2" * 32))
+        self.assertEqual(self.kept(nobody), [])
+        # and the desktop's reader says it was refused (exit code 3, docs/ghosts.md:1053)
+        with self.assertRaises(S.ShiftError) as e:
+            self.src.send_note(CO, nobody, TEXT, "note")
+        self.assertEqual(e.exception.code, 3)
 
 
 if __name__ == "__main__":
