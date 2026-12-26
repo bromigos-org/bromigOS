@@ -215,6 +215,18 @@ class Privacy(unittest.TestCase):
             self.assertTrue(bad(t), t)
         self.assertEqual([x[2] for x in bad("Hacker news")], ["a commit author's name"])
 
+    def test_a_products_own_name_is_no_person(self):
+        """ghost's first public commit is by "Ghost Shift": its package's pull request has to say ghost."""
+        d = tempfile.mkdtemp(prefix="release-authors-")
+        self.addCleanup(shutil.rmtree, d)
+        env = {**os.environ, "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.org"}
+        subprocess.run(["git", "init", "-q", d], check=True)
+        for name in ("Ghost Shift", "Jane Hacker"):
+            subprocess.run(["git", "-C", d, "commit", "-q", "--allow-empty", "-m", "x", f"--author={name} <a@users.noreply.github.com>"], check=True, env=env)
+        rs = guard.rules([d])
+        self.assertEqual(guard.scan("notes", "Moves bromigos-ghost to ghost 0.1.31, Ghost Shift's harness.", rs), [])
+        self.assertEqual([x[2] for x in guard.scan("notes", "Thanks to Jane.", rs)], ["a commit author's name"])
+
     def test_documentation_ranges_pass(self):
         """Fixtures use RFC 5737 / RFC 3849 / RFC 7042 ranges; the rules let them through."""
         rs = guard.rules([])
