@@ -1358,6 +1358,33 @@ you have one). If your lab differs from the usual, you can set things for one ru
 set them in your private overlay, as `endpoints.ghost_tickets`, `vault.paths.ghost_tickets`
 and `ghost.companies`. `--no-tickets` skips tickets.
 
+### A session that stays
+
+`bromigos lead` opens one ghost session that keeps running when you leave it. You type in it, close the
+terminal, and later the same command brings you back to where you were, with everything said so far:
+
+```bash
+bromigos lead
+```
+
+Leave with Ctrl-b, then d (tmux's own key; the bottom line of the screen names yours if you changed it). An
+answer that is still being written goes on without you. Quitting ghost ends the session until you open it
+again; so does a restart of the computer. It needs tmux (`bromigos-apps-terminal` has it).
+
+It works in the folder you gave `bromigos ghost setup coordinator`, or in your home folder. `--folder DIR` picks
+another one when the session starts.
+
+A script, or another coding session, can leave a message in it:
+
+```bash
+bromigos lead tell --from night-script "The backup failed twice."
+```
+
+ghost shows such a message as a program's, with its name, and starts, steers, stops and queues no builder in your
+name because of it, until you write yourself. The first message in the session has to be yours. After that,
+`tell` starts the session without a window when it isn't running. A ghost too old to know the difference gets no
+message, and the command says so.
+
 ### ghost as the coordinator
 
 If you coordinate your companies' build from one folder (where a Claude Code session with

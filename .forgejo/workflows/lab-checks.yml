@@ -1560,7 +1560,7 @@ jobs:
       run: eval "$SAY_MARK"
 
   ghost-setup-tests-unit:
-    # for: ["bin/bromigos-ghost-setup", "bin/bromigos-ghost-tickets-key", "lib/bromigos_private.py", "lib/bromigos_ghost_coordinator.py", "tests/ghost-setup/**", "packaging/bromigos-ghost/**"]
+    # for: ["bin/bromigos-ghost-setup", "bin/bromigos-ghost-tickets-key", "bin/bromigos-lead", "lib/bromigos_private.py", "lib/bromigos_ghost_coordinator.py", "tests/ghost-setup/**", "packaging/bromigos-ghost/**"]
     name: bromigos ghost setup against a stand-in Vault
     needs: which
     strategy:
@@ -1621,7 +1621,7 @@ jobs:
       run: eval "$SAY_MARK"
 
   ghost-setup-tests-package:
-    # for: ["bin/bromigos-ghost-setup", "bin/bromigos-ghost-tickets-key", "lib/bromigos_private.py", "lib/bromigos_ghost_coordinator.py", "tests/ghost-setup/**", "packaging/bromigos-ghost/**"]
+    # for: ["bin/bromigos-ghost-setup", "bin/bromigos-ghost-tickets-key", "bin/bromigos-lead", "lib/bromigos_private.py", "lib/bromigos_ghost_coordinator.py", "tests/ghost-setup/**", "packaging/bromigos-ghost/**"]
     name: The bromigos-ghost package builds, passes ghost's tests and runs
     needs: which
     strategy:
