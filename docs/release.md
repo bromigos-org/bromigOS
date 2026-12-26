@@ -159,6 +159,26 @@ release's, so every bromigOS package's version starts with it (`0.1.2.r140.g…`
 `VERSION` file likewise for bromigos-vector. A release candidate already carries the final
 version: `0.1.2` for `v0.1.2-rc1`, so the stable release is the same build.
 
+### The privacy check
+
+This repository is public, so every pull request and every push to main is read by
+`tools/privacy/check_change.py` (`.github/workflows/privacy.yml`, the job "Nothing private in
+the change"). It reads what the change adds, the new files' names, the commit messages, and the
+pull request's title, text and branch name. It refuses private addresses, internal DNS names and token shapes, the hashed
+words of `tools/privacy/private_words.py`, and the lab's own names from the `LAB_NAMES` secret.
+Without that secret it fails rather than passes, except on a fork's pull request or
+Dependabot's, which GitHub gives no secrets. It says where a finding is, never what it read.
+
+CI reads a branch after it is already public. Before a push, run the same check yourself:
+
+```sh
+python3 tools/privacy/check_change.py origin/main HEAD --names <lab repository>/data/lab-names.txt
+```
+
+When it finds something, say it without the name, replace the branch with fresh commits on main
+(a commit on top leaves the old one in view), and correct the pull request's text. A made-up
+address in a test can end its line with `privacy: allow`; that never excuses a name.
+
 ### What the notes may not say
 
 The generated text goes through the same privacy guard as the rest of our repositories
@@ -381,6 +401,7 @@ Besides what packages.yml already has (packaging/README.md, "What CI needs"):
 | `LITELLM_API_KEY` | secret | a LiteLLM key that may use the `qwen3.8-flash-next` model |
 | `LITELLM_BASE_URL` | secret | the LiteLLM address the runners reach: the in-cluster one from the homelab's runners, the public one from GitHub's. A secret, because a variable's value is printed in the run's log, which anyone can read once the repository is public. A variable of the same name still works, for a fork |
 | `PRIVACY_PATTERNS` | secret | the lab's own names, one regular expression per line: the dotfiles' list, plus anything else the notes must never say |
+| `LAB_NAMES` | secret | the lab's machine, domain and VM names, one regular expression per line, for the privacy check of every change. Its source is `data/lab-names.txt` in the private lab repository |
 
 The release runs on the homelab runners (`CI_RUNNER_SMOKE` for preparing, `CI_RUNNER_PACKAGES`
 for tagging and checksums, which reads the packages' bucket). Without those variables it runs
