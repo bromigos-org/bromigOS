@@ -31,7 +31,8 @@ RELEASE_RULES = [
 ]
 
 # Author-name words that name the product or a bot, not a person.
-NOT_PEOPLE = {"bromigos", "claude", "github", "actions", "dependabot", "bot", "ci", "catalog", "lab"}
+NOT_PEOPLE = {"bromigos", "claude", "github", "actions", "dependabot", "bot", "ci", "catalog", "lab",
+              "ghost", "shift"}  # ghost's first public commit is by "Ghost Shift"
 
 
 def author_rules(repos, since=None):
