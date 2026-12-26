@@ -10,6 +10,13 @@
 
 scene_title = "the Wick"
 
+# The layout made for the den: the panels in the dark of the left wall, as bromigOS's own
+# layout has them, and what's playing on the chair. These three come before the first
+# [[clear]]: in TOML, a key written after a [[clear]] belongs to that clear area.
+title = "Made for the Wick"
+description = "The den as it was meant: the panels on the dark wall, the screens and the window clear"
+archetype = "theme"
+
 [[clear]]
 name = "the den's screens and TVs"
 rect = [0.385, 0.375, 0.31, 0.51]
@@ -22,12 +29,6 @@ rect = [0.44, 0.0, 0.515, 0.63]
 name = "the desk"
 rect = [0.385, 0.85, 0.44, 0.15]
 soft = true
-
-# The layout made for the den: the panels in the dark of the left wall, as bromigOS's own
-# layout has them, and what's playing on the chair.
-title = "Made for the Wick"
-description = "The den as it was meant: the panels on the dark wall, the screens and the window clear"
-archetype = "theme"
 
 [[widget]]
 name = "system"

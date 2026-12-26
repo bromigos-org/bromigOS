@@ -625,9 +625,14 @@ leave the area, cover a hard keep-clear area, or pass the budget.
 The scene behind the panels is the point of the desktop. A theme says where its focal
 points are in `<theme>/widgets/layout.toml`, as rects in fractions of the 2560x1440
 picture (x, y, width, height). The same file holds the layout made for that scene.
+Put the layout's `title`, `description` and `archetype` first, before any `[[clear]]`:
+in TOML a key written after a `[[clear]]` belongs to that keep-clear area, not to the layout.
 
 ```toml
 scene_title = "Tidewell"
+title = "Made for Tidewell"
+description = "A column on the cliff, a row in the abyss"
+archetype = "theme"
 
 [[clear]]
 name = "the Choir's swim zone"
@@ -638,8 +643,6 @@ name = "the Choir's far band, behind the kelp"
 rect = [0.2, 0.29, 0.58, 0.1]
 soft = true                 # kept clear while there's room elsewhere
 
-title = "Made for Tidewell"
-description = "A column on the cliff, a row in the abyss"
 [[widget]]
 name = "system"
 side = "right"
