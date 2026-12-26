@@ -128,7 +128,7 @@ places to it; the chip in the top bar lets go.
 | `#people`, `#people/ways` | People: Household (planned), Ways in |
 | `#activity` | Activity › Now (History and Reports are planned). `#job/ID` opens one job over it |
 | `#settings`, `#settings/lab`, `#settings/mascot` | Settings: Notifications, Lab, Mascot (Power, Recovery and About are planned) |
-| `#room`, `#room/calendar`, `#room/crew`, `#room/connections`, `#room/station`, `#room/flow` | Shift: every company at once, the Command Center, the week, the crew, what each company's ghosts are connected to ([shift.md](shift.md#the-command-center-on-the-lab-board)), the station: every company's ghosts drawn at their work, live, with today played back ([shift.md](shift.md#the-station)), and Flow: every piece of work on its company's line with its GitHub Actions running ([shift.md](shift.md#flow)). On a store older than these, each company's room |
+| `#room`, `#room/calendar`, `#room/crew`, `#room/connections`, `#room/mail`, `#room/station`, `#room/flow` | Shift: every company at once, the Command Center, the week, the crew, what each company's ghosts are connected to ([shift.md](shift.md#the-command-center-on-the-lab-board)), every company's mailboxes for the lab's owner: the inbox, the action history and the decision log, each mail with its chain to the work it led to ([shift.md](shift.md#mail)), the station: every company's ghosts drawn at their work, live, with today played back ([shift.md](shift.md#the-station)), and Flow: every piece of work on its company's line with its GitHub Actions running ([shift.md](shift.md#flow)). On a store older than these, each company's room |
 | `#c/COMPANY` (or `#room/COMPANY`) | Shift: a company's room ([shift.md](shift.md#on-the-lab-board)) |
 | `#c/COMPANY/s/SESSION`, `…/event/N` | One ticket's page, in place of its company's room (Esc goes back): the address every bromigOS surface uses for it ([shift.md](shift.md#on-the-lab-board)) |
 | `#signin` | The sign-in sheet over the door, when signed out. Signed in, it is Home |
@@ -1529,7 +1529,7 @@ tables name, on one screen (`board/web/views/Overview.tsx`). Each item wears its
 
 - **The head.** "All companies" (or the one company the view is narrowed to), then the
   tabs: **Command Center** (`#room`), **Calendar** (`#room/calendar`), **Crew**
-  (`#room/crew`), **Accounts** (`#room/connections`), **Station** (`#room/station`) and
+  (`#room/crew`), **Accounts** (`#room/connections`), **Mail** (`#room/mail`), **Station** (`#room/station`) and
   **Flow** (`#room/flow`).
   Beside them, a button per company narrows the view, each with how many items need you
   there, and **All** brings every company back. A link per company opens its room. A line

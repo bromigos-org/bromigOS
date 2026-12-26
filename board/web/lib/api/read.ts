@@ -15,7 +15,7 @@ import type {
   Channel, Check, Notify, LabInfo, LabMedia, LabStatus,
   ActReceipt, ChoiceKind, ShiftAsk, ShiftCard, ShiftChoiceState, ShiftChoice, ShiftPurpose, ShiftDoc, ShiftGhost, ShiftLane, ShiftRef, ShiftRequest, ShiftRoom, ShiftRow,
   OverviewDoc, OvCalItem, OvCompany, OvConnection, OvConnections, OvCrew, OvDone, OvDraft, OvHealth, OvNeed, OvNow, OvProject, OvRequest,
-  OvSchedule,
+  OvSchedule, OvChainStep, OvMail, OvMailAct, OvMailAnswer, OvMailAsk, OvMailbox, OvMailCompany, OvMailProposal,
 } from "./types";
 import { FLOW_STATIONS, RUN_STATES, type FlowChecks, type FlowLine, type FlowRun, type FlowTrain } from "./types";
 import type { MergeEntry, MergeEvent, MergeRepo } from "./types";
@@ -895,7 +895,88 @@ export function readOverview(doc: unknown): OverviewDoc {
       failing: bool(h.failing), down_since: num(h.down_since), checked_at: num(h.checked_at), words: str(h.words) } : null)),
     flow_line: readFlowLine(d.flow_line, seen),
     merge_line: readMergeLine(d.merge_line, seen),
+    mail: readMail(d.mail, seen),
   };
+}
+
+// ---------------------------------------------------------------- the mailboxes (docs/shift.md, "Mail")
+// As bromigos_homelab.overview.clean_mail keeps them: ids, codes, counts and Gmail links, never an
+// address, a subject or a body. A row this can't read is left out; the tab never breaks for one.
+const MAIL_ID = { act: /^a[0-9a-f]{16}$/, proposal: /^p[0-9a-f]{16}$/, ask: /^k[0-9a-f]{16}$/ };
+const MAILBOX = /^(default|[a-z][a-z0-9-]{0,30})$/;
+const THREAD = /^[0-9a-f]{8,32}$/;
+const DRAFT = /^(r-?[0-9]{1,25}|[0-9a-f]{8,32})$/;
+const WORD = /^[a-z][a-z0-9_-]{0,30}$/;
+const SHORT = /^GS-[1-9][0-9]{0,15}$/;
+const SES_OPEN = /^\/c\/[a-z0-9][a-z0-9-]{0,62}\/s\/ses_[0-9a-z]{26}$/;
+const MAIL_REPO = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9._-]{1,100}$/;
+const GMAIL = /^https:\/\/mail\.google\.com\/mail\/u\/[0-9]{1,2}\/#[a-z]{1,20}\/[0-9a-f]{8,32}$/;
+const MAIL_OPS = ["label_create", "filter_create", "label_add", "label_remove", "label_delete", "filter_delete", "archive", "unarchive",
+  "mark_read", "mark_unread", "star", "unstar", "draft_create", "draft_delete", "trash", "untrash"] as const;
+const CHAIN_ENDS = ["open", "started", "merged", "live", "closed", "dropped", "failed"] as const;
+const re = (v: unknown, p: RegExp): string | null => (typeof v === "string" && p.test(v) ? v : null);
+
+function chainStep(o: Obj): OvChainStep | null {
+  const at = time(o.at), title = str(o.title).slice(0, 160);
+  if (o.kind === "ticket") {
+    const ref = re(o.ref, REF), url = webUrl(o.url);
+    return ref ? { kind: "ticket", ref, title, url: url && url.startsWith("https://") ? url : null, at } : null;
+  }
+  if (o.kind === "session") {
+    const short_id = re(o.short_id, SHORT), open = re(o.open, SES_OPEN);
+    return short_id || open ? { kind: "session", short_id, title, open, at } : null;
+  }
+  if (o.kind === "pull") {
+    const repo = re(o.repo, MAIL_REPO), number = whole(o.number);
+    return repo && number ? { kind: "pull", repo, number, title, url: GITHUB(o.url), at } : null;
+  }
+  if (o.kind === "result") {
+    const state = maybe(o.state, CHAIN_ENDS);
+    return state ? { kind: "result", state, at } : null;
+  }
+  return null;
+}
+
+function mailAnswer(v: unknown): OvMailAnswer | null {
+  const o = obj(v);
+  const choice = o ? maybe(o.choice, ["send", "not_now", "accept", "decline"] as const) : null;
+  return o && choice ? { choice, result: re(o.result, WORD), why: strOrNull(o.why)?.slice(0, 160) ?? null, at: time(o.at) } : null;
+}
+
+function mailCompany(o: Obj): OvMailCompany | null {
+  if (!SLUG.test(str(o.company))) return null;
+  const chain = (v: unknown) => each(v, chainStep).slice(0, 8);
+  const mailboxes = each(o.mailboxes, (b): OvMailbox | null => {
+    const account = re(b.account, MAILBOX);
+    return account ? { account, at: time(b.at), dry_run: bool(b.dry_run), seen: whole(b.seen), acted: whole(b.acted), would: whole(b.would),
+      needs_you: whole(b.needs_you) } : null;
+  });
+  const acts = each(o.acts, (a): OvMailAct | null => {
+    const act_id = re(a.act_id, MAIL_ID.act), op = maybe(a.op, MAIL_OPS);
+    return act_id && op ? { act_id, account: re(a.account, MAILBOX), op, thread: re(a.thread, THREAD), why: str(a.why).slice(0, 160),
+      by: re(a.by, WORD), dry_run: bool(a.dry_run), at: time(a.at), undo: re(a.undo, WORD), can_undo: bool(a.can_undo), chain: chain(a.chain) } : null;
+  });
+  const proposals = each(o.proposals, (p): OvMailProposal | null => {
+    const proposal_id = re(p.proposal_id, MAIL_ID.proposal);
+    return proposal_id ? { proposal_id, account: re(p.account, MAILBOX), thread: re(p.thread, THREAD), category: re(p.category, WORD),
+      label: str(p.label).slice(0, 60), archive: bool(p.archive), cases: whole(p.cases), why: str(p.why).slice(0, 160), at: time(p.at),
+      answer: mailAnswer(p.answer), can_decide: bool(p.can_decide), chain: chain(p.chain) } : null;
+  });
+  const asks = each(o.asks, (k): OvMailAsk | null => {
+    const ask_id = re(k.ask_id, MAIL_ID.ask);
+    return ask_id ? { ask_id, account: re(k.account, MAILBOX), draft: re(k.draft, DRAFT), thread: re(k.thread, THREAD),
+      kind: oneOf(k.kind, ["reply", "follow_up"] as const, "reply"), recipients: whole(k.recipients), why: str(k.why).slice(0, 160),
+      at: time(k.at), link: re(k.link, GMAIL), answer: mailAnswer(k.answer), sent: bool(k.sent), can_send: bool(k.can_send), chain: chain(k.chain) } : null;
+  });
+  return { company: str(o.company), mailboxes, acts, proposals, asks, corrected_7d: whole(o.corrected_7d) };
+}
+
+/** GET /api/overview's `mail`: missing (a store from before the route) is "absent". */
+export function readMail(v: unknown, seen: Set<string>): OvMail {
+  const o = obj(v);
+  const state = o ? maybe(o.state, ["ok", "absent", "owners"] as const) : null;
+  if (!o || !state) return { state: "absent", companies: [] };
+  return { state, companies: state === "ok" ? each(o.companies, mailCompany).filter((c) => seen.has(c.company)) : [] };
 }
 
 // ---------------------------------------------------------------- the line (docs/shift.md, "Flow")

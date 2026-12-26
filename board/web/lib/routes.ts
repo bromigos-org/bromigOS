@@ -10,7 +10,7 @@
 //   #activity[/history|/reports]     #job/<id>  a job's sheet over Activity
 //   #settings[/lab|/notifications|/mascot|/signin|/power|/recovery|/about]
 //   #signin                     the sign-in sheet over the door (signed out only)
-//   #room[/calendar|/crew|/connections|/station|/flow]  Shift: every company at once (the Command Center, the week,
+//   #room[/calendar|/crew|/connections|/mail|/station|/flow]  Shift: every company at once (the Command Center, the week,
 //                               the crew, what each company's agents are connected to, the station: the ghosts at their work, drawn,
 //                               and the flow: each company's work moving down its line, with its checks running)
 //   #room/<company>, #c/<company>  a company's room: its shift, proof shelf, answers, schedules, accounts
@@ -173,8 +173,8 @@ export function parse(hash: string): Route {
       return r(head, tabIds(head).includes(a) ? a : "");
     case "cameras":
       return r("cameras");
-    case "room": // every company at once (#room, #room/calendar, #room/crew, #room/connections, #room/station), or #room/<company>, its room
-      if (a === "calendar" || a === "crew" || a === "connections" || a === "station" || a === "flow") return r("room", a);
+    case "room": // every company at once (#room, #room/calendar, #room/crew, #room/connections, #room/mail, #room/station), or #room/<company>, its room
+      if (a === "calendar" || a === "crew" || a === "connections" || a === "mail" || a === "station" || a === "flow") return r("room", a);
       return COMPANY.test(a) ? { ...r("room", "", a), hash: `c/${a}` } : r("room");
     default:
       return r("home");

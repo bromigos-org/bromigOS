@@ -965,6 +965,57 @@ export interface OverviewDoc {
   /** The work in motion, every company on one line each (bromigos_homelab.flowline); null from an older follower. */
   flow_line: FlowLine | null;
   merge_line: MergeRepo[];
+  /** Every company's mailboxes (the Mail tab): "absent" from stores without the route, "owners" for a member. */
+  mail: OvMail;
+}
+
+// ---------------------------------------------------------------- the mailboxes (GET /api/overview's mail)
+/** One step of the work a mail led to, in order: a ticket, the session on it, its pull request, how it ended. */
+export type OvChainStep =
+  | { kind: "ticket"; ref: string; title: string; url: string | null; at: string | null }
+  | { kind: "session"; short_id: string | null; title: string; open: string | null; at: string | null }
+  | { kind: "pull"; repo: string; number: number; title: string; url: string | null; at: string | null }
+  | { kind: "result"; state: "open" | "started" | "merged" | "live" | "closed" | "dropped" | "failed"; at: string | null };
+
+export interface OvMailAnswer {
+  choice: "send" | "not_now" | "accept" | "decline";
+  result: string | null;
+  why: string | null;
+  at: string | null;
+}
+
+/** What the mail keeper did in a mailbox (archived, labelled, drafted…), with why and whether it can be undone. */
+export interface OvMailAct {
+  act_id: string; account: string | null; op: string; thread: string | null; why: string; by: string | null;
+  dry_run: boolean; at: string | null; undo: string | null; can_undo: boolean; chain: OvChainStep[];
+}
+
+/** "Make this a filter?": the keeper's proposal, waiting for a person or answered. */
+export interface OvMailProposal {
+  proposal_id: string; account: string | null; thread: string | null; category: string | null; label: string; archive: boolean;
+  cases: number | null; why: string; at: string | null; answer: OvMailAnswer | null; can_decide: boolean; chain: OvChainStep[];
+}
+
+/** A drafted reply or follow-up that waits for the owner's Send, or was answered. */
+export interface OvMailAsk {
+  ask_id: string; account: string | null; draft: string | null; thread: string | null; kind: "reply" | "follow_up";
+  recipients: number | null; why: string; at: string | null; link: string | null; answer: OvMailAnswer | null;
+  sent: boolean; can_send: boolean; chain: OvChainStep[];
+}
+
+export interface OvMailbox {
+  account: string; at: string | null; dry_run: boolean;
+  seen: number | null; acted: number | null; would: number | null; needs_you: number | null;
+}
+
+/** One company's mailbox page. */
+export interface OvMailCompany {
+  company: string; mailboxes: OvMailbox[]; acts: OvMailAct[]; proposals: OvMailProposal[]; asks: OvMailAsk[]; corrected_7d: number | null;
+}
+
+export interface OvMail {
+  state: "ok" | "absent" | "owners";
+  companies: OvMailCompany[];
 }
 
 // ---------------------------------------------------------------- the merge queue (GET /api/overview's merge_line)
