@@ -3782,6 +3782,9 @@ jobs:
         cat > "$script" <<'EOF'
         set -euo pipefail
         export MAKEPKG_CONF="$PWD/packaging/ci/makepkg-ci.conf"
+        # bromigos-core's tests, as core-tests.yml compiles them. With a compiler for every CPU and debug information one was
+        # killed on our own git server, where a job may use 2.5 GiB. The package's own build is a release build: only the first counts there.
+        export CARGO_BUILD_JOBS=4 CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0
         PKGDEST=$(mktemp -d)
         export PKGDEST
         # The pull request's change: its merge commit against main (the first parent).

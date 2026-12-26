@@ -13,6 +13,7 @@ import sys
 import tempfile
 import time
 import unittest
+import unittest.mock
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "lib"))
@@ -123,7 +124,8 @@ class TheArea(unittest.TestCase):
         for size in (4 * A.GIB, 0):
             with self.assertRaises(A.NoArea):
                 A.limits(size, 60000)
-        argv = A.Area.scoped("bromigos-builder-x.scope", ["sh", "-c", "echo ${HOME}"])
+        with unittest.mock.patch.object(A, "memory_total", return_value=16 * A.GIB):      # not the test machine's: it may be too small for a builder
+            argv = A.Area.scoped("bromigos-builder-x.scope", ["sh", "-c", "echo ${HOME}"])
         self.assertEqual(argv[:6], ["systemd-run", "--user", "--scope", "--quiet", "--collect", "--expand-environment=no"])
         self.assertEqual(argv[-3:], ["sh", "-c", "echo ${HOME}"], "as written")
         self.assertIn("--slice=bromigosbuilders.slice", argv)
