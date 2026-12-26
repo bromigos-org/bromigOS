@@ -51,6 +51,9 @@ if [[ -o interactive && -t 1 && -z $NVIM && $BROMIGOS_BANNER != off ]]; then
   fi
 fi
 
+# lazygit: the world's colours through LG_CONFIG_FILE, unless you set it (lazygit.sh says how).
+[[ -r ${${(%):-%x}:A:h}/lazygit.sh ]] && source ${${(%):-%x}:A:h}/lazygit.sh
+
 # Frecent folders: `z <part>` jumps, `zi` picks with fzf. Its database also feeds the
 # WORKBENCH desktop panel (bromigos-widgets), so the folders you actually use show up there.
 (( $+commands[zoxide] )) && eval "$(zoxide init zsh)"

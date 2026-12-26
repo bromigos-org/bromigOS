@@ -333,14 +333,16 @@ hl.window_rule({ match = { class = "^(org\\.bromigos\\.(Installer|InstallerWelco
 hl.window_rule({ match = { class = "bromigos-bluetooth" }, float = true })
 hl.window_rule({ match = { class = "bromigos-bluetooth" }, size = "960 640" })
 hl.window_rule({ match = { class = "bromigos-bluetooth" }, center = true })
+-- The den's TV viewer tiles like any other window. Floating, it never gets too small to use.
+hl.window_rule({ match = { class = "^org\\.bromigos\\.DenTVViewer$" }, min_size = "480 270" })
 hl.window_rule({ match = { class = "Rofi" }, float = true })
 hl.window_rule({ match = { class = "Rofi" }, move = "25% 40%" })
 hl.window_rule({ match = { class = "Rofi" }, size = "50% 20%" })
 hl.window_rule({ match = { class = "Rofi" }, opacity = "0.80" })
 hl.window_rule({ match = { class = "Rofi" }, center = true })
--- The Ghost UI's windows (docs/DRIFTGLASS.md, "Shape and type"): the shift window, Settings and
--- BRODEC round their corners like their cards; every other window keeps the square edge above.
-hl.window_rule({ match = { class = "^(org\\.bromigos\\.(Shift|Settings)|ai\\.brodec\\.Desktop)$" }, rounding = lite and 0 or 14 })
+-- The Ghost UI's windows (docs/DRIFTGLASS.md, "Shape and type"): Settings and BRODEC round their
+-- corners like their cards; every other window keeps the square edge above.
+hl.window_rule({ match = { class = "^(org\\.bromigos\\.Settings|ai\\.brodec\\.Desktop)$" }, rounding = lite and 0 or 14 })
 
 -- Workspaces: on the monitors you named.
 for _, w in ipairs(B.workspaces or {}) do

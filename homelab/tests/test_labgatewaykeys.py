@@ -25,7 +25,7 @@ KEYS = """# comments name keys too: - alias: not-a-key
 HEAD = "a" * 40
 
 
-def screen(gnosis="(no key: created into Vault homelab/gnosis litellm_api_key) -> ['hive', 'local']",
+def screen(gnosis="(no key: made with a new value, written first to Vault homelab/gnosis litellm_api_key) -> ['hive', 'local']",
            bromigo="['hive'] -> ['gpt-6.2-sol', 'hive']", leak=""):
     """What ansible-playbook prints (playbook.QUIET_ENV's format) for the keys play."""
     def item(alias, msg):
@@ -229,6 +229,29 @@ class Keys(unittest.TestCase):
         code, said = self.keys("--rotate", "gnosis")
         self.assertEqual((code, self.runner.ran), (G.MISSING, []))
         self.assertIn("litellm-key-rotate.yml", said)
+
+    def test_a_builders_session_says_it_signs_in_with_the_builders_token(self):
+        """The playbook's group_vars sign in with the builders' token when BROMIGOS_BUILDER is set, never
+        ~/.vault-token; the command says the same (2026-12-22: it said ~/.vault-token)."""
+        os.makedirs(os.path.join(self.home, ".config", "bromigos"))
+        with open(os.path.join(self.home, ".config", "bromigos", "builders.vault-token"), "w") as handle:
+            handle.write("hvs.builders-token-value\n")
+        self.runner.results = [(0, screen())]
+        code, said = self.keys(environ={"BROMIGOS_BUILDER": "1"})
+        self.assertEqual(code, G.OK, said)
+        self.assertIn("as the builders' Vault token, from ~/.config/bromigos/builders.vault-token "
+                      "(BROMIGOS_BUILDER is set, so not ~/.vault-token)", said)
+        self.assertNotIn("your own Vault login", said)
+        self.assertNotIn("hvs.", said, "no token is ever shown")
+        code, said = self.keys(environ={"BROMIGOS_BUILDER": "1", "VAULT_TOKEN": "hvs.env"})
+        self.assertIn("your own Vault login, from $VAULT_TOKEN", said, "$VAULT_TOKEN comes first, as in the playbook")
+
+    def test_a_builders_session_without_the_builders_token_stops(self):
+        self.runner.results = [(0, screen())]
+        code, said = self.keys(environ={"BROMIGOS_BUILDER": "1"})
+        self.assertEqual(code, G.MISSING, said)
+        self.assertIn("BROMIGOS_BUILDER is set, so the playbook signs in to Vault with the builders' token", said)
+        self.assertEqual(self.runner.ran, [])
 
     def test_no_vault_login_is_said_before_anything_runs(self):
         os.remove(os.path.join(self.home, ".vault-token"))

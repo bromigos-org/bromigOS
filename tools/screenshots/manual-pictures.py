@@ -122,7 +122,6 @@ def _callout(d, n, xy, to=None, r=TC.R):
       "terminal), 4 the background, the live layer. Each is placed from where the nested desktop says that "
       "thing is (tour_callouts.py), never at fixed pixels.")
 def _desktop_tour(ctx, m):
-    from PIL import Image, ImageDraw
     got = {}
 
     def hook(n):                                 # where the bar, the panels and the terminal are
@@ -133,7 +132,8 @@ def _desktop_tour(ctx, m):
             raise RuntimeError(f"hyprctl's answer isn't JSON: {e}") from None
         got["boxes"] = TC.boxes(layers, clients)
     full = os.path.join(ctx.work, "desktop-tour-desktop.png")
-    ctx.desktop("wick", R.scene("hero"), full, hook=hook)
+    ctx.desktop("wick", R.scene("hero"), full, hook=hook)      # offscreen, or no picture (R.offscreen)
+    from PIL import Image, ImageDraw
     bar, panels, window = got["boxes"]
     im = Image.open(full).convert("RGB")
     marks = TC.place(im.size, bar, panels, window)

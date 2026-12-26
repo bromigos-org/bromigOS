@@ -14,6 +14,7 @@ import unittest
 HERE = os.path.dirname(os.path.realpath(__file__))
 sys.path.insert(0, HERE)
 import test_tui  # noqa: E402,F401  (the fake store, back end and environment)
+from tuidrive import settled  # noqa: E402
 
 try:
     from bromigos_installer import server, tui
@@ -77,7 +78,7 @@ class VectorLine(unittest.TestCase):
                     if sid == "done":
                         app.done = True
                     await app.show(sid)
-                    await pilot.pause(0.2)
+                    await settled(app, pilot, sid)
                     ok, how = line_shown(app)
                     seen.append(sid)
                     if not ok:

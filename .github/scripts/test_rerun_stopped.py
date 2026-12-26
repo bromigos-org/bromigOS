@@ -75,6 +75,84 @@ class Choice(unittest.TestCase):
         self.assertEqual(choose([job(10, "Desktop", SHUTDOWN, conclusion="cancelled")])[0], "Desktop")
 
 
+class NeverAcquired(unittest.TestCase):
+    """2026-12-21 22:58 and 12-22 04:26 UTC: mcp standalone's macos-latest leg was
+    cancelled after 15 minutes with no runner and GitHub's annotation that no hosted
+    runner took it; main stayed red and no release candidate could be cut."""
+
+    NOT_TAKEN = [{"message": "The job was not acquired by Runner of type hosted even after multiple attempts"},
+                 {"message": "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."}]
+
+    def test_a_job_no_hosted_runner_took_is_re_run_once(self):
+        mac = job(20, "Install and use it (macos-latest)", "", runner="", conclusion="cancelled")
+        self.assertEqual(choose([mac], {20: self.NOT_TAKEN}), ("Install and use it (macos-latest)", "The job was not acquired by Runner of ty"))
+        self.assertIsNone(choose([{**mac, "run_attempt": 2}], {20: self.NOT_TAKEN}), "a second time is a person's question")
+        for unknown in (None, "1", 0):
+            self.assertIsNone(choose([{**mac, "run_attempt": unknown}], {20: self.NOT_TAKEN}), f"attempt {unknown!r} isn't a known first")
+        self.assertIsNone(choose([{k: v for k, v in mac.items() if k != "run_attempt"}], {20: self.NOT_TAKEN}))
+
+    def test_mcp_standalone_is_watched(self):
+        here = os.path.dirname(os.path.abspath(__file__))
+        with open(os.path.join(here, "..", "workflows", "rerun-stopped.yml"), encoding="utf-8") as handle:
+            head = handle.read().split("types: [completed]")[0]
+        self.assertIn("\n      - mcp standalone\n", head, "its macOS legs run on GitHub's hosted pool, which runs full")
+
+    def test_only_that_words_and_only_with_no_runner(self):
+        self.assertIsNone(choose([job(21, "Install", "", runner="", conclusion="cancelled")], {21: [{"message": "The operation was canceled."}]}))
+        # a hosted runner that ran it and failed is the code's failure, whatever the annotations say
+        self.assertIsNone(choose([job(22, "Install", TEST_FAILED, runner="GitHub Actions 1000030125")], {22: self.NOT_TAKEN}))
+
+
+def _github_if(expression: str, context: dict) -> bool:
+    """A GitHub expression of the shapes the re-run job's `if` uses (&&, ||, ==, parentheses,
+    dotted context, 'strings'), evaluated against `context`: the condition as written, not a copy."""
+    import re
+    def look(match):
+        value = context
+        for part in match.group(0).split("."):
+            value = value.get(part) if isinstance(value, dict) else None
+        return repr(value)
+    text = re.sub(r"\bgithub(?:\.[A-Za-z_]+)+", look, expression)
+    text = text.replace("&&", " and ").replace("||", " or ")
+    bare = re.sub(r"'[^'\\]*'", "", text)  # the quoted values aside, only operators, names and parentheses
+    assert re.fullmatch(r"[\s()=!]*", re.sub(r"\b(?:and|or|None|True|False)\b", "", bare)), text
+    return bool(eval(text, {"__builtins__": {}}, {}))  # noqa: S307 (only the shapes asserted above)
+
+
+class WhenItRuns(unittest.TestCase):
+    """While public, only main's push runs (GitHub's macOS pool can leave main red); never a pull
+    request's (the merge line cancels those: about 43 empty jobs on 22 Dec 2026). While private, any."""
+
+    def condition(self):
+        here = os.path.dirname(os.path.abspath(__file__))
+        with open(os.path.join(here, "..", "workflows", "rerun-stopped.yml"), encoding="utf-8") as handle:
+            text = handle.read()
+        job = text.split("\n  rerun:\n", 1)[1]
+        block = job.split("    if: >-\n", 1)[1]
+        lines = []
+        for line in block.split("\n"):
+            if not line.startswith("      "):
+                break
+            lines.append(line.strip())
+        return " ".join(lines)
+
+    def runs(self, private, event, branch, conclusion="failure"):
+        return _github_if(self.condition(), {"github": {"event_name": "workflow_run", "event": {
+            "repository": {"private": private}, "workflow_run": {"event": event, "head_branch": branch, "conclusion": conclusion}}}})
+
+    def test_public_main_runs_public_pull_request_does_not(self):
+        self.assertTrue(self.runs(False, "push", "main"))
+        self.assertFalse(self.runs(False, "pull_request", "fix-something"))
+        self.assertFalse(self.runs(False, "push", "merge-queue/main/pr-742"), "the merge line's own branches are its runs")
+        self.assertFalse(self.runs(False, "schedule", "main"))
+        self.assertTrue(self.runs(False, "push", "main", conclusion="cancelled"))
+        self.assertFalse(self.runs(False, "push", "main", conclusion="success"))
+
+    def test_private_any_red_run(self):
+        self.assertTrue(self.runs(True, "pull_request", "fix-something"))
+        self.assertTrue(self.runs(True, "push", "main"))
+
+
 class WatchList(unittest.TestCase):
     """Every workflow that runs on the lab's runners is watched: the helper
     once missed a cut-off package publish (2026-11-30) because that workflow

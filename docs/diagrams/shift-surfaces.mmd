@@ -10,14 +10,12 @@ flowchart LR
     direction TB
     bar[The bar's SHIFT item]
     peek[Peek]
-    win[The shift window<br/>Command Center, Calendar, Crew]
     panel[The Shift panel]
     flow[The Flow panel<br/>every company's line,<br/>Queued to Live]
     tab[SHIFT tab<br/>bromigos lab]
     decks[Swarm and Lab decks]
-    notices[Desktop notices]
     vector[VECTOR<br/>answers aloud, cites tickets]
-    brodecd[BRODEC desktop<br/>SHIFT, lab, messages]
+    brodecd[BRODEC desktop<br/>Command Center, Calendar,<br/>Crew, sessions, messages]
     ghostcli[ghost CLI<br/>your coding sessions;<br/>--sandbox: sealed]
   end
   subgraph pocket [In your pocket]
@@ -29,17 +27,15 @@ flowchart LR
 
   shiftpy --> bar
   shiftpy --> peek
-  shiftpy --> win
   shiftpy --> panel
   shiftpy --> flow
   shiftpy --> tab
   shiftpy --> decks
-  store -->|notices, long poll| notices
   client -->|--json| vector
   store -->|service reader| board
   store <-->|your sign-in| brodecd
   store <-->|your sign-in| phone
   store <-->|your sign-in| watch
   ghostcli -->|ghost sync: your sessions| store
-  win -->|your answer, ghosts:answer| store
+  bar & peek & panel & decks -->|open at a route| brodecd
   tab -->|your answer| store

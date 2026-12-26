@@ -1,36 +1,37 @@
 #!/usr/bin/env python3
-# bromigos:summary=The shift on the desktop: the window (opening on the Command Center, every company at once, with its calendar and crew), the bar's Peek and the item's reading, all opening the same session routes
-# bromigos:args=[open [ROUTE | command | calendar[/day|/month] | crew | --ref REF]] | peek [pin|close] | bar | status [--json] | notices [--once] | notify [--json] | notify set COMPANY [--quiet FROM-TO|off] [--completions notify|digest|off] [--digest-at HH:MM] [--requests-in-quiet on|off] [--outside KINDS|all|off] [--outside-every now|hourly|digest] [--must-see money|stuck|alert on|off] | render window|peek OUT.png --demo FILE [--route ROUTE] [--tour [STEP]] [--profile GHOST] [--crew]
-# bromigos:examples=bromigos shift; bromigos shift open calendar; bromigos shift open crew; bromigos shift open /c/example-co/s/GS-226; bromigos shift open /c/example-co/s/GS-231/request/Q-41; bromigos shift open --ref example-co/app#211; bromigos shift peek; bromigos shift status --json; bromigos shift notify set example-co --quiet 22:00-07:00 --completions digest; bromigos shift notify set example-co --outside reserved,lead_decided --outside-every now
+# bromigos:summary=The shift on the desktop: the bar item's reading and Peek, each opening BRODEC at the same route (its Command Center, calendar, crew or one session)
+# bromigos:args=[open [ROUTE | command | calendar[/day|/month] | crew | --ref REF]] | peek [pin|close] | bar | status [--json] | doctor [--company NAME] [--run [--no-wait]] [--events N] [--json] | notify [--json] | notify set COMPANY [--quiet FROM-TO|off] [--completions notify|digest|off] [--digest-at HH:MM] [--requests-in-quiet on|off] [--outside KINDS|all|off] [--outside-every now|hourly|digest] [--must-see money|stuck|alert on|off] | render peek OUT.png --demo FILE
+# bromigos:examples=bromigos shift; bromigos shift open calendar; bromigos shift open crew; bromigos shift open /c/example-co/s/GS-226; bromigos shift open /c/example-co/s/GS-231/request/Q-41; bromigos shift open --ref example-co/app#211; bromigos shift peek; bromigos shift status --json; bromigos shift doctor; bromigos shift doctor --run --company example-co; bromigos shift notify set example-co --quiet 22:00-07:00 --completions digest; bromigos shift notify set example-co --outside reserved,lead_decided --outside-every now
 """bromigos-shift (`bromigos shift`): what your companies' ghosts are doing, on the desktop
 (docs/shift.md, "On the desktop"), from the session store your
-~/.config/bromigos/ghosts.toml names. The only writes are yours: an answer to a ghost's
-request, your read place, your presence, your notification settings, feedback on results
-and your words to VECTOR.
+~/.config/bromigos/ghosts.toml names. The shift itself is BRODEC's: every entry point here
+opens BRODEC desktop at the same route. The only writes are yours: your presence and your
+notification settings.
 
-  bromigos shift [open]              the shift window, on the Command Center: what needs you,
-                                     what's going on, what's coming up and what finished, in
-                                     every company you belong to (a store without one: the
-                                     last shift you opened)
+  bromigos shift [open]              BRODEC on Home, the Command Center: what needs you, what's
+                                     going on, what's coming up and what finished, in every
+                                     company you belong to
   bromigos shift open command|calendar|crew
-                                     the window on that page: the Command Center, every
-                                     company's calendar (calendar/day, calendar/month), or
-                                     the crew
-  bromigos shift open ROUTE          the window at a session, one of its events or one of its
+                                     BRODEC at that page: Home, Library › Calendar
+                                     (calendar/day, calendar/month), or every company's ghosts
+  bromigos shift open ROUTE          BRODEC at a session, one of its events or one of its
                                      requests: /c/COMPANY/s/SESSION[/event/N | /request/Q-n],
                                      a bromigos-shift: link, or COMPANY/GS-n. Every entry
-                                     point opens one of these
+                                     point opens one of these (brodec-desktop --open --route)
   bromigos shift open --ref REF      the session for a native id (GS-n, org/repo#n,
-                                     plane:PROJ-n), in the company you last opened
+                                     plane:PROJ-n)
   bromigos shift peek                the bar's Peek: the top finding before you open anything
   bromigos shift bar                 the bar item's reading (waybar JSON); hidden when no
                                      store is set up or it's switched off in Settings
   bromigos shift status [--json]     the snapshot the bar, Peek and panels share
-  bromigos shift notices [--once]    follow the store's notices onto the desktop (the user
-                                     service bromigos-shift-notices runs this): a banner per
-                                     session or request, replaced in place, withdrawn when
-                                     it's answered or read, held for quiet hours, and only
-                                     "A shift needs you" while the screen is locked
+  bromigos shift doctor [--company NAME] [--run [--no-wait]] [--events N] [--json]
+                                     the shift doctor: the lab's scheduled job that checks the
+                                     company's shift (`shift-doctor`). Its newest
+                                     reports (--events, 10 by default, newest last). --run
+                                     asks the lab to run its checks now, an owner's choice
+                                     (`bromigos ghosts schedule run shift-doctor`), waits for
+                                     the tick (--no-wait: only asks), then shows the reports;
+                                     with --json it prints only that command's JSON, as is
   bromigos shift notify [--json]     your notification settings, per company
   bromigos shift notify set COMPANY [--quiet FROM-TO|off] [--completions notify|digest|off]
                         [--digest-at HH:MM] [--requests-in-quiet on|off]
@@ -51,17 +52,17 @@ and your words to VECTOR.
                                      all resting, or a budget spent), stuck (work the retries
                                      and the lead couldn't finish), alert (a connection refused
                                      or expiring)
-  bromigos shift render window|peek OUT.png --demo FILE [--route ROUTE] [--tour [STEP]] [--profile GHOST] [--crew]
-                                     draw it from a fixture file, for docs and reviews (--tour:
-                                     with the first-run tour over it, at STEP; --route also
-                                     takes command, calendar, calendar/day, calendar/month,
-                                     crew; with none, the Command Center)
+  bromigos shift render peek OUT.png --demo FILE
+                                     draw Peek from a fixture file, for docs and reviews (BRODEC's
+                                     screens render with its own desktop/tools/render.sh)
 
-Exit codes: 0 done, 2 bad input, 3 the shift's reader (bromigos-lab) isn't installed,
-4 the store can't be read (the snapshot says why).
+Exit codes: 0 done, 2 bad input, 3 the shift's reader (bromigos-lab) or BRODEC desktop isn't
+installed, 4 the store can't be read (the snapshot says why).
 """
 import json
 import os
+import re
+import subprocess
 import sys
 
 sys.path.insert(0, "/usr/lib/bromigos/lib")
@@ -75,11 +76,6 @@ def usage(code=2):
 
 
 def bar():
-    try:
-        import bromigos_shiftnotices as N
-        N.start_if_needed()                      # the notices begin once a store is set up
-    except Exception:
-        pass
     try:
         snap = D.snapshot(max_age=25)
         doc = D.bar(snap)
@@ -114,7 +110,114 @@ def status(args):
     return 0 if not snap.get("error") else (3 if snap.get("setup") and D.S is None else 4)
 
 
-HHMM = __import__("re").compile(r"([01][0-9]|2[0-3]):[0-5][0-9]")
+# Read the scheduled job's reports from the session store. Submit an owner's
+# run-now choice through `bromigos ghosts schedule run` (docs/ghosts.md).
+DOCTOR_JOB = "shift-doctor"
+DOCTOR_TITLE = "Shift doctor"
+
+
+def ghosts_cli():
+    """The `bromigos ghosts` program: installed beside this one, else this checkout's."""
+    here = os.path.dirname(os.path.realpath(__file__))
+    for p in (os.path.join(here, "bromigos-ghosts"), os.path.join(here, "..", "..", "bin", "bromigos-ghosts"),
+              "/usr/lib/bromigos/bin/bromigos-ghosts"):
+        if os.path.isfile(p):
+            return os.path.normpath(p)
+    return None
+
+
+def doctor_reports(src, slug, n):
+    """(the shift doctor's session row or None, its newest `n` events, oldest first)."""
+    rows = src.sessions(slug, kind="schedule", q=DOCTOR_TITLE, limit=50)
+    # The store's q matches any title containing the words ("Shift doctor archive" too):
+    # only that exact title, character for character, is the doctor's.
+    rows = [r for r in rows if r.get("kind") in (None, "schedule")
+            and r.get("title") == DOCTOR_TITLE]
+    if not rows:
+        return None, []
+    if len(rows) > 1:
+        names = ", ".join(str(r.get("short_id") or r.get("session_id")) for r in rows)
+        raise D.S.ShiftError(f"{len(rows)} sessions in {slug} are titled {DOCTOR_TITLE!r} ({names}): "
+                             "`bromigos shift open` one of them.", 4)
+    row = rows[0]
+    last = D.S._int(row.get("last_seq")) or 0
+    after, evs = max(0, last - n), []
+    while True:
+        page = src.events(slug, row["session_id"], after=after, limit=n)
+        got = [e for e in page.get("events") or [] if isinstance(e, dict)]
+        evs += got
+        nxt = page.get("next")
+        if not got or not nxt or nxt <= after:
+            break
+        after = nxt
+    return row, evs[-n:]
+
+
+def doctor(args):
+    want_json, run, wait = "--json" in args, "--run" in args, "--no-wait" not in args
+    asked, n, rest = None, 10, [a for a in args if a not in ("--json", "--run", "--no-wait")]
+    while rest:
+        flag = rest.pop(0)
+        val = rest.pop(0) if rest else ""
+        if flag == "--company" and val:
+            asked = val
+        elif flag == "--events" and val.isdigit() and 1 <= int(val) <= 200:
+            n = int(val)
+        else:
+            print(f"bromigos shift doctor: {flag} {val!r} isn't an option it knows "
+                  "(--company NAME, --run, --no-wait, --events 1-200, --json)", file=sys.stderr)
+            return 2
+    if "--no-wait" in args and not run:
+        print("bromigos shift doctor: --no-wait goes with --run", file=sys.stderr)
+        return 2
+    if D.S is None:
+        print("The shift doctor needs bromigos-lab, the session store's reader.", file=sys.stderr)
+        return 3
+    try:
+        src = D.S.source()
+        slug = D.S.company(src, D.S.config(), asked=asked)
+    except D.S.ShiftError as e:
+        print(f"bromigos shift doctor: {e}", file=sys.stderr)
+        return e.code
+    if run:
+        cli = ghosts_cli()
+        if cli is None:
+            print("Running the shift doctor needs bromigos-core (`bromigos ghosts`).", file=sys.stderr)
+            return 3
+        cmd = [sys.executable, cli, "schedule", "run", DOCTOR_JOB, "--company", slug] + \
+              ([] if wait else ["--no-wait"]) + (["--json"] if want_json else [])
+        sys.stdout.flush()
+        code = subprocess.run(cmd).returncode             # its own output, as it prints it
+        if want_json or code != 0:                        # --json: its JSON alone, byte for byte;
+            return code                                   # `bromigos shift doctor --json` reads the reports
+    try:
+        row, evs = doctor_reports(src, slug, n)
+    except D.S.ShiftError as e:
+        print(f"bromigos shift doctor: couldn't read the shift doctor's reports: {e}", file=sys.stderr)
+        return code if run else e.code                    # a run that went through keeps its exit code
+    lines = [D.S.event_line(e) for e in evs]
+    if want_json:
+        doc = {"kind": "shift.doctor", "company": slug, "job": DOCTOR_JOB,
+               "session": None if row is None else {
+                   "session_id": row.get("session_id"), "short_id": row.get("short_id"), "title": row.get("title"),
+                   "updated_at": row.get("updated_at"), "route": D.S.route(slug, row["session_id"])},
+               "reports": [{k: ln[k] for k in ("seq", "type", "verb", "text", "who", "url")} for ln in lines]}
+        print(json.dumps(doc, indent=1))
+        return 0
+    if row is None:
+        print(f"The shift doctor has no session in {slug} yet: it opens on its first report."
+              + ("" if run else f" `bromigos shift doctor --run --company {slug}` runs its checks now (an owner's choice)."))
+        return 0
+    print(f"The shift doctor in {slug}: {len(lines)} newest report{'' if len(lines) == 1 else 's'}, newest last")
+    for ln in lines:
+        print(f"  {ln['when']:>5}  {ln['verb']}: {ln['text']}" if ln["text"] else f"  {ln['when']:>5}  {ln['verb']}")
+    short = str(row.get("short_id") or "")
+    where = f"{slug}/{short}" if re.fullmatch(r"GS-[0-9]{1,12}", short) else D.S.route(slug, row["session_id"])
+    print(f"`bromigos shift open {where}` opens its session.")
+    return 0
+
+
+HHMM = re.compile(r"([01][0-9]|2[0-3]):[0-5][0-9]")
 
 
 def local_zone():
@@ -268,12 +371,10 @@ def render(args):
     demo = args[args.index("--demo") + 1]
     route = args[args.index("--route") + 1] if "--route" in args else None
     if what == "window":
-        import bromigos_shiftwin as W
-        tour = args[args.index("--tour") + 1] if "--tour" in args and args.index("--tour") + 1 < len(args) \
-            and args[args.index("--tour") + 1].isdigit() else ("1" if "--tour" in args else "")
-        profile = args[args.index("--profile") + 1] if "--profile" in args else None
-        print(W.render(out, demo, route=route, tour=int(tour) if tour else 0, profile=profile, crew="--crew" in args))
-    elif what == "peek":
+        print("The shift window is BRODEC's now: render its screens with BRODEC's desktop/tools/render.sh "
+              f"(--scenario route{' at ' + route if route else ''}).", file=sys.stderr)
+        return 2
+    if what == "peek":
         import bromigos_shiftpeek as P
         print(P.render(out, demo))
     else:
@@ -281,16 +382,28 @@ def render(args):
     return 0
 
 
+def open_in_brodec(args):
+    """`open [ROUTE | --ref REF]`: BRODEC desktop at that route (docs/shift.md, "One route for
+    every entry point")."""
+    ref = None
+    if "--ref" in args:
+        i = args.index("--ref")
+        if i + 1 >= len(args):
+            return usage()
+        ref, args = args[i + 1], args[:i] + args[i + 2:]
+    route = next((a for a in args if not a.startswith("--")), None)
+    if D.brodec_argv(route, ref) is None:
+        print(D.NO_BRODEC, file=sys.stderr)
+        return 3
+    return 0 if D.open_route(route, ref) else 3
+
+
 def main(argv):
     if "--help" in argv or "-h" in argv:
         return usage(0)
     if not argv or argv[0] in ("open",) or argv[0].startswith(("/c/", "bromigos-shift:")) or \
             argv[0] in ("command", "calendar", "crew"):
-        if D.S is None:
-            print("The shift needs bromigos-lab, the session store's reader.", file=sys.stderr)
-            return 3
-        import bromigos_shiftwin as W
-        return W.main(argv if argv[:1] == ["open"] else ["open"] + argv)
+        return open_in_brodec(argv[1:] if argv[:1] == ["open"] else argv)
     cmd, rest = argv[0], argv[1:]
     if cmd in ("-h", "--help", "help"):
         return usage(0)
@@ -304,10 +417,14 @@ def main(argv):
     if cmd == "render":
         return render(rest)
     if cmd == "notices":
-        import bromigos_shiftnotices as N
-        return N.main(rest)
+        # The old sender's service, still in memory from before an update, may start this once more: it ends well, so
+        # systemd leaves it stopped (its Restart is on-failure).
+        print("bromigOS sends no notices for the shift any more: BRODEC is the app for it (bromigos shift open)")
+        return 0
     if cmd == "notify":
         return notify(rest)
+    if cmd == "doctor":
+        return doctor(rest)
     return usage()
 
 

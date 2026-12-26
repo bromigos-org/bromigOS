@@ -221,6 +221,32 @@ class ReadTools(Base):
         self.assertEqual(got["jobs_wrote"], {"claude": 4, "gateway": 9, "local": 20})
         self.assertEqual(got["gateway"]["state"], "unavailable")
 
+    def test_evaluation_gives_the_stores_numbers_as_they_are(self):
+        failed, got = self.call("evaluation", {})
+        self.assertFalse(failed, got)
+        self.assertEqual([q for _m, p, q in self.asked() if p == "/v1/evaluation"], [{"companies": "example-co"}])
+        self.assertEqual((got["generated_at"], got["by_company"], got["plans"][0]["id"]), ("2026-12-16T12:00:00Z", F.EVALUATION["by_company"], "plan-1"))
+        self.assertEqual(T.summary("evaluation", False, got), "evaluation: example-co: of 48 h of places in 24 hours, ghosts at work 12.5 h, "
+                         "waiting for a machine 9 h, empty with work ready 14 h; the numbers are in structuredContent.")
+        blind = {"by_company": [{"company": "a", "state": "unavailable", "reason": "No work yet."}, {"company": "b", "state": "ok", "places": {"day": {"now": None}}}]}
+        self.assertEqual(T.summary("evaluation", False, blind), "evaluation: a: No work yet.; b: where the places' hours went is not known; the numbers are in structuredContent.")
+
+    def test_evaluation_on_a_store_from_before_it(self):
+        with unittest.mock.patch.object(F, "EVALUATION", None):
+            failed, got = self.call("evaluation", {"companies": ["example-co"]})
+        self.assertFalse(failed, got)
+        self.assertEqual(got["by_company"], [])
+        self.assertIn("can't evaluate the system yet", got["say"])
+
+    def test_rounds_reads_what_vector_did(self):
+        failed, got = self.call("rounds", {"company": "example-co"})
+        self.assertFalse(failed, got)
+        self.assertEqual((got["mode"], got["record"][0]["line"], got["record"][0]["folded"]), ("watch", "2 things stand still.", 1))
+        self.assertNotIn("things", got["record"][0], "folded until asked for")
+        got = self.call("rounds", {"company": "example-co", "things": True, "before": 4})[1]
+        self.assertEqual(got["record"][0]["things"][0]["title"], "The importer")
+        self.assertEqual([q for _m, p, q in self.asked() if p == "/v1/t/example-co/vector"], [{}, {"before": "4"}])
+
     def test_doctor_reads_its_session(self):
         _f, got = self.call("doctor", {"company": "example-co"})
         self.assertEqual(got["session"]["title"], "Shift doctor")
@@ -414,6 +440,18 @@ class WriteTools(Base):
         self.assertTrue(failed)
         self.assertEqual(got["status"], 403)
         self.assertTrue(self.call("save_page", {"company": "example-co", "page": {"title": "no name"}})[0])
+        # The format is in the tool itself: a model can't open the store's docs/pages.md.
+        page = T.TOOLS["save_page"][2]["properties"]["page"]
+        example = page["examples"][0]
+        self.assertNotIn("docs/", T.TOOLS["save_page"][1] + page["description"])
+        for widget in example["widgets"]:
+            self.assertLessEqual(set(widget), {"id", "kind", "title", "size", "hint", "source", "map", "options", "every"})
+        chart = example["widgets"][0]
+        self.assertEqual((chart["kind"], chart["map"]), ("series", {"select": "landed.series", "x": "at", "y": "count"}))
+        self.assertFalse(self.call("save_page", {"company": "example-co", "page": example})[0])
+        failed, got = self.call("act", {"tool": "save_page", "describe": True})
+        self.assertFalse(failed)
+        self.assertEqual(got["definition"]["inputSchema"]["properties"]["page"]["examples"], [example])
         self.assertEqual(self.call("comment_page", {"company": "example-co", "page_id": "pg_abcd1234", "body": "Numbers look stale", "widget": "merged"})[1]["status"], "kept")
         self.store_state.seat = True            # its member row says seat: coordinator (agents#2255)
         self.assertEqual(self.call("decide_proposal", {"company": "example-co", "ref": "exa-7", "choice": "accept"})[1]["ref"], "EXA-7")
@@ -501,11 +539,31 @@ class WriteTools(Base):
 
     def test_a_tracker_write_on_an_owners_only_item_is_refused(self):
         self.store_state.seat = True
-        for tool, extra in (("label_item", {"label": "docs"}), ("link_issue", {"issue": "bromigos-org/agents#2482"})):
+        for tool, extra in (("label_item", {"label": "docs"}), ("link_issue", {"issue": "bromigos-org/agents#2482"}),
+                            ("set_priority", {"priority": "high", "reason": "A stranger can read it."})):
             failed, got = self.call(tool, {"company": "example-co", "ref": "EXA-9", **extra})
             self.assertTrue(failed, tool)
-            self.assertEqual(got["error"], "the store refused " + ("labelling" if tool == "label_item" else "linking")
-                             + " the item: an owners-only item is the owners' to change")
+            self.assertEqual(got["error"], "the store refused " + {"label_item": "labelling the item", "link_issue": "linking the item"}.get(
+                                 tool, "setting the item's priority") + ": an owners-only item is the owners' to change")
+
+    def test_set_priority_says_why_and_leaves_a_persons(self):
+        self.store_state.seat = True
+        args = {"company": "example-co", "ref": "EXA-8", "priority": "high", "reason": "A stranger can\nread the page."}
+        failed, got = self.call("set_priority", args)
+        self.assertFalse(failed, got)
+        self.assertEqual((got["ref"], got["priority"], got["result"], got["by"]), ("EXA-8", "high", "posted", "vector"))
+        body = self.posted("/seat/tracker")[-1]
+        self.assertEqual((body["op"], body["ref"], body["priority"], body["reason"]), ("priority", "EXA-8", "high", "A stranger can read the page."))
+        failed, got = self.call("set_priority", dict(args, priority="low"))
+        self.assertTrue(failed)
+        self.assertIn("nick set EXA-8's priority to high: it is theirs to change", got["error"])
+        failed, got = self.call("set_priority", dict(args, priority="medium"))      # an answer that says no priority
+        self.assertTrue(failed)
+        self.assertIn("read the item before you say it was", got["error"])
+        for bad in ({"reason": " "}, {"priority": "top"}):
+            self.assertTrue(self.call("set_priority", {**args, **bad})[0], bad)
+        self.assertEqual(len(self.posted("/seat/tracker")), 3, "neither reached the store")
+        self.assertNotIn("A stranger", json.dumps(self.audit()), "never the words")
 
     def test_link_issue_links_a_github_issue_or_pull_request(self):
         self.store_state.seat = True
@@ -548,7 +606,7 @@ class WriteTools(Base):
         self.assertEqual(self.audit()[0]["named"]["key"], "coord-2026-12-09-1")
         hints = {n: T.TOOLS[n][3]["idempotentHint"] for n in T.WRITES}
         self.assertEqual(sorted(n for n, h in hints.items() if h), ["answer_request", "close_card", "decide_proposal", "label_item", "link_issue",
-                                                                   "order_session", "queue_pr", "stop_builder"])
+                                                                   "order_session", "put_first", "queue_pr", "set_priority", "stop_builder"])
 
     def test_a_job_run_now_is_a_task_followed_to_its_outcome(self):
         self.store_state.seat = True
@@ -735,6 +793,24 @@ class CallsAndDocuments(Base):
         self.assertTrue(T.TOOLS["archive_plan"][3]["readOnlyHint"])
         for name in ("files_report", "archive_plan"):
             self.assertNotIn(name, T.READS, "a company's documents are not the brain's")
+
+    def test_how_the_lab_is(self):
+        at = {"namespace": "git-mirror", "pod": "mirror-7d9f-abcde", "container": "mirror", "previous": False, "since_minutes": 30}
+        for what, more, field in (("apps", {}, "apps"), ("pods", {"namespace": "git-mirror"}, "pods"), ("events", {"namespace": "git-mirror"}, "events"), ("log", at, "lines")):
+            failed, got = self.call("lab", {"company": "example-co", "what": what, **more})
+            self.assertFalse(failed, got)
+            self.assertEqual((got["what"], got["by"], len(got[field]) > 0), (what, "vector", True))
+        self.assertEqual([(p["op"], p["args"]) for p in self.posted("/seat/read")],
+                         [("lab_apps", {}), ("lab_pods", {"namespace": "git-mirror"}), ("lab_events", {"namespace": "git-mirror"}), ("lab_log", at)])
+        for bad in ({"what": "secrets"}, {"what": "secrets", "namespace": "git-mirror"}, {"what": "pods"}, {"what": "log", "namespace": "git-mirror"}, {"what": "apps", "namespace": "git-mirror"},
+                    {"what": "pods", **at}, {"what": "log", **at, "since_minutes": 61}):
+            self.assertTrue(self.call("lab", {"company": "example-co", **bad})[0], bad)
+        self.assertEqual(len(self.posted("/seat/read")), 4, "refused here, never sent")
+        audit = (self.root / "state" / "bromigos" / "mcp-audit.jsonl").read_text()
+        self.assertEqual(json.loads(audit.splitlines()[3])["named"], {"what": "log", "namespace": "git-mirror", "pod": "mirror-7d9f-abcde", "container": "mirror"})
+        self.assertNotIn("no such ref", audit, "where it looked, never a word of the log")
+        self.assertTrue(T.TOOLS["lab"][3]["readOnlyHint"])
+        self.assertNotIn("lab", T.READS)
 
     def test_a_customer_file_is_refused_in_the_stores_words(self):
         failed, got = self.call("document", {"company": "example-co", "file_id": F.CUSTOMER_FILE})

@@ -180,6 +180,9 @@ Some tests run by hand, because they need kwin_wayland, Hyprland, rofi and a GPU
   It fails if the picture isn't the whole desktop at the size asked for.
 - `tests/e2e_previews_crash.py` draws every preview from pieces and kills their weston
   after the third. It fails if any preview lacks its bar or terminal.
+- `tests/e2e_switcher_render.py` runs `tools/theme-switcher/render.sh` on a clean copy of
+  the checkout. It fails unless the switcher's 1366×768 picture is written within 10
+  minutes and every preview has its bar and terminal.
 
 The app launcher's entries are checked by `tools/launcher/check.py`
 ([docs/menu.md](../docs/menu.md#tests)). Settings' offscreen renders are
@@ -195,7 +198,7 @@ explains the app; `tests/e2e_tv_nested.py` drives it in a separate compositor.
 
 ## Den TV controls
 
-The den screens have a hover menu for channels, sound, volume, full screen and the guide.
+The den screens have a hover menu for channels, sound, volume, skip, the TV viewer (a window or full screen) and the guide.
 The hover menu is on by default and uses `tv.hover_hint`.
 `bromigos-live tv hint on|off` changes it.
 The MEDIA widget has a rotary dial and per-screen sound controls. Full-screen playback

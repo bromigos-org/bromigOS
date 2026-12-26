@@ -183,3 +183,21 @@ a.ov-proj:hover, a.ov-proj:focus-visible, span.ov-proj:focus-visible { outline: 
 .cn-choices { display: flex; flex-wrap: wrap; gap: 6px; }
 .cn-choices { gap: 4px; }
 .cn-choices .cn-act { padding-inline: 9px; }
+
+/* Snooze (docs/shift.md, "Snooze"): the clock icon on a Needs you card opens its times below the
+   card's top row; the snoozed are counted under the column, folded until asked for */
+.ov-snooze { display: grid; gap: 8px; margin-left: auto; }
+.rm-when + .ov-snooze { margin-left: 0; }
+.ov-snooze[open] { flex-basis: 100%; }
+.ov-snooze > summary { justify-self: end; height: 28px; min-width: 28px; padding: 0 6px; list-style: none; }
+.ov-snooze[open] > summary { color: var(--ink); background: var(--s2); }
+.ov-snooze-menu { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 12px; border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--canvas) 55%, transparent); }
+.ov-snooze-at { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.ov-snooze-at input { min-height: 32px; padding: 0 8px; border-radius: var(--r-md); border: 1px solid var(--ring);
+  background: var(--s1); color: var(--ink); font: inherit; font-size: 13px; }
+.ov-snoozed { justify-self: start; gap: 6px; color: var(--ink2); font-size: 13px; }
+.ov-asleep { gap: 4px; padding: 8px 12px; background: transparent; box-shadow: inset 0 0 0 1px var(--line-soft); }
+.ov-asleep .ov-wake { height: 28px; min-width: 28px; padding: 0 6px; }
+.ov-asleep .rm-when + .ov-wake { margin-left: 0; }
+.ov-asleep-title { color: var(--ink2); overflow-wrap: anywhere; }

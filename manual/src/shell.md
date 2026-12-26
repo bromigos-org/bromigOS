@@ -29,7 +29,8 @@ source /usr/share/bromigos/default/zsh/bromigos.zsh
 ```
 
 Source it once. Remove any separate mehshell or Starship initialisation first.
-It also loads bromigOS's login banner and folder shortcuts.
+It also loads bromigOS's login banner and folder shortcuts, and gives lazygit the theme's
+colours ([The app bundle](apps.md#the-app-bundle)).
 
 The choice is saved in `~/.config/bromigos/shell.toml`. Your prompt's other options
 stay in its own config. mehshell uses `~/.config/mehshell/config`.

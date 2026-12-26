@@ -69,7 +69,9 @@ A few of these need more words:
   renders it for hypridle. See [idle.md](idle.md).
 - **The shell.** bromigOS never edits a shell startup file. The installer tells you the
   line to add: `source /usr/share/bromigos/default/zsh/bromigos.zsh`. It adds the login
-  banner and zoxide. mehshell's command status starts clear in each shell. Its hooks
+  banner and zoxide. It points lazygit at the theme's colours with `LG_CONFIG_FILE`, unless
+  you set that yourself ([theming.md](theming.md#connect-an-app-to-the-theme)).
+  mehshell's command status starts clear in each shell. Its hooks
   record only commands executed there, excluding startup and optional-file checks.
   Blank Enter and Ctrl+C while editing clear a previous failure. A running command
   that exits with status 130 shows a grey `interrupted` label; other failures show
@@ -85,6 +87,75 @@ A few of these need more words:
 - **The on-screen display** (swayosd) has no file of yours. Hyprland starts it with the
   theme's `swayosd.css`, and the media keys go through it. See
   [theming.md](theming.md) for the `osd` hook.
+
+### The fallback lock screen's tests
+
+`desktop/tests/test_hyprlock_config.py` checks the fallback lock screen's config on the real
+parser. It builds `desktop/tests/hyprlock_check.cpp` against libhyprlang. That small program
+registers every option, block and handler hyprlock 0.9.7 registers, then parses a file.
+
+The tests check that:
+
+- `hypr/hyprlock.conf` parses with no errors and draws its seven widgets;
+- the user file `user/hypr/hyprlock.conf` loads it through `source =`;
+- a broken copy is refused, as hyprlock refuses it: an unknown key, a misspelt colour
+  variable, a block left open, an unknown animation or curve, a one-number position and a
+  `source =` file that isn't there.
+
+Run them from `desktop/`, the way CI does:
+
+```sh
+PYTHONPATH=lib python ../tools/ci/tmpguard.py --no-skips -v tests/test_hyprlock_config.py
+```
+
+They need hyprlang, `pkg-config` and a C++23 compiler. On Arch Linux, install
+`hyprlang pkgconf gcc`. The tests build the program against the hyprlang that `pkg-config`
+finds. They try `$CXX` first, then `g++`, `c++` and `clang++`. Without hyprlang or a
+compiler, the tests don't run. They say why, and `--no-skips` fails the run instead of
+passing it.
+
+CI runs them in `.github/workflows/desktop-tests.yml`. Its tools step installs hyprlang,
+pkgconf and gcc. The step "the lock screen's config on the real hyprlang" runs this file
+with `--no-skips`. Any skipped test fails that step. The job's main unit test step finds
+the file too.
+
+**A workflow edit is still needed.** The step was written before the test file existed.
+Its comment says the file "comes with the lock screen's world colours (#243)". That is
+out of date. The file and its harness came with #759, and they are on `main`. No other
+branch or commit is needed to run them.
+
+Two parts of the step can let it pass without running Python:
+
+- lines 67 to 70, an `if [ ! -f ... ]; then ... fi` block at the top of its `run:`. When
+  the test file is missing, it prints a notice ("not on this branch yet") and passes;
+- lines 62 to 64, the comment's last sentence, which says the step passes until #243 lands.
+
+A maintainer applies this patch to remove both. It keeps the step's last line, which fails
+the step when any test is skipped:
+
+```diff
+--- a/.github/workflows/desktop-tests.yml
++++ b/.github/workflows/desktop-tests.yml
+@@ -59,14 +59,8 @@
+           su builder -c "cd '$GITHUB_WORKSPACE/desktop' && xvfb-run -a env PYTHONPATH=lib python ../tools/ci/tmpguard.py --no-skips discover -s tests"
+       - name: the lock screen's config on the real hyprlang
+         # #541: hyprlang (found by pkg-config) and gcc (C++23) from the tools step let
+-        # RealHyprlangTest build its harness; any skipped test fails this step. The
+-        # test file comes with the lock screen's world colours (#243); until that
+-        # lands, this step says so and passes.
++        # RealHyprlangTest build its harness; any skipped test fails this step.
+         shell: bash
+         run: |
+-          if [ ! -f "$GITHUB_WORKSPACE/desktop/tests/test_hyprlock_config.py" ]; then
+-            echo "::notice::desktop/tests/test_hyprlock_config.py is not on this branch yet (it comes with #243); nothing to run"
+-            exit 0
+-          fi
+           su builder -c "cd '$GITHUB_WORKSPACE/desktop' && PYTHONPATH=lib python ../tools/ci/tmpguard.py --no-skips -v tests/test_hyprlock_config.py" 2>&1 | tee /tmp/hyprlock-tests.log
+           if grep -q "skipped" /tmp/hyprlock-tests.log; then echo "::error::a lock screen config test was skipped"; exit 1; fi
+```
+
+Then a renamed or deleted test file fails the job instead of passing it. Agents can't
+change workflow files, so a person makes this edit.
 
 ### Where a new user's files come from
 

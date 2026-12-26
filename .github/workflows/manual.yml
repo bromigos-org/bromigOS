@@ -39,12 +39,21 @@ jobs:
     name: Build and publish
     permissions:
       contents: read
-      id-token: write   # pkgs.bromigos.org's short-lived credentials (.github/actions/pkgs-credentials)
+      # pkgs.bromigos.org's short-lived credentials (.github/actions/pkgs-credentials). A branch's run has this
+      # too, and its token opens nothing: the token names the ref, and the service takes main and v* tags alone
+      id-token: write
     runs-on: ${{ github.event.repository.private && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && !inputs.hosted && (vars.CI_RUNNER_PACKAGES || vars.CI_RUNNER) || 'ubuntu-24.04' }}
     container:
       image: ghcr.io/archlinux/archlinux:base-devel
     timeout-minutes: 15
     steps:
+      - name: No tag's scripts
+        # a tag may be on no branch, and the bucket's service takes one's token
+        run: 'case "$GITHUB_REF" in refs/tags/*) echo "::error::the manual is built from a branch, not from a tag"; exit 1 ;; esac'
+      - name: Main's scripts only, before any of them runs
+        # `if:` ignores capitals, and a branch may be called Main
+        if: github.ref == 'refs/heads/main'
+        run: '[ "$GITHUB_REF" = refs/heads/main ]'
       - name: mdBook and rclone
         run: pacman -Syu --noconfirm --needed git mdbook rclone >/dev/null
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -53,13 +62,13 @@ jobs:
       # short-lived bucket credentials from this job's OIDC token; until PKGS_OIDC_URL is
       # set, the stored PKGS_PUBLIC_* key below (the fallback; docs/public.md)
       - name: pkgs.bromigos.org credentials
-        if: github.event_name != 'pull_request' && github.event_name != 'merge_group' && !startsWith(github.ref, 'refs/heads/merge-queue/')
+        if: github.ref == 'refs/heads/main'
         uses: ./.github/actions/pkgs-credentials
         with:
           exchange_url: ${{ vars.PKGS_OIDC_URL }}
           ttl: "3600"
       - name: Publish
-        if: github.event_name != 'pull_request' && github.event_name != 'merge_group' && !startsWith(github.ref, 'refs/heads/merge-queue/')
+        if: github.ref == 'refs/heads/main'
         env:
           PKGS_S3_ENDPOINT: ${{ secrets.PKGS_S3_ENDPOINT }}
           PKGS_S3_BUCKET: ${{ secrets.PKGS_S3_BUCKET }}

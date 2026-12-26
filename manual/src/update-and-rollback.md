@@ -40,6 +40,23 @@ bromigos update --check
    might be busy, such as in a call, shows a notification with a **Restart now** button
    instead.
 
+### When the update waits for work under way
+
+Some background services finish the job they're doing before they restart. VECTOR's
+builder host is one. It runs [builders](coordinator-mcp.md), VECTOR's coding sessions,
+on this computer, and it finishes the request it's carrying out first. When the update
+restarts a service like that while it's running, it first prints a line like this one:
+
+```text
+bromigos update: waiting for bromigos-builders-host.service to finish the work under way before it restarts (at most 32 min)
+```
+
+The update isn't stuck. Let it wait. When the work is done, the service restarts and the
+update goes on by itself. The number is the longest the wait can last. After that, the
+service is stopped anyway and restarted. The builders it started keep running, and the
+restarted host picks them up again. `bromigos restart` waits the same way and prints the
+same line.
+
 ### When the update asks you to restart
 
 A new Linux kernel or a new NVIDIA graphics driver only runs after the computer restarts.

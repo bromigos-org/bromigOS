@@ -13,6 +13,7 @@ import cairo
 
 import draw as D
 import sources as S
+import bromigos_projects as projects_of   # lib/, which sources puts on the path
 
 # The widget gallery's categories (a panel's `category`), in the order it lists them.
 CATEGORIES = ("system", "network", "homelab", "media", "notes", "fun")
@@ -1061,7 +1062,6 @@ class WorkbenchPanel(Panel):
     interval = 1.0                       # cheap redraw; the scan runs every 60 s in a thread
     ROW, HEAD = 26, 20
     N_PROJECTS, N_FOLDERS = 5, 3
-    ROOTS = ["~/github.com/*/*", "~/.dotfiles", "~/Repos/*", "~/*"]
     TERM = ["kitty"]
     FILES = ["pcmanfm"]                 # the operator's file manager (ALT+E)
 
@@ -1085,21 +1085,9 @@ class WorkbenchPanel(Panel):
             time.sleep(60)
 
     @staticmethod
-    def _activity(repo):
-        """Last local activity: commits/checkouts/pulls (logs/HEAD) or staging (index).
-        Our own `git status` runs with --no-optional-locks so the scan never bumps the index."""
-        import os
-        t = 0
-        for f in ("logs/HEAD", "index", "HEAD"):
-            try:
-                t = max(t, os.path.getmtime(os.path.join(repo, ".git", f)))
-            except OSError:
-                pass
-        return t
-
-    @staticmethod
     def _git(repo):
-        """(branch, changed files, ahead, behind) from one `git status`."""
+        """(branch, changed files, ahead, behind) from one `git status`, which runs with
+        --no-optional-locks so the scan never bumps the index (projects.activity reads it)."""
         try:
             out = subprocess.run(["git", "--no-optional-locks", "-C", repo, "status", "--porcelain=v1", "-b", "--no-renames"],
                                  capture_output=True, text=True, timeout=5).stdout.splitlines()
@@ -1118,40 +1106,21 @@ class WorkbenchPanel(Panel):
         return branch, len(out), ahead, behind
 
     def _scan(self):
-        import glob
-        import os
         home = os.path.expanduser("~")
-        repos = set()
-        for pat in self.ROOTS:
-            for d in glob.glob(os.path.expanduser(pat)):
-                if os.path.isdir(os.path.join(d, ".git")):
-                    repos.add(os.path.realpath(d))
         big = self.drawn in ("tall", "large")        # more rows, and each one's last commits
-        ranked = sorted(repos, key=self._activity, reverse=True)[:max(self.n_projects, 12 if big else 0)]
+        ranked = projects_of.recent(max(self.n_projects, 12 if big else 0))
         projects = []
         for r in ranked:
             branch, changed, ahead, behind = self._git(r)
             p = {"path": r, "name": os.path.basename(r) or r, "where": os.path.dirname(r).replace(home, "~", 1),
-                 "t": self._activity(r), "branch": branch, "changed": changed, "ahead": ahead, "behind": behind}
+                 "t": projects_of.activity(r), "branch": branch, "changed": changed, "ahead": ahead, "behind": behind}
             if big:
                 p["subject"], p["days"] = self._commits(r)
             projects.append(p)
         shown = {p["path"] for p in projects}
-        folders = []
-        try:
-            out = subprocess.run(["zoxide", "query", "-ls"], capture_output=True, text=True, timeout=3,
-                                 env={**os.environ, "PATH": os.environ.get("PATH", "") + ":" + home + "/.cargo/bin"}).stdout
-        except (OSError, subprocess.TimeoutExpired):
-            out = ""
-        for line in out.splitlines():
-            score, _, path = line.strip().partition(" ")
-            path = path.strip()
-            if not path or path in shown or path == home or not os.path.isdir(path):
-                continue
-            folders.append({"path": path, "name": os.path.basename(path) or path,
-                            "where": os.path.dirname(path).replace(home, "~", 1), "score": float(score or 0)})
-            if len(folders) >= max(self.n_folders, 10 if big else 0):
-                break
+        folders = [{"path": path, "name": os.path.basename(path) or path,
+                    "where": os.path.dirname(path).replace(home, "~", 1), "score": score}
+                   for score, path in projects_of.visited(max(self.n_folders, 10 if big else 0), skip=shown)]
         self.projects, self.folders, self.scanned = projects, folders, time.time()
 
     @staticmethod

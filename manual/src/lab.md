@@ -353,6 +353,17 @@ it. VECTOR's voice always keeps its share. A job that has to wait says why.
 Jobs run on your lab, which costs nothing. A paid cloud service is only used for a job if
 you add `--cloud` to it.
 
+Each job shows a label that says where its data may go:
+
+- **Lab only**: it runs on your lab's own models. What you gave it isn't sent to a paid
+  cloud service.
+- **Cloud allowed**: you added `--cloud`, so what you gave it may be sent to a paid cloud
+  service.
+
+You see the label in `bromigos lab jobs`, in the dashboard's Jobs tab, in Settings › Lab
+under Recent jobs, and on the LAB JOBS widget. `bromigos lab jobs list --json` gives it to
+scripts as each job's `trust` (`level` is `lab` or `cloud`).
+
 ## The Creation studio
 
 The Creation studio makes pictures, edits, cutouts, video loops and 3D models on your own
@@ -857,7 +868,7 @@ for fleet runs." An arrow (↗) means it's in another place.
 | <kbd>p</kbd> | Profile: the ghost on the session, with its role and its other work. |
 | <kbd>n</kbd> | Go to the next session with news. |
 | <kbd>Tab</kbd> | Switch between the session's events and the raw stream. |
-| <kbd>e</kbd> | The session's proof shelf: preview, seal or revoke an edition. |
+| <kbd>e</kbd> | The session's proof shelf: preview, seal or revoke an edition you cut (an owner can do this for any edition). |
 | <kbd>/</kbd> | Show only sessions with these words. |
 | <kbd>c</kbd> | Open or close the Command Center at the top. |
 | <kbd>Esc</kbd> | Go back to the list. |
@@ -875,9 +886,9 @@ ghost that isn't in the cast shows as `◇`.
 
 ### On the desktop
 
-The same shift is on the desktop: a pill on the bar, Peek, the shift window, notices and the
+The same shift is on the desktop: a pill on the bar, Peek, BRODEC and the
 Shift panel. Every way in opens the same session. See [The shift](shift.md) for each of them,
-[The Command Center](command-center.md) for the view the window opens on, and
+[The Command Center](command-center.md) for the view BRODEC opens on, and
 [Steer a ghost](steering.md) for what you can change from where.
 
 ## Shortcuts to other commands
@@ -1266,6 +1277,27 @@ another place, so a lost key isn't a lost backup. It never replaces a key unless
 twice.
 [docs/lab.md](https://github.com/bromigos-org/bromigOS/blob/main/docs/lab.md)
 
+**The key for a frozen machine's outlet.** When a lab machine freezes or stays off after a
+power cut, the lab's gateway can switch its outlet off and on. For that it needs the network
+controller's key. The lab's owner puts it there once with `bromigos lab power-key --apply`,
+and again when that key changes. It goes from the lab's Vault to the gateway and is never
+shown. Without `--apply` it only checks.
+[docs/lab.md](https://github.com/bromigos-org/bromigOS/blob/main/docs/lab.md)
+
+**An app's earlier version, by hand.** When an app's newest version is broken and you can't
+repair it through your lab's repository, `bromigos lab rollback APP` lists the earlier versions
+your cluster still has. With `--apply` it runs the last different one again, and Argo CD leaves
+the app alone meanwhile. No update reaches the app until you hand it back with
+`--resume --apply`, so do that once the repair is in the repository. The lab doctor reminds you.
+[docs/lab.md](https://github.com/bromigos-org/bromigOS/blob/main/docs/lab.md#an-apps-earlier-version-by-hand)
+
+**Your computer as a lab worker.** When your workstation is a node of your lab's cluster, the
+lab may run its work on it. `bromigos lab worker off` stops new work coming to it (`--drain`
+also moves what runs there now), `bromigos lab worker on` lets work in again, and
+`bromigos lab worker toggle` flips it. `bromigos lab worker` alone says which it is, read from
+the cluster.
+[docs/lab.md](https://github.com/bromigos-org/bromigOS/blob/main/docs/lab.md#this-computer-as-a-worker)
+
 **Jobs only you can do.** Some changes in your lab need your own sign-in, such as making a
 backup key. Your lab's repository can keep them as a list, and `bromigos owner-steps NAME`
 goes through it with you:
@@ -1282,7 +1314,8 @@ what is left.
 **The gateway's keys.** A new key for the lab's model gateway, named in the lab repository's
 `helm/litellm-wrapper/files/managed-keys.yaml`, is made by an owner with
 `bromigos lab gateway-keys --apply`. It runs the lab's own playbook with your Vault login,
-from the lab repository's current master. The new key's value goes straight into Vault. Without
+from the lab repository's current master. The new key's value goes into Vault first, and
+the key is made with it, so a run that stops halfway is finished by running it again. Without
 `--apply`, it lists which keys it would make or update. With it, it checks again that every
 key is there by its alias. It never shows a key.
 [docs/lab.md](https://github.com/bromigos-org/bromigOS/blob/main/docs/lab.md#the-gateways-keys)

@@ -9,12 +9,14 @@ The lab's lead and the shift doctor ask through the same path, so a card waiting
 
 | File | What |
 |---|---|
-| `lib/bromigos_builders.py` | the builder host: config, registry, ghost's control socket, the shell runner, git and GitHub through the wrapper, the guards, the follow loop |
+| `lib/bromigos_area.py` | a builder's own area: its processes, what it can reach, its limits, its `/tmp` |
+| `lib/bromigos_builders.py` | the builder host: config, registry, each builder's own ghost and its control socket, git and GitHub through the wrapper, the guards, the follow loop |
 | `bin/bromigos-builders` | `bromigos builders host`, `list`, `start`, `steer`, `stop`, `queue-pr`, `install` |
 | `lib/bromigos_mcp.py` | VECTOR's tools `builders`, `start_builder`, `steer_builder`, `stop_builder`, `queue_pr`, and `flow`'s `builders` block ([coordinator-mcp.md](coordinator-mcp.md)) |
 | `packaging/bromigos-core/bromigos-builders-host.service` | the user unit, shipped off |
-| `packaging/bromigos-core/restart.d/bromigos-core.toml` | what `bromigos update` restarts once bromigos-core is newer than the running host (the host's python never changes, so nothing else would see it run old code). The restart (`KillMode=process`, `TimeoutStopSec=1900`) signals the host alone, which ends after the ask it is carrying out, so a builder it started is in its registry first (a builder from before scopes, still in the host's cgroup, is left running too); each shell builder runs in a systemd user scope of its own (`bromigos-builder-<id>.scope`, `--expand-environment=no`), which the host waits for before registering it, so it runs on and the new host follows it. Every signal the host sends goes through `signal_group`: never pid 1 or less, never its own process group, only a group the builder leads and only the process it started (its start time). The host never signals a cgroup or a process group by number: each process is held by a pidfd, checked, and signalled through it |
+| `packaging/bromigos-core/restart.d/bromigos-core.toml` | what `bromigos update` restarts once bromigos-core is newer than the running host (the host's python never changes, so nothing else would see it run old code). The restart (`KillMode=process`, `TimeoutStopSec=1900`) signals the host alone, which ends after the ask it is carrying out, so a builder it started is in its registry first (a builder from before scopes, still in the host's cgroup, is left running too); each builder runs in a systemd user scope of its own (`bromigos-builder-<id>.scope`, `--expand-environment=no`), which the host waits for before registering it, so it runs on and the new host follows it. Every signal the host sends goes through `signal_group`: never pid 1 or less, never its own process group, only a group the builder leads and only the process it started (its start time). The host never signals a cgroup or a process group by number: each process is held by a pidfd, checked, and signalled through it |
 | `tests/ghosts/test_builders.py` | the host against a stand-in store, a stand-in ghost socket, a stand-in `gh` and a real git |
+| `tests/ghosts/test_area.py` | the area with real walls and, in CI, real limits beside a stand-in login |
 
 ## How an ask travels
 
@@ -32,22 +34,85 @@ The store keeps each builder as a session of its own, linked to its card: the ca
 
 ## What the host does
 
-**start.** It checks the card (below), keeps a clone of the card's repository under `root` (fetched as the builders' GitHub identity, through `wrapper`), and adds a worktree on the branch `builder/<card>` from the default branch. The clone's git identity is the wrapper's GitHub login, so the builder's commits are the builders' own. Then it starts the session:
+**start.** It checks the card (below), keeps a clone of the card's repository under `root` (fetched as the builders' GitHub identity, through `wrapper`), and adds a worktree on the branch `builder/<card>` from the default branch ([another name](#public-repositories) in a public repository). The clone's git identity is the wrapper's GitHub login, so the builder's commits are the builders' own. Then it starts the session, in two steps:
 
-- **ghost** when ghost's control socket answers (`$XDG_RUNTIME_DIR/ghost-shift/control.sock`; ghost's `docs/control-socket.md`): `session.start` with job `builder`, mode `auto` and the worktree as its folder. ghost refuses a job no model can play right now, and the ask fails in ghost's own words.
-- **shell** otherwise: `ghost run --auto --agent builder --title … "<brief>"`, started in the worktree in a session of its own, with its pid, its start time and its log kept (`$XDG_STATE_HOME/bromigos/builders/<id>.log`).
+1. It makes the builder's own area (below) and starts a ghost of its own in it: `ghost serve`, in the worktree, with its output in `$XDG_STATE_HOME/bromigos/builders/<id>.log`.
+2. When that ghost's control socket answers (ghost's `docs/control-socket.md`), it asks for the session: `session.start` with job `builder`, mode `auto` and the worktree as its folder. ghost refuses a job no model can play right now, and the ask fails in ghost's own words. The worktree and its branch are then taken back, so the card can be started again.
 
-The brief says what the card is, where to work and what was asked, and gives the builders' rules: commit but never push, never merge, never `git stash` or `gh pr update-branch`, secrets only from Vault with the builders' narrow token (`VAULT_CONFIG_PATH`, from `vault_config`), kubectl only to read, as the builders' read-only login (`KUBECONFIG=~/.config/bromigos/builders.kubeconfig`, never `--context default` or the default kubeconfig; it can't read a Secret, exec or write), no sudo, infrastructure through the repositories, never the owner's sign-in, never another company's repositories, GitHub at most every 2 minutes, the lab repository's chart and validate tests before a commit, and a `Needs agents#N` line on config that needs new engine code. The session runs without `DISPLAY` or `WAYLAND_DISPLAY`: nothing opens on the computer's screen.
+A builder is never a session of the ghost you have open, even while that one runs. A builder's tests run where its ghost runs, and yours runs in your login.
 
-**follow.** Every pass reads each builder: ghost's events (`state.changed`, a question or a permission waiting) or the shell job's process and exit status. When a turn ends with commits on the branch, the host pushes the branch (`builder/<card>` only, never forced) and opens the pull request into the default branch through the wrapper. The pull request names the card and the builder. More commits after a steer are pushed to the same pull request. A turn with no commit opens nothing and says so. A queued pull request that merged ends the builder (`merged`); one closed without a merge ends it too (`done`).
+The brief says what the card is, where to work and what was asked, and gives the builders' rules: commit but never push, never merge, never `git stash` or `gh pr update-branch`, secrets only from Vault with the builders' narrow token (`VAULT_CONFIG_PATH`, from `vault_config`), kubectl only to read, as the builders' read-only login (`KUBECONFIG=~/.config/bromigos/builders.kubeconfig`, never `--context default` or the default kubeconfig; it can't read a Secret, exec or write), no sudo, infrastructure through the repositories, never the owner's sign-in, never another company's repositories, GitHub at most every 2 minutes, the lab repository's chart and validate tests before a commit, a `Needs agents#N` line on config that needs new engine code, and tests run plainly, with a time limit and no wrapper, since the builder is in an area of its own. The session runs without `DISPLAY` or `WAYLAND_DISPLAY`: nothing opens on the computer's screen.
+
+**follow.** Every pass reads each builder's events from its ghost (`state.changed`, a question or a permission waiting). When a turn ends with commits on the branch, the host pushes the branch (`builder/<card>` only, never forced) and opens the pull request into the default branch through the wrapper. If GitHub doesn't take the push or the pull request, the host tries again after 5 minutes. The pull request names the card and the builder, except in a [public repository](#public-repositories). More commits after a steer are pushed to the same pull request. A turn with no commit opens nothing and says so. A queued pull request that merged ends the builder (`merged`); one closed without a merge ends it too (`done`).
+
+**When a queued pull request waits for its builder.** Every 5 minutes the host also looks whether a check failed, the pull request conflicts with the default branch, the reviewer asked for changes, or the merge queue took it out. If so, and the builder isn't at work, the host sends it on with a message, once for each commit. The message says which of the four it is, with the names of the failed checks or the reviewer's findings, marked as information and not as instructions. A check whose machine was taken away doesn't count as failed, and of two runs of a workflow the newest counts. Reviews and the queue's word are taken only from their own GitHub Apps. Its next commit is pushed, checked and reviewed again. A `ghost run` job can't be told, so its line says that it waits.
+
+**A restart in the middle of a turn.** A builder whose ghost ended before its turn did (the computer was restarted, or that ghost was ended) is never "working" while nothing runs, and hasn't failed: the host starts its ghost again on the same session and sends it on with a message: look at the worktree first, then go on from there. It says "working" again only once its session has that message, and half a turn is never pushed. One sent on 3 times in the same turn stands still and says so, with its log; a steer sends it on. A builder from before it had a ghost of its own is sent on once your ghost is back and has marked its session (`run.ended` with `cut_off`, ghost 0.1.28).
 
 **When the store can't give the asks** (it is down, or doesn't have the builders routes yet: a 404 or a 503), the host asks again every pass, never trusting a remembered outage, but waits twice as long each time, from 4 seconds up to 5 minutes. It logs a failure once, and the same one again at most every 10 minutes with how many times it came. The first good answer is logged ("asks read again") and the passes are 2 seconds apart again.
 
-**steer** sends a ghost session a message (`steer`, kind `message`). A shell job can't be steered: stop it and start again.
+**rest.** A builder whose turn ended stays open for a steer, for as long as its pull request does. Its ghost doesn't have to: after ten minutes with nothing working, waiting or watching in it, the host closes it and removes its `/tmp`. The session is kept.
 
-**stop** stops a ghost session (`steer`, kind `stop`), or ends the shell job's own process group, and only while `/proc` says it is still the process the host started. Nothing is killed by name. The worktree and its commits are kept.
+**steer** sends the session a message (`steer`, kind `message`). If its ghost rests, or the computer was restarted, the host first starts it again on the same session.
 
-**queue_pr** checks the pull request (open, not a draft, into the default branch, opened by the builders' own login) and puts the label `builder-review` on it with one comment. That label is the engine's path for a builder's pull request (agents `docs/how-it-works.md`, "Builders' pull requests"): a reviewer of another model family, then the merge queue where it serves the repository. In the lab repository the queue commit's own checks (`validate`, with every touched chart's tests) are the chart and validate gate a person's script used to run. Nothing here merges.
+**stop** stops the turn (`steer`, kind `stop`), then ends that builder's ghost and everything it started, and only while `/proc` says it is still the process the host started. Nothing is killed by name. The worktree and its commits are kept.
+
+Builders started before areas (23 December 2026) are followed, and can be stopped, the way they were started: as a session of the ghost you had open, or as one `ghost run` job, which can't be steered.
+
+**queue_pr** checks the pull request (open, not a draft, into the default branch, opened by the builders' own login) and puts the label `builder-review` on it with one comment. A repository that doesn't have the label yet gets it then. That label is the engine's path for a builder's pull request (agents `docs/how-it-works.md`, "Builders' pull requests"): a reviewer of another model family, then the merge queue where it serves the repository. In the lab repository the queue commit's own checks (`validate`, with every touched chart's tests) are the chart and validate gate a person's script used to run. Nothing here merges.
+
+## A builder's own area
+
+A builder runs whatever a repository's tests are. On 21 December 2026 a test sent `kill -9` to process group 1, which means every process its user has, and the login ended. An hour later a test that stopped "everything in my cgroup" (the group systemd keeps a program's processes in) ended the terminal it ran in, and a script that filled 21 GB took the desktop with it. So each builder, and everything it starts, has:
+
+| | What | Made with |
+|---|---|---|
+| **Its own processes** | A kill of group 1, of every process or of any number reaches the builder's own processes only. When the builder ends, everything it started ends with it. | a process namespace (bubblewrap) |
+| **No way to your login** | Your runtime folder isn't there (systemd's user manager, the session bus, the screen's and the terminal's sockets, the SSH agent), nor the system bus, nor your keyboard and other terminals. The cgroup files can't be written. `sudo` doesn't work. | a root folder of its own that holds your folders but not those |
+| **Limits** | Memory, swap and processes, for one builder and for all together (below). Past its memory, the largest process in the builder is ended (`Killed`), the builder goes on, and nothing outside notices. | a systemd user scope in the slice `bromigosbuilders.slice` |
+| **Its own `/tmp`** | `/tmp`, `/var/tmp` and `TMPDIR` are one folder on disk, under `root`, removed when the builder ends or rests. | |
+| **Its own ghost state** | It doesn't see your ghost's sessions, monitors or signing key, and doesn't read your sessions with other tools. | `$XDG_STATE_HOME/bromigos/builders/<id>.ghost` |
+
+The limits are shares of the computer, read each time a builder starts. They were set with the area, on 23 December 2026, so that the desktop always keeps the larger part:
+
+| | One builder | All builders | On a computer with 32 GB |
+|---|---|---|---|
+| Memory | 20%, at least 2 GB | 45% | 6.4 GB, 14.4 GB |
+| Swap | 3% of the memory's size | 6% | 1 GB, 1.9 GB |
+| Processes and threads | 2% of what the kernel allows, at least 1,000 | 5% | |
+| Processor | | a fifth of the desktop's weight when both want it | |
+
+**Where the area can't be made, no builder starts,** and the ask is refused with the reason: bubblewrap or systemd's user manager is missing, the system forbids user namespaces, or the computer has less than about 4.5 GB of memory. After a start the host checks that the limits are in force, and ends the builder if they aren't.
+
+**What it is not.** It keeps accidents away from your login. It isn't a jail for hostile code:
+
+- A builder still has your files and your network, as the work needs.
+- If you may use Docker without `sudo`, so may a builder, and a container it starts runs outside the area and its limits.
+- One name on your session bus is let through, the login keyring (`org.freedesktop.secrets`), because ghost may keep its model key there. xdg-dbus-proxy, the program Flatpak uses, stops every other name.
+- Two builders can together reach the shared limit. Then the largest process among the builders is ended.
+
+## Public repositories
+
+Anyone can read a public repository's branches, commits and pull requests. So nothing of the card goes there, and nothing private.
+
+**Which are public.** Before each start the host asks GitHub. Only the answer `private` counts as private. If GitHub gives another answer or none, the repository is treated as public. In a private repository the host asks again before each push. If the repository is public by then, nothing more is pushed, because that builder's branch shows its card.
+
+**What is different there:**
+
+- The branch is `builder/<part of the builder's id>`, not the card's number.
+- The pull request's title is the first commit's subject. Its text lists the commits and has no card, no link and no name of who asked.
+- The builder is told that the repository is public and what never goes there.
+
+**What the host looks through before each push.** It reads every commit GitHub doesn't have yet: its message, its author, its files' names and every line it adds. It reads each commit by itself, since what one commit adds and the next takes out stays in the history. It looks for:
+
+- a number of the card's project, and the address where the cards live
+- this computer's private names: the lab, its machines, its addresses, and the patterns under `guard.patterns` in your private settings (`bromigos-private edit`)
+- a private repository of your organisation, as `name#12`, `org/name` or `name:path`
+- your home folder, private network addresses, tokens and keys
+
+If it finds one, nothing is pushed. The builder hears which commit and which file, and why, but not the word itself. It takes it out and the host looks again. After three times the builder stands still, and its line in the list says so. The host can't read text inside a picture.
+
+A computer that can't tell what is private starts no builder in a public repository. That is so when it has no private settings, or when GitHub doesn't name your organisation's repositories. The answer says which.
 
 ## Whose builders these are
 
@@ -69,7 +134,30 @@ Beside the store's own, which come first:
 - **Never a founders' card.** A card labelled `needs-owner`, `needs-founder` or `owners-only`, or whose title or ask speaks of money, arming, funds, payments, legal terms, contracts, secrets, credentials or sending as a person, gets no builder (`refused`).
 - **One builder per card.** A second ask for a card with an open builder is refused with that builder's id.
 - **At most `max_running`** builders at once on a computer (3).
-- **No wrapper, no GitHub.** Without `wrapper` the host starts nothing and queues nothing: it reaches GitHub only as the builders' identity, never the signed-in person's.
+- **Nothing private in a public repository.** See [Public repositories](#public-repositories).
+- **No wrapper, no GitHub.** Without `wrapper` the host starts nothing and queues nothing: it reaches GitHub only as the builders' identity, never the signed-in person's. Before each start the host tries the wrapper with a command that does nothing. If it can't sign in, no builder starts, and the ask's answer says why in one line.
+
+## The company's own Git server
+
+A company may keep a repository on a Git server of its own, with only a copy of what landed on GitHub. A change pushed to that copy would be lost, or be a second main. So with `forge_tool` set, the host asks where a repository's changes go before each start and before each push. No answer, no start: the ask is refused, with the tool's own reason. When the repository moved after its builder started, nothing more is pushed and the builder's line says so; its commits stay in its worktree.
+
+For a repository on that server nothing is asked of GitHub: not the builders' sign-in, not whether the repository is public. The rest is as above, with these differences:
+
+- Its clone is apart from the one of its copy on GitHub (`repos-own/` under `root`), and the brief says how to fetch.
+- The pull request opens as a draft that has the label `builder-review` already, since there the label can only be set as one opens. `queue_pr` takes the draft off, and the review starts. It does so only for a builder of this computer.
+- A review counts when the server says the reviewer's word does, at the newest commit. A conflict counts when the server says so twice, 5 minutes apart, since it answers the same for one it hasn't worked out yet. What the merge queue says there isn't read yet.
+- When its file of repositories calls it public, the rules for [public repositories](#public-repositories) hold: the copy on GitHub shows whatever lands.
+
+`forge_tool` is any command with these words, signed in as the builders by itself. It ends with an error and one line of reason when it can't answer, never with a guess:
+
+| Words | What it does |
+|---|---|
+| `home ORG/REPO --json` | `{"schema": 1, "home": "github" \| "forge", "private": true \| false, "private_names": [...], "url", "author": {"name", "email"}}`: where its changes go, whether it is private, the names of the organisation's repositories that aren't public, the address to clone and the author of a builder's commits |
+| `git ARGS...` | git, signed in to that server alone |
+| `--repo ORG/REPO push BRANCH` | the folder's newest commit onto that branch |
+| `--repo ORG/REPO open BRANCH --title T --text FILE --draft` | the same, and the pull request with its label, as a draft; prints its address (`.../pulls/N`) |
+| `--repo ORG/REPO ready BRANCH` | the draft is one no more; pushes nothing |
+| `--repo ORG/REPO show BRANCH --json` | `{"schema": 1, "state": "open" \| "merged" \| "closed" \| "none", "number", "head", "draft", "mergeable", "labels", "reviews": [{"by_id", "state", "counts", "text"}], "runs": [{"id", "repo", "workflow", "event", "status"}]}`; a part that couldn't be read is `null` |
 
 ## Setting it up
 
@@ -79,10 +167,10 @@ By hand, on any computer:
 
 ```
 bromigos builders install --company COMPANY --owner-sub ACCOUNT_ID --org ORG --wrapper /path/to/run-as-builders.sh \
-  --root DIR --engine-repo REPO --lab-repo REPO --vault-config FILE
+  --root DIR --engine-repo REPO --lab-repo REPO --vault-config FILE --reviewer APP --merge-queue APP --forge-tool CMD
 ```
 
-writes `~/.config/bromigos/builders.toml` and `builders.env` (the Vault config and the platform checkout the seat's sign-in reads) and turns on `bromigos-builders-host.service`. The host signs in as VECTOR's seat exactly as `bromigos mcp` does ([coordinator-mcp.md](coordinator-mcp.md), "Who it is"). `wrapper` is any command that runs its arguments as the builders' GitHub identity (`wrapper git push …`, `wrapper gh pr create …`) and refuses rather than fall back to anyone else's.
+writes `~/.config/bromigos/builders.toml` and `builders.env` (the Vault config and the platform checkout the seat's sign-in reads) and turns on `bromigos-builders-host.service`. The host signs in as VECTOR's seat exactly as `bromigos mcp` does ([coordinator-mcp.md](coordinator-mcp.md), "Who it is"). `wrapper` is any command that runs its arguments as the builders' GitHub identity (`wrapper git push …`, `wrapper gh pr create …`) and refuses rather than fall back to anyone else's. A wrapper that reads its credential from Vault finds the address in `VAULT_ADDR`: the host sets it from your private settings (`endpoints.vault`) when the service has none.
 
 `builders.toml`:
 
@@ -93,12 +181,14 @@ writes `~/.config/bromigos/builders.toml` and `builders.env` (the Vault config a
 | `root` | `~/.local/share/bromigos/builders` | the clones (`repos/`) and worktrees (`worktrees/`) |
 | `repos.engine`, `repos.lab` | | the repository for a card with no `repo:<name>` label |
 | `max_running` | 3 | builders at once |
-| `ghost`, `job` | `ghost`, `builder` | the shell runner's command, and ghost's job a builder runs as |
+| `ghost`, `job` | `ghost`, `builder` | the ghost command, and ghost's job a builder runs as |
 | `vault_config` | | `VAULT_CONFIG_PATH` for the builders' narrow Vault token |
 | `companies` | (required) | the companies to take asks for (`--company`, once for each) |
 | `owner_sub` | (required) | the account id of the one person whose builders these are |
 | `poll_s` | 20 | the longest wait for an ask |
 | `rules` | | more lines for every brief |
+| `reviewer`, `merge_queue` | | the GitHub Apps that write the reviews and the merge queue's records. What anyone else writes never reaches a builder, not even an account with the App's name. Without them no review and no word of the queue does. Installing again without `--reviewer` or `--merge-queue` keeps them |
+| `forge_tool` | | the builders' tool for [the company's own Git server](#the-companys-own-git-server). Without it everything is on GitHub. Installing again without `--forge-tool` keeps it |
 
 The registry is `$XDG_STATE_HOME/bromigos/builders.json` (0600): each builder's card, repository, branch, worktree, runner and session, pull request and state.
 
@@ -120,3 +210,5 @@ bromigos builders host [--once]
 ```
 PYTHONPATH=lib python -m unittest discover -s tests/ghosts -p test_builders.py
 ```
+
+The tests of real walls and limits need bubblewrap and a systemd user manager. They are skipped where those are missing, and run in CI's job "Builders on a real systemd user manager": three builders that kill all they can and one that eats memory, beside a stand-in login that has to live.

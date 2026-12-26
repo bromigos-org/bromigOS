@@ -180,7 +180,9 @@ The same repair runs by itself:
 
 - after `reach.join_now()` and `reach.apply()`, with the same `sudo` or `pkexec` the join used;
 - in the installer, for `lab-network` and `tailscale`, where `stage()` writes the same files
-  into the new system and enables `systemd-resolved.service` from its first start.
+  into the new system and enables `systemd-resolved.service` from its first start. With
+  `tailscale` and no auth key, nothing runs after the person's own `sudo tailscale up`: see
+  [For the installer and bromigOS Server's setup](#for-the-installer-and-bromigos-servers-setup).
 
 `bromigos lab doctor` shows the findings as its `names` check. Settings › Network shows them
 as **Lab's names**, with **Fix**, which runs the repair through `pkexec` (one password prompt).
@@ -208,12 +210,27 @@ The installer imports `bromigos_homelab.reach`. `bromigos-lab` is on both media.
 |---|---|---|
 | `lab-network` | `/etc/bromigos/reach/authkey` (0600), `bromigos-reach-join.service`, and the lab's names files (see [The lab's names](#the-labs-names)) | `tailscaled.service`, the join unit and `systemd-resolved.service` |
 | `wireguard` | `/etc/wireguard/wg0.conf` (0600) | `wg-quick@wg0.service` |
-| `tailscale` | With an auth key: the key and the join unit, without `--login-server`. The lab's names files | `tailscaled.service` and `systemd-resolved.service` |
+| `tailscale` | With an auth key: the key and the join unit, without `--login-server`. Without one: no join unit. The lab's names files either way | `tailscaled.service` and `systemd-resolved.service` |
 | `brodec` | nothing more | nothing |
 
 Every choice also writes `/etc/bromigos/reach.json`, which records the choice without the key.
-The join unit runs once at first start. It deletes the key afterwards, whether or not the
-join worked.
+
+Only a choice with a key joins by itself: `lab-network`, which always has its join code, and
+`tailscale` when an auth key was pasted. Their join unit runs once at first start, with
+`--accept-dns=true`. It deletes the key afterwards, whether or not the join worked.
+
+`tailscale` without a key joins nothing by itself. `stage()` writes no join unit and no key.
+After the first start, the person runs `sudo tailscale up` and signs in to their Tailscale
+account, as the installer's words for this choice say. Then:
+
+- The lab's names files are already in place, so systemd-resolved is the resolver from the
+  first start.
+- The names come through only because `tailscale up` takes the network's names by default
+  (`--accept-dns` is on unless it's turned off). Someone who adds `--accept-dns=false` doesn't
+  get them.
+- No repair runs after that sign-in. `labnames.ensure` runs only after `reach.join_now()` and
+  `reach.apply()`, not after a `tailscale` command a person types. If the names don't resolve,
+  `bromigos lab network names` says why, and `bromigos lab network names --fix` repairs it.
 
 On a running machine, `reach.apply(answer)` does the same thing now. `bromigos lab network
 reach` asks the question in a terminal (`reach.choose()`). That's what Field Kit's

@@ -41,6 +41,10 @@ CONDITIONS = {
     "(github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)",
     "!inputs.hosted",
 }
+# The standard labels of GitHub's hosted runners (docs.github.com, "GitHub-hosted runners
+# reference", the "Standard GitHub-hosted runners" tables). Any other label is a runner
+# GitHub doesn't host: a paid provider's or a self-hosted one.
+GITHUB_HOSTED = re.compile(r"(ubuntu|windows|macos)-(latest|[0-9]+(\.[0-9]+)?)(-(arm|large|xlarge|intel))?")
 
 
 def jobs(path):
@@ -121,6 +125,8 @@ def guarded(expr):
     # The conditions are joined by &&, so their order doesn't matter. The private guard is
     # false on a public repository whatever stands beside it, so it wins over the plain one.
     if PRIVATE_GUARD[:-4] in conditions:
+        if not GITHUB_HOSTED.fullmatch(m.group(2)):
+            return f"{fallback}, a runner GitHub doesn't host ({variables} only when private)", "when private"
         return f"{fallback} ({variables} only when private)", "when private"
     if PLAIN_GUARD[:-4] in conditions and names == ["CI_RUNNER"]:
         return f"the paid runner `CI_RUNNER` names, else {fallback}", "when private"

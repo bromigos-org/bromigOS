@@ -18,6 +18,7 @@ ghosts](../manual/src/ghosts.md) page.
 | `bin/bromigos-ghosts` | The command line: options, exit codes, `--json`. `bromigos ghosts` runs it through the `bromigos <group>` dispatch. |
 | `lib/bromigos_ghosts.py` | The store client, the cache, the text views, `watch`, requests and answers, the inbox, read places, notices, and the local readers for brodecd and Claude Code. |
 | `lib/bromigos_ghostmail.py` | Slice 2b: registering an engine session, the local registrations, the Claude Code hook (install, remove, one turn), notes and mailboxes, editions, and the MCP server's tools. |
+| `lib/bromigos_take.py` | `take` and `accept`: fetching a ghost's work into a folder with what could run held back, opening the agent there, and putting the held files back. |
 | `bin/bromigos-ghosts-mcp` | The MCP server (stdio, the `mcp` SDK's `MCPServer`): `send`, `ask`, `inbox`. `bromigos ghosts mcp` runs it through the router. |
 | `lib/bromigos_ghostwords.py` | What every ghost surface shares: the ghosts' cast (each ghost's job, name, handle and job icon), request category words, cost, audience and resolution words, and the Command Center's words (company chips, what needs you, calendar items, crew rows, cost tiers). The standard library only; the lab console ships its own copy as `bromigos_homelab/ghostwords.py`. |
 | `tests/ghosts/` | Tests against a stand-in store and a stand-in brodecd (`fake.py`, with the slice-2b routes in `fake_mail.py` and the Command Center's in `fake_command.py`, two companies: `example-co` and `other-co`), golden texts (`golden/`) and the public hygiene check (`test_hygiene.py`). |
@@ -143,7 +144,7 @@ control and invisible characters, and cuts it to length before printing (`clean(
 `bromigos ghosts` with no command opens on the *Command Center*: one answer across every
 company the account is a member of, never one company at a time. `--company` narrows it
 (a comma list is fine); `ghosts.toml`'s `company` does not apply here, so a default company
-never hides another company's request. The desktop's shift window, the lab console's SHIFT
+never hides another company's request. BRODEC on the desktop, the lab console's SHIFT
 tab and the Lab board show the same sections from the same routes ([shift.md](shift.md)).
 
 | Section | From | What a line says |
@@ -263,7 +264,7 @@ bromigos connect google setup --company example-co --account you@example.com
 2. It lists what it would make: the project (`--project ID`, or by default `<company>-agents-<6 hex>`, the hex from the company's main Google account or else the running one, so every run lands on the same id; Google's ids are shared by everyone, and a plain `<company>-agents` is often someone else's. A company whose plain `<company>-agents` an account here can open already keeps it. Checked with every account gcloud here holds before anything is made; under the account's organisation) and the APIs it lacks, Calendar, Drive, Docs and Meet (`--mail`: Gmail too). Nothing changes until you say yes (`--yes` says it; `--check` changes nothing). When gcloud's default quota project refuses a call, the project itself is billed for it.
 3. The consent screen and the clients have no gcloud command, so it opens the console's own pages for the project and says what to choose on each: **Internal** for the audience; a **Web application** client whose one redirect is the receiver's public address (`connect.publicBase` + `/v1/connect/google/callback`, printed: `https://sessions.ts.bromigos.org/v1/connect/google/callback` for our lab), and a **Desktop app** client. Google takes a redirect only on a public top-level domain, so it is never the `.local` (or other private) name this computer reached the store at: the store's own address when that is a public https name, else the public base above (the receiver doesn't say its public base before a sign-in starts). Download each JSON.
 4. It finds the two files in your downloads folder by their project id, newest first (`--from DIR` looks elsewhere), hands them to the lab, and prints only how each secret ends.
-5. In a terminal it goes straight on into the sign-in, as `bromigos connect google` does. Run again, it does only what is missing. With `--connection NAME` that sign-in is the company's `NAME` account (`bromigos connect google --connection NAME`, with `--mail` passed on), so one account can make the project and clients and another be connected: `bromigos connect google setup --company example-co --account admin@example.com --mail --connection sam`. Without it, when the company's main Google connection is another account's already, it stops after handing over the clients and prints both next commands (connect this account beside it with `--connection`, or sign the main one in again), rather than replace the main sign-in with whoever is at the browser.
+5. In a terminal it goes straight on into the sign-in, as `bromigos connect google` does. Run again, it does only what is missing. With `--connection NAME` that sign-in is the company's `NAME` account (`bromigos connect google --connection NAME`, with `--mail` passed on), so one account can make the project and clients and another be connected: `bromigos connect google setup --company example-co --account admin@example.com --mail --connection sam`. `--use meeting` with `--connection` signs that account in for the meeting agent alone from the start (passed on as `--use`, so the lab's start carries `use: meeting`); without it the account is every agent's (`all`), as for `google --connection`. `--use` without `--connection`, or with `--connection default`, is refused before anything runs. Without it, when the company's main Google connection is another account's already, it stops after handing over the clients and prints both next commands (connect this account beside it with `--connection`, or sign the main one in again), rather than replace the main sign-in with whoever is at the browser.
 
 **A personal Google account** (`@gmail.com`, or an account that sees no organisation, or a project with no organisation parent): there is no Workspace, so the project is made with no organisation, and the consent screen can't be Internal. The steps say **External**, then a second page (`/auth/audience`): add the account itself under Test users, and press **Publish app** so it is **In production** (left in Testing, Google ends the lab's sign-in after 7 days); never Prepare for verification. Before the sign-in it says that Google will show "Google hasn't verified this app", and the two clicks past it: Advanced, then "Go to <company> agents (unsafe)". The personal space's steps: `bromigos connect google setup --company personal --account you@gmail.com --mail`, then the sign-in it goes on into (`bromigos connect google --company personal --mail --customer-mail none`), then `bromigos mail triage --company personal`.
 
@@ -436,7 +437,7 @@ bromigos connect site --company example-co --site forum --remove
 - **What nobody can check** is who signed in: cookies don't say. Sign in as the agents' account and not as yourself; the command asks you again before it stores anything.
 - **It may not work on every site.** A browser that a program can talk to tells the site so, and some sites (Google's sign-in among them) may refuse it. Some also end a sign-in that is used from another address.
 
-`tests/ghosts/test_connect_site.py` signs in with a real browser to a website on the same computer, with no window and in one on a display of the test's own. The ghosts tests' job "Website sign-in in a real browser" runs it and fails without a browser.
+`tests/ghosts/test_site_browser.py` signs in with a real browser to a website on the same computer, with no window and in one on a display of the test's own. The ghosts tests' job "Website sign-in in a real browser" runs it and fails without a browser.
 
 Exit status: 0 stored, removed or checked, 2 a bad option, no terminal or no browser, 3 refused, not signed in, or you said no, 4 the lab didn't answer, 130 Ctrl-C.
 
@@ -683,6 +684,13 @@ The `claude` option sends `subscription` as the model tier and `gateway` sends
 
 Only an owner can give or take one back, signed in as themselves. What costs money, deletes something or touches a secret is asked every time, and no yes lasts for it.
 
+**`bromigos ghosts facts`** shows which facts another company's lead may ask yours for, who set that and when, and the last ten questions of either side (`--json` has more), per company you own. Two companies on one lab are walled from each other; this opens three small facts, and only when an owner of the company that answers says so (the engine's docs/lead-questions.md):
+
+- `bromigos ghosts facts allow OTHER engine --company NAME` lets OTHER's lead ask NAME for them. The facts are `engine` (the version of the engine you run), `fleet` (whether your ghosts are on) and `flow` (how much work they start, merge and have stuck). They are numbers, times and yes or no, never words. It adds to what OTHER could already ask, and shows it before asking you (`--yes` skips the question).
+- `bromigos ghosts facts back OTHER [FACT...] --company NAME` takes these back, or all of them. It stops at once. If another owner changed the list in the meantime, neither command changes anything: it says so, and you look again.
+
+Only an owner can change it, signed in as themselves. A script's token and VECTOR can't. When the lab has it off, the command says so.
+
 **`bromigos ghosts acts`** shows making things, per company: the switch (on, off or stopped), the outward switch, and each budget: what was spent, what's left, the caps per act and per run, and what was refused or held today. These are the company's `switches` and `budget.*` connection rows.
 
 **`bromigos ghosts acts stop --company NAME`** stops every act of one company at once; `acts start` lifts the stop. Only a founder can do this. The lab's receiver writes the stop (`POST /v1/connect/acts/stop` with `{"company", "stopped"}`), and the broker refuses every act within about two minutes. The command then waits until the lab itself reports the switch as stopped or started. If the lab hasn't reported it within ten minutes, the command exits 5 and points at `bromigos lab doctor`. A receiver older than this route answers 404, and the command says so.
@@ -788,7 +796,7 @@ A ghost with no portrait yet shows its job's icon or initials ("B", "CD") beside
 
 **Old posts.** Text written before the cast still names the old roster: "@FANDROID I narrowed
 agents#1286 to…", "@Governor Voss approved agents#1136". Every surface (the CLI, mail notes,
-the shift window and its notices, the lab console, the Lab board and its station) shows the
+BRODEC, the lab console, the Lab board and its station) shows the
 new ghost there instead, at the moment it prints it: "@Builder · Max I narrowed…". The words
 read as a name are a mention (`@` and an old callsign, at the start of a word) and an old
 callsign just before " on the shift", " picked this up", " asks ", " takes it", or between
@@ -952,6 +960,57 @@ its block. Errors come back as words in the tool's answer, never as a crash. It 
   `inbox` gives `{mailbox, waiting, notes, text}`, where `mailbox` is `on`, `preview`, `off`,
   `unregistered`, `moved` or `unreadable`. The text block is `text`, the answer in words, not
   the object as JSON, because notes are fenced prose that a model reads as is.
+
+## Taking a ghost's work: `take` and `accept`
+
+`take` brings a ghost's work onto this computer so you can read it, run it and carry on.
+A ghost's work can hold files that run things on the computer that opens it. A Claude Code
+hook is one. `take` keeps those files out of the folder until you say you trust the work.
+
+```bash
+bromigos ghosts take ./branch.bundle            # fetch, then open Claude Code there
+bromigos ghosts take ./branch.bundle --engine codex
+bromigos ghosts accept branch                   # you trust it: the held files come back
+```
+
+The source is a git bundle or a git address. A bundle is the file a ghost's run keeps its
+commits in (`branch.bundle`). `take` needs no sign-in and asks the session store nothing.
+
+How it fetches:
+
+1. `git clone --no-checkout --no-recurse-submodules`, with `protocol.ext.allow=never`. A
+   source starting with `-` or naming a `<transport>::` address is refused, since git's
+   `ext::` runs a command. Git never copies a repository's hooks.
+2. A sparse checkout in git's non-cone mode leaves the held paths out, at any depth. They
+   stay in git's index, marked skip-worktree, so `git status` is clean. They are never
+   written to the disk. Switching branches or pulling in the folder keeps them out too.
+3. `.git/bromigos-take.json` records the source, branch, commit and the held files. It
+   marks the folder as one `take` made.
+4. Claude Code starts as `claude --setting-sources user`, so it loads your user settings
+   and not the project's or the local ones. Codex starts as `codex`. It has no such
+   option, and its project config is among the held files.
+
+What is held (`HELD_DIRS` and `HELD_FILES` in `lib/bromigos_take.py`):
+
+| Kind | Paths |
+|---|---|
+| Agent settings: hooks, MCP servers, permissions, commands, skills | `.claude/`, `.mcp.json`, `.codex/`, `.cursor/`, `.cursorrules`, `.gemini/`, `.opencode/`, `opencode.json`, `opencode.jsonc`, `.agents/` |
+| Files that steer the agent | `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `AGENTS.override.md`, `GEMINI.md` |
+| Run when you enter the folder or open it in an editor | `.envrc`, `mise.toml`, `.mise.toml`, `.mise/`, `.vscode/`, `.devcontainer/` |
+| Git hooks | `.husky/`, `.githooks/`, `.pre-commit-config.yaml` |
+
+`accept DIR` turns the sparse checkout off, so git writes the held files as the ghost left
+them. It works only in a folder `take` made and not yet accepted. If a file is already at
+a held path, it is refused and writes nothing. Move that file away first.
+
+| Command | Exit |
+|---|---|
+| `take` | 0 fetched (with `--no-open` or `--json`), or the agent's own exit once it opens. 2 a source, branch or folder that won't do. 4 git couldn't fetch it, or the agent isn't installed (the folder is kept, and the line says how to open it) |
+| `accept` | 0 accepted. 2 not a folder `take` made, accepted already, or a file is in the way |
+
+With `--json`, `take` opens nothing and prints `{"kind": "ghosts.take", folder, source,
+branch, head, held[], accepted: false}`. `accept --json` prints `{"kind": "ghosts.accept",
+folder, restored[], accepted: true}`.
 
 ## The cache
 

@@ -186,7 +186,7 @@ def set_key(argv, vault=None, fetch=None, stdin=None, ask=getpass.getpass):
     if vault is None:
         addr, token = labidentity.vault_addr(), labidentity.vault_token()
         vault = lambda method, p, body=None: labidentity.vault_call(addr, token, method, p, body)  # noqa: E731
-    login = labvault.vault_login(home=labvault.HOME)
+    login = labvault.vault_login(home=labvault.HOME, playbook=False)
     say(f"{name}: {e['what']}. It goes to Vault at secret/{path} ({field}), as {login}; "
         f"read by {e.get('used_by', 'the lab')}.")
     if not may_write(vault, path):

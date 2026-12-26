@@ -168,7 +168,7 @@ own.
   how many items need you there. **All** brings every company back. The line under them
   says how many need you, how many are at work and when the board last read the stores. It
   also names a company whose items may be old because something that feeds its store
-  stopped reporting. The desktop's shift window (`bromigos shift`) opens on the same
+  stopped reporting. On the desktop, BRODEC (`bromigos shift`) opens on the same
   Command Center. On a session store older than the Command Center, Shift shows each
   company's room instead.
 

@@ -36,7 +36,7 @@ try:
     import textual  # noqa: F401
     from bromigos_installer import backend, common, tui
     sys.path.insert(0, HERE)
-    from tuidrive import drive
+    from tuidrive import drive, settled
     HAVE = True
 except ImportError:
     HAVE = False
@@ -405,7 +405,7 @@ class TUI(unittest.TestCase):
                     if sid in ("install", "done"):
                         continue
                     await app.show(sid)
-                    await pilot.pause()
+                    await settled(app, pilot, sid)
                     for w in app.query("#steps Input, #steps Select, #steps RadioSet, #steps RadioButton, #steps Switch, "
                                        "#steps Checkbox, #steps Button, #steps Split, #nav Button"):
                         if w.display and not w.tooltip:

@@ -78,6 +78,27 @@ def what(j):
     return w, " ".join(p.split())
 
 
+def trust_of(j):
+    """Where the job's data may go, as the queue says it (jobqueue.trust), else from its cloud flag."""
+    t = j.get("trust")
+    if isinstance(t, dict) and t.get("level") in ("lab", "cloud") and t.get("label"):
+        return t
+    try:
+        from bromigos_homelab import jobqueue as Q
+        return Q.trust(j)
+    except ImportError:                    # the demo pictures, with no bromigos-homelab
+        cloud = bool(j.get("cloud"))
+        return {"level": "cloud" if cloud else "lab", "label": "Cloud allowed" if cloud else "Lab only",
+                "hint": "Cloud allowed: it may be sent to a paid cloud provider" if cloud else
+                "Lab only: it runs on your lab's own models"}
+
+
+def trust(j):
+    """The row's tag and its colour: amber when the job's data may leave the lab."""
+    t = trust_of(j)
+    return t["label"].upper(), "amber" if t["level"] == "cloud" else "static"
+
+
 def progress(j):
     """0..1 for a running job that reports it, else None."""
     p = j.get("progress")
@@ -121,10 +142,11 @@ def demo_queue():
              "started": created + 20 if state != "queued" else None,
              "finished": created + 20 + dur * 60 if state in DONE else None, "why": kw.pop("why", ""),
              "progress": kw.pop("progress", 0.0), "progress_text": kw.pop("progress_text", ""),
-             "outputs": kw.pop("outputs", []), "vram_mib": kw.pop("vram_mib", None), "by": kw.pop("by", "you")}
+             "outputs": kw.pop("outputs", []), "vram_mib": kw.pop("vram_mib", None), "by": kw.pop("by", "you"),
+             "cloud": kw.pop("cloud", False)}
         J.append(j)
     job(1, "video", "running", "A paper lantern drifting over a harbour at night, slow pan", mins=6, progress=0.62,
-        progress_text="step 31 of 50", vram_mib=22000)
+        progress_text="step 31 of 50", vram_mib=22000, cloud=True)
     job(2, "image", "waiting", "A brass relay mast on a hill at dusk", mins=4, vram_mib=16384,
         why="waiting for 16.0 GiB of VRAM (11.2 GiB free)")
     job(3, "voice", "queued", text="The relays are lit. The queue is clear.", mins=1)
@@ -274,7 +296,7 @@ class LabJobsPanel(K.KitPanel):
 
     def _tip(self, j):
         k, p = what(j)
-        bits = [f"{k} {j['id']}: {j['state']}"]
+        bits = [f"{k} {j['id']}: {j['state']}", trust_of(j)["hint"]]
         if progress(j) is not None:
             bits.append(f"{progress(j) * 100:.0f}%" + (f" ({j['progress_text']})" if j.get("progress_text") else ""))
         if j.get("why") and j["state"] in ("waiting", "failed", "cancelled"):
@@ -382,6 +404,8 @@ class LabJobsPanel(K.KitPanel):
         if st == "running" and pr is not None:
             tag = f"{pr * 100:.0f}%"
         tw = D.label(cr, rx, y + 3, tag, col, size=10, align="right")[0] if tag else 0
+        tr, tcol = trust(j)
+        tw += D.label(cr, rx - tw - (10 if tw else 0), y + 3, tr, tcol, size=10, align="right")[0] + (10 if tw else 0)
         kw = D.label(cr, x0 + 10, y + 3, k, col if st != "queued" else "soft", size=10)[0]
         D.text(cr, x0 + 18 + kw, y + 2, p or j["id"], 11, "soft" if st in ACTIVE else "static", "regular",
                width=max(10, rx - tw - x0 - kw - 34))

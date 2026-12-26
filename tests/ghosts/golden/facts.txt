@@ -1,0 +1,7 @@
+example-co:
+  other-co may ask for engine.
+    Set by Alex 1 day ago.
+  third-co may ask for nothing.
+    bromigos ghosts facts allow third-co engine --company example-co
+  - other-co asked you for engine, 2 h ago: given.
+  - you asked other-co for fleet, flow, 3 h ago: refused: not allowed.

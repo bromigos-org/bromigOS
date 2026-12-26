@@ -47,6 +47,7 @@
         - [Plane in your lab](plane.md)
     - [Your ghosts](ghosts.md)
         - [The coordinator's MCP server](coordinator-mcp.md)
+        - [What VECTOR starts by himself](lead.md)
     - [The trace store](traces.md)
     - [The shift](shift.md)
     - [The Command Center](command-center.md)

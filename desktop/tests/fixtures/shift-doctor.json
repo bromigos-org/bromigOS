@@ -1,0 +1,500 @@
+{
+ "me": {
+  "sub": "demo",
+  "tenants": [
+   {
+    "slug": "example-co",
+    "role": "owner"
+   }
+  ]
+ },
+ "tenants": {
+  "example-co": {
+   "sessions": [
+    {
+     "session_id": "ses_mmmmmmmmmmmmmmmmmmmmmmmmmm",
+     "short_id": "GS-244",
+     "address": "example-co/ses_mmmmmmmmmmmmmmmmmmmmmmmmmm",
+     "kind": "schedule",
+     "title": " Shift doctor ",
+     "snapshot": {
+      "lane": "waiting",
+      "phrase": "Queued · next run tomorrow",
+      "next_actor": "schedule",
+      "updated_at": "-1m"
+     },
+     "ghost": {
+      "id": "archivist",
+      "roster": "public",
+      "assigned_by": "role",
+      "identity_version": "public-2026-11-28"
+     },
+     "last_seq": 1,
+     "updated_at": "-1m",
+     "opened_at": "-2d",
+     "closed_at": null
+    },
+    {
+     "session_id": "ses_kkkkkkkkkkkkkkkkkkkkkkkkkk",
+     "short_id": "GS-243",
+     "address": "example-co/ses_kkkkkkkkkkkkkkkkkkkkkkkkkk",
+     "kind": "schedule",
+     "title": "shift doctor",
+     "snapshot": {
+      "lane": "waiting",
+      "phrase": "Queued · next run tomorrow",
+      "next_actor": "schedule",
+      "updated_at": "-1m"
+     },
+     "ghost": {
+      "id": "archivist",
+      "roster": "public",
+      "assigned_by": "role",
+      "identity_version": "public-2026-11-28"
+     },
+     "last_seq": 1,
+     "updated_at": "-1m",
+     "opened_at": "-2d",
+     "closed_at": null
+    },
+    {
+     "session_id": "ses_iiiiiiiiiiiiiiiiiiiiiiiiii",
+     "short_id": "GS-241",
+     "address": "example-co/ses_iiiiiiiiiiiiiiiiiiiiiiiiii",
+     "kind": "schedule",
+     "title": "Shift doctor archive",
+     "snapshot": {
+      "lane": "waiting",
+      "phrase": "Queued · next run tomorrow",
+      "next_actor": "schedule",
+      "updated_at": "-1m"
+     },
+     "ghost": {
+      "id": "archivist",
+      "roster": "public",
+      "assigned_by": "role",
+      "identity_version": "public-2026-11-28"
+     },
+     "last_seq": 2,
+     "updated_at": "-1m",
+     "opened_at": "-3d",
+     "closed_at": null
+    },
+    {
+     "session_id": "ses_hhhhhhhhhhhhhhhhhhhhhhhhhh",
+     "short_id": "GS-219",
+     "address": "example-co/ses_hhhhhhhhhhhhhhhhhhhhhhhhhh",
+     "kind": "schedule",
+     "title": "Nightly notes",
+     "snapshot": {
+      "lane": "waiting",
+      "phrase": "Queued · next run in an hour",
+      "next_actor": "schedule",
+      "updated_at": "-1h"
+     },
+     "ghost": {
+      "id": "archivist",
+      "roster": "public",
+      "assigned_by": "role",
+      "identity_version": "public-2026-11-28"
+     },
+     "last_seq": 1,
+     "updated_at": "-1h",
+     "opened_at": "-6d",
+     "closed_at": null
+    },
+    {
+     "session_id": "ses_gggggggggggggggggggggggggg",
+     "short_id": "GS-240",
+     "address": "example-co/ses_gggggggggggggggggggggggggg",
+     "kind": "schedule",
+     "title": "Shift doctor",
+     "snapshot": {
+      "lane": "waiting",
+      "phrase": "Queued · next run in an hour",
+      "next_actor": "schedule",
+      "updated_at": "-2h"
+     },
+     "ghost": {
+      "id": "shift_doctor",
+      "roster": "public",
+      "assigned_by": "role",
+      "identity_version": "public-2026-11-28"
+     },
+     "last_seq": 12,
+     "updated_at": "-2h",
+     "opened_at": "-6d",
+     "closed_at": null
+    }
+   ],
+   "events": {
+    "ses_gggggggggggggggggggggggggg": [
+     {
+      "seq": 1,
+      "event_id": "evt_doctor0001",
+      "type": "session.opened",
+      "occurred_at": "-6d",
+      "recorded_at": "-6d",
+      "actor": {
+       "kind": "ghost",
+       "id": "shift_doctor"
+      },
+      "payload": {
+       "title": "Shift doctor"
+      },
+      "source": {
+       "adapter": "gh-ledger",
+       "key": "1",
+       "url": null
+      },
+      "class": "work"
+     },
+     {
+      "seq": 2,
+      "event_id": "evt_doctor0002",
+      "type": "attempt.finished",
+      "occurred_at": "-22h",
+      "recorded_at": "-22h",
+      "actor": {
+       "kind": "ghost",
+       "id": "shift_doctor"
+      },
+      "payload": {
+       "outcome": "finished",
+       "summary": "work_flowing: 4 ghost pull requests merged today"
+      },
+      "source": {
+       "adapter": "gh-ledger",
+       "key": "2",
+       "url": null
+      },
+      "class": "work"
+     },
+     {
+      "seq": 3,
+      "event_id": "evt_doctor0003",
+      "type": "attempt.finished",
+      "occurred_at": "-20h",
+      "recorded_at": "-20h",
+      "actor": {
+       "kind": "ghost",
+       "id": "shift_doctor"
+      },
+      "payload": {
+       "outcome": "finished",
+       "summary": "a lane waited 31 minutes for a runner"
+      },
+      "source": {
+       "adapter": "gh-ledger",
+       "key": "3",
+       "url": null
+      },
+      "class": "work"
+     },
+     {
+      "seq": 4,
+      "event_id": "evt_doctor0004",
+      "type": "attempt.finished",
+      "occurred_at": "-18h",
+      "recorded_at": "-18h",
+      "actor": {
+       "kind": "ghost",
+       "id": "shift_doctor"
+      },
+      "payload": {
+       "outcome": "finished",
+       "summary": "the board reads the store again"
+      },
+      "source": {
+       "adapter": "gh-ledger",
+       "key": "4",
+       "url": null
+      },
+      "class": "work"
+     },
+     {
+      "seq": 5,
+      "event_id": "evt_doctor0005",
+      "type": "attempt.finished",
+      "occurred_at": "-16h",
+      "recorded_at": "-16h",
+      "actor": {
+       "kind": "ghost",
+       "id": "shift_doctor"
+      },
+      "payload": {
+       "outcome": "finished",
+       "summary": "every Claude account has room"
+      },
+      "source": {
+       "adapter": "gh-ledger",
+       "key": "5",
+       "url": null
+      },
+      "class": "work"
+     },
+     {
+      "seq": 6,
+      "event_id": "evt_doctor0006",
+      "type": "attempt.finished",
+      "occurred_at": "-14h",
+      "recorded_at": "-14h",
+      "actor": {
+       "kind": "ghost",
+       "id": "shift_doctor"
+      },
+      "payload": {
+       "outcome": "finished",
+       "summary": "builders: none waiting for a card"
+      },
+      "source": {
+       "adapter": "gh-ledger",
+       "key": "6",
+       "url": null
+      },
+      "class": "work"
+     },
+     {
+      "seq": 7,
+      "event_id": "evt_doctor0007",
+      "type": "attempt.finished",
+      "occurred_at": "-12h",
+      "recorded_at": "-12h",
+      "actor": {
+       "kind": "ghost",
+       "id": "shift_doctor"
+      },
+      "payload": {
+       "outcome": "finished",
+       "summary": "work_flowing: 2 merged since 06:00"
+      },
+      "source": {
+       "adapter": "gh-ledger",
+       "key": "7",
+       "url": null
+      },
+      "class": "work"
+     },
+     {
+      "seq": 8,
+      "event_id": "evt_doctor0008",
+      "type": "attempt.finished",
+      "occurred_at": "-10h",
+      "recorded_at": "-10h",
+      "actor": {
+       "kind": "ghost",
+       "id": "shift_doctor"
+      },
+      "payload": {
+       "outcome": "finished",
+       "summary": "the lab's names resolve"
+      },
+      "source": {
+       "adapter": "gh-ledger",
+       "key": "8",
+       "url": null
+      },
+      "class": "work"
+     },
+     {
+      "seq": 9,
+      "event_id": "evt_doctor0009",
+      "type": "attempt.finished",
+      "occurred_at": "-8h",
+      "recorded_at": "-8h",
+      "actor": {
+       "kind": "ghost",
+       "id": "shift_doctor"
+      },
+      "payload": {
+       "outcome": "finished",
+       "summary": "a lane waited 12 minutes for a runner"
+      },
+      "source": {
+       "adapter": "gh-ledger",
+       "key": "9",
+       "url": null
+      },
+      "class": "work"
+     },
+     {
+      "seq": 10,
+      "event_id": "evt_doctor0010",
+      "type": "attempt.finished",
+      "occurred_at": "-6h",
+      "recorded_at": "-6h",
+      "actor": {
+       "kind": "ghost",
+       "id": "shift_doctor"
+      },
+      "payload": {
+       "outcome": "finished",
+       "summary": "cleared: the lane's runner wait"
+      },
+      "source": {
+       "adapter": "gh-ledger",
+       "key": "10",
+       "url": null
+      },
+      "class": "work"
+     },
+     {
+      "seq": 11,
+      "event_id": "evt_doctor0011",
+      "type": "attempt.finished",
+      "occurred_at": "-4h",
+      "recorded_at": "-4h",
+      "actor": {
+       "kind": "ghost",
+       "id": "shift_doctor"
+      },
+      "payload": {
+       "outcome": "finished",
+       "summary": "the tick heard 10 minutes ago"
+      },
+      "source": {
+       "adapter": "gh-ledger",
+       "key": "11",
+       "url": null
+      },
+      "class": "work"
+     },
+     {
+      "seq": 12,
+      "event_id": "evt_doctor0012",
+      "type": "attempt.finished",
+      "occurred_at": "-2h",
+      "recorded_at": "-2h",
+      "actor": {
+       "kind": "ghost",
+       "id": "shift_doctor"
+      },
+      "payload": {
+       "outcome": "finished",
+       "summary": "no stuck cards older than a day"
+      },
+      "source": {
+       "adapter": "gh-ledger",
+       "key": "12",
+       "url": null
+      },
+      "class": "work"
+     }
+    ],
+    "ses_hhhhhhhhhhhhhhhhhhhhhhhhhh": [
+     {
+      "seq": 1,
+      "event_id": "evt_doctor0001",
+      "type": "attempt.finished",
+      "occurred_at": "-1h",
+      "recorded_at": "-1h",
+      "actor": {
+       "kind": "ghost",
+       "id": "archivist"
+      },
+      "payload": {
+       "outcome": "finished",
+       "summary": "3 notes filed"
+      },
+      "source": {
+       "adapter": "gh-ledger",
+       "key": "1",
+       "url": null
+      },
+      "class": "work"
+     }
+    ],
+    "ses_iiiiiiiiiiiiiiiiiiiiiiiiii": [
+     {
+      "seq": 1,
+      "event_id": "evt_archive0001",
+      "type": "session.opened",
+      "occurred_at": "-3d",
+      "recorded_at": "-3d",
+      "actor": {
+       "kind": "ghost",
+       "id": "archivist"
+      },
+      "payload": {
+       "title": "Shift doctor archive"
+      },
+      "source": {
+       "adapter": "gh-ledger",
+       "key": "1",
+       "url": null
+      },
+      "class": "work"
+     },
+     {
+      "seq": 2,
+      "event_id": "evt_archive0002",
+      "type": "attempt.finished",
+      "occurred_at": "-1m",
+      "recorded_at": "-1m",
+      "actor": {
+       "kind": "ghost",
+       "id": "archivist"
+      },
+      "payload": {
+       "outcome": "finished",
+       "summary": "archived 40 old doctor reports"
+      },
+      "source": {
+       "adapter": "gh-ledger",
+       "key": "2",
+       "url": null
+      },
+      "class": "work"
+     }
+    ],
+    "ses_kkkkkkkkkkkkkkkkkkkkkkkkkk": [
+     {
+      "seq": 1,
+      "event_id": "evt_gs24301",
+      "type": "attempt.finished",
+      "occurred_at": "-1m",
+      "recorded_at": "-1m",
+      "actor": {
+       "kind": "ghost",
+       "id": "archivist"
+      },
+      "payload": {
+       "outcome": "finished",
+       "summary": "lower-case twin report"
+      },
+      "source": {
+       "adapter": "gh-ledger",
+       "key": "1",
+       "url": null
+      },
+      "class": "work"
+     }
+    ],
+    "ses_mmmmmmmmmmmmmmmmmmmmmmmmmm": [
+     {
+      "seq": 1,
+      "event_id": "evt_gs24401",
+      "type": "attempt.finished",
+      "occurred_at": "-1m",
+      "recorded_at": "-1m",
+      "actor": {
+       "kind": "ghost",
+       "id": "archivist"
+      },
+      "payload": {
+       "outcome": "finished",
+       "summary": "padded twin report"
+      },
+      "source": {
+       "adapter": "gh-ledger",
+       "key": "1",
+       "url": null
+      },
+      "class": "work"
+     }
+    ]
+   },
+   "sources": []
+  }
+ }
+}

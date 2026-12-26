@@ -1,0 +1,12 @@
+#!/bin/sh
+# bromigOS's pacman hook (bromigos-shift-notices.hook; /usr/lib/bromigos/desktop/shift-notices-hook):
+# bromigOS no longer sends the shift's notices itself (docs/shift.md, "Notices"), and its old
+# sender was a user service that keeps running through an update. Each signed-in user's is
+# stopped here, so nothing named Shift pops up after the update. Users not signed in have
+# nothing to stop: the unit is gone from the package. Never fails the transaction.
+command -v loginctl >/dev/null 2>&1 || exit 0
+loginctl list-users --no-legend 2>/dev/null | while read -r _uid name _rest; do
+    [ -n "$name" ] || continue
+    timeout 20 systemctl --user --machine="$name@" stop bromigos-shift-notices.service </dev/null >/dev/null 2>&1 || true
+done
+exit 0

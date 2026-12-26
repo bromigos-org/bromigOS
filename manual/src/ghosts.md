@@ -123,6 +123,48 @@ work lands (merged pull requests, or job runs that filed), what they cost to run
 tokens, a free local model, or a metered frontier model), and the tickets on each one's
 plate in the company's tracker.
 
+### The cast
+
+```bash
+bromigos ghosts cast            # every ghost: its job, its name, how to call it, what it does
+bromigos ghosts cast --json
+```
+
+Each ghost is its job plus a short name, such as Builder · Max, and you call it by its job
+(`@builder`). The newest is Artist · Iris, who makes the 3D models, technical art and Blender
+renders behind the pictures and clips bromigOS ships. Until her portrait is drawn, her job icon
+(a brush) and her letters show where a portrait would.
+
+| Ghost | Call it | What it does |
+|---|---|---|
+| Lead · VECTOR | `@lead` | Runs the shift: talks with you, sizes the work and hands it out. |
+| Builder · Max | `@builder` | Builds one ticket at a time in its own worktree and opens the pull request. |
+| Reviewer · Ruth | `@reviewer` | Reads every pull request a second time and names what is wrong. |
+| Gatekeeper · Grant | `@gatekeeper` | The gate review: nothing merges until it passes here. |
+| Tester · Tess | `@tester` | Runs the checks for real and writes the missing tests. |
+| Scout · Skye | `@scout` | Looks around our code and the outside world and reports what it found. |
+| Researcher · Ian | `@researcher` | Reads outside docs and projects and brings back linked answers. |
+| Writer · Paige | `@writer` | Writes the docs, the manual, the site and the briefs. |
+| Analyst · Nate | `@analyst` | Reads the numbers: cost, headroom, what worked and what to keep. |
+| Triage · Tom | `@triage` | Sorts, sizes and tidies new and stale tickets. |
+| Planner · Owen | `@planner` | Turns a goal into a plan with a clear done contract. |
+| Plan Reviewer · Lena | `@plan-reviewer` | Checks a plan and blocks it only on a real gap. |
+| Architect · Hugo | `@architect` | Settles the hard design calls before anyone builds. |
+| Risk Reviewer · Zoe | `@risk-reviewer` | A second look at anything touching money, sign-in or secrets. |
+| Verifier · Vera | `@verifier` | Matches every claim to what really ran. |
+| Design Judge · June | `@judge` | Scores renders against the approved design; never judges its own work. |
+| Designer · Diego | `@designer` | Builds screens to the approved design. |
+| Artist · Iris | `@artist` | Makes 3D models, technical art and renders in Blender, and turns them into the pictures and clips we ship. |
+| CI Doctor · Cole | `@ci-doctor` | Fixes red builds, one fix at a time. |
+| Shift Doctor · Nina | `@shift-doctor` | Watches the shift itself and unsticks stuck runs, queues and pipelines. |
+| Security · Kai | `@security` | Watches secrets, traffic and risky dependencies. |
+| Archivist · Ada | `@archivist` | Keeps handoffs, decisions and briefs filed and findable. |
+| Ops · Otto | `@ops` | Changes the lab through the repo and keeps the accounts and connections up. |
+| Release · Leo | `@release` | Ships releases and writes the changelog and release notes. |
+| Meeting Host · Mia | `@meeting-host` | Greets each company call, keeps the agenda and turns it into tickets. |
+| Desk · Ben | `@desk` | Answers at the founders' desk: pages, asks and quick lookups. |
+| Mail · Ellie | `@mail` | Triages the mail: labels, filters and threads that become work. |
+
 ### The tracker
 
 Your company's *tracker* is where its work is planned, in Plane or Linear. It holds the
@@ -190,8 +232,8 @@ The tracker also shows on the other screens:
 - **The Lab board** shows due dates and cycles in its calendar, proposals under Needs you,
   and plates on the Crew tab. It has no person of its own, so it never shows your own
   tickets.
-- **The shift window** on the desktop shows your tickets that are due under Needs you, and
-  due dates in its calendar. Click a ticket's due date there, or on the Lab board, to open
+- **BRODEC** on the desktop shows your tickets that are due under Needs you, and due dates
+  in its calendar. Click a ticket's due date there, or on the Lab board, to open
   the ticket in your tracker.
 
 ### Pages
@@ -232,8 +274,27 @@ prints, such as Chrome's "Opening in existing browser session.", lands in your t
 
 To connect your company's own tools, a founder runs `bromigos connect admin --company NAME`
 (its admin system's client) or `bromigos connect token --company NAME --name CONNECTION` (a
-product's token). It asks for the secret without showing it, and waits until your lab says it's
-connected, about seven minutes.
+product's token). It asks for the secret without showing it and stores it in your lab. Then it
+waits until your lab says it's connected, usually about seven minutes.
+
+The wait never goes past the limit the command prints, such as `at most 17 minutes`. Press
+Ctrl-C to stop waiting. The value stays stored. Add `--no-wait` to skip the wait.
+
+Your lab may hold the value with nothing using it yet, for example while the part of your lab
+that reads it is switched off. Then the wait ends at once. The command says the value is stored
+and not in use yet, and what will use it when your lab says:
+
+```
+Stored: the lab holds the studio connection of example-co, not in use yet. It is
+used once the part of the lab that reads it is switched on. `bromigos connect
+--company example-co` shows it as connected once it is.
+```
+
+`bromigos connect` lists such a value as `stored, not in use yet`.
+
+If the limit passes before your lab reports the value in use, the command says the same: the
+value is stored. It adds what your lab reports now, and that `bromigos lab doctor` checks why.
+It still exits with 0, because storing the value worked.
 
 To connect a company's Google Workspace the first time, a founder runs
 `bromigos connect google setup` ([below](#set-up-a-companys-google-sign-in)).
@@ -321,7 +382,20 @@ bromigos connect google setup --company example-co --account admin@example.com -
 ```
 
 Here admin@example.com makes the project and the clients, then Google's page opens for the
-account named `sam` (sign in as it there), with its mailbox because of `--mail`.
+account named `sam` (sign in as it there), with its mailbox because of `--mail`. Every agent of
+the company may use `sam`, as for any account you connect with `--connection`.
+
+**An account just for meetings.** If you're setting up an account only so VECTOR can join your
+calls and read their notes, add `--use meeting`. That account is then the meeting agent's
+alone from its first sign-in, and no other agent of the company ever gets it:
+
+```
+bromigos connect google setup --company example-co --account admin@example.com --connection sam --use meeting
+```
+
+`--use` goes with `--connection`; without it the account is for every agent (`--use all`).
+Later, `bromigos connect google --company example-co --connection sam --change-use all` or
+`--change-use meeting` changes who may use it, with no new sign-in.
 
 Add `--mail` to turn on the Gmail API too, for a sign-in with `--mail`. `--project ID` uses
 another project id than `example-co-agents`. `--from DIR` looks for the files in another
@@ -484,7 +558,7 @@ answer.
 
 ### Take your context with you
 
-Your instructions, your skills and your company's pages are yours to take to another AI tool or
+Your instructions, your skills, your company's pages and VECTOR's memories are yours to take to another AI tool or
 another computer, and to bring back. `bromigos context` puts them in one folder in the open formats
 most AI tools now read:
 
@@ -493,12 +567,15 @@ most AI tools now read:
 - **Your skills** as [Agent Skills](https://agentskills.io): every skill in `~/.agents/skills`,
   `~/.claude/skills` and the other tools' skill folders, each once.
 - **A company's pages** (its Dossiers) as Markdown, with `--company`.
+- **VECTOR's memories**, with `--memories`: the notes he keeps on this computer and in his space in
+  your [homelab](homelab.md)'s ECHOMANCER. They go in `org.bromigos/memories.jsonl`, one memory a
+  line, and in `memories.md`, the same list for you to read.
 
 The folder is an [Agent Plugin](https://agent-plugins.org), so Codex, Copilot, Cursor, VS Code and
 other tools that take Agent Plugins install it as it is.
 
 ```
-bromigos context export --out ~/my-context.zip --company example-co
+bromigos context export --out ~/my-context.zip --company example-co --memories
 bromigos context import ~/my-context.zip --check                       # a dry run
 bromigos context import ~/my-context.zip --company example-co
 ```
@@ -510,10 +587,14 @@ each page becomes one of that company's Dossiers, written as yours; the same pag
 is not doubled. A skill you already have stays as it is unless you add `--force`. `import` also
 takes any other Agent Plugin, and installs its skills.
 
+**Memories** come back into VECTOR's own space in your homelab's ECHOMANCER, filed as they were
+written. A memory that is there already is not filed twice. With no ECHOMANCER set up (a `gnosis`
+source with both tokens in `homelab.toml`), the memories are left out and the command says so.
+
 **Left out and masked.** A skill another tool would refuse (its name, or no description) is left
 out and named. So is a skill with something shaped like a secret in it. Keys, tokens and passwords
-in your instructions and pages are masked. Pages are read and written with your own sign-in
-(`bromigos login`). Nothing else is sent anywhere.
+in your instructions, pages and memories are masked. Pages are read and written with your own sign-in
+(`bromigos login`), memories with your homelab's ECHOMANCER tokens. Nothing else is sent anywhere.
 
 ### Give your ghosts read access to your code
 
@@ -880,7 +961,8 @@ bromigos ghosts direct "pause the research job" --company example-co
 
 The same as saying it to VECTOR in your BRODEC chat: VECTOR reads it twice, the same rules
 apply, and nothing starts unless they allow it. Only an owner of the company can do this,
-from a sign-in (a personal access token can't).
+from a sign-in (a personal access token can't). [What VECTOR starts by himself](lead.md)
+lists the rules, and how to pause or stop him.
 
 ### Your mail
 
@@ -986,6 +1068,37 @@ Some things aren't kept for every kind of work. Work that ended before your lab 
 session store has no transcript and no recording of its screen. The line says so, and
 links to the place that has what there is, such as the run's log on GitHub.
 
+## Take a ghost's work onto your computer
+
+A ghost's work can hold files that run things on your computer when you open it. A Claude
+Code hook or an `.envrc` file are two examples. `bromigos ghosts take` fetches the work into
+a new folder with those files switched off. Then it opens Claude Code there, with your own
+settings only.
+
+```bash
+bromigos ghosts take ./branch.bundle
+```
+
+`./branch.bundle` is the file a ghost's run keeps its work in. A git address works too.
+The command lists each file it held back. When you've read the work and trust it, put
+them back:
+
+```bash
+bromigos ghosts accept branch
+```
+
+From then on, opening the folder uses its own settings, hooks included.
+
+For power users:
+
+- `--engine codex` opens Codex instead. `--no-open` only fetches. `--into DIR` names the
+  folder, and `--branch NAME` picks a branch.
+- Claude Code starts as `claude --setting-sources user`.
+- The held files stay in git, left out by a sparse checkout, so `git status` is clean. They
+  are `.claude/`, `.mcp.json`, `.codex/`, `CLAUDE.md`, `AGENTS.md`, `.envrc`, `.vscode/`,
+  git hook folders and more, at any depth. `git ls-files -t` marks each with `S`.
+- The full list and how it works are in [the ghosts docs](https://github.com/bromigos-org/bromigOS/blob/main/docs/ghosts.md#taking-a-ghosts-work-take-and-accept).
+
 ## Watch one live
 
 ```bash
@@ -1040,8 +1153,26 @@ ghost's own `ghost setup --gateway URL`, for example with Ollama on this compute
 
 ### Start a coding session
 
-Open a terminal in your project folder and run `bromigos code`. If you are in another
-folder, switch to the project first:
+You can start ghost from the desktop in three ways:
+
+- **The menu.** Press <kbd>Super</kbd>+<kbd>Space</kbd>, type `ghost` and choose **Start
+  ghost**. Then choose the folder it should work in.
+- **A key.** <kbd>Super</kbd>+<kbd>Enter</kbd> asks for the folder straight away. If your
+  window keys use Super, it's <kbd>Alt</kbd>+<kbd>Enter</kbd>.
+- **The app launcher.** Press <kbd>Alt</kbd>+<kbd>P</kbd> and choose **ghost**. It starts in
+  your home folder.
+
+The list of folders has your recent projects first, then the folders you use most, then
+your home folder. For any other folder, type its path and press
+<kbd>Ctrl</kbd>+<kbd>Enter</kbd>.
+
+ghost opens in your terminal, and the terminal closes when you quit it. If ghost can't
+start, for example because no model is connected yet, the terminal stays open: read what
+ghost says and type the command it names right there. If ghost isn't installed, the app
+launcher doesn't list it, and the menu's line says how to get it.
+
+In a terminal, run `bromigos code` in your project folder. If you are in another folder,
+switch to the project first:
 
 ```bash
 cd your-project
@@ -1084,6 +1215,27 @@ mark, such as `▣ Builder · Max`, and you still call it by its job: `@builder`
   read call (3 times in a row)"). Reading different parts of one file is not a loop.
 - A key ghost holds that a program prints is blanked (`[key held by ghost]`) before the model
   or ghost's records see it (ghost 0.1.25).
+- Where your lab runs VECTOR's rounds, the Company block's top line is the newest line of
+  VECTOR's record: what it did, and why. Click it, or type `/vector`, for the whole record,
+  newest first; Enter opens the ticket a line is about (ghost 0.1.26).
+- When your ChatGPT plan runs out, the Lead goes on with your own signed-in Claude Code, then
+  with your lab's model (ghost 0.1.27).
+- `ghost evaluate`, or `/evaluate` in a session, draws a company's work and machines as
+  charts, with a reading in plain words. With a session store too old for it, it says so
+  (ghost 0.1.27).
+- A spent ChatGPT plan is remembered: a new session starts on the next model at once, and the
+  plan is asked again at its reset, after six hours at the latest (ghost 0.1.28).
+- `ghost dossiers`, `ghost evaluate`, `ghost history` and `ghost continue` use the company the
+  folder belongs to, unless you give `--company` (ghost 0.1.28).
+- A work folder written in `companyFolders` through a link belongs to the company you gave it.
+  Up to ghost 0.1.28 its sessions went to your default company. If you have such a folder,
+  look with `ghost history --company <your default company>` and take them back with
+  `ghost history <session> --company <it> --forget` (ghost 0.1.29).
+- A repository's own settings can run programs as you. When a job goes to another folder with
+  settings you haven't allowed, ghost asks on its screen, once, and shows what they would run.
+  With no, or with nobody at the screen, the job works without them and says so. Update if you
+  said yes to a repository's settings and send jobs from there into others: up to ghost 0.1.29
+  some of those folders' settings loaded without a question (ghost 0.1.30).
 
 ghost has its own colours for dark and light terminals. To use another theme, pick one in
 the session, and ghost keeps your choice. To turn colour off in ghost's own messages, set
@@ -1121,6 +1273,42 @@ ghost setup --claude --account ~/.claude-work
 Before ghost uses your Claude Code, it checks that the program keeps what ghost sends it as text, so that a file
 named with `@` in a message is not read into it. If the check fails, `ghost doctor --models` says why, usually that
 `claude update` is needed.
+
+### Keep ghost running with no screen
+
+`ghost run` ends when its first reply does, and takes any job it handed work to with it.
+For long work, or for a program that starts sessions by itself (BRODEC, a login service, a
+script), keep a ghost running with no terminal:
+
+```bash
+cd ~/work && ghost serve &
+ghost ctl hello                 # is it up: ghost's version and how many sessions it has
+```
+
+`ghost serve` is OpenCode's own server with ghost's jobs loaded, started in the folder you
+run it from. As soon as it listens, ghost's *control socket* is up: a local socket, only for
+your user, at `$XDG_RUNTIME_DIR/ghost-shift/control.sock`. Programs on this computer use it to
+list sessions, follow their events, start one, steer it and answer its questions. Each
+session started over it runs in the server until it ends, with the jobs it hands work to.
+
+To start a session from a script:
+
+```bash
+ghost ctl session.start '{"folder":"'"$PWD"'/app","job":"builder","mode":"ask","text":"fix the tests"}'
+```
+
+In `ask` mode, the default, every file edit and command waits for an answer. `auto` lets
+the job work within its own rules without asking. Push, merge, `commit --amend` and
+`reset --hard` are refused in both modes, with no question, unless the session is started
+with `"hard_denies":"ask"`: then each one asks you first.
+
+ghost picks the server's password and never prints it; set `OPENCODE_SERVER_PASSWORD` to
+choose your own. Stopping ghost stops the server too. `--port` and OpenCode's other `serve`
+flags pass through. To have it start when you log in, run `/usr/bin/ghost serve` from a user
+service (`ExecStart=/usr/bin/ghost serve`, with `WorkingDirectory=` set to your folder). For
+an untrusted repository, `ghost --sandbox serve` does the same in a box
+([below](#a-session-in-a-sandbox)). Every method of the socket is in ghost's
+[control socket guide](https://github.com/bromigos-org/ghost/blob/main/docs/control-socket.md).
 
 ### A session in a sandbox
 
@@ -1188,6 +1376,10 @@ those calls, never the model. Your session store allows each signed call once, s
 from it, and builders never merge. Anything that can drive your ghost session, or run as you on this computer, can
 start builders in your name: that is the trust this gives. To stop it, run `ghost logout`, or remove the computer
 in BRODEC (Settings, Devices, Ghosts that act for you).
+
+If VECTOR's tools were sometimes missing in a session on a busy computer, run `bromigos ghost setup coordinator` once
+more: it now tells ghost which protocol they speak, so tools that start late still arrive a moment later. It keeps
+everything else as it is.
 
 `ghost login` trusts the certificates your computer trusts, and for registering this computer also the CA ghost.json
 names, so it reaches a session store served under your lab's own CA (ghost 0.1.23). If it can't, it says why. It opens
@@ -1381,7 +1573,7 @@ bromigos ghosts mailbox accept off       # nothing reaches the session
 bromigos ghosts mailbox                  # how each of your sessions' mailboxes is set
 ```
 
-You can set it on screen too: the shift window's **MAILBOX** (OFF, PREVIEW, ON) on a
+You can set it on screen too: BRODEC's **Mailbox** (Off, Preview, On) on a
 session registered on this computer, or <kbd>m</kbd> in the lab console's
 [Shift tab](lab.md#the-shift).
 
@@ -1445,7 +1637,7 @@ Once it's sealed, `edition seal` and `edition show` print its BRODEC link, such 
 opens the edition. Only the people it's for can open it: the link holds no address and
 grants nothing by itself.
 
-The same shelf is on screen: **PROOF SHELF** in the shift window and <kbd>e</kbd> in the lab
+The same shelf is on screen: **Proof shelf** on a session's page in BRODEC and <kbd>e</kbd> in the lab
 console's Shift tab preview, seal and revoke an edition. The Lab board's company room lists
 each session's sealed editions: what each is (its number, how many files, its note and when
 it expires), never its files, who it's for or a link ([The Lab board](lab-board.md)).

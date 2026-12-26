@@ -169,9 +169,22 @@ class ArgoCD(Adapter):
             return {}
         return count_flips(d.get("items", []), minutes)
 
+    def held(self):
+        """{app: since when} that Argo CD was told to leave alone (`bromigos lab rollback`); {} without a kubernetes source."""
+        k = _kube_source()
+        if not k:
+            return {}
+        ns = self.opts.get("namespace") or "argocd"
+        try:
+            d = json.loads(k.kubectl(["get", "applications.argoproj.io", "-n", ns, "-o", "json"]))
+        except Exception:
+            return {}
+        notes = {a["metadata"]["name"]: a["metadata"].get("annotations") or {} for a in d.get("items", [])}
+        return {n: x.get("bromigos.org/held-since", "") for n, x in notes.items() if x.get("argocd.argoproj.io/skip-reconcile") == "true"}
+
     def doctor(self):
         """Why apps are out of sync or degraded (their sync error, conditions, drifting resources),
-        and apps that flap: synced by Argo, then drifting again, over and over."""
+        apps that flap: synced by Argo, then drifting again, over and over, and apps Argo leaves alone."""
         apps = self.deployments()
         try:                                     # the console's [console] hide patterns
             from ..console import _visible, hidden
@@ -179,7 +192,16 @@ class ArgoCD(Adapter):
             apps = [a for a in apps if _visible(a, pats)]
         except ImportError:
             pass
-        return argo_findings(apps, self.flips(), self.name)
+        return argo_findings(apps, self.flips(), self.name) + held_findings(self.held(), self.name)
+
+
+def held_findings(held, source=None):
+    """A doctor finding for each app Argo CD was told to leave alone: no update reaches it."""
+    from .labcommon import finding
+    return [finding(f"argo.{n}.held", f"{n}: Argo CD leaves it alone", "warn",
+                    "no update reaches it" + (f" since {since}" if since else ""),
+                    f"Once its repair is in the lab repository, hand it back: bromigos lab rollback {n} --resume --apply",
+                    source=source, check="argo") for n, since in sorted(held.items())]
 
 
 def app_message(a):

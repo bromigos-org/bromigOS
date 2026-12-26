@@ -210,9 +210,12 @@ on, and the weather panel's place and units. (`bromigos panels`)
 
 - **Do not disturb**: nothing shows while it's on. Notifications wait until you turn it
   off.
+- **Pause everything** for 30 minutes, an hour, until 8 in the morning, or until you turn
+  it back on. A timed pause ends by itself.
 - **Where they appear**: which corner of the screen.
 - **How long they stay**, for low, normal and critical notifications.
-- **Apps**: for each app that has sent a notification, choose Show, Quiet or Hide.
+- **Apps**: for each app that has sent a notification, choose Banner, Brief banner (goes
+  sooner), Quiet (only in the history) or Off.
 - **Send a test**, and clear the history.
 
 (`bromigos notifications`)

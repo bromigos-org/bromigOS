@@ -1,7 +1,8 @@
 # Cut a prepared release (docs/release.md): when a release PR (branch release/vX.Y.Z[-rcN],
 # opened by release-prepare.yml) is merged: the guards, VECTOR's release commit onto its main
 # and tagged, bromigOS's tagged (each tag publishes the rc or stable channel through
-# packages.yml), the packages' checksums, both GitHub Releases. By hand: a re-run for a
+# packages.yml), the packages' checksums, both GitHub Releases. One that landed on our own git
+# server is started by release-start.yml. By hand: a re-run for a
 # merged release, or a dry run of any release commit (REF: a release-dryrun/ branch), which
 # only checks and says what it would do. The work is tools/release/cut.sh.
 name: release
@@ -22,6 +23,10 @@ on:
         required: true
       ref:
         description: "The release commit's branch (e.g. release-dryrun/v0.1.2); empty: main's"
+        type: string
+        default: ""
+      merged:
+        description: "main's commit whose own checks are waited for; empty: main's newest"
         type: string
         default: ""
       dry_run:
@@ -94,7 +99,7 @@ jobs:
         shell: bash
         env:
           RELEASE_SHA: ${{ github.event.pull_request.head.sha }}
-          MERGED_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+          MERGED_SHA: ${{ github.event.pull_request.merge_commit_sha || inputs.merged }}
           TAG: ${{ inputs.tag }}
           REF: ${{ inputs.ref }}
           GH_TOKEN: ${{ github.token }}

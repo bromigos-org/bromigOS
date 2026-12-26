@@ -15,6 +15,7 @@ import unittest
 HERE = os.path.dirname(os.path.realpath(__file__))
 sys.path.insert(0, HERE)
 import test_tui  # noqa: E402,F401  (the recorded disks, the fake store and back end)
+from tuidrive import settled  # noqa: E402
 
 SIZES = [(150, 45), (120, 35), (80, 24), (60, 30), (40, 15)]
 SHOTS = os.environ.get("BROMIGOS_INSTALLER_SHOTS")
@@ -60,10 +61,10 @@ class Sizes(unittest.TestCase):
                              hostname="alex-pc", password="x", edition="server")
                 for sid in [s for s in app.steps() if s not in ("install", "done")] + ["install"]:
                     await app.show(sid)
-                    await pilot.pause(0.2)
+                    await settled(app, pilot, sid)
                     if app.focused is not None:
                         app.focused.scroll_visible(animate=False)
-                        await pilot.pause(0.1)
+                        await settled(app, pilot, sid)
                     check_fits(self, app, w, h, f"{w}×{h} {sid}")
                     if SHOTS:
                         os.makedirs(os.path.join(SHOTS, "sizes"), exist_ok=True)

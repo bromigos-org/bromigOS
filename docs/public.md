@@ -243,6 +243,18 @@ The exchange checks GitHub's signature on the token, then its claims:
   is merged, and may publish then: GitHub signs the ref of a merged pull request as the
   branch it was merged into, and of any other as `refs/pull/N/merge`.
 
+A job on a private Forgejo may publish too, by its own token, once the Worker knows that
+forge: `FORGE_ISSUER` is its tokens' `iss`, and `FORGE_KEYS` its public signing keys, because
+the Worker can't reach it. The same audience, repository, workflows and refs apply. The events are stricter:
+
+- a push to `main`, which is protected on the forge;
+- a `v*` tag, only when an account in `FORGE_ACTORS` made it. The token doesn't say whether the
+  tag's commit is on `main`, so whatever makes tags as that account has to check it first;
+- a run started by hand or by the system, only when an account in `FORGE_ACTORS` started it.
+  Any job there can start `main`'s workflows with its own token, and such a run says
+  `forgejo-actions` as its actor;
+- never a pull request, merged or not.
+
 When they pass, the exchange asks R2 for temporary credentials on `bromigos-pkgs`. They
 can read and write objects there, and last as long as the job asks, at most four hours.
 The action masks them, and the publish scripts pass the session token to rclone. The
@@ -267,9 +279,17 @@ Once the variable is set, a failed exchange fails the job. It never falls back s
    npx wrangler secret put CF_API_TOKEN      # paste step 2's token
    ```
 
+   For a private Forgejo as well, add these two to the first command. When that forge gets a
+   new signing key, deploy again, or its jobs are refused:
+
+   ```bash
+   --var FORGE_ISSUER:<forge>/api/actions --var FORGE_KEYS:"$(curl -fsS <forge>/api/actions/.well-known/keys)"
+   ```
+
 4. In GitHub, the repository's **Settings**, **Secrets and variables**, **Actions**,
    **Variables**, add `PKGS_OIDC_URL` with the Worker's address, for example
-   `https://pkgs-oidc.<subdomain>.workers.dev`.
+   `https://pkgs-oidc.<subdomain>.workers.dev`. On a private Forgejo, add the same variable to
+   the repository there, or its jobs go on using the stored key.
 5. Run the manual's workflow on `main` (`gh workflow run manual`). Its log says
    "Short-lived credentials for the public bucket, valid until …".
 6. Revoke the old key. In R2, **Manage R2 API Tokens**, delete the token whose Access

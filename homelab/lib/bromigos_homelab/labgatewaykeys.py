@@ -3,8 +3,11 @@ to their model lists by the lab repository's own playbook
 (ansible/playbooks/services/litellm-keys.yml), with your own Vault login.
 
 The keys are named in the lab repository's helm/litellm-wrapper/files/managed-keys.yaml. A key
-there that LiteLLM doesn't have yet is made once by the playbook, its value written straight into
-its Vault field; a key that is there only has its model list set. The playbook reads the gateway's
+there that LiteLLM doesn't have yet is made by the playbook value first: its value goes into its
+Vault field, then the key is made with exactly that value, so a run stopped halfway is finished by
+running it again. A key that is there only has its model list set. A key LiteLLM has whose Vault
+field is empty, or holds another value, stops the playbook (in the check too) before anything
+changes, naming the alias and the Vault path and field. The playbook reads the gateway's
 master key from Vault and writes a new key into Vault, so it needs your Vault login (the builders'
 can't, by design). In order:
 
@@ -18,8 +21,9 @@ can't, by design). In order:
 
 It never shows a key: only aliases, model lists and the Vault path and field a new key goes to.
 A line that looks like a key is never shown. It uses your own Vault login, as the playbook does:
-$VAULT_TOKEN when it is set, else ~/.vault-token (`vault login`). It says which one, and never
-shows the token. Without --apply it changes nothing.
+$VAULT_TOKEN when it is set, else ~/.vault-token (`vault login`); with BROMIGOS_BUILDER set, the
+builders' token instead of ~/.vault-token, which can't do this. It says which one, and never shows
+the token. Without --apply it changes nothing.
 
     bromigos lab gateway-keys [--apply] [--homelab PATH]
 

@@ -12,20 +12,26 @@ import worker, { refuse, verify } from "./worker.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ENV = { AUDIENCE: "pkgs.bromigos.org", REPOSITORIES: "bromigos-org/bromigOS", WORKFLOWS: "packages.yml release.yml",
-              REFS: "refs/heads/main refs/tags/v*", PULL_REQUEST_WORKFLOWS: "release.yml", ACCOUNT_ID: "acct",
+              REFS: "refs/heads/main refs/tags/v*", PULL_REQUEST_WORKFLOWS: "release.yml", FORGE_ACTORS: "forge-engine forge-release", ACCOUNT_ID: "acct",
               BUCKET: "bromigos-pkgs", PARENT_ACCESS_KEY_ID: "parent", CF_API_TOKEN: "cf-secret", MAX_TTL: "10800" };
 const pair = await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]),
                                               hash: "SHA-256" }, true, ["sign", "verify"]);
 const jwk = { ...(await crypto.subtle.exportKey("jwk", pair.publicKey)), kid: "k1" };
 const enc = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
 
-async function jwt(overrides = {}) {
+const forgePair = await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]),
+                                                   hash: "SHA-256" }, true, ["sign", "verify"]);
+const FORGE = "https://forge.example/api/actions";
+ENV.FORGE_ISSUER = FORGE;
+ENV.FORGE_KEYS = JSON.stringify({ keys: [{ ...(await crypto.subtle.exportKey("jwk", forgePair.publicKey)), kid: "forge" }] });
+
+async function jwt(overrides = {}, { kid = "k1", key = pair.privateKey } = {}) {
   const now = Math.floor(Date.now() / 1000);
   const claims = { iss: "https://token.actions.githubusercontent.com", aud: "pkgs.bromigos.org", exp: now + 300, nbf: now - 5,
                    repository: "bromigos-org/bromigOS", ref: "refs/heads/main", event_name: "push", run_id: "1",
                    workflow_ref: "bromigos-org/bromigOS/.github/workflows/packages.yml@refs/heads/main", ...overrides };
-  const head = `${enc({ alg: "RS256", kid: "k1" })}.${enc(claims)}`;
-  const sig = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", pair.privateKey, new TextEncoder().encode(head));
+  const head = `${enc({ alg: "RS256", kid })}.${enc(claims)}`;
+  const sig = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(head));
   return `${head}.${Buffer.from(sig).toString("base64url")}`;
 }
 
@@ -38,8 +44,8 @@ globalThis.fetch = async (url, init = {}) => {
   }
   throw new Error(`unexpected fetch ${url}`);
 };
-const call = async (token, body = { ttl: 7200 }) =>
-  worker.fetch(new Request("https://x/", { method: "POST", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify(body) }), ENV);
+const call = async (token, body = { ttl: 7200 }, env = ENV) =>
+  worker.fetch(new Request("https://x/", { method: "POST", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify(body) }), env);
 
 test("an allowed workflow on main gets short-lived bucket credentials", async () => {
   const answer = await call(await jwt());
@@ -100,12 +106,75 @@ test("a pull request publishes only from release.yml and only once merged into m
   }
 });
 
+/** A token as Forgejo 15 makes it: empty base_ref and head_ref, the actor, .forgejo's workflow. */
+const forged = (change = {}, by = { kid: "forge", key: forgePair.privateKey }) => {
+  const ref = change.ref || "refs/heads/main", file = change.file || "packages.yml";
+  return jwt({ iss: FORGE, ref, event_name: "push", actor: "forge-queue", base_ref: "", head_ref: "",
+               workflow_ref: `bromigos-org/bromigOS/.forgejo/workflows/${file}@${ref}`, ...change }, by);
+};
+
+test("the forge: a push to main or of a version tag, and a dispatch by a named account", async () => {
+  for (const change of [
+    {},
+    { ref: "refs/tags/v1.2.3", actor: "forge-release" },
+    { event_name: "workflow_dispatch", actor: "forge-engine", file: "release.yml" },
+    { workflow_ref: "bromigos-org/bromigOS/.github/workflows/packages.yml@refs/heads/main" },
+  ]) assert.equal((await call(await forged(change))).status, 200, JSON.stringify(change));
+});
+
+test("the forge: everything else is refused", async () => {
+  for (const [change, status] of [
+    [{ event_name: "workflow_dispatch", actor: "forgejo-actions" }, 403],   // a job's own token started it, a pull request's perhaps
+    [{ event_name: "workflow_dispatch", actor: "ghost-builder" }, 403],
+    [{ event_name: "workflow_dispatch", actor: undefined }, 403],
+    [{ event_name: "workflow_dispatch", actor: "" }, 403],
+    [{ event_name: "pull_request", base_ref: "main", head_ref: "release/v1.2.3", file: "release.yml" }, 403],   // GitHub's way for a merged one
+    [{ event_name: "pull_request_target", base_ref: "main", head_ref: "x" }, 403],
+    [{ event_name: "push", head_ref: "x" }, 403],
+    [{ ref: "refs/tags/v1.2.3", actor: "ghost-builder" }, 403],   // its commit may be on no branch of ours
+    [{ ref: "refs/tags/v1.2.3", actor: undefined }, 403],
+    [{ event_name: "workflow_call", actor: "forge-engine" }, 403],
+    [{ event_name: undefined, actor: "forge-engine" }, 403],
+    [{ ref: "refs/heads/x" }, 403],
+    [{ ref: "refs/tags/x1" }, 403],
+    [{ file: "evil.yml" }, 403],
+    [{ repository: "bromigos-org/other", workflow_ref: "bromigos-org/other/.forgejo/workflows/packages.yml@refs/heads/main" }, 403],
+    [{ aud: "previews" }, 401],
+    [{ iss: "https://other.example/api/actions" }, 401],
+  ]) {
+    const before = minted.length;
+    assert.equal((await call(await forged(change))).status, status, JSON.stringify(change));
+    assert.equal(minted.length, before);
+  }
+});
+
+test("neither issuer signs for the other, and .forgejo counts on the forge alone", async () => {
+  assert.equal((await call(await forged({ iss: "https://token.actions.githubusercontent.com" }))).status, 401);
+  assert.equal((await call(await forged({}, { kid: "k1", key: pair.privateKey }))).status, 401);
+  // The same key id at both: each token is held to its own issuer's key.
+  const same = { ...ENV, FORGE_KEYS: ENV.FORGE_KEYS.replace('"kid":"forge"', '"kid":"k1"') };
+  assert.notEqual(same.FORGE_KEYS, ENV.FORGE_KEYS);
+  assert.equal((await call(await forged({}, { kid: "k1", key: forgePair.privateKey }), undefined, same)).status, 200);
+  assert.equal((await call(await jwt(), undefined, same)).status, 200);
+  assert.equal((await call(await forged({}, { kid: "k1", key: pair.privateKey }), undefined, same)).status, 401);
+  assert.equal((await call(await jwt({}, { kid: "k1", key: forgePair.privateKey }), undefined, same)).status, 401);
+  assert.equal((await call(await jwt({ workflow_ref: "bromigos-org/bromigOS/.forgejo/workflows/packages.yml@refs/heads/main" }))).status, 403);
+});
+
+test("without a forge in its settings the exchange knows GitHub only", async () => {
+  for (const change of [{ FORGE_ISSUER: undefined }, { FORGE_ISSUER: "" }, { FORGE_KEYS: undefined }])
+    assert.equal((await call(await forged(), undefined, { ...ENV, ...change })).status, 401, JSON.stringify(change));
+  assert.equal((await call(await jwt(), undefined, { ...ENV, FORGE_ISSUER: undefined, FORGE_KEYS: undefined })).status, 200);
+  // GitHub's own address as the forge's changes nothing for GitHub's tokens
+  assert.equal((await call(await jwt({ event_name: "workflow_dispatch" }), undefined, { ...ENV, FORGE_ISSUER: "https://token.actions.githubusercontent.com" })).status, 200);
+});
+
 test("a token signed by another key is refused", async () => {
   const other = await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]),
                                                  hash: "SHA-256" }, true, ["sign", "verify"]);
   const [head, body] = (await jwt()).split(".");
   const sig = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", other.privateKey, new TextEncoder().encode(`${head}.${body}`));
-  await assert.rejects(verify(`${head}.${body}.${Buffer.from(sig).toString("base64url")}`, "pkgs.bromigos.org"), /bad signature/);
+  await assert.rejects(verify(`${head}.${body}.${Buffer.from(sig).toString("base64url")}`, "pkgs.bromigos.org", ENV), /bad signature/);
 });
 
 // ── the action ───────────────────────────────────────────────────────────────────────────

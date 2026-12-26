@@ -1013,6 +1013,15 @@ pub fn execute(paths: &Paths, plans: &[Plan]) -> Vec<Done> {
                 }
                 // a package's restart.d drop-in: its units and apps (crate::restartd)
                 (None, Need::Restart | Need::Notify) if p.package.is_some() || p.unit.is_some() => {
+                    // A unit that finishes its work before it stops (the builder host: one ask, up to its
+                    // TimeoutStopSec) says so before `try-restart` waits on it, never a silent wait.
+                    if let (Need::Restart, Some(unit)) = (p.need, p.unit.as_deref()) {
+                        if let Some(note) = crate::restartd::long_stop_note(unit, |prop| {
+                            crate::restartd::show_property(unit, prop)
+                        }) {
+                            eprintln!("bromigos update: {note}");
+                        }
+                    }
                     match crate::restartd::command(p) {
                         Some(argv) => (
                             match p.need {

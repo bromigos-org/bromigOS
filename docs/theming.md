@@ -298,7 +298,7 @@ and nothing is written.
 | `waybar-markup.jsonc.tpl` | Colours in waybar's Pango markup | waybar's `config`, by `"include"` |
 | `startpage.css.tpl` | The start page's colours | the start page's `index.html` |
 | `btop.theme.tpl` | A btop theme | `~/.config/btop/themes/bromigos.theme` |
-| `lazygit.yml.tpl` | lazygit's `gui.theme` colours | `~/.config/lazygit/bromigos.yml`, a link the `apps` hook makes; `LG_CONFIG_FILE` lists it after `config.yml` |
+| `lazygit.yml.tpl` | lazygit's `gui.theme` colours | `~/.config/lazygit/bromigos.yml`, a link the `apps` hook makes; `LG_CONFIG_FILE`, set by `bromigos.zsh`, lists it after `config.yml` |
 | `tmux.conf.tpl` | tmux's status, pane and message colours | `tmux.conf`, by `source-file` |
 | `nvim.lua.tpl` | A Neovim colour scheme | `bromigos-apps`' `colors/bromigos.lua` |
 | `chromium.theme.tpl` | The browser frame colour, as `r,g,b` | the `apps` hook |
@@ -495,12 +495,29 @@ such as `style = "bold primary"`. Pick starship as your prompt with
 `bromigos shell prompt starship`.
 
 lazygit has no include, so it reads the theme through `LG_CONFIG_FILE`, a list of config
-files where a later file wins key by key. Put this in your shell's startup file:
+files where a later file wins key by key. bromigOS's zsh defaults (`zsh/bromigos.zsh`) set it
+for you, when it isn't set yet:
 
 ```sh
-# lazygit: your config.yml, then the theme's colours
 export LG_CONFIG_FILE="$HOME/.config/lazygit/config.yml,$HOME/.config/lazygit/bromigos.yml"
 ```
+
+They follow `XDG_CONFIG_HOME` when it's set, as the hook does. If you set `LG_CONFIG_FILE`
+yourself before the `source` line, even to an empty value, your value is kept as it is.
+They don't set the variable in these cases:
+
+- Either file is missing. lazygit won't start when a file in the list is missing.
+- The config folder's path has a comma in it. lazygit splits the list at every comma.
+- `CONFIG_DIR` is set, or a `jesseduffield/lazygit/config.yml` exists in `XDG_CONFIG_HOME`
+  (`~/.config` when that's unset) or in a folder of `XDG_CONFIG_DIRS` (`/etc/xdg` when
+  that's unset). lazygit reads its `config.yml` from there instead, so the list would swap
+  your config out.
+
+The theme's colours win over colours in your `config.yml`. To keep yours, put
+`unset LG_CONFIG_FILE` after the line that sources `bromigos.zsh`. In another shell, add
+the line above to its startup file yourself, or source
+`/usr/share/bromigos/default/zsh/lazygit.sh`. `bromigos.zsh` loads its lazygit setting from
+that file, which is plain POSIX sh, so bash and sh can load it too.
 
 The `apps` hook links `~/.config/lazygit/bromigos.yml` to `current/lazygit.yml`, when
 lazygit is installed and nothing is at that path yet. The file holds only `gui.theme`, so
@@ -1540,16 +1557,38 @@ bromigos-live world rollcall               # play the login roll call
   so it runs by hand. Build `bromigos` first.
 - **The previews and the switcher, drawn.** `tools/theme-switcher/render.sh <outdir>`
   draws every preview with this checkout, in a throwaway home. Build `bromigos` first.
+  It needs no installed bromigOS: it lays out a share folder from the checkout's
+  `themes/`, `theme/` and `live/` and points `BROMIGOS_SHARE_DIR` at it.
   Then it draws the switcher offscreen at each size, in a headless weston of its own.
+  A size the switcher hasn't drawn in 120 seconds fails with a message instead of
+  waiting forever. `BROMIGOS_SWITCHER_SHOT_SECONDS` changes the limit: whole seconds,
+  1 to 3600; any other value is 120.
   Nothing can reach the desktop you're on. Options:
   `[--size WxH]… [--theme NAME] [--filter TEXT] [--catalog FILE] [--previews DIR]
   [--backdrop IMAGE]`. `--backdrop` is the desktop behind the switcher, instead of the
   theme in force's preview: a full-size `bromigos theme previews … --size WxH --out` picture.
+- **The render on a bare machine.** `test_switcher_render.py` in `desktop/tests` checks
+  that `render.sh` hands `bromigos` the checkout's themes and templates, and that the
+  switcher's `--screenshot` gives up with a message on a compositor that never answers.
+  It also checks that a preview piece that couldn't be drawn says why. The bar, for one,
+  needs GTK 3 and PyGObject's cairo support. Debian and Ubuntu ship that support apart,
+  as `python3-gi-cairo`. Without it the preview's notes say
+  "bar: the bar failed: the bar needs PyGObject's cairo support (…)", and the bar's step
+  stops at once instead of waiting 15 seconds per theme. The panels' notes name a missing
+  Python module the same way ("No module named 'psutil'").
+  `python3 desktop/tests/e2e_switcher_render.py` runs `render.sh OUTDIR --size 1366x768`
+  on a clean copy of the checkout with the built `bromigos`. It fails unless the run ends
+  within 10 minutes with `switcher-1366x768.png`, a PNG of 1366×768, and every preview has
+  its bar and terminal. It needs weston, kitty, GTK 3 and 4 for Python, Pillow and psutil,
+  so it runs by hand. Build `bromigos` first.
 - **Checking the renders.** `tools/theme-switcher/check.py` then checks that every
   shipped theme has a preview, drawn from every piece and not blank, and different from
   the others where the theme shows. A preview drawn in the nested desktop must have been
   captured at the size it asked for. The switcher fails a render if any part of it has no
   hover hint. `--previews DIR` reuses an earlier run's previews.
+  It needs Pillow (`python-pillow`), and it imports it as soon as it starts, before it
+  looks at any picture. Without Pillow it stops at once with Python's own
+  `No module named 'PIL'` and checks nothing.
 - **The den's recolouring.** `live/tests/test_retint.py` and
   `live/tests/offscreen_retint.py`.
 - **Zettlr.** `core/crates/bromigos/tests/theme_cli.rs` renders every theme in a

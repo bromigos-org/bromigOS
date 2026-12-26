@@ -220,6 +220,10 @@ class Command:
         self.feedback = []            # bodies of every feedback taken
         self.directions = []          # bodies of every direction taken
         self.keys = {}
+        self.lead_facts = {}          # {company: {other: [facts]}}: GET|PUT /v1/t/{c}/lead-questions; none: off
+        self.lead_facts_puts, self.lead_facts_refuse = [], ""
+        self.lead_facts_said = None             # an answer to the PUT that is not the list
+        self.lead_facts_meanwhile = None        # what another owner makes of it between the read and the PUT: 409
         self.yeses = copy.deepcopy(YESES)  # GET /v1/t/{c}/yeses, per company
         self.schedules = []           # GET /v1/schedules' rows (the store's `schedules[]`)
         # `bromigos mail` (the engine's docs/mail.md, "Sending"): the switch bodies the receiver took, the
@@ -337,6 +341,15 @@ class CommandRoutes:
         roles = self._co_roles()
         wanted = [s for s in (qs.get("companies") or "").split(",") if s] or None
         return [dict(c, role=roles[c["slug"]]) for c in COMPANIES if c["slug"] in roles and (wanted is None or c["slug"] in wanted)]
+
+    def _lead_facts_doc(self, company):
+        return {"schema": 1, "offers": ["engine", "fleet", "flow"], "companies": [{"company": c, "facts": f} for c, f in self.store.command.lead_facts[company].items()],
+                                     "changes": [{"company": "other-co", "facts": ["engine"], "by": "Alex", "account": "u-1", "at": "2026-11-27T12:00:00Z"}],
+                                     "sheet": None, "next": None,
+                                     "questions": [{"id": "lqn_1", "side": "in", "company": "other-co", "facts": ["engine"], "state": "given", "given": {}, "read_at": None, "origin": None,
+                                                    "at": "2026-11-28T10:00:00Z"},
+                                                   {"id": "lqn_2", "side": "out", "company": "other-co", "facts": ["fleet", "flow"], "state": "not_open", "given": None, "read_at": None,
+                                                    "origin": {"kind": "owner", "ref": "dir_1"}, "at": "2026-11-28T09:00:00Z"}]}
 
     def command_get(self, parts, qs):
         st = self.store.command
@@ -469,6 +482,15 @@ class CommandRoutes:
                 self.send_json(403 if role else 404, {"schema": 1, "error": {"code": "forbidden", "message": "an owner says what may go outside the company"}})
             else:
                 self.send_json(200, {"schema": 1, **st.yeses.get(parts[2], {"yeses": [], "wanted": []})})
+            return True
+        if parts[:2] == ["v1", "t"] and len(parts) == 4 and parts[3] == "lead-questions":
+            role = self._co_roles().get(parts[2])
+            if not role or parts[2] not in st.lead_facts:
+                self.send_json(404, {"schema": 1, "error": {"code": "not_found", "message": "not found"}})
+            elif role != "owner":
+                self.send_json(403, {"schema": 1, "error": {"code": "forbidden", "message": "an owner says what another company's lead may ask"}})
+            else:
+                self.send_json(200, self._lead_facts_doc(parts[2]))
             return True
         if parts[:1] != ["v1"] or len(parts) != 2 or parts[1] not in ("command", "calendar", "crew", "schedules", "tracker",
                                                                                   "connections"):
@@ -1014,6 +1036,21 @@ class CommandRoutes:
                 self.send_json(200, {"schema": 1, "status": "stored", "stopped": body["stopped"], "synced_within_s": 120,
                                      "words": ("Stopped: every act of this business is refused within about two minutes."
                                                if body["stopped"] else "Stop lifted: acts go on within about two minutes, within the budgets.")})
+            return True
+        if rest[:1] == ["t"] and len(rest) == 3 and rest[2] == "lead-questions" and self.command == "PUT":
+            st.lead_facts_puts.append((rest[1], body))
+            if st.lead_facts_refuse:
+                self.send_json(403, {"schema": 1, "error": {"code": st.lead_facts_refuse, "message": "a person says this, signed in as themselves"}})
+                return True
+            if st.lead_facts_meanwhile is not None:
+                st.lead_facts[rest[1]][body["company"]], st.lead_facts_meanwhile = st.lead_facts_meanwhile, None
+            if set(body) != {"schema", "company", "facts", "was"}:
+                self.send_json(400, {"schema": 1, "error": {"code": "bad_request", "message": "`was` is what it is changed from"}})
+            elif sorted(body["was"]) != sorted(st.lead_facts[rest[1]][body["company"]]):
+                self.send_json(409, {"schema": 1, "error": {"code": "changed", "message": "changed meanwhile"}})
+            else:
+                st.lead_facts[rest[1]][body["company"]] = body["facts"]
+                self.send_json(200, st.lead_facts_said if st.lead_facts_said is not None else self._lead_facts_doc(rest[1]))
             return True
         if rest[:1] == ["t"] and len(rest) in (3, 5) and rest[2] == "yeses":
             # sessions/yeses.py: one given is in force at once, one taken back at once no more.

@@ -77,6 +77,10 @@ Two tools in `theme/tools/` finish what a ComfyUI or nolgia makes:
     dark body that should hide the water behind it, like Tidewell's burrs.
   - `--mask [FEATHER]` also writes `OUT-mask.png`, a soft oval that thins a cloud or a
     reef out at its edge, like Tidewell's lampfry.
+  - `--fade [SPAN]` fades the loop to black at each edge its glow runs off the raw clip,
+    and only there, over SPAN of its height or width (0.15 if you leave SPAN out). Without
+    it, smoke that rises out of the top of the clip ends at a hard line, like Cinder's
+    smoking ground did.
 
   `bromigos art make video.loop --alpha luma|stacked|mask` runs it for you. The package
   installs it as `/usr/share/bromigos/tools/glow-loop.py`.

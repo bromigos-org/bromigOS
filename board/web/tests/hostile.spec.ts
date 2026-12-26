@@ -9,6 +9,7 @@ import { expect, test } from "@playwright/test";
 import { example, type Scenario } from "../lib/lamplight/examples";
 import { open } from "./helpers";
 import { WEBGL } from "./webgl";
+import { PATIENCE } from "./patience";
 
 test.use(WEBGL); // the holograms are drawn in this spec
 
@@ -45,7 +46,7 @@ for (const set of SETS)
       page.on("pageerror", (e) => thrown.push(e.message));
       // the fixture build hands the tests the module the page itself loaded (components/Lamplight.tsx)
       await open(page, "healthy", "home");
-      await page.waitForFunction(() => !!(window as any).__lamplight, null, { timeout: 30_000 });
+      await page.waitForFunction(() => !!(window as any).__lamplight, null, { timeout: 30_000 * PATIENCE });
       const [from, name] = set.split(":");
       const lab = from === "example" ? example(name as Scenario) : null;
       const found = await page.evaluate(async ({ lab, name, pass, PAYLOAD, CLASSES }) => {
@@ -119,12 +120,12 @@ test("a hostile board document through the page: Home's station and a machine's 
   });
   const { errors, csp } = await open(page, "needs-you", "home");
   const lamp = page.locator(".lamp.on");
-  await expect(lamp.locator(".stage.ready")).toBeVisible({ timeout: 30_000 });
+  await expect(lamp.locator(".stage.ready")).toBeVisible({ timeout: 30_000 * PATIENCE });
   await expect(lamp.locator(".alarm-bar")).toContainText(PAYLOAD.toUpperCase());
   await expect(lamp.locator('.crow[data-c="myserver"] .st')).toContainText(PAYLOAD.toUpperCase());
   await page.evaluate(() => (window.location.hash = "m/myserver"));
   const hero = page.locator(".mc-hero.on .mhero");
-  await expect(hero).toHaveClass(/ready/, { timeout: 30_000 });
+  await expect(hero).toHaveClass(/ready/, { timeout: 30_000 * PATIENCE });
   await expect(hero.locator(".mh-top")).toContainText(PAYLOAD.toUpperCase());
   expect(await page.locator("[data-pwn], [onerror], img[src='x' i]").count()).toBe(0);
   expect(errors).toEqual([]);

@@ -5,6 +5,7 @@
 import { expect, test } from "@playwright/test";
 import { open } from "./helpers";
 import { copy, openReal, real, Service } from "./service";
+import { PATIENCE } from "./patience";
 
 test("a server's door: the code made at the server, with a copy button; the account not set up", async ({ page }) => {
   await open(page, "door");
@@ -46,7 +47,7 @@ test("signing in with a Bromigos account: the code, the page and a QR code, then
   await expect(wait.getByRole("link", { name: "Open the account page" })).toHaveAttribute("href", real.http.account_start.body.verification_uri_complete);
   await expect(wait.getByRole("status")).toContainText("Waiting for you to approve the code.");
   // approved on another device: the board signs this browser in, as the account the lab lists
-  await expect(page.locator(".sh-crumb")).toHaveText(/Home$/, { timeout: 20_000 });
+  await expect(page.locator(".sh-crumb")).toHaveText(/Home$/, { timeout: 20_000 * PATIENCE });
   await expect(page.locator(".menu.um > summary")).toContainText("SPARROW");
   await page.locator(".menu.um > summary").click();
   await expect(page.locator(".menu.um .menu-list")).toContainText("Member");
@@ -57,7 +58,7 @@ test("an account the lab isn't shared with is told so, and can still use a code"
   await page.evaluate(() => ((window as { __boardAccount?: string }).__boardAccount = "not-shared"));
   await page.getByRole("button", { name: "Sign in with Bromigos" }).click();
   const acct = page.getByRole("region", { name: "Sign in with your Bromigos account" });
-  await expect(acct.getByRole("alert")).toContainText("This lab isn't shared with this account", { timeout: 20_000 });
+  await expect(acct.getByRole("alert")).toContainText("This lab isn't shared with this account", { timeout: 20_000 * PATIENCE });
   await expect(acct.getByRole("button", { name: "Try again" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Type a code" })).toBeVisible();
   await expect(page.locator(".sh-rail")).toHaveCount(0);
@@ -67,7 +68,7 @@ test("a declined sign-in says so", async ({ page }) => {
   await open(page, "door-account");
   await page.evaluate(() => ((window as { __boardAccount?: string }).__boardAccount = "denied"));
   await page.getByRole("button", { name: "Sign in with Bromigos" }).click();
-  await expect(page.getByRole("region", { name: "Sign in with your Bromigos account" }).getByRole("alert")).toContainText("declined", { timeout: 20_000 });
+  await expect(page.getByRole("region", { name: "Sign in with your Bromigos account" }).getByRole("alert")).toContainText("declined", { timeout: 20_000 * PATIENCE });
 });
 
 test("cancelling goes back to the button", async ({ page }) => {
@@ -87,7 +88,7 @@ test.describe("the real client, the service's real answers", () => {
     await openReal(page, s, "");
     await page.getByRole("button", { name: "Sign in with Bromigos" }).click();
     await expect(page.locator(".acct-code")).toHaveText("KPGG-ZFVT");
-    await expect(page.locator(".sh-crumb")).toHaveText(/Home$/, { timeout: 20_000 });
+    await expect(page.locator(".sh-crumb")).toHaveText(/Home$/, { timeout: 20_000 * PATIENCE });
     const posts = s.seen.filter((x) => x.method === "POST");
     expect(posts.map((x) => x.path)).toEqual(["/api/session/account", "/api/session/account/poll", "/api/session/account/poll"]);
     for (const p of posts) expect(p.headers["x-bromigos-board"]).toBe("1");

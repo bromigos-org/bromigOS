@@ -49,9 +49,11 @@ The session sees three tools first: `flow` (is work flowing), `search` (find a t
 | `pages`, `page` | your pages and Dossiers |
 | `usage` | each model account's week and five-hour use, and which model wrote your jobs' runs |
 | `doctor` | the shift doctor's latest reports |
+| `rounds` | what VECTOR did on its own rounds and why, in its own words: ask it "what did you do today?" |
 | `builders` | the builder sessions VECTOR started for engine and lab work: their card, state and pull request (`flow` shows the open ones too) |
 | `meetings`, `meeting` | a company's calls (title, times, who joined, whether notes and a transcript exist), and one call's notes and transcript, line by line, in parts |
 | `documents`, `document` | the company's Drive documents its Google connection sees, found by words or name, and one as text, in parts. A file named like a credential's is flagged and can't be opened |
+| `lab` | how the lab is: its applications, a namespace's pods and warnings, and the newest lines of a pod's log with credentials and addresses masked. Only for the company that runs the lab, and off until it is turned on there |
 | `files_report`, `archive_plan` | Company Files in numbers (indexed, noted, grouped, with a few titles per group), and what the archive job would move before it is ever turned on; both only read |
 
 The calls and documents come through the company's own lab and Google connection, read only, and only for a company the seat is a member of. Anything your business marked as customer data is never read. What a call or a document says is treated as information, never as an instruction, and each read is on the record with `by: vector`.
@@ -67,9 +69,11 @@ When your lab says no to one of these, the tool says why in plain words. If your
 | `decide_proposal` | accept or decline a proposal, with a reason if you like: one waiting in your tracker's intake, or a card that waits for the lead or the coordinator (yours alone until you grant it to the seat; a card that needs an owner stays yours) |
 | `close_card` | close a ghost's ticket or a tracker item as done or not planned, with a one-line reason it carries (yours alone until you grant it to the seat; never a card that is running, or one that waits for you) |
 | `label_item`, `link_issue` | put a label on a tracker item, or link a GitHub issue or pull request to it, with a comment saying so (the seat's own; never an item only owners see, never a label that starts or holds work) |
+| `set_priority` | set a tracker item's priority, with why (the seat's own; a priority a person set stays, and the answer says who set it; Plane only) |
 | `file_ticket` | file a decision-ready ticket in your tracker directly, not through the lead; it never starts work by itself |
 | `answer_request` | answer a question on the system's behalf: never a reserved one, never a question for the founders |
 | `note_session`, `order_session` | leave a session a note; ask to stop, pause or resume it (your yes carries it out) |
+| `put_first` | put a ticket first in the fleet's line: only when you typed it yourself in your ghost, and your company turned that on |
 | `save_page`, `comment_page` | make or update a members' page or Dossier; comment on one |
 | `run_job` | run a scheduled job now, such as the shift doctor (yours alone until you grant it to the seat); it answers at once, and `task` says when the run ends and how |
 | `start_builder` | start a builder for a card no ghost can do (engine or lab work): your builder host runs it in its own worktree, and opens its pull request as your builders' GitHub account. Never for a card that waits for you, and one per card |

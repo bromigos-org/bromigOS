@@ -31,6 +31,25 @@ async def wait_for(app, pilot, selector, seconds=30):
     raise AssertionError(f"{selector} never appeared (step {app.step})")
 
 
+async def settled(app, pilot, sid=None, most=400):
+    """Until the screen is laid out: the step's own container (`#step-<sid>`) has a size, and the places that are
+    measured (the page, the rail, VECTOR's line, the buttons) are where they were the last time. Waits for the layout,
+    never for a time: a busy machine only takes more turns (22 Dec 2026: a measure taken before the layout read
+    Region(0, 0, 0, 0))."""
+    before = None
+    for _ in range(most):
+        await pilot.pause()
+        step = list(app.query(f"#step-{sid}")) if sid else []
+        if step and not all(w.region.area > 0 for w in step if w.display):
+            before = None
+            continue
+        now = tuple((w.id, w.region) for w in app.query("#page, #rail, #vector-line, #vector-top, #nav, #steps") if w.display)
+        if now == before:
+            return
+        before = now
+    raise AssertionError(f"the screen wasn't laid out after {most} turns{f' on {sid}' if sid else ''}")
+
+
 async def type_text(pilot, text):
     for ch in text:
         await pilot.press({" ": "space", "-": "minus", "_": "underscore", ".": "full_stop", "/": "slash"}.get(ch, ch))

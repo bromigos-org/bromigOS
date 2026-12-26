@@ -717,7 +717,7 @@ def gh_api(path):
 
 # the release workflows themselves, and the schedule that starts them (release-schedule.yml,
 # ghost-package.yml): none of them is a test of main
-IGNORED_WORKFLOWS = {"release", "release-prepare", "release-promote", "release-schedule", "ghost-package"}
+IGNORED_WORKFLOWS = {"release", "release-start", "release-prepare", "release-promote", "release-schedule", "ghost-package"}
 PUSH_PAGES = 5
 GREEN = {"success", "neutral", "skipped"}
 # While waiting: the full line when what's pending changes, else this often.

@@ -3,6 +3,7 @@
 import { expect, test } from "@playwright/test";
 import { WORLDS } from "../lib/api/types";
 import { open } from "./helpers";
+import { PATIENCE } from "./patience";
 
 test("the door shows the apps and nothing else", async ({ page }) => {
   await open(page, "door");
@@ -89,7 +90,7 @@ test("the strip follows the activity stream", async ({ page }) => {
   const strip = page.locator(".sh-strip .strip");
   await expect(strip).toContainText("Backing up this server");
   await expect(strip).toHaveClass(/run/);
-  await expect(strip).toContainText("Nothing running", { timeout: 5000 });
+  await expect(strip).toContainText("Nothing running", { timeout: 5000 * PATIENCE });
   await expect(strip).toContainText("Last: Backing up this server · done");
 });
 
