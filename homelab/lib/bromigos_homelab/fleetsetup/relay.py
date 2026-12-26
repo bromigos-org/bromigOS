@@ -7,6 +7,7 @@ company's pull token, and the relay refuses a missing or wrong token with 401 or
 refused"). Status asks the same route with no token: a relay that refuses it, or answers it with
 the pull's own shape, is there and answering; anything else is not.
 """
+import http.client
 import json
 import os
 import urllib.error
@@ -27,11 +28,24 @@ def events_config(address: str) -> dict:
     return {"relay": relay_address(address), "businesses": {}}
 
 
-def probe(address: str, company: str,
-          opener: Callable[..., object] = urllib.request.urlopen) -> Literal["connected", "unreachable"]:
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Never follow a redirect: the answer must come from the relay's own address, over HTTPS."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def no_redirect_opener(*handlers) -> urllib.request.OpenerDirector:
+    """The probe's opener; a redirect comes back as an HTTPError with its 3xx code."""
+    return urllib.request.build_opener(NoRedirect, *handlers)
+
+
+def probe(address: str, company: str, opener: Callable[..., object] | None = None,
+          handlers: tuple = ()) -> Literal["connected", "unreachable"]:
     """Ask the relay's pull route for `company` without a token; never sends a key or token."""
     url = f"{relay_address(address)}/pull/{urllib.parse.quote(company, safe='')}?" + urllib.parse.urlencode({"after": 0, "wait": 0})
     request = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "bromigos-fleet"})
+    opener = opener or no_redirect_opener(*handlers).open
     try:
         with opener(request, timeout=PROBE_SECONDS) as response:
             body = json.loads(response.read(65536) or b"null")
@@ -39,9 +53,8 @@ def probe(address: str, company: str,
         return "connected" if answered else "unreachable"
     except urllib.error.HTTPError as error:
         return "connected" if error.code in (401, 403) else "unreachable"
-    except (urllib.error.URLError, OSError, ValueError):
+    except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError):
         return "unreachable"
-
 
 def point_relay(request: Path, address: str) -> Result:
     """`fleet setup --relay-url`: the request's event endpoint becomes this relay, reviewed at the next plan."""

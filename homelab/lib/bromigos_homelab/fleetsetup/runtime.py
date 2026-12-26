@@ -46,6 +46,8 @@ def inspect_rendered(text: str, release: Release) -> None:
 def prepare(config: SetupConfig) -> Release:
     company = manifest.load(config.company_manifest)
     release = load(config.runtime_bundle)
+    if config.events_relay and not any(chart.resource.name == CONTROL_PLANE for chart in release.charts):
+        raise SetupError("The runtime has no control-plane chart to give the events relay to; prepare the runtime again, then plan.")
     repo = company["github"]["org"] + "/" + company["github"]["control_repo"]["name"]
     if repo != release.control_repo:
         raise SetupError("Runtime control repository differs from the company manifest.")

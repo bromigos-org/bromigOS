@@ -7,13 +7,17 @@ and broker/relay.py at commit d8328f0c): `GET <relay>/pull/<company>` with a bea
 missing or wrong token refused with 401 or 403, and only `https://<host>` taken as an address.
 """
 import contextlib
+import email.message
 import hashlib
+import http.client
 import io
 import json
 import tempfile
 import unittest
 import urllib.error
 import urllib.parse
+import urllib.request
+import urllib.response
 from pathlib import Path
 
 from bromigos_homelab.fleetsetup import relay, snapshot
@@ -59,6 +63,47 @@ PULL_ANSWER = b'{"events": [], "cursor": 7, "dropped": 0}'
 
 def offline(*_args, **_kwargs):
     raise urllib.error.URLError("no route to host")
+
+
+def answer(url: str, code: int, body: bytes, **headers: str):
+    """A response as urllib's own handlers hand it on (status, reason, headers, body)."""
+    message = email.message.Message()
+    for name, value in headers.items():
+        message[name] = value
+    response = urllib.response.addinfourl(io.BytesIO(body), message, url, code)
+    response.msg = http.client.responses.get(code, "")
+    return response
+
+
+class RedirectingHost(urllib.request.BaseHandler):
+    """Transport for the probe's real opener: the relay's address answers 302 to a plain-HTTP host,
+    and that host answers in the pull's shape. A redirect may name any host or scheme (RFC 9110, 15.4)."""
+
+    handler_order = 100  # ahead of urllib's own HTTP(S)Handler, so nothing goes to the network
+
+    def https_open(self, request):
+        return answer(request.full_url, 302, b"", Location="http://elsewhere.example.invalid/pull/example-co?after=0&wait=0")
+
+    def http_open(self, request):
+        return answer(request.full_url, 200, PULL_ANSWER)
+
+
+class RefusingHost(urllib.request.BaseHandler):
+    """Transport: the relay's address refuses a tokenless pull with 401, as the relay does (see StandInRelay)."""
+
+    handler_order = 100  # ahead of urllib's own HTTP(S)Handler, so nothing goes to the network
+
+    def https_open(self, request):
+        return answer(request.full_url, 401, b"{}")
+
+
+class BrokenHost(urllib.request.BaseHandler):
+    """Transport: what answers is not HTTP at all (http.client raises BadStatusLine)."""
+
+    handler_order = 100  # ahead of urllib's own HTTP(S)Handler, so nothing goes to the network
+
+    def https_open(self, request):
+        raise http.client.BadStatusLine("SSH-2.0-OpenSSH_9.6")
 
 
 def runtime_bundle(root: Path) -> Path:
@@ -162,6 +207,20 @@ class StatusProbe(unittest.TestCase):
         served = lambda request, timeout: contextlib.closing(io.BytesIO(PULL_ANSWER))  # noqa: E731
         self.assertEqual(relay.probe(RELAY, "example-co", opener=served), "connected")
         self.assertEqual(relay.probe(RELAY, "example-co", opener=offline), "unreachable")
+
+    def test_status_probe_never_follows_a_redirect(self) -> None:
+        # Followed, the redirect would make another host's plain-HTTP answer read as the relay's.
+        followed = urllib.request.build_opener(RedirectingHost).open
+        self.assertEqual(relay.probe(RELAY, "example-co", opener=followed), "connected")
+        self.assertEqual(relay.probe(RELAY, "example-co", handlers=(RedirectingHost,)), "unreachable")
+        self.assertEqual(relay.probe(RELAY, "example-co", handlers=(RefusingHost,)), "connected")
+
+    def test_status_probe_reports_a_broken_answer_as_unreachable(self) -> None:
+        self.assertEqual(relay.probe(RELAY, "example-co", handlers=(BrokenHost,)), "unreachable")
+
+        def cut_short(request, timeout):
+            raise http.client.IncompleteRead(b"{\"events\": [")
+        self.assertEqual(relay.probe(RELAY, "example-co", opener=cut_short), "unreachable")
 
 
 if __name__ == "__main__":

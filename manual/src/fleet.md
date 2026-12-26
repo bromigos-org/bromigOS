@@ -236,12 +236,14 @@ For power users:
 - Apply gives the broker `/config/events.json`, `{"relay": "<address>",
   "businesses": {}}`, in the `fleet-service-config` ConfigMap. The relay
   protocol is Ghost Shift's (its `docs/events.md`, "The relay").
-- A runtime prepared before this release has an older control-plane chart.
-  The plan then stops and asks you to prepare the runtime again.
+- A runtime prepared before this release has an older control-plane chart,
+  and a runtime may have no control-plane chart at all. Either way the plan
+  stops and asks you to prepare the runtime again.
 - Status asks `GET <relay>/pull/<company>?after=0&wait=0` with no token. A
   relay refuses that with 401 or 403, which counts as `connected`. A 404, a
-  page that isn't the relay, or no answer counts as `unreachable`. Status
-  never sends a key.
+  page that isn't the relay, a redirect (it is never followed), an answer
+  that isn't HTTP, or no answer counts as `unreachable`. Status never sends
+  a key.
 - The relay's sources (which events it keeps, its key, and the events App's
   webhook address) are not set by this command yet.
 

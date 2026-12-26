@@ -214,3 +214,14 @@ def test_status_probe_tells_a_relay_from_another_server() -> None:
     served = lambda request, timeout: contextlib.closing(io.BytesIO(PULL_ANSWER))  # noqa: E731
     assert relay.probe(RELAY, "example-co", opener=served) == "connected"
     assert relay.probe(RELAY, "example-co", opener=offline) == "unreachable"
+
+
+def test_plan_refuses_a_relay_when_the_runtime_has_no_control_plane_chart(tmp_path: Path) -> None:
+    from bromigos_homelab.fleetsetup.runtime import plan
+    bundle = runtime_bundle(tmp_path)   # its only chart is fleet-test: nothing would carry the relay
+    kubeconfig = tmp_path / "kubeconfig"
+    kubeconfig.write_text("{}")
+    result = plan(SetupConfig(COMPANY, bundle, kubeconfig, events_relay=RELAY), True)
+    assert not result.ok
+    assert result.state == "blocked"
+    assert any("no control-plane chart" in blocker for blocker in result.blockers)
