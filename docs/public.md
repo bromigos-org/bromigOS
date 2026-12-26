@@ -267,6 +267,10 @@ Once the variable is set, a failed exchange fails the job. It never falls back s
 
 ### Switching it on
 
+It isn't in use (2026-12-22): `PKGS_OIDC_URL` isn't set, and every publish uses the stored
+key. A Worker may be left over at Cloudflare from an earlier try, with older checks. So
+deploy it again from `main` (step 3) before you set the variable, even if one is there.
+
 1. In the Cloudflare dashboard, R2, **Manage R2 API Tokens**, create a token with
    **Object Read & Write** on `bromigos-pkgs` only. Its Access Key ID is the parent of
    the temporary credentials. Its secret isn't needed: don't save it.
