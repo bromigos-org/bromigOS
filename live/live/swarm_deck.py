@@ -536,7 +536,7 @@ class SwarmDeck(Deck3D):
                     b.text(part, x + 26 * s, cy + 56 * s + (k * 2 + j) * 0 + k * 22 * s + j * 18 * s, col("soft"),
                            font="xs", track=0.6)
             route = shift_route(sh.agent.get("pane_id"))
-            acts = (("READ (VECTOR)", "read"), ("STEER (VECTOR)", "steer"),
+            acts = (("READ (VECTOR)", "read"), ("STEER (VECTOR)", "send"),
                     ("OPEN SESSION" if route else "SHIFT", "session"))
             bw = (w - 52 * s - 2 * 12 * s) / len(acts)
             for i, (label, act) in enumerate(acts):
@@ -570,7 +570,7 @@ class SwarmDeck(Deck3D):
                     return True
                 subprocess.Popen([VECTOR_CMD, "ask", q], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                  start_new_session=True)
-                self.toast = (f"asked VECTOR to {act} {repo}", self.now(), "soft")
+                self.toast = (f"asked VECTOR to {'steer' if act == 'send' else act} {repo}", self.now(), "soft")
                 return True
         return False
 

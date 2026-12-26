@@ -127,13 +127,13 @@ class TheOtherSurfaces(unittest.TestCase):
 
     def test_the_swarm_deck_buttons(self):
         text = read("live", "live", "swarm_deck.py")
-        self.assertIn('("STEER (VECTOR)", "steer")', text)
+        self.assertIn('("STEER (VECTOR)", "send")', text)     # the label changed; the click's action id did not
+        self.assertIn("'steer' if act == 'send' else act", text)
         self.assertNotIn("MESSAGE (VECTOR)", text)
 
 
-try:
+try:                      # only a missing Textual skips; CI installs it and fails on a skip (noskips.py)
     import textual  # noqa: F401
-    from bromigos_homelab import shifttab
 except ImportError:
     textual = None
 
@@ -141,6 +141,7 @@ except ImportError:
 @unittest.skipIf(textual is None, "the drawn dialog needs python-textual (CI installs it)")
 class TheDrawnNoteDialog(unittest.TestCase):
     def test_the_buttons_as_drawn(self):
+        from bromigos_homelab import shifttab   # a broken app import fails here, never skips
         from textual.app import App
         from textual.widgets import Button
 
