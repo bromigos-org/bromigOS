@@ -112,9 +112,9 @@ workflows, because a test fails when it doesn't.
 | `package-checks.yml:85` | `check` | `ubuntu-24.04` (`CI_RUNNER` only when private) | when private | unavailable |
 | `package-imports.yml:39` | `imports` | `ubuntu-24.04` (`CI_RUNNER_LIGHT`, `CI_RUNNER` only when private) | when private | unavailable |
 | `packages.yml:112` | `build` | `ubuntu-latest` (`CI_RUNNER_PACKAGES` only when private) | when private | unavailable |
-| `packages.yml:190` | `machine-tests` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
-| `packages.yml:222` | `publish` | `ubuntu-latest` (`CI_RUNNER_PACKAGES` only when private) | when private | unavailable |
-| `packages.yml:297` | `aur-bootstrap` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
+| `packages.yml:193` | `machine-tests` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
+| `packages.yml:225` | `publish` | `ubuntu-latest` (`CI_RUNNER_PACKAGES` only when private) | when private | unavailable |
+| `packages.yml:300` | `aur-bootstrap` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
 | `pkgver.yml:33` | `width` | `ubuntu-24.04` | no: fixed in the workflow | unavailable |
 | `release-lab.yml:29` | `publish` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
 | `release-prepare.yml:53` | `prepare` | `ubuntu-latest` (`CI_RUNNER_SMOKE` only when private) | when private | unavailable |
