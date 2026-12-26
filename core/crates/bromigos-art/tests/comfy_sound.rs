@@ -88,15 +88,36 @@ const NODES: &[Node] = &[
     ("SaveAudio", &["audio", "filename_prefix"], &[]),
 ];
 
+/// The node classes above that are output nodes (`OUTPUT_NODE = True`): of these, only
+/// SaveAudio (comfy_extras/nodes_audio.py, `SaveAudio`).
+const OUTPUTS: &[&str] = &["SaveAudio"];
+
 /// What a real ComfyUI's validation would say about `graph`, if it refuses it.
+///
+/// execution.py `validate_prompt`: a node without a `class_type` is `invalid_prompt`, an
+/// unknown class is `invalid_prompt`, a prompt with no output node is `prompt_no_outputs`
+/// ("Prompt has no outputs"), and `validate_inputs` reads each node's `inputs` object and
+/// answers `required_input_missing` for a required input that isn't in it.
 fn refused(graph: &Value) -> Option<String> {
-    let nodes = graph.as_object()?;
+    let Some(nodes) = graph.as_object() else {
+        return Some("the prompt is not an object of nodes".into());
+    };
+    let mut outputs = 0;
     for (id, node) in nodes {
-        let class = node["class_type"].as_str().unwrap_or("");
+        let Some(class) = node["class_type"].as_str() else {
+            return Some(format!("node {id}: no class_type"));
+        };
         let Some((_, required, combos)) = NODES.iter().find(|(c, _, _)| *c == class) else {
             return Some(format!("node {id}: unknown class {class:?}"));
         };
-        let inputs = node["inputs"].as_object()?;
+        if OUTPUTS.contains(&class) {
+            outputs += 1;
+        }
+        let Some(inputs) = node["inputs"].as_object() else {
+            return Some(format!(
+                "node {id} ({class}): inputs missing or not an object"
+            ));
+        };
         for r in *required {
             if !inputs.contains_key(*r) {
                 return Some(format!("node {id} ({class}): required input {r} missing"));
@@ -119,6 +140,9 @@ fn refused(graph: &Value) -> Option<String> {
                 ));
             }
         }
+    }
+    if outputs == 0 {
+        return Some("prompt_no_outputs: Prompt has no outputs".into());
     }
     None
 }
@@ -210,10 +234,27 @@ fn the_stand_in_refuses_what_comfyui_refuses() {
     let ok = json!({
         "1": {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": "x"}},
         "2": {"class_type": "CLIPLoader", "inputs": {"clip_name": "t", "type": "stable_audio"}},
+        "3": {"class_type": "SaveAudio", "inputs": {"audio": ["1", 0], "filename_prefix": "x"}},
     });
     assert_eq!(refused(&ok), None);
+    // not a graph of nodes at all
+    assert!(refused(&json!([])).unwrap().contains("not an object"));
+    // no output node: prompt_no_outputs
+    let mut no_output = ok.clone();
+    no_output.as_object_mut().unwrap().remove("3");
+    assert!(refused(&no_output).unwrap().contains("prompt_no_outputs"));
+    // a node with no class_type, or with inputs absent or not an object
+    let mut no_class = ok.clone();
+    no_class["1"].as_object_mut().unwrap().remove("class_type");
+    assert!(refused(&no_class).unwrap().contains("no class_type"));
+    let mut no_inputs = ok.clone();
+    no_inputs["1"].as_object_mut().unwrap().remove("inputs");
+    assert!(refused(&no_inputs).unwrap().contains("inputs missing"));
+    let mut bad_inputs = ok.clone();
+    bad_inputs["2"]["inputs"] = json!(["clip_name", "type"]);
+    assert!(refused(&bad_inputs).unwrap().contains("not an object"));
     let mut unknown = ok.clone();
-    unknown["3"] = json!({"class_type": "SaveAudioWAV", "inputs": {}});
+    unknown["4"] = json!({"class_type": "SaveAudioWAV", "inputs": {}});
     assert!(refused(&unknown).unwrap().contains("unknown class"));
     let mut missing = ok.clone();
     missing["2"]["inputs"]
@@ -225,7 +266,7 @@ fn the_stand_in_refuses_what_comfyui_refuses() {
     combo["2"]["inputs"]["type"] = json!("stable_audio_2");
     assert!(refused(&combo).unwrap().contains("not an option"));
     let mut dangling = ok.clone();
-    dangling["3"] =
+    dangling["4"] =
         json!({"class_type": "CLIPTextEncode", "inputs": {"text": "", "clip": ["9", 0]}});
     assert!(refused(&dangling).unwrap().contains("missing node 9"));
 }
