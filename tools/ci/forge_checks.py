@@ -127,6 +127,16 @@ concurrency:
   group: lab-checks-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # Says on the commit that a job began, and that it reached its end. One that did the first alone has lost its machine, and the
+  # queue tests the change again instead of closing it. Only for a commit that lands.
+  SAY_MARK: |
+    case "$GITHUB_REF" in refs/heads/candidate/*) ;; *) exit 0 ;; esac
+    [ "$STATE" = pending ] && says="At work, or its machine is gone" || says="It ran to its end. This is not its result"
+    curl -fsS --retry 3 --max-time 20 -X POST -H "Authorization: token $TOKEN" -H "Content-Type: application/json" \\
+      -d "{\\"state\\": \\"$STATE\\", \\"context\\": \\"reached-end / Lab checks / $JOB\\", \\"description\\": \\"$says\\"}" \\
+      "$FORGE_INTERNAL_URL/api/v1/repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" >/dev/null || echo "::warning::the mark could not be written"
+
 jobs:
 '''
 CHECKOUT = '''\
@@ -150,6 +160,10 @@ curl -fsS -X POST -H "Authorization: token $TOKEN" -H "Content-Type: application
   -d "{\\"state\\": \\"success\\", \\"context\\": \\"left out / $LEFT checks\\", \\"description\\": \\"Nothing they test changed. The run says which.\\", \\"target_url\\": \\"$RUN\\"}" \\
   "$FORGE_INTERNAL_URL/api/v1/repos/$REPO/statuses/$SHA" >/dev/null
 '''
+# A job whose machine is lost fails like any other. The queue that lands changes tells them apart by this mark: a failed job
+# that began and never reached its end is no result, and is tested again. It makes nothing green, and no job fails for want of it.
+# The script itself is SAY_MARK in HEAD.
+MARK = 'eval "$SAY_MARK"'
 # As GitHub starts a step, and with the usual umask: the runner's is 0000.
 SHELL = {"sh": "sh -c 'umask 022; exec sh -e \"$0\"' {0}", "bash": "bash -c 'umask 022; exec bash -e \"$0\"' {0}",
          "strict": "bash -c 'umask 022; exec bash --noprofile --norc -eo pipefail \"$0\"' {0}"}
@@ -400,6 +414,15 @@ def around(key: tuple, steps: list[dict], paths) -> list[dict]:
 
 # ---------------------------------------------------------------- the file
 
+def marked(name: str, steps: list[dict]) -> list[dict]:
+    """The steps, with the mark at both ends. `name`: the job's, as our server shows it."""
+    if re.search(r'["\\\\$`]', name):
+        raise Unknown(f"the name {name}: its mark would not be readable")
+    def say(title, state, **more):
+        return {"name": title, **more, "working-directory": "/", "shell": "bash", "env": {"TOKEN": SEEN["TOKEN"], "STATE": state, "JOB": name}, "run": MARK}
+    return [say("Say that it began", "pending"), *steps, say("Say that it reached its end", "success", **{"if": "always()"})]
+
+
 class Text(yaml.SafeDumper):
     """Scripts as they are written, not in quotes."""
 
@@ -428,8 +451,10 @@ def made() -> str:
              "env": {**{k: SEEN[k] for k in ("TOKEN", "REPO", "SHA")}, "LEFT": "${{ steps.which.outputs.left }}", "RUN": "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_number }}"},
              "run": SAY},
         ]}
+    first["steps"] = marked(first["name"], first["steps"])
     parts = [shown("which", first, [f"    # tested by what always runs: {json.dumps(ELSEWHERE)}"])]
     for id_, _, paths, job in jobs:
+        job["steps"] = marked(job["name"] + ("" if paths is None else " (lab)"), job["steps"])      # with the one value of its matrix
         if paths is None:
             parts.append(shown(id_, job))
             continue

@@ -158,6 +158,10 @@ CI" says the file isn't current.
 - **A machine of its own.** Seven checks start containers or a whole system with systemd.
   Each gets an empty machine that is thrown away after it. They run on the commit that
   lands, not on a branch you are still working on.
+- **A lost machine is no failure.** On a commit that lands, each check writes `reached-end`
+  on it twice: as it begins and as it ends. A check that failed and never reached its end has
+  lost its machine, and the queue tests the change again. A check that ran to its end and
+  failed is a failure.
 - **Their short lists.** Five of the seven start only for the files they load, in `SHORT` in
   the same script. Each writes down which files its Python programs opened, and fails when
   one isn't on its list. A file that only a shell script reads isn't seen: add it by hand.
