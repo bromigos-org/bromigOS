@@ -25,7 +25,8 @@ import loaded  # noqa: E402
 import which  # noqa: E402
 
 TEXT = (REPO / which.CHECKS).read_text()
-JOBS = yaml.safe_load(TEXT)["jobs"]
+FILE = yaml.safe_load(TEXT)
+JOBS = FILE["jobs"]
 NAMED = {"Which checks this needs", "Every test runs in CI", "Media list is whole"}
 ALWAYS = {"every-test-runs", "media"}
 READ_ALL = {"release-tools", "image-pulls-lint"}       # their tests read every workflow
@@ -118,6 +119,57 @@ class Chosen(unittest.TestCase):
                 which.pattern(glob)
 
 
+class ALostMachine(unittest.TestCase):
+    """The queue that lands changes closes one whose checks failed twice. A machine that died under a check says nothing about the
+    change, so each job says that it began and that it ended: failed, and never ended, is no result, and is tested again."""
+
+    def say(self, step, ref="refs/heads/candidate/pr-1", answers=0):
+        """What the step writes on the commit: (the context, the state), or None."""
+        with tempfile.TemporaryDirectory() as tmp:
+            curl = pathlib.Path(tmp, "curl")
+            curl.write_text(f'#!/bin/sh\nprintf "%s\\n" "$@" > {tmp}/said\nexit {answers}\n')
+            curl.chmod(0o755)
+            env = {**step["env"], "TOKEN": "t", "SAY_MARK": FILE["env"]["SAY_MARK"], "PATH": f"{tmp}:{os.environ['PATH']}", "GITHUB_REF": ref,
+                   "GITHUB_REPOSITORY": "a/b", "GITHUB_SHA": "c" * 40, "FORGE_INTERNAL_URL": "http://forge"}
+            ran = subprocess.run(["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", step["run"]], env=env, capture_output=True, text=True)
+            self.assertEqual(ran.returncode, 0, "a job never fails for want of its mark")
+            said = pathlib.Path(tmp, "said")
+            if not said.exists():
+                return None
+            lines = said.read_text().splitlines()
+            self.assertEqual(lines[-1], f"http://forge/api/v1/repos/a/b/statuses/{'c' * 40}")
+            body = json.loads(lines[lines.index("-d") + 1])
+            return body["context"], body["state"]
+
+    def result(self, failed, *steps):
+        """As the queue reads it: every failed job began and none of them reached its end."""
+        marks = dict(self.say(step) for step in steps)
+        return "tested again" if all(marks.get("reached-end / " + name.removesuffix(" (push)")) == "pending" for name in failed) else "a failure"
+
+    def test_every_job_says_it_first_and_last_under_the_name_our_server_shows(self):
+        for job, about in JOBS.items():
+            first, last = about["steps"][0], about["steps"][-1]
+            name = f"reached-end / Lab checks / {about['name']}" + (" (lab)" if "strategy" in about else "")
+            self.assertEqual((self.say(first), self.say(last)), ((name, "pending"), (name, "success")), job)
+            self.assertEqual((first.get("if"), last["if"], first["working-directory"], last["working-directory"]), (None, "always()", "/", "/"), job)
+
+    def test_a_machine_that_dies_twice_is_no_failure_and_a_red_check_always_is(self):
+        for job in ("which", "docs-docs", "homelab-tests-databases"):
+            began, *_, ended = JOBS[job]["steps"]
+            name = f"Lab checks / {JOBS[job]['name']}" + (" (lab)" if "strategy" in JOBS[job] else "") + " (push)"
+            for _ in range(2):
+                self.assertEqual(self.result([name], began), "tested again")
+            self.assertEqual(self.result([name], began, ended), "a failure", "it ran to its end and failed")
+            other = JOBS["media"]["steps"]
+            self.assertEqual(self.result([name, "Lab checks / Media list is whole (push)"], began, other[0], other[-1]), "a failure", "one real failure is enough")
+            self.assertEqual(self.result([name]), "a failure", "no mark at all")
+
+    def test_only_a_commit_that_lands_is_marked_and_a_mark_that_fails_is_no_failure(self):
+        began = JOBS["which"]["steps"][0]
+        self.assertIsNone(self.say(began, "refs/heads/builder/x"))
+        self.assertIsNotNone(self.say(began, answers=22))
+
+
 class ComparedWith(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -205,7 +257,7 @@ class WhatAMachineLoaded(unittest.TestCase):
 
     def test_every_job_in_a_system_of_its_own_ends_with_that_check(self):
         for job in MACHINES - {"board-image-test", "mcp-image-test"}:
-            last = JOBS[job]["steps"][-1]
+            last = JOBS[job]["steps"][-2]         # after it only the mark that the job reached its end
             self.assertIn("loaded.py check", last["run"], job)
             self.assertNotIn("if", last)
             self.assertEqual(json.loads(last["env"]["PATHS"]), which.listed(which.jobs(TEXT)[1][job], which.FOR), job)

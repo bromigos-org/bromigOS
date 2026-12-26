@@ -18,6 +18,16 @@ concurrency:
   group: lab-checks-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # Says on the commit that a job began, and that it reached its end. One that did the first alone has lost its machine, and the
+  # queue tests the change again instead of closing it. Only for a commit that lands.
+  SAY_MARK: |
+    case "$GITHUB_REF" in refs/heads/candidate/*) ;; *) exit 0 ;; esac
+    [ "$STATE" = pending ] && says="At work, or its machine is gone" || says="It ran to its end. This is not its result"
+    curl -fsS --retry 3 --max-time 20 -X POST -H "Authorization: token $TOKEN" -H "Content-Type: application/json" \
+      -d "{\"state\": \"$STATE\", \"context\": \"reached-end / Lab checks / $JOB\", \"description\": \"$says\"}" \
+      "$FORGE_INTERNAL_URL/api/v1/repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" >/dev/null || echo "::warning::the mark could not be written"
+
 jobs:
   which:
     # tested by what always runs: [".github/workflows/**", ".github/scripts/**", "docs/images/**", "media.toml", "media.lock.json", "tools/media/**", "tools/screenshots/**", "tools/ci/forge_checks.py", "tools/ci/test_forge_checks.py", "tools/ci/tests_run.py", "tools/ci/test_tests_run.py", "tools/ci/tests-not-in-ci.txt"]
@@ -78,6 +88,14 @@ jobs:
       traces-tests: ${{ steps.which.outputs.traces-tests }}
       x11-session: ${{ steps.which.outputs.x11-session }}
     steps:
+    - name: Say that it began
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: pending
+        JOB: Which checks this needs
+      run: eval "$SAY_MARK"
     - name: Check out
       env:
         TOKEN: ${{ github.token }}
@@ -118,6 +136,15 @@ jobs:
         curl -fsS -X POST -H "Authorization: token $TOKEN" -H "Content-Type: application/json" \
           -d "{\"state\": \"success\", \"context\": \"left out / $LEFT checks\", \"description\": \"Nothing they test changed. The run says which.\", \"target_url\": \"$RUN\"}" \
           "$FORGE_INTERNAL_URL/api/v1/repos/$REPO/statuses/$SHA" >/dev/null
+    - name: Say that it reached its end
+      if: always()
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: success
+        JOB: Which checks this needs
+      run: eval "$SAY_MARK"
 
   activity-tests:
     # for: ["lib/bromigos_activity.py", "lib/bromigos_labjobs.py", "core/crates/bromigos-art/comfyui-relay/**", "lib/bromigos_alerts.py", "lib/bromigos_alerts_checks.py", "bin/bromigos-activity", "bin/bromigos-welcome-console", "tests/activity/**", "homelab/lib/bromigos_homelab/fleet.py", "homelab/tests/fixtures/fleet-mirror.json", "homelab/lib/bromigos_homelab/localprovision.py", "iso/profile/airootfs/usr/local/**", "iso/test/provision-stub"]
@@ -134,6 +161,14 @@ jobs:
       run:
         shell: sh -c 'umask 022; exec sh -e "$0"' {0}
     steps:
+    - name: Say that it began
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: pending
+        JOB: Activity unit tests (lab)
+      run: eval "$SAY_MARK"
     - name: tools
       run: pacman -Syu --noconfirm --needed git python python-pillow >/dev/null
     - name: Check out
@@ -162,6 +197,15 @@ jobs:
         useradd -m builder
         chown -R builder "$GITHUB_WORKSPACE"
         su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python tools/ci/tmpguard.py --no-skips discover -s tests/activity"
+    - name: Say that it reached its end
+      if: always()
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: success
+        JOB: Activity unit tests (lab)
+      run: eval "$SAY_MARK"
 
   alerts-tests:
     # for: ["lib/bromigos_alerts.py", "lib/bromigos_alerts_checks.py", "lib/bromigos_notify.py", "lib/bromigos_drives.py", "lib/bromigos_backups.py", "lib/bromigos_activity.py", "bin/bromigos-alerts", "tests/alerts/**", "packaging/bromigos-core/*alerts*", "fieldkit/**"]
@@ -178,6 +222,14 @@ jobs:
       run:
         shell: sh -c 'umask 022; exec sh -e "$0"' {0}
     steps:
+    - name: Say that it began
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: pending
+        JOB: Alerts and Field Kit unit tests (lab)
+      run: eval "$SAY_MARK"
     - name: tools
       run: pacman -Syu --noconfirm --needed git python dosfstools mtools >/dev/null
     - name: Check out
@@ -207,6 +259,15 @@ jobs:
         chown -R builder "$GITHUB_WORKSPACE"
         su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python tools/ci/tmpguard.py --no-skips discover -s tests/alerts"
         su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=fieldkit/lib python tools/ci/tmpguard.py --no-skips discover -s fieldkit/tests"
+    - name: Say that it reached its end
+      if: always()
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: success
+        JOB: Alerts and Field Kit unit tests (lab)
+      run: eval "$SAY_MARK"
 
   asset-library-tests:
     # for: ["lib/bromigos_assets.py", "bin/bromigos-assets", "tests/assets/**"]
@@ -223,6 +284,14 @@ jobs:
       run:
         shell: sh -c 'umask 022; exec sh -e "$0"' {0}
     steps:
+    - name: Say that it began
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: pending
+        JOB: Asset library unit tests (lab)
+      run: eval "$SAY_MARK"
     - name: tools
       run: pacman -Syu --noconfirm --needed git python >/dev/null
     - name: Check out
@@ -251,6 +320,15 @@ jobs:
         useradd -m builder
         chown -R builder "$GITHUB_WORKSPACE"
         su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python tools/ci/tmpguard.py --no-skips discover -s tests/assets -v"
+    - name: Say that it reached its end
+      if: always()
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: success
+        JOB: Asset library unit tests (lab)
+      run: eval "$SAY_MARK"
 
   board-image-test:
     # for: ["board/container/**", "board/lib/**", "board/caddy/**", "board/bromigos-board.tmpfiles", "board/bromigos-board.sysusers", "lib/bromigos_labjobs.py", "lib/bromigos_activity.py", "bin/bromigos-activity", "homelab/lib/bromigos_homelab/fleet.py", "lib/bromigos_ghostwords.py", ".github/scripts/shellcheck.sh"]
@@ -267,6 +345,14 @@ jobs:
       run:
         shell: bash -c 'umask 022; exec bash -e "$0"' {0}
     steps:
+    - name: Say that it began
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: pending
+        JOB: The board in a container (lab)
+      run: eval "$SAY_MARK"
     - name: Check out
       working-directory: /
       env:
@@ -298,6 +384,15 @@ jobs:
     - name: Start it and use it, with this checkout's board
       run: board/container/test.sh bromigos-board:test --checkout
       working-directory: /lab/src
+    - name: Say that it reached its end
+      if: always()
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: success
+        JOB: The board in a container (lab)
+      run: eval "$SAY_MARK"
 
   board-tests-unit:
     # for: ["board/**", "docs/board.md", "packaging/bromigos-board/**", "lib/bromigos_activity.py", "lib/bromigos_labjobs.py", "bin/bromigos-activity", "homelab/lib/bromigos_homelab/fleet.py", "homelab/tests/fixtures/fleet-mirror.json", "homelab/lib/bromigos_homelab/shift.py", "homelab/tests/fixtures/shift/**", "homelab/lib/bromigos_homelab/provcatalog.py", "homelab/lib/bromigos_homelab/localprovision.py", "homelab/share/provision-catalogue.toml", "server/bromigos-server"]
@@ -314,6 +409,14 @@ jobs:
       run:
         shell: sh -c 'umask 022; exec sh -e "$0"' {0}
     steps:
+    - name: Say that it began
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: pending
+        JOB: Board unit tests (lab)
+      run: eval "$SAY_MARK"
     - name: tools
       run: pacman -Syu --noconfirm --needed git python python-starlette uvicorn python-httpx caddy python-websockets python-pillow python-cryptography >/dev/null
     - name: Check out
@@ -342,6 +445,15 @@ jobs:
         useradd -m builder
         chown -R builder "$GITHUB_WORKSPACE"
         su builder -c "cd '$GITHUB_WORKSPACE/board' && BOARD_NEED_CADDY=1 PYTHONDONTWRITEBYTECODE=1 python ../tools/ci/tmpguard.py --no-skips discover -s tests -v"
+    - name: Say that it reached its end
+      if: always()
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: success
+        JOB: Board unit tests (lab)
+      run: eval "$SAY_MARK"
 
   board-tests-integration:
     # for: ["bin/bromigos-activity", "board/*.sysusers", "board/*.tmpfiles", "board/bin/**", "board/bin/bromigos-board", "board/caddy/**", "board/lib/**", "board/lib/bromigos_board/__init__.py", "board/lib/bromigos_board/auth.py", "board/lib/bromigos_board/cli.py", "board/lib/bromigos_board/paths.py", "board/placeholder/**", "board/systemd/**", "board/tests/board-integration.sh", "board/tests/fixtures/**", "homelab/lib/bromigos_homelab/__init__.py", "homelab/lib/bromigos_homelab/appdata.py", "homelab/lib/bromigos_homelab/caps.py", "homelab/lib/bromigos_homelab/config.py", "homelab/lib/bromigos_homelab/fleet.py", "homelab/lib/bromigos_homelab/fleetintent.py", "homelab/lib/bromigos_homelab/localprovision.py", "homelab/lib/bromigos_homelab/provcatalog.py", "homelab/lib/bromigos_homelab/registry.py", "homelab/lib/bromigos_homelab/secretstore.py", "homelab/lib/bromigos_homelab/shift.py", "homelab/lib/bromigos_homelab/snapshot.py", "homelab/share/provision-catalogue.toml", "lib/bromigos_activity.py", "lib/bromigos_alerts*.py", "lib/bromigos_alerts.py", "lib/bromigos_ghostwords.py", "lib/bromigos_labjobs.py"]
@@ -359,6 +471,14 @@ jobs:
         working-directory: /lab/src
         shell: bash /lab/src/.forgejo/machine/in-server.sh {0}
     steps:
+    - name: Say that it began
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: pending
+        JOB: Board on a Server (systemd) (lab)
+      run: eval "$SAY_MARK"
     - name: Check out
       working-directory: /
       env:
@@ -413,6 +533,15 @@ jobs:
       env:
         PATHS: '["bin/bromigos-activity", "board/*.sysusers", "board/*.tmpfiles", "board/bin/**", "board/bin/bromigos-board", "board/caddy/**", "board/lib/**", "board/lib/bromigos_board/__init__.py", "board/lib/bromigos_board/auth.py", "board/lib/bromigos_board/cli.py", "board/lib/bromigos_board/paths.py", "board/placeholder/**", "board/systemd/**", "board/tests/board-integration.sh", "board/tests/fixtures/**", "homelab/lib/bromigos_homelab/__init__.py", "homelab/lib/bromigos_homelab/appdata.py", "homelab/lib/bromigos_homelab/caps.py", "homelab/lib/bromigos_homelab/config.py", "homelab/lib/bromigos_homelab/fleet.py", "homelab/lib/bromigos_homelab/fleetintent.py", "homelab/lib/bromigos_homelab/localprovision.py", "homelab/lib/bromigos_homelab/provcatalog.py", "homelab/lib/bromigos_homelab/registry.py", "homelab/lib/bromigos_homelab/secretstore.py", "homelab/lib/bromigos_homelab/shift.py", "homelab/lib/bromigos_homelab/snapshot.py", "homelab/share/provision-catalogue.toml", "lib/bromigos_activity.py", "lib/bromigos_alerts*.py", "lib/bromigos_alerts.py", "lib/bromigos_ghostwords.py", "lib/bromigos_labjobs.py"]'
       run: docker exec -e PATHS lab-server python3 /lab/src/.forgejo/machine/loaded.py check
+    - name: Say that it reached its end
+      if: always()
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: success
+        JOB: Board on a Server (systemd) (lab)
+      run: eval "$SAY_MARK"
 
   board-web-web:
     # for: ["board/**", "packaging/bromigos-board-web/**", "desktop/art/ghosts/**", "tools/board/**", "tools/driftglass/**", "driftglass/**", "themes/**", "desktop/lib/bromigos_ghostui.py"]
@@ -434,6 +563,14 @@ jobs:
         working-directory: board/web
         shell: bash -c 'umask 022; exec bash -e "$0"' {0}
     steps:
+    - name: Say that it began
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: pending
+        JOB: Build and test the page (lab)
+      run: eval "$SAY_MARK"
     - name: What GitHub's machines bring
       working-directory: ${{ github.workspace }}
       shell: bash
@@ -494,6 +631,15 @@ jobs:
         CI: '1'
         BOARD_FONTS: /tmp/fonts
       run: npx playwright test
+    - name: Say that it reached its end
+      if: always()
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: success
+        JOB: Build and test the page (lab)
+      run: eval "$SAY_MARK"
 
   board-web-shapes:
     # for: ["board/**", "packaging/bromigos-board-web/**", "desktop/art/ghosts/**", "tools/board/**", "tools/driftglass/**", "driftglass/**", "themes/**", "desktop/lib/bromigos_ghostui.py"]
@@ -514,6 +660,14 @@ jobs:
       run:
         shell: bash -c 'umask 022; exec bash -e "$0"' {0}
     steps:
+    - name: Say that it began
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: pending
+        JOB: The service's shapes are the ones the page's tests hold (lab)
+      run: eval "$SAY_MARK"
     - name: What GitHub's machines bring
       working-directory: ${{ github.workspace }}
       shell: bash
@@ -561,6 +715,15 @@ jobs:
       if: steps.service.outputs.here == '1'
       run: python3 board/web/scripts/make-contract.py --shapes
       shell: runuser -u checks-user -- env HOME=/home/checks-user bash -c 'umask 022; exec bash -e "$0"' {0}
+    - name: Say that it reached its end
+      if: always()
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: success
+        JOB: The service's shapes are the ones the page's tests hold (lab)
+      run: eval "$SAY_MARK"
 
   brodec-faces-tests:
     # for: ["packaging/ci/brodec-faces.sh", "packaging/ci/test-brodec-faces.sh"]
@@ -578,6 +741,14 @@ jobs:
       run:
         shell: bash -c 'umask 022; exec bash -e "$0"' {0}
     steps:
+    - name: Say that it began
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: pending
+        JOB: Tests (lab)
+      run: eval "$SAY_MARK"
     - name: Check out
       working-directory: ${{ github.workspace }}
       env:
@@ -603,6 +774,15 @@ jobs:
       name: shellcheck -S warning packaging/ci/brodec-faces.sh packaging/ci/test-b
     - run: packaging/ci/test-brodec-faces.sh
       name: packaging/ci/test-brodec-faces.sh
+    - name: Say that it reached its end
+      if: always()
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: success
+        JOB: Tests (lab)
+      run: eval "$SAY_MARK"
 
   brodec-lab-chart-tests:
     # for: ["homelab/charts/brodec-lab/**", "packaging/prebuilt/brodec-lab/**", "packaging/ci/brodec-lab.sh"]
@@ -621,6 +801,14 @@ jobs:
       run:
         shell: bash -c 'umask 022; exec bash -e "$0"' {0}
     steps:
+    - name: Say that it began
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: pending
+        JOB: Chart tests (lab)
+      run: eval "$SAY_MARK"
     - name: What GitHub's machines bring
       working-directory: ${{ github.workspace }}
       shell: bash
@@ -656,6 +844,15 @@ jobs:
       name: python3 -m pip install --quiet pyyaml
     - run: python3 homelab/charts/brodec-lab/tests/test_chart.py
       name: python3 homelab/charts/brodec-lab/tests/test_chart.py
+    - name: Say that it reached its end
+      if: always()
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: success
+        JOB: Chart tests (lab)
+      run: eval "$SAY_MARK"
 
   browser-tests:
     # for: ["lib/bromigos_browser.py", "bin/bromigos-open-url", "tests/browser/**"]
@@ -672,6 +869,14 @@ jobs:
       run:
         shell: sh -c 'umask 022; exec sh -e "$0"' {0}
     steps:
+    - name: Say that it began
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: pending
+        JOB: Quiet browser opener unit tests (lab)
+      run: eval "$SAY_MARK"
     - name: tools
       run: pacman -Syu --noconfirm --needed git python >/dev/null
     - name: Check out
@@ -700,6 +905,15 @@ jobs:
         useradd -m builder
         chown -R builder "$GITHUB_WORKSPACE"
         su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python tools/ci/tmpguard.py --no-skips discover -s tests/browser -v"
+    - name: Say that it reached its end
+      if: always()
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: success
+        JOB: Quiet browser opener unit tests (lab)
+      run: eval "$SAY_MARK"
 
   core-python-tests-core-python-tests:
     # for: ["bin/**", "lib/**", "migrations/**", "themes/**", "secureboot/**", "packaging/bromigos-core/**", "packaging/bromigos-secureboot/**", "tests/account/**", "tests/console/**", "tests/drift/**", "tests/keyring/**", "tests/mascot/**", "tests/qr/**", "tests/splash/**", "tests/storage/**", "tests/wake-on-lan/**", "tests/haskell-free/**", "packaging/shellcheck-bin/**", "packaging/pandoc-bin/**", "tests/git-defaults/**", "tools/ci/tmpguard.py", "tools/ci/skips-allowed.txt"]
@@ -716,6 +930,14 @@ jobs:
       run:
         shell: sh -c 'umask 022; exec sh -e "$0"' {0}
     steps:
+    - name: Say that it began
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: pending
+        JOB: Core Python tests (lab)
+      run: eval "$SAY_MARK"
     - name: tools
       env:
         PACKAGES: openssh python-rich python-qrcode python-pillow python-numpy rsync npm zbar librsvg sudo
@@ -757,6 +979,15 @@ jobs:
           echo "::endgroup::"
         done
         (( ${#failed[@]} == 0 )) || { echo "::error::failed: ${failed[*]}"; exit 1; }
+    - name: Say that it reached its end
+      if: always()
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: success
+        JOB: Core Python tests (lab)
+      run: eval "$SAY_MARK"
 
   core-python-tests-qr-codes-in-every-theme:
     # for: ["bin/**", "lib/**", "migrations/**", "themes/**", "secureboot/**", "packaging/bromigos-core/**", "packaging/bromigos-secureboot/**", "tests/account/**", "tests/console/**", "tests/drift/**", "tests/keyring/**", "tests/mascot/**", "tests/qr/**", "tests/splash/**", "tests/storage/**", "tests/wake-on-lan/**", "tests/haskell-free/**", "packaging/shellcheck-bin/**", "packaging/pandoc-bin/**", "tests/git-defaults/**", "tools/ci/tmpguard.py", "tools/ci/skips-allowed.txt"]
@@ -773,6 +1004,14 @@ jobs:
       run:
         shell: sh -c 'umask 022; exec sh -e "$0"' {0}
     steps:
+    - name: Say that it began
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: pending
+        JOB: QR codes in every theme (lab)
+      run: eval "$SAY_MARK"
     - name: tools
       env:
         PACKAGES: python-qrcode python-pillow python-numpy zbar zxing-cpp
@@ -814,6 +1053,15 @@ jobs:
           echo "::endgroup::"
         done
         (( ${#failed[@]} == 0 )) || { echo "::error::failed: ${failed[*]}"; exit 1; }
+    - name: Say that it reached its end
+      if: always()
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: success
+        JOB: QR codes in every theme (lab)
+      run: eval "$SAY_MARK"
 
   core-python-tests-secure-boot:
     # for: ["bin/**", "lib/**", "migrations/**", "themes/**", "secureboot/**", "packaging/bromigos-core/**", "packaging/bromigos-secureboot/**", "tests/account/**", "tests/console/**", "tests/drift/**", "tests/keyring/**", "tests/mascot/**", "tests/qr/**", "tests/splash/**", "tests/storage/**", "tests/wake-on-lan/**", "tests/haskell-free/**", "packaging/shellcheck-bin/**", "packaging/pandoc-bin/**", "tests/git-defaults/**", "tools/ci/tmpguard.py", "tools/ci/skips-allowed.txt"]
@@ -830,6 +1078,14 @@ jobs:
       run:
         shell: sh -c 'umask 022; exec sh -e "$0"' {0}
     steps:
+    - name: Say that it began
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: pending
+        JOB: Secure Boot (lab)
+      run: eval "$SAY_MARK"
     - name: tools
       env:
         PACKAGES: grub openssl sbsigntools
@@ -871,6 +1127,15 @@ jobs:
           echo "::endgroup::"
         done
         (( ${#failed[@]} == 0 )) || { echo "::error::failed: ${failed[*]}"; exit 1; }
+    - name: Say that it reached its end
+      if: always()
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: success
+        JOB: Secure Boot (lab)
+      run: eval "$SAY_MARK"
 
   core-tests:
     # for: ["core/**", "themes/**", "theme/**", "desktop/**", "live/**", "tools/launcher/**", "packaging/bromigos-core/**"]
@@ -887,6 +1152,14 @@ jobs:
       run:
         shell: sh -c 'umask 022; exec sh -e "$0"' {0}
     steps:
+    - name: Say that it began
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: pending
+        JOB: bromigos-core cargo test (lab)
+      run: eval "$SAY_MARK"
     - name: tools
       run: pacman -Syu --noconfirm --needed git rust python openssl >/dev/null
     - name: Check out
@@ -928,6 +1201,15 @@ jobs:
         useradd -m builder 2>/dev/null || true
         chown -R builder "$GITHUB_WORKSPACE" "$home" "$target"
         su builder -c "cd '$GITHUB_WORKSPACE/core' && CARGO_HOME='$home' CARGO_TARGET_DIR='$target' CARGO_BUILD_JOBS=4 CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0 cargo test --locked --all-features"
+    - name: Say that it reached its end
+      if: always()
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: success
+        JOB: bromigos-core cargo test (lab)
+      run: eval "$SAY_MARK"
 
   desktop-tests:
     # for: ["desktop/**", "packaging/bromigos-desktop/**", "homelab/lib/bromigos_homelab/shift.py", "lib/bromigos_ghost*.py"]
@@ -944,6 +1226,14 @@ jobs:
       run:
         shell: sh -c 'umask 022; exec sh -e "$0"' {0}
     steps:
+    - name: Say that it began
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: pending
+        JOB: Desktop unit tests (lab)
+      run: eval "$SAY_MARK"
     - name: tools
       run: pacman -Syu --noconfirm --needed git python lua zsh python-pillow desktop-file-utils weston gtk4 libadwaita python-gobject python-numpy rofi python-cairo python-psutil python-gobject pango libxkbcommon gtk4 libadwaita xorg-server-xvfb xorg-xauth hyprlang pkgconf gcc >/dev/null
     - name: Check out
@@ -981,6 +1271,15 @@ jobs:
         su builder -c "cd '$GITHUB_WORKSPACE/desktop' && PYTHONPATH=lib python ../tools/ci/tmpguard.py --no-skips -v tests/test_hyprlock_config.py" 2>&1 | tee /tmp/hyprlock-tests.log
         if grep -q "skipped" /tmp/hyprlock-tests.log; then echo "::error::a lock screen config test was skipped"; exit 1; fi
       shell: bash -c 'umask 022; exec bash --noprofile --norc -eo pipefail "$0"' {0}
+    - name: Say that it reached its end
+      if: always()
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: success
+        JOB: Desktop unit tests (lab)
+      run: eval "$SAY_MARK"
 
   diagrams:
     # for: ["docs/diagrams/**"]
@@ -998,6 +1297,14 @@ jobs:
       run:
         shell: bash -c 'umask 022; exec bash -e "$0"' {0}
     steps:
+    - name: Say that it began
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: pending
+        JOB: The diagrams render (lab)
+      run: eval "$SAY_MARK"
     - name: What GitHub's machines bring
       working-directory: ${{ github.workspace }}
       shell: bash
@@ -1026,6 +1333,15 @@ jobs:
         git log -1 --format="%H %s"
     - name: Render every diagram
       run: docs/diagrams/render.sh "$RUNNER_TEMP/diagrams"
+    - name: Say that it reached its end
+      if: always()
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: success
+        JOB: The diagrams render (lab)
+      run: eval "$SAY_MARK"
 
   docs-commands:
     # for: ["**.md", "core/**", "bin/**", "desktop/bin/**", "desktop/hypr/**", "homelab/bin/**", "live/bin/**", "apps/bin/**", "server/bromigos-server*", "widgets/bromigos-widgets", "widgets/keybinds*", "packaging/*/PKGBUILD", "manual/**", "tools/docs/**"]
@@ -1042,6 +1358,14 @@ jobs:
       run:
         shell: sh -c 'umask 022; exec sh -e "$0"' {0}
     steps:
+    - name: Say that it began
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: pending
+        JOB: The command reference is current (lab)
+      run: eval "$SAY_MARK"
     - name: tools
       run: pacman -Syu --noconfirm --needed git rust python >/dev/null
     - name: Check out
@@ -1082,6 +1406,15 @@ jobs:
         install -Dm0755 "$CARGO_TARGET_DIR/debug/bromigos" "$RUNNER_TEMP/bromigos"
     - name: generated commands are current
       run: python3 tools/docs/generate.py --check --bromigos "$RUNNER_TEMP/bromigos" commands
+    - name: Say that it reached its end
+      if: always()
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: success
+        JOB: The command reference is current (lab)
+      run: eval "$SAY_MARK"
 
   docs-docs:
     # for: ["**.md", "core/**", "bin/**", "desktop/bin/**", "desktop/hypr/**", "homelab/bin/**", "live/bin/**", "apps/bin/**", "server/bromigos-server*", "widgets/bromigos-widgets", "widgets/keybinds*", "packaging/*/PKGBUILD", "manual/**", "tools/docs/**"]
@@ -1098,6 +1431,14 @@ jobs:
       run:
         shell: sh -c 'umask 022; exec sh -e "$0"' {0}
     steps:
+    - name: Say that it began
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: pending
+        JOB: Keys and packages, manual, links (lab)
+      run: eval "$SAY_MARK"
     - name: tools
       run: pacman -Syu --noconfirm --needed git lua python mdbook lychee >/dev/null
     - name: Check out
@@ -1129,6 +1470,15 @@ jobs:
       run: |
         git config --global --add safe.directory "$GITHUB_WORKSPACE"
         tools/docs/check-links.sh "$RUNNER_TEMP/book"
+    - name: Say that it reached its end
+      if: always()
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: success
+        JOB: Keys and packages, manual, links (lab)
+      run: eval "$SAY_MARK"
 
   every-test-runs:
     name: Every test runs in CI
@@ -1141,6 +1491,14 @@ jobs:
       run:
         shell: bash -c 'umask 022; exec bash -e "$0"' {0}
     steps:
+    - name: Say that it began
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: pending
+        JOB: Every test runs in CI
+      run: eval "$SAY_MARK"
     - name: What GitHub's machines bring
       working-directory: ${{ github.workspace }}
       shell: bash
@@ -1179,6 +1537,15 @@ jobs:
         python3 tools/ci/tmpguard.py --no-skips tools/ci/test_forge_checks.py
     - name: every test file, and every suite
       run: python3 tools/ci/tests_run.py
+    - name: Say that it reached its end
+      if: always()
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: success
+        JOB: Every test runs in CI
+      run: eval "$SAY_MARK"
 
   ghost-setup-tests-unit:
     # for: ["bin/bromigos-ghost-setup", "bin/bromigos-ghost-tickets-key", "lib/bromigos_private.py", "lib/bromigos_ghost_coordinator.py", "tests/ghost-setup/**", "packaging/bromigos-ghost/**"]
@@ -1195,6 +1562,14 @@ jobs:
       run:
         shell: sh -c 'umask 022; exec sh -e "$0"' {0}
     steps:
+    - name: Say that it began
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: pending
+        JOB: bromigos ghost setup against a stand-in Vault (lab)
+      run: eval "$SAY_MARK"
     - name: tools
       run: pacman -Syu --noconfirm --needed git python >/dev/null
     - name: Check out
@@ -1223,6 +1598,15 @@ jobs:
         useradd -m builder
         chown -R builder "$GITHUB_WORKSPACE"
         su builder -c "cd '$GITHUB_WORKSPACE' && python tools/ci/tmpguard.py --no-skips discover -s tests/ghost-setup -v"
+    - name: Say that it reached its end
+      if: always()
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: success
+        JOB: bromigos ghost setup against a stand-in Vault (lab)
+      run: eval "$SAY_MARK"
 
   ghost-setup-tests-package:
     # for: ["bin/bromigos-ghost-setup", "bin/bromigos-ghost-tickets-key", "lib/bromigos_private.py", "lib/bromigos_ghost_coordinator.py", "tests/ghost-setup/**", "packaging/bromigos-ghost/**"]
@@ -1239,6 +1623,14 @@ jobs:
       run:
         shell: sh -c 'umask 022; exec sh -e "$0"' {0}
     steps:
+    - name: Say that it began
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: pending
+        JOB: The bromigos-ghost package builds, passes ghost's tests and runs (lab)
+      run: eval "$SAY_MARK"
     - name: tools
       run: pacman -Syu --noconfirm --needed git nodejs npm libsecret >/dev/null
     - name: Check out
@@ -1271,6 +1663,15 @@ jobs:
         test "$(readlink /usr/bin/ghost)" = /usr/lib/ghost-shift/harness/bin/ghost.mjs
         su builder -c "ghost --help" | grep -q "ghost setup --gateway"
         pacman -Qlq bromigos-ghost | grep -q /usr/share/licenses/bromigos-ghost/LICENSE-APACHE
+    - name: Say that it reached its end
+      if: always()
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: success
+        JOB: The bromigos-ghost package builds, passes ghost's tests and runs (lab)
+      run: eval "$SAY_MARK"
 
   ghosts-tests-unit:
     # for: ["lib/**", "homelab/lib/bromigos_homelab/**", "homelab/tests/fixtures/shift/**", "brand/logos/bromigos-favicon-180.png", "docs/builders.md", "docs/coordinator-mcp.md", "tools/ci/tmpguard.py", "tools/ci/skips-allowed.txt", "manual/src/coordinator-mcp.md", "bin/bromigos-*", "desktop/bin/bromigos-*", "packaging/*/PKGBUILD", "packaging/bromigos-core/bromigos-builders-host.service", "packaging/bromigos-core/bromigos-builders-host.service.d/**", "tests/ghosts/**", "docs/ghosts.md", "manual/src/ghosts.md", "tools/privacy/**", "tools/release/privacy_guard.py", "board/web/views/Room.tsx", "board/web/tests/room.spec.ts", "board/web/tests/contract/shift.json", "board/tests/test_shift.py", "docs/shift.md", "manual/src/lab-board.md", "desktop/lib/bromigos_shift*.py", "desktop/art/ghosts/cast.json", "tools/ghost-cast/**", "board/web/lib/ghosts.ts"]
@@ -1287,6 +1688,14 @@ jobs:
       run:
         shell: sh -c 'umask 022; exec sh -e "$0"' {0}
     steps:
+    - name: Say that it began
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: pending
+        JOB: Ghosts client tests (lab)
+      run: eval "$SAY_MARK"
     - name: tools
       run: pacman -Syu --noconfirm --needed git python python-mcp >/dev/null
     - name: Check out
@@ -1320,6 +1729,15 @@ jobs:
         chown -R builder "$GITHUB_WORKSPACE"
         # the whole folder, so a new test file runs without being named here
         su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python tools/ci/tmpguard.py --no-skips discover -s tests/ghosts"
+    - name: Say that it reached its end
+      if: always()
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: success
+        JOB: Ghosts client tests (lab)
+      run: eval "$SAY_MARK"
 
   ghosts-tests-builder-scopes:
     # for: ["lib/bromigos_area.py", "lib/bromigos_builders.py", "lib/bromigos_outgoing.py", "lib/bromigos_ownpath.py", "packaging/bromigos-core/bromigos-builders-host.service.d/**", "tests/ghosts/test_area.py"]
@@ -1337,6 +1755,14 @@ jobs:
         working-directory: /lab/src
         shell: bash /lab/src/.forgejo/machine/in-server.sh {0}
     steps:
+    - name: Say that it began
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: pending
+        JOB: Builders on a real systemd user manager (lab)
+      run: eval "$SAY_MARK"
     - name: Check out
       working-directory: /
       env:
@@ -1388,6 +1814,15 @@ jobs:
       env:
         PATHS: '["lib/bromigos_area.py", "lib/bromigos_builders.py", "lib/bromigos_outgoing.py", "lib/bromigos_ownpath.py", "packaging/bromigos-core/bromigos-builders-host.service.d/**", "tests/ghosts/test_area.py"]'
       run: docker exec -e PATHS lab-server python3 /lab/src/.forgejo/machine/loaded.py check
+    - name: Say that it reached its end
+      if: always()
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: success
+        JOB: Builders on a real systemd user manager (lab)
+      run: eval "$SAY_MARK"
 
   ghosts-tests-site-browser:
     # for: ["lib/bromigos_ownpath.py", "lib/bromigos_site_connect.py", "tests/ghosts/test_site_browser.py", "tools/ci/skips-allowed.txt", "tools/ci/tmpguard.py"]
@@ -1405,6 +1840,14 @@ jobs:
         working-directory: /lab/src
         shell: bash /lab/src/.forgejo/machine/in-server.sh {0}
     steps:
+    - name: Say that it began
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: pending
+        JOB: Website sign-in in a real browser (lab)
+      run: eval "$SAY_MARK"
     - name: Check out
       working-directory: /
       env:
@@ -1463,6 +1906,15 @@ jobs:
       env:
         PATHS: '["lib/bromigos_ownpath.py", "lib/bromigos_site_connect.py", "tests/ghosts/test_site_browser.py", "tools/ci/skips-allowed.txt", "tools/ci/tmpguard.py"]'
       run: docker exec -e PATHS lab-server python3 /lab/src/.forgejo/machine/loaded.py check
+    - name: Say that it reached its end
+      if: always()
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: success
+        JOB: Website sign-in in a real browser (lab)
+      run: eval "$SAY_MARK"
 
   homelab-tests-unit:
     # for: ["homelab/**", "bin/bromigos-activity", "bin/bromigos-connect", "bin/bromigos-mascot", "core/crates/bromigos-art/comfyui-relay/__init__.py", "docs/art.md", "docs/lab-names-triage.md", "docs/salvage.md", "iso/profile/airootfs/usr/local/lib/bromigos-iso/**", "iso/profile/airootfs/usr/local/share/bromigos-iso/archinstall.json", "lib/bromigos_account.py", "lib/bromigos_activity.py", "lib/bromigos_alerts.py", "lib/bromigos_alerts_checks.py", "lib/bromigos_backup_drive.py", "lib/bromigos_backups.py", "lib/bromigos_browser.py", "lib/bromigos_cast.py", "lib/bromigos_claude_connect.py", "lib/bromigos_drives.py", "lib/bromigos_firstrun.py", "lib/bromigos_ghostmail.py", "lib/bromigos_ghosts.py", "lib/bromigos_ghostwords.py", "lib/bromigos_keyring.py", "lib/bromigos_labjobs.py", "lib/bromigos_localpage.py", "lib/bromigos_localpage_logo.py", "lib/bromigos_login.py", "lib/bromigos_notify.py", "lib/bromigos_private.py", "lib/bromigos_qr.py", "lib/bromigos_rack.py", "lib/bromigos_static.py", "lib/bromigos_static_art.py", "lib/bromigos_static_term.py", "lib/bromigos_term.py", "lib/bromigos_textual.py", "lib/bromigos_theme.py", "lib/bromigos_tracks.py", "lib/bromigos_tv.py", "lib/bromigos_tvchannels.py", "lib/bromigos_tvconfig.py", "lib/bromigos_tvplay.py", "lib/bromigos_tvremote.py", "lib/bromigos_youtube.py", "packaging/ci/prepare-aur-lab.py", "packaging/install-lab.sh", "test/vm/vm-keeper.py", "themes/mire/**", "themes/mire/holo/**", "tools/ci/**", "tools/ci/tmpguard.py", "tools/lab/connectors-import.py", "tools/lab/connectors/checked.json", "tools/lab/connectors/starnet.json", "tools/ci/homelab_lib_paths.py", "server/bromigos-server", "tests/mascot/**", "packaging/bromigos-homelab/**", "packaging/bromigos-lab/**"]
@@ -1479,6 +1931,14 @@ jobs:
       run:
         shell: sh -c 'umask 022; exec sh -e "$0"' {0}
     steps:
+    - name: Say that it began
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: pending
+        JOB: Homelab unit tests (lab)
+      run: eval "$SAY_MARK"
     - name: tools
       run: pacman -Syu --noconfirm --needed git python python-pytest helm kubectl python-textual desktop-file-utils python-mcp python-qrcode adwaita-icon-theme python-cairo python-gobject pango python-psutil python-zeroconf python-tomlkit rsync restic age python-yaml python-jsonschema >/dev/null
     - name: Check out
@@ -1507,6 +1967,15 @@ jobs:
         useradd -m builder
         chown -R builder "$GITHUB_WORKSPACE"
         su builder -c "cd '$GITHUB_WORKSPACE/homelab' && BROMIGOS_NO_SKIPS=1 PYTHONPATH=lib:../lib:tests python -m pytest -q tests"
+    - name: Say that it reached its end
+      if: always()
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: success
+        JOB: Homelab unit tests (lab)
+      run: eval "$SAY_MARK"
 
   homelab-tests-apps:
     # for: ["bin/bromigos-activity", "core/crates/bromigos-art/workflows/**", "homelab/bin/bromigos-lab", "homelab/lib/bromigos_homelab/__init__.py", "homelab/lib/bromigos_homelab/agentprovision.py", "homelab/lib/bromigos_homelab/announce.py", "homelab/lib/bromigos_homelab/appdata.py", "homelab/lib/bromigos_homelab/caps.py", "homelab/lib/bromigos_homelab/catalog.py", "homelab/lib/bromigos_homelab/catalog_bench.py", "homelab/lib/bromigos_homelab/config.py", "homelab/lib/bromigos_homelab/fleetintent.py", "homelab/lib/bromigos_homelab/hardware.py", "homelab/lib/bromigos_homelab/jobqueue.py", "homelab/lib/bromigos_homelab/jobs.py", "homelab/lib/bromigos_homelab/labapps.py", "homelab/lib/bromigos_homelab/labbackup.py", "homelab/lib/bromigos_homelab/localprovision.py", "homelab/lib/bromigos_homelab/observability.py", "homelab/lib/bromigos_homelab/provcatalog.py", "homelab/lib/bromigos_homelab/provision.py", "homelab/lib/bromigos_homelab/reach.py", "homelab/lib/bromigos_homelab/registry.py", "homelab/lib/bromigos_homelab/secretstore.py", "homelab/lib/bromigos_homelab/services.py", "homelab/lib/bromigos_homelab/snapshot.py", "homelab/lib/bromigos_homelab/studio.py", "homelab/share/lab/jobs.toml", "homelab/tests/apps-integration.sh", "homelab/tests/fixtures/apps-integration/**", "lib/bromigos_activity.py", "lib/bromigos_alerts.py", "lib/bromigos_backup_drive.py", "lib/bromigos_backups.py", "lib/bromigos_labjobs.py", "lib/bromigos_notify.py"]
@@ -1524,6 +1993,14 @@ jobs:
         working-directory: /lab/src
         shell: bash /lab/src/.forgejo/machine/in-server.sh {0}
     steps:
+    - name: Say that it began
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: pending
+        JOB: Apps on a Server (Podman) (lab)
+      run: eval "$SAY_MARK"
     - name: Check out
       working-directory: /
       env:
@@ -1576,6 +2053,15 @@ jobs:
       env:
         PATHS: '["bin/bromigos-activity", "core/crates/bromigos-art/workflows/**", "homelab/bin/bromigos-lab", "homelab/lib/bromigos_homelab/__init__.py", "homelab/lib/bromigos_homelab/agentprovision.py", "homelab/lib/bromigos_homelab/announce.py", "homelab/lib/bromigos_homelab/appdata.py", "homelab/lib/bromigos_homelab/caps.py", "homelab/lib/bromigos_homelab/catalog.py", "homelab/lib/bromigos_homelab/catalog_bench.py", "homelab/lib/bromigos_homelab/config.py", "homelab/lib/bromigos_homelab/fleetintent.py", "homelab/lib/bromigos_homelab/hardware.py", "homelab/lib/bromigos_homelab/jobqueue.py", "homelab/lib/bromigos_homelab/jobs.py", "homelab/lib/bromigos_homelab/labapps.py", "homelab/lib/bromigos_homelab/labbackup.py", "homelab/lib/bromigos_homelab/localprovision.py", "homelab/lib/bromigos_homelab/observability.py", "homelab/lib/bromigos_homelab/provcatalog.py", "homelab/lib/bromigos_homelab/provision.py", "homelab/lib/bromigos_homelab/reach.py", "homelab/lib/bromigos_homelab/registry.py", "homelab/lib/bromigos_homelab/secretstore.py", "homelab/lib/bromigos_homelab/services.py", "homelab/lib/bromigos_homelab/snapshot.py", "homelab/lib/bromigos_homelab/studio.py", "homelab/share/lab/jobs.toml", "homelab/tests/apps-integration.sh", "homelab/tests/fixtures/apps-integration/**", "lib/bromigos_activity.py", "lib/bromigos_alerts.py", "lib/bromigos_backup_drive.py", "lib/bromigos_backups.py", "lib/bromigos_labjobs.py", "lib/bromigos_notify.py"]'
       run: docker exec -e PATHS lab-server python3 /lab/src/.forgejo/machine/loaded.py check
+    - name: Say that it reached its end
+      if: always()
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: success
+        JOB: Apps on a Server (Podman) (lab)
+      run: eval "$SAY_MARK"
 
   homelab-tests-databases:
     # for: ["bin/bromigos-activity", "core/crates/bromigos-art/workflows/**", "homelab/bin/bromigos-lab", "homelab/lib/bromigos_homelab/__init__.py", "homelab/lib/bromigos_homelab/agentprovision.py", "homelab/lib/bromigos_homelab/announce.py", "homelab/lib/bromigos_homelab/appdata.py", "homelab/lib/bromigos_homelab/caps.py", "homelab/lib/bromigos_homelab/catalog.py", "homelab/lib/bromigos_homelab/catalog_bench.py", "homelab/lib/bromigos_homelab/config.py", "homelab/lib/bromigos_homelab/fleetintent.py", "homelab/lib/bromigos_homelab/hardware.py", "homelab/lib/bromigos_homelab/jobqueue.py", "homelab/lib/bromigos_homelab/jobs.py", "homelab/lib/bromigos_homelab/labapps.py", "homelab/lib/bromigos_homelab/labbackup.py", "homelab/lib/bromigos_homelab/localprovision.py", "homelab/lib/bromigos_homelab/observability.py", "homelab/lib/bromigos_homelab/provcatalog.py", "homelab/lib/bromigos_homelab/provision.py", "homelab/lib/bromigos_homelab/reach.py", "homelab/lib/bromigos_homelab/registry.py", "homelab/lib/bromigos_homelab/secretstore.py", "homelab/lib/bromigos_homelab/services.py", "homelab/lib/bromigos_homelab/snapshot.py", "homelab/lib/bromigos_homelab/studio.py", "homelab/share/lab/jobs.toml", "homelab/share/provision-catalogue.toml", "homelab/share/quadlet/**", "homelab/tests/apps-databases.sh", "lib/bromigos_activity.py", "lib/bromigos_alerts.py", "lib/bromigos_backup_drive.py", "lib/bromigos_backups.py", "lib/bromigos_labjobs.py", "lib/bromigos_notify.py"]
@@ -1593,6 +2079,14 @@ jobs:
         working-directory: /lab/src
         shell: bash /lab/src/.forgejo/machine/in-server.sh {0}
     steps:
+    - name: Say that it began
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: pending
+        JOB: App databases on a Server (Podman) (lab)
+      run: eval "$SAY_MARK"
     - name: Check out
       working-directory: /
       env:
@@ -1642,6 +2136,15 @@ jobs:
       env:
         PATHS: '["bin/bromigos-activity", "core/crates/bromigos-art/workflows/**", "homelab/bin/bromigos-lab", "homelab/lib/bromigos_homelab/__init__.py", "homelab/lib/bromigos_homelab/agentprovision.py", "homelab/lib/bromigos_homelab/announce.py", "homelab/lib/bromigos_homelab/appdata.py", "homelab/lib/bromigos_homelab/caps.py", "homelab/lib/bromigos_homelab/catalog.py", "homelab/lib/bromigos_homelab/catalog_bench.py", "homelab/lib/bromigos_homelab/config.py", "homelab/lib/bromigos_homelab/fleetintent.py", "homelab/lib/bromigos_homelab/hardware.py", "homelab/lib/bromigos_homelab/jobqueue.py", "homelab/lib/bromigos_homelab/jobs.py", "homelab/lib/bromigos_homelab/labapps.py", "homelab/lib/bromigos_homelab/labbackup.py", "homelab/lib/bromigos_homelab/localprovision.py", "homelab/lib/bromigos_homelab/observability.py", "homelab/lib/bromigos_homelab/provcatalog.py", "homelab/lib/bromigos_homelab/provision.py", "homelab/lib/bromigos_homelab/reach.py", "homelab/lib/bromigos_homelab/registry.py", "homelab/lib/bromigos_homelab/secretstore.py", "homelab/lib/bromigos_homelab/services.py", "homelab/lib/bromigos_homelab/snapshot.py", "homelab/lib/bromigos_homelab/studio.py", "homelab/share/lab/jobs.toml", "homelab/share/provision-catalogue.toml", "homelab/share/quadlet/**", "homelab/tests/apps-databases.sh", "lib/bromigos_activity.py", "lib/bromigos_alerts.py", "lib/bromigos_backup_drive.py", "lib/bromigos_backups.py", "lib/bromigos_labjobs.py", "lib/bromigos_notify.py"]'
       run: docker exec -e PATHS lab-server python3 /lab/src/.forgejo/machine/loaded.py check
+    - name: Say that it reached its end
+      if: always()
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: success
+        JOB: App databases on a Server (Podman) (lab)
+      run: eval "$SAY_MARK"
 
   image-pulls-lint:
     # for: [".github/workflows/**", ".github/scripts/**", "iso/*.sh", "iso/fieldkit/*.sh", "packaging/ci/*.sh", "**/Containerfile*", "**/Dockerfile*"]
@@ -1659,6 +2162,14 @@ jobs:
       run:
         shell: bash -c 'umask 022; exec bash -e "$0"' {0}
     steps:
+    - name: Say that it began
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: pending
+        JOB: No CI image from Docker Hub (lab)
+      run: eval "$SAY_MARK"
     - name: Check out
       working-directory: ${{ github.workspace }}
       env:
@@ -1684,6 +2195,15 @@ jobs:
       name: python3 tools/ci/tmpguard.py --no-skips discover -s .github/scripts -p
     - run: python3 .github/scripts/image_pulls.py lint
       name: python3 .github/scripts/image_pulls.py lint
+    - name: Say that it reached its end
+      if: always()
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: success
+        JOB: No CI image from Docker Hub (lab)
+      run: eval "$SAY_MARK"
 
   install-smoke:
     # for: ["install.sh", "test/vm/**", "packaging/keys/**"]
@@ -1700,6 +2220,14 @@ jobs:
       run:
         shell: sh -c 'umask 022; exec sh -e "$0"' {0}
     steps:
+    - name: Say that it began
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: pending
+        JOB: install-smoke (lab)
+      run: eval "$SAY_MARK"
     - name: tools
       run: pacman -Syu --noconfirm --needed git shellcheck python sudo gnupg >/dev/null
     - name: Check out
@@ -1762,6 +2290,15 @@ jobs:
         gpg --armor --export > /srv/repo/bromigos/bromigos.asc
         cp install.sh /tmp/i.sh
         if sudo -u tester bash /tmp/i.sh --repo http://127.0.0.1:8000 --dry-run; then exit 1; fi
+    - name: Say that it reached its end
+      if: always()
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: success
+        JOB: install-smoke (lab)
+      run: eval "$SAY_MARK"
 
   iso-check:
     # for: ["iso/**", "homelab/share/provision-catalogue.toml", "settings/plymouth/**", "settings/grub/**", "lib/bromigos_guide.py", "lib/guide/**", "tests/voice-guide/**", "tools/voice/**"]
@@ -1778,6 +2315,14 @@ jobs:
       run:
         shell: sh -c 'umask 022; exec sh -e "$0"' {0}
     steps:
+    - name: Say that it began
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: pending
+        JOB: iso-check (lab)
+      run: eval "$SAY_MARK"
     - name: tools
       run: pacman -Syu --noconfirm --needed git shellcheck python python-pillow archinstall archiso grub rsync >/dev/null
     - name: Check out
@@ -1946,6 +2491,15 @@ jobs:
         mkdir -p /tmp/root/var/lib/pacman && pacman -r /tmp/root -Sy >/dev/null
         grep -vE '^\s*(#|$)' iso/profile/packages.x86_64 | grep -vE "$exclude" | xargs pacman -r /tmp/root -Sp --print-format '%r %n' | awk '{print $1}' | sort | uniq -c
       shell: bash -c 'umask 022; exec bash --noprofile --norc -eo pipefail "$0"' {0}
+    - name: Say that it reached its end
+      if: always()
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: success
+        JOB: iso-check (lab)
+      run: eval "$SAY_MARK"
 
   jetson-build:
     # for: ["server/jetson/**", "server/tests/test_jetson.py", "manual/src/server-jetson.md"]
@@ -1963,6 +2517,14 @@ jobs:
       run:
         shell: bash -c 'umask 022; exec bash -e "$0"' {0}
     steps:
+    - name: Say that it began
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: pending
+        JOB: Test and build ARM64 package (lab)
+      run: eval "$SAY_MARK"
     - name: Build tools
       run: apt-get update -qq && apt-get install -y --no-install-recommends git ca-certificates python3 dpkg-dev
     - name: Check out
@@ -2002,6 +2564,15 @@ jobs:
         (cd dist && sha256sum ./*.deb INSTALL.md BUILD.txt > SHA256SUMS)
         printf 'version=%s\ntag=%s\n' "$VERSION" "$tag" >> "$GITHUB_OUTPUT"
       shell: bash -c 'umask 022; exec bash --noprofile --norc -eo pipefail "$0"' {0}
+    - name: Say that it reached its end
+      if: always()
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: success
+        JOB: Test and build ARM64 package (lab)
+      run: eval "$SAY_MARK"
 
   koji-pins:
     # for: ["packaging/*/PKGBUILD", "iso/secureboot/**", "tools/ci/check_koji_pins.py", "tools/ci/test_check_koji_pins.py"]
@@ -2019,6 +2590,14 @@ jobs:
       run:
         shell: bash -c 'umask 022; exec bash -e "$0"' {0}
     steps:
+    - name: Say that it began
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: pending
+        JOB: koji-pins (lab)
+      run: eval "$SAY_MARK"
     - name: Check out
       working-directory: ${{ github.workspace }}
       env:
@@ -2044,6 +2623,15 @@ jobs:
       run: python3 tools/ci/tmpguard.py --no-skips -v tools/ci/test_check_koji_pins.py
     - name: Every Koji pin released and reachable
       run: python3 tools/ci/check_koji_pins.py
+    - name: Say that it reached its end
+      if: always()
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: success
+        JOB: koji-pins (lab)
+      run: eval "$SAY_MARK"
 
   launcher:
     # for: ["*/applications/**", "theme/app-icons/**", "theme/tools/build-app-icons.py", "tools/launcher/**", "bin/**", "desktop/bin/**", "desktop/lib/**", "desktop/rofi/scripts/**", "desktop/settings/bromigos-settings", "live/bin/**", "live/live/decks.py", "widgets/bromigos-widgets", "homelab/bin/**", "packaging/*/PKGBUILD"]
@@ -2060,6 +2648,14 @@ jobs:
       run:
         shell: sh -c 'umask 022; exec sh -e "$0"' {0}
     steps:
+    - name: Say that it began
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: pending
+        JOB: Launcher entries (lab)
+      run: eval "$SAY_MARK"
     - name: tools
       run: pacman -Syu --noconfirm --needed git python python-gobject desktop-file-utils lua procps-ng >/dev/null
     - name: Check out
@@ -2085,6 +2681,15 @@ jobs:
         git log -1 --format="%H %s"
     - name: entries, their commands, the menu, the listing
       run: python3 tools/launcher/check.py
+    - name: Say that it reached its end
+      if: always()
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: success
+        JOB: Launcher entries (lab)
+      run: eval "$SAY_MARK"
 
   live-tests:
     # for: ["live/**", "packaging/bromigos-live/**"]
@@ -2101,6 +2706,14 @@ jobs:
       run:
         shell: sh -c 'umask 022; exec sh -e "$0"' {0}
     steps:
+    - name: Say that it began
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: pending
+        JOB: Live unit tests (lab)
+      run: eval "$SAY_MARK"
     - name: tools
       run: pacman -Syu --noconfirm --needed git python python-numpy python-gobject gdk-pixbuf2 gtk3 gtk-layer-shell python-opengl python-psutil python-cairo librsvg python-pillow desktop-file-utils python-opengl python-cairo python-pillow gtk3 mpv ffmpeg yt-dlp deno python-mpv >/dev/null
     - name: Check out
@@ -2129,6 +2742,15 @@ jobs:
         useradd -m builder
         chown -R builder "$GITHUB_WORKSPACE"
         su builder -c "cd '$GITHUB_WORKSPACE/live' && python -m compileall -q live tools >/dev/null && python ../tools/ci/tmpguard.py --no-skips discover -s tests -q"
+    - name: Say that it reached its end
+      if: always()
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: success
+        JOB: Live unit tests (lab)
+      run: eval "$SAY_MARK"
 
   manual:
     # for: ["manual/**"]
@@ -2145,6 +2767,14 @@ jobs:
       run:
         shell: sh -c 'umask 022; exec sh -e "$0"' {0}
     steps:
+    - name: Say that it began
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: pending
+        JOB: Build and publish (lab)
+      run: eval "$SAY_MARK"
     - name: No tag's scripts
       run: case "$GITHUB_REF" in refs/tags/*) echo "::error::the manual is built from a branch, not from a tag"; exit 1 ;; esac
     - name: mdBook and rclone
@@ -2172,6 +2802,15 @@ jobs:
         git log -1 --format="%H %s"
     - name: Build
       run: manual/publish.sh --build-only "$RUNNER_TEMP/book"
+    - name: Say that it reached its end
+      if: always()
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: success
+        JOB: Build and publish (lab)
+      run: eval "$SAY_MARK"
 
   mcp-image-test:
     # for: ["packaging/containers/bromigos-mcp/**"]
@@ -2188,6 +2827,14 @@ jobs:
       run:
         shell: bash -c 'umask 022; exec bash -e "$0"' {0}
     steps:
+    - name: Say that it began
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: pending
+        JOB: The reads in a container (lab)
+      run: eval "$SAY_MARK"
     - name: Check out
       working-directory: /
       env:
@@ -2227,6 +2874,15 @@ jobs:
     - name: Start it and use it, with this checkout's server
       run: packaging/containers/bromigos-mcp/test.sh bromigos-mcp:test --checkout
       working-directory: /lab/src
+    - name: Say that it reached its end
+      if: always()
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: success
+        JOB: The reads in a container (lab)
+      run: eval "$SAY_MARK"
 
   mcp-standalone-linux:
     # for: ["packaging/standalone/bromigos-mcp/**", "bin/bromigos-mcp", "lib/bromigos_mcp.py", "lib/bromigos_delegate.py", "lib/bromigos_ghosts.py", "lib/bromigos_ghostmail.py", "lib/bromigos_ghostwords.py", "lib/bromigos_seat.py", "tests/ghosts/test_vector_delegation.py"]
@@ -2245,6 +2901,14 @@ jobs:
       run:
         shell: bash -c 'umask 022; exec bash -e "$0"' {0}
     steps:
+    - name: Say that it began
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: pending
+        JOB: The delegation and the plain program (lab)
+      run: eval "$SAY_MARK"
     - name: What GitHub's machines bring
       working-directory: ${{ github.workspace }}
       shell: bash
@@ -2284,6 +2948,15 @@ jobs:
         . .venv/bin/activate
         PYTHONPATH=lib python tools/ci/tmpguard.py --no-skips discover -s tests/ghosts -p test_vector_delegation.py -v
         BROMIGOS_MCP="$PWD/bin/bromigos-mcp" python packaging/standalone/bromigos-mcp/test_installed.py
+    - name: Say that it reached its end
+      if: always()
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: success
+        JOB: The delegation and the plain program (lab)
+      run: eval "$SAY_MARK"
 
   media:
     name: Media list is whole
@@ -2296,6 +2969,14 @@ jobs:
       run:
         shell: bash -c 'umask 022; exec bash -e "$0"' {0}
     steps:
+    - name: Say that it began
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: pending
+        JOB: Media list is whole
+      run: eval "$SAY_MARK"
     - name: What GitHub's machines bring
       working-directory: ${{ github.workspace }}
       shell: bash
@@ -2328,6 +3009,15 @@ jobs:
       run: python3 tools/media/media.py check
     - name: what is stale
       run: python3 tools/media/media.py status
+    - name: Say that it reached its end
+      if: always()
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: success
+        JOB: Media list is whole
+      run: eval "$SAY_MARK"
 
   package-builds-bromigos-board-web:
     # for: ["packaging/ci/prepare-container.sh", "packaging/ci/makepkg-ci.conf", "LICENSE-MIT", "LICENSE-APACHE", "board/web/**", "mascot/crew/**", "mascot/static/**", "desktop/art/ghosts/**", "packaging/bromigos-board-web/**"]
@@ -2344,6 +3034,14 @@ jobs:
       run:
         shell: sh -c 'umask 022; exec sh -e "$0"' {0}
     steps:
+    - name: Say that it began
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: pending
+        JOB: makepkg and check() of bromigos-board-web (lab)
+      run: eval "$SAY_MARK"
     - name: git
       run: pacman -Syu --noconfirm --needed git >/dev/null
     - name: Check out
@@ -2395,6 +3093,15 @@ jobs:
           mapfile -t need < <(makepkg --printsrcinfo | awk -F" = " "/^\t(makedepends|checkdepends) = / { print \$2 }" | sort -u)
           [[ ${#need[@]} -eq 0 ]] || sudo pacman -S --noconfirm --needed "${need[@]}" >/dev/null
           makepkg --nodeps --noconfirm --force'
+    - name: Say that it reached its end
+      if: always()
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: success
+        JOB: makepkg and check() of bromigos-board-web (lab)
+      run: eval "$SAY_MARK"
 
   package-checks-bromigos-widgets:
     # for: ["homelab/lib/bromigos_homelab/__init__.py", "homelab/lib/bromigos_homelab/accountkeys.py", "homelab/lib/bromigos_homelab/adapters/__init__.py", "homelab/lib/bromigos_homelab/adapters/infra.py", "homelab/lib/bromigos_homelab/adapters/kube.py", "homelab/lib/bromigos_homelab/adapters/labai.py", "homelab/lib/bromigos_homelab/adapters/labbackup.py", "homelab/lib/bromigos_homelab/adapters/labcards.py", "homelab/lib/bromigos_homelab/adapters/labci.py", "homelab/lib/bromigos_homelab/adapters/labcommon.py", "homelab/lib/bromigos_homelab/adapters/labedge.py", "homelab/lib/bromigos_homelab/adapters/labenergy.py", "homelab/lib/bromigos_homelab/adapters/labfleet.py", "homelab/lib/bromigos_homelab/adapters/labgames.py", "homelab/lib/bromigos_homelab/adapters/labgpu.py", "homelab/lib/bromigos_homelab/adapters/labmedia.py", "homelab/lib/bromigos_homelab/adapters/labobserve.py", "homelab/lib/bromigos_homelab/adapters/labphotos.py", "homelab/lib/bromigos_homelab/adapters/labrequests.py", "homelab/lib/bromigos_homelab/adapters/labstorage.py", "homelab/lib/bromigos_homelab/adapters/labvideo.py", "homelab/lib/bromigos_homelab/adapters/media.py", "homelab/lib/bromigos_homelab/adapters/misc.py", "homelab/lib/bromigos_homelab/adapters/models.py", "homelab/lib/bromigos_homelab/adapters/prometheus.py", "homelab/lib/bromigos_homelab/adapters/provisioned.py", "homelab/lib/bromigos_homelab/adapters/voice.py", "homelab/lib/bromigos_homelab/agentprovision.py", "homelab/lib/bromigos_homelab/announce.py", "homelab/lib/bromigos_homelab/appdata.py", "homelab/lib/bromigos_homelab/caps.py", "homelab/lib/bromigos_homelab/cards.py", "homelab/lib/bromigos_homelab/catalog.py", "homelab/lib/bromigos_homelab/catalog_assets.py", "homelab/lib/bromigos_homelab/catalog_bench.py", "homelab/lib/bromigos_homelab/catalog_refresh.py", "homelab/lib/bromigos_homelab/catalog_review.py", "homelab/lib/bromigos_homelab/catalog_serving.py", "homelab/lib/bromigos_homelab/catalog_upgrade.py", "homelab/lib/bromigos_homelab/config.py", "homelab/lib/bromigos_homelab/connectorauth.py", "homelab/lib/bromigos_homelab/connectors.py", "homelab/lib/bromigos_homelab/console.py", "homelab/lib/bromigos_homelab/doctor.py", "homelab/lib/bromigos_homelab/findlab.py", "homelab/lib/bromigos_homelab/fleet.py", "homelab/lib/bromigos_homelab/fleetintent.py", "homelab/lib/bromigos_homelab/flowline.py", "homelab/lib/bromigos_homelab/ghostsdoctor.py", "homelab/lib/bromigos_homelab/guidedprovision.py", "homelab/lib/bromigos_homelab/hardware.py", "homelab/lib/bromigos_homelab/infrastructure.py", "homelab/lib/bromigos_homelab/jobqueue.py", "homelab/lib/bromigos_homelab/jobs.py", "homelab/lib/bromigos_homelab/labapps.py", "homelab/lib/bromigos_homelab/labbackup.py", "homelab/lib/bromigos_homelab/labmodels.py", "homelab/lib/bromigos_homelab/labnames.py", "homelab/lib/bromigos_homelab/localprovision.py", "homelab/lib/bromigos_homelab/mediareq.py", "homelab/lib/bromigos_homelab/observability.py", "homelab/lib/bromigos_homelab/opener.py", "homelab/lib/bromigos_homelab/overview.py", "homelab/lib/bromigos_homelab/pinchflat.py", "homelab/lib/bromigos_homelab/provcatalog.py", "homelab/lib/bromigos_homelab/provision.py", "homelab/lib/bromigos_homelab/reach.py", "homelab/lib/bromigos_homelab/registry.py", "homelab/lib/bromigos_homelab/secretstore.py", "homelab/lib/bromigos_homelab/services.py", "homelab/lib/bromigos_homelab/shift.py", "homelab/lib/bromigos_homelab/snapshot.py", "homelab/lib/bromigos_homelab/studio.py", "homelab/lib/bromigos_homelab/tvchannels.py", "homelab/lib/bromigos_homelab/vmproviders.py", "homelab/lib/bromigos_homelab/youtube.py", "lib/bromigos_account.py", "lib/bromigos_activity.py", "lib/bromigos_alerts.py", "lib/bromigos_alerts_checks.py", "lib/bromigos_backup_drive.py", "lib/bromigos_backups.py", "lib/bromigos_browser.py", "lib/bromigos_cast.py", "lib/bromigos_drives.py", "lib/bromigos_ghostmail.py", "lib/bromigos_ghosts.py", "lib/bromigos_ghostwords.py", "lib/bromigos_keyring.py", "lib/bromigos_labjobs.py", "lib/bromigos_localpage.py", "lib/bromigos_localpage_logo.py", "lib/bromigos_login.py", "lib/bromigos_monitors.py", "lib/bromigos_notify.py", "lib/bromigos_private.py", "lib/bromigos_projects.py", "lib/bromigos_theme.py", "lib/bromigos_tracks.py", "lib/bromigos_tv.py", "lib/bromigos_tvchannels.py", "lib/bromigos_tvconfig.py", "lib/bromigos_tvplay.py", "lib/bromigos_tvremote.py", "lib/bromigos_youtube.py", "packaging/bromigos-widgets/**", "packaging/check.sh", "tools/ci/skips-allowed.txt", "tools/ci/tmpguard.py", "tools/launcher/**", "widgets/**", "widgets/arrange.py", "widgets/bromigos-widgets", "widgets/demo.py", "widgets/demo_lab.py", "widgets/draw.py", "widgets/editmode.py", "widgets/gallery.py", "widgets/keybinds.py", "widgets/layouts.py", "widgets/panels.py", "widgets/plugins.py", "widgets/plugins/_kit.py", "widgets/plugins/calendars.py", "widgets/plugins/ci.py", "widgets/plugins/discord.py", "widgets/plugins/flow.py", "widgets/plugins/github.py", "widgets/plugins/gitlab.py", "widgets/plugins/gpu.py", "widgets/plugins/media.py", "widgets/plugins/nowplaying.py", "widgets/plugins/shift.py", "widgets/plugins/spotify.py", "widgets/plugins/twitch.py", "widgets/plugins/updates.py", "widgets/plugins/vector.py", "widgets/plugins/youtube.py", "widgets/sources.py", "widgets/tests/fitcheck.py", "widgets/tests/plugintest.py", "widgets/tests/test_account.py", "widgets/tests/test_arrange.py", "widgets/tests/test_coverage.py", "widgets/tests/test_fit_content.py", "widgets/tests/test_layout_save.py", "widgets/tests/test_layout_templates.py", "widgets/tests/test_layouts.py", "widgets/tests/test_monitors.py", "widgets/tests/test_plugin_calendars.py", "widgets/tests/test_plugin_ci.py", "widgets/tests/test_plugin_discord.py", "widgets/tests/test_plugin_flow.py", "widgets/tests/test_plugin_github.py", "widgets/tests/test_plugin_gitlab.py", "widgets/tests/test_plugin_gpu.py", "widgets/tests/test_plugin_media.py", "widgets/tests/test_plugin_nowplaying.py", "widgets/tests/test_plugin_shift.py", "widgets/tests/test_plugin_sizes.py", "widgets/tests/test_plugin_spotify.py", "widgets/tests/test_plugin_twitch.py", "widgets/tests/test_plugin_updates.py", "widgets/tests/test_plugin_vector.py", "widgets/tests/test_plugin_youtube.py", "widgets/tests/test_plugins.py", "widgets/tests/test_sizes.py", "widgets/tests/test_storage_names.py", "widgets/tests/test_visibility.py", "widgets/tests/test_widget_settings.py", "widgets/tests/test_workbench_scan.py", "widgets/widget_settings.py"]
@@ -2411,6 +3118,14 @@ jobs:
       run:
         shell: sh -c 'umask 022; exec sh -e "$0"' {0}
     steps:
+    - name: Say that it began
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: pending
+        JOB: check() of bromigos-widgets (lab)
+      run: eval "$SAY_MARK"
     - name: git
       run: pacman -Syu --noconfirm --needed git >/dev/null
     - name: Check out
@@ -2457,6 +3172,15 @@ jobs:
         useradd -m builder
         chown -R builder "$GITHUB_WORKSPACE"
         su builder -c "cd '$GITHUB_WORKSPACE' && BROMIGOS_NO_SKIPS=1 packaging/check.sh '$PKG'"
+    - name: Say that it reached its end
+      if: always()
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: success
+        JOB: check() of bromigos-widgets (lab)
+      run: eval "$SAY_MARK"
 
   package-checks-bromigos-server:
     # for: ["homelab/lib/bromigos_homelab/__init__.py", "homelab/lib/bromigos_homelab/accountkeys.py", "homelab/lib/bromigos_homelab/adapters/__init__.py", "homelab/lib/bromigos_homelab/adapters/infra.py", "homelab/lib/bromigos_homelab/adapters/kube.py", "homelab/lib/bromigos_homelab/adapters/labai.py", "homelab/lib/bromigos_homelab/adapters/labbackup.py", "homelab/lib/bromigos_homelab/adapters/labcards.py", "homelab/lib/bromigos_homelab/adapters/labci.py", "homelab/lib/bromigos_homelab/adapters/labcommon.py", "homelab/lib/bromigos_homelab/adapters/labedge.py", "homelab/lib/bromigos_homelab/adapters/labenergy.py", "homelab/lib/bromigos_homelab/adapters/labfleet.py", "homelab/lib/bromigos_homelab/adapters/labgames.py", "homelab/lib/bromigos_homelab/adapters/labgpu.py", "homelab/lib/bromigos_homelab/adapters/labmedia.py", "homelab/lib/bromigos_homelab/adapters/labobserve.py", "homelab/lib/bromigos_homelab/adapters/labphotos.py", "homelab/lib/bromigos_homelab/adapters/labrequests.py", "homelab/lib/bromigos_homelab/adapters/labstorage.py", "homelab/lib/bromigos_homelab/adapters/labvideo.py", "homelab/lib/bromigos_homelab/adapters/media.py", "homelab/lib/bromigos_homelab/adapters/misc.py", "homelab/lib/bromigos_homelab/adapters/models.py", "homelab/lib/bromigos_homelab/adapters/prometheus.py", "homelab/lib/bromigos_homelab/adapters/provisioned.py", "homelab/lib/bromigos_homelab/adapters/voice.py", "homelab/lib/bromigos_homelab/agentprovision.py", "homelab/lib/bromigos_homelab/announce.py", "homelab/lib/bromigos_homelab/appdata.py", "homelab/lib/bromigos_homelab/caps.py", "homelab/lib/bromigos_homelab/cards.py", "homelab/lib/bromigos_homelab/catalog.py", "homelab/lib/bromigos_homelab/catalog_assets.py", "homelab/lib/bromigos_homelab/catalog_bench.py", "homelab/lib/bromigos_homelab/catalog_refresh.py", "homelab/lib/bromigos_homelab/catalog_review.py", "homelab/lib/bromigos_homelab/catalog_serving.py", "homelab/lib/bromigos_homelab/catalog_upgrade.py", "homelab/lib/bromigos_homelab/config.py", "homelab/lib/bromigos_homelab/connectorauth.py", "homelab/lib/bromigos_homelab/connectors.py", "homelab/lib/bromigos_homelab/console.py", "homelab/lib/bromigos_homelab/doctor.py", "homelab/lib/bromigos_homelab/findlab.py", "homelab/lib/bromigos_homelab/fleet.py", "homelab/lib/bromigos_homelab/fleetintent.py", "homelab/lib/bromigos_homelab/flowline.py", "homelab/lib/bromigos_homelab/ghostsdoctor.py", "homelab/lib/bromigos_homelab/guidedprovision.py", "homelab/lib/bromigos_homelab/hardware.py", "homelab/lib/bromigos_homelab/infrastructure.py", "homelab/lib/bromigos_homelab/jobqueue.py", "homelab/lib/bromigos_homelab/jobs.py", "homelab/lib/bromigos_homelab/labapps.py", "homelab/lib/bromigos_homelab/labbackup.py", "homelab/lib/bromigos_homelab/labmodels.py", "homelab/lib/bromigos_homelab/labnames.py", "homelab/lib/bromigos_homelab/localprovision.py", "homelab/lib/bromigos_homelab/mediareq.py", "homelab/lib/bromigos_homelab/observability.py", "homelab/lib/bromigos_homelab/opener.py", "homelab/lib/bromigos_homelab/overview.py", "homelab/lib/bromigos_homelab/pinchflat.py", "homelab/lib/bromigos_homelab/provcatalog.py", "homelab/lib/bromigos_homelab/provision.py", "homelab/lib/bromigos_homelab/reach.py", "homelab/lib/bromigos_homelab/registry.py", "homelab/lib/bromigos_homelab/secretstore.py", "homelab/lib/bromigos_homelab/services.py", "homelab/lib/bromigos_homelab/shift.py", "homelab/lib/bromigos_homelab/snapshot.py", "homelab/lib/bromigos_homelab/studio.py", "homelab/lib/bromigos_homelab/tvchannels.py", "homelab/lib/bromigos_homelab/vmproviders.py", "homelab/lib/bromigos_homelab/youtube.py", "lib/bromigos_account.py", "lib/bromigos_activity.py", "lib/bromigos_alerts.py", "lib/bromigos_alerts_checks.py", "lib/bromigos_backup_drive.py", "lib/bromigos_backups.py", "lib/bromigos_browser.py", "lib/bromigos_cast.py", "lib/bromigos_drives.py", "lib/bromigos_ghostmail.py", "lib/bromigos_ghosts.py", "lib/bromigos_ghostwords.py", "lib/bromigos_keyring.py", "lib/bromigos_labjobs.py", "lib/bromigos_localpage.py", "lib/bromigos_localpage_logo.py", "lib/bromigos_login.py", "lib/bromigos_notify.py", "lib/bromigos_private.py", "lib/bromigos_tracks.py", "lib/bromigos_tv.py", "lib/bromigos_tvchannels.py", "lib/bromigos_tvconfig.py", "lib/bromigos_tvplay.py", "lib/bromigos_tvremote.py", "lib/bromigos_youtube.py", "packaging/bromigos-server/**", "packaging/check.sh", "server/**", "server/bromigos-server", "server/jetson/host.py", "server/jetson/server.py", "server/jetson/workload.py", "server/tests/test_app_data.py", "server/tests/test_base_roles.py", "server/tests/test_jetson.py", "server/tests/test_server.py", "tools/ci/skips-allowed.txt", "tools/ci/tmpguard.py"]
@@ -2473,6 +3197,14 @@ jobs:
       run:
         shell: sh -c 'umask 022; exec sh -e "$0"' {0}
     steps:
+    - name: Say that it began
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: pending
+        JOB: check() of bromigos-server (lab)
+      run: eval "$SAY_MARK"
     - name: git
       run: pacman -Syu --noconfirm --needed git >/dev/null
     - name: Check out
@@ -2519,6 +3251,15 @@ jobs:
         useradd -m builder
         chown -R builder "$GITHUB_WORKSPACE"
         su builder -c "cd '$GITHUB_WORKSPACE' && BROMIGOS_NO_SKIPS=1 packaging/check.sh '$PKG'"
+    - name: Say that it reached its end
+      if: always()
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: success
+        JOB: check() of bromigos-server (lab)
+      run: eval "$SAY_MARK"
 
   package-checks-bromigos-lab-catalog:
     # for: ["homelab/lib/bromigos_homelab/__init__.py", "homelab/lib/bromigos_homelab/accountkeys.py", "homelab/lib/bromigos_homelab/adapters/__init__.py", "homelab/lib/bromigos_homelab/adapters/infra.py", "homelab/lib/bromigos_homelab/adapters/kube.py", "homelab/lib/bromigos_homelab/adapters/labai.py", "homelab/lib/bromigos_homelab/adapters/labbackup.py", "homelab/lib/bromigos_homelab/adapters/labcards.py", "homelab/lib/bromigos_homelab/adapters/labci.py", "homelab/lib/bromigos_homelab/adapters/labcommon.py", "homelab/lib/bromigos_homelab/adapters/labedge.py", "homelab/lib/bromigos_homelab/adapters/labenergy.py", "homelab/lib/bromigos_homelab/adapters/labfleet.py", "homelab/lib/bromigos_homelab/adapters/labgames.py", "homelab/lib/bromigos_homelab/adapters/labgpu.py", "homelab/lib/bromigos_homelab/adapters/labmedia.py", "homelab/lib/bromigos_homelab/adapters/labobserve.py", "homelab/lib/bromigos_homelab/adapters/labphotos.py", "homelab/lib/bromigos_homelab/adapters/labrequests.py", "homelab/lib/bromigos_homelab/adapters/labstorage.py", "homelab/lib/bromigos_homelab/adapters/labvideo.py", "homelab/lib/bromigos_homelab/adapters/media.py", "homelab/lib/bromigos_homelab/adapters/misc.py", "homelab/lib/bromigos_homelab/adapters/models.py", "homelab/lib/bromigos_homelab/adapters/prometheus.py", "homelab/lib/bromigos_homelab/adapters/provisioned.py", "homelab/lib/bromigos_homelab/adapters/voice.py", "homelab/lib/bromigos_homelab/agentprovision.py", "homelab/lib/bromigos_homelab/announce.py", "homelab/lib/bromigos_homelab/appdata.py", "homelab/lib/bromigos_homelab/caps.py", "homelab/lib/bromigos_homelab/cards.py", "homelab/lib/bromigos_homelab/catalog.py", "homelab/lib/bromigos_homelab/catalog_assets.py", "homelab/lib/bromigos_homelab/catalog_bench.py", "homelab/lib/bromigos_homelab/catalog_refresh.py", "homelab/lib/bromigos_homelab/catalog_review.py", "homelab/lib/bromigos_homelab/catalog_serving.py", "homelab/lib/bromigos_homelab/catalog_upgrade.py", "homelab/lib/bromigos_homelab/config.py", "homelab/lib/bromigos_homelab/connectorauth.py", "homelab/lib/bromigos_homelab/connectors.py", "homelab/lib/bromigos_homelab/console.py", "homelab/lib/bromigos_homelab/doctor.py", "homelab/lib/bromigos_homelab/findlab.py", "homelab/lib/bromigos_homelab/fleet.py", "homelab/lib/bromigos_homelab/fleetintent.py", "homelab/lib/bromigos_homelab/flowline.py", "homelab/lib/bromigos_homelab/ghostsdoctor.py", "homelab/lib/bromigos_homelab/guidedprovision.py", "homelab/lib/bromigos_homelab/hardware.py", "homelab/lib/bromigos_homelab/infrastructure.py", "homelab/lib/bromigos_homelab/jobqueue.py", "homelab/lib/bromigos_homelab/jobs.py", "homelab/lib/bromigos_homelab/labapps.py", "homelab/lib/bromigos_homelab/labbackup.py", "homelab/lib/bromigos_homelab/labmodels.py", "homelab/lib/bromigos_homelab/labnames.py", "homelab/lib/bromigos_homelab/localprovision.py", "homelab/lib/bromigos_homelab/mediareq.py", "homelab/lib/bromigos_homelab/observability.py", "homelab/lib/bromigos_homelab/opener.py", "homelab/lib/bromigos_homelab/overview.py", "homelab/lib/bromigos_homelab/pinchflat.py", "homelab/lib/bromigos_homelab/provcatalog.py", "homelab/lib/bromigos_homelab/provision.py", "homelab/lib/bromigos_homelab/reach.py", "homelab/lib/bromigos_homelab/registry.py", "homelab/lib/bromigos_homelab/secretstore.py", "homelab/lib/bromigos_homelab/services.py", "homelab/lib/bromigos_homelab/shift.py", "homelab/lib/bromigos_homelab/snapshot.py", "homelab/lib/bromigos_homelab/studio.py", "homelab/lib/bromigos_homelab/tvchannels.py", "homelab/lib/bromigos_homelab/vmproviders.py", "homelab/lib/bromigos_homelab/youtube.py", "homelab/share/lab/models.toml", "lib/bromigos_account.py", "lib/bromigos_activity.py", "lib/bromigos_alerts.py", "lib/bromigos_alerts_checks.py", "lib/bromigos_backup_drive.py", "lib/bromigos_backups.py", "lib/bromigos_browser.py", "lib/bromigos_cast.py", "lib/bromigos_drives.py", "lib/bromigos_ghostmail.py", "lib/bromigos_ghosts.py", "lib/bromigos_ghostwords.py", "lib/bromigos_keyring.py", "lib/bromigos_labjobs.py", "lib/bromigos_localpage.py", "lib/bromigos_localpage_logo.py", "lib/bromigos_login.py", "lib/bromigos_notify.py", "lib/bromigos_private.py", "lib/bromigos_tracks.py", "lib/bromigos_tv.py", "lib/bromigos_tvchannels.py", "lib/bromigos_tvconfig.py", "lib/bromigos_tvplay.py", "lib/bromigos_tvremote.py", "lib/bromigos_youtube.py", "packaging/bromigos-lab-catalog/**", "packaging/check.sh", "tools/ci/skips-allowed.txt", "tools/ci/tmpguard.py"]
@@ -2535,6 +3276,14 @@ jobs:
       run:
         shell: sh -c 'umask 022; exec sh -e "$0"' {0}
     steps:
+    - name: Say that it began
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: pending
+        JOB: check() of bromigos-lab-catalog (lab)
+      run: eval "$SAY_MARK"
     - name: git
       run: pacman -Syu --noconfirm --needed git >/dev/null
     - name: Check out
@@ -2581,6 +3330,15 @@ jobs:
         useradd -m builder
         chown -R builder "$GITHUB_WORKSPACE"
         su builder -c "cd '$GITHUB_WORKSPACE' && BROMIGOS_NO_SKIPS=1 packaging/check.sh '$PKG'"
+    - name: Say that it reached its end
+      if: always()
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: success
+        JOB: check() of bromigos-lab-catalog (lab)
+      run: eval "$SAY_MARK"
 
   package-checks-bromigos-mascot-art:
     # for: ["mascot/**", "packaging/bromigos-mascot-art/**", "packaging/check.sh", "tools/ci/skips-allowed.txt", "tools/ci/tmpguard.py"]
@@ -2597,6 +3355,14 @@ jobs:
       run:
         shell: sh -c 'umask 022; exec sh -e "$0"' {0}
     steps:
+    - name: Say that it began
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: pending
+        JOB: check() of bromigos-mascot-art (lab)
+      run: eval "$SAY_MARK"
     - name: git
       run: pacman -Syu --noconfirm --needed git >/dev/null
     - name: Check out
@@ -2643,6 +3409,15 @@ jobs:
         useradd -m builder
         chown -R builder "$GITHUB_WORKSPACE"
         su builder -c "cd '$GITHUB_WORKSPACE' && BROMIGOS_NO_SKIPS=1 packaging/check.sh '$PKG'"
+    - name: Say that it reached its end
+      if: always()
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: success
+        JOB: check() of bromigos-mascot-art (lab)
+      run: eval "$SAY_MARK"
 
   package-checks-bromigos-apps-terminal:
     # for: ["apps/**", "packaging/bromigos-apps-terminal/**", "packaging/check.sh", "tools/ci/skips-allowed.txt", "tools/ci/tmpguard.py"]
@@ -2659,6 +3434,14 @@ jobs:
       run:
         shell: sh -c 'umask 022; exec sh -e "$0"' {0}
     steps:
+    - name: Say that it began
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: pending
+        JOB: check() of bromigos-apps-terminal (lab)
+      run: eval "$SAY_MARK"
     - name: git
       run: pacman -Syu --noconfirm --needed git >/dev/null
     - name: Check out
@@ -2705,6 +3488,15 @@ jobs:
         useradd -m builder
         chown -R builder "$GITHUB_WORKSPACE"
         su builder -c "cd '$GITHUB_WORKSPACE' && BROMIGOS_NO_SKIPS=1 packaging/check.sh '$PKG'"
+    - name: Say that it reached its end
+      if: always()
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: success
+        JOB: check() of bromigos-apps-terminal (lab)
+      run: eval "$SAY_MARK"
 
   package-checks-bromigos-boot:
     # for: ["desktop/wallpaper/**", "packaging/bromigos-boot/**", "packaging/check.sh", "settings/**", "themes/**", "tools/ci/skips-allowed.txt", "tools/ci/tmpguard.py"]
@@ -2721,6 +3513,14 @@ jobs:
       run:
         shell: sh -c 'umask 022; exec sh -e "$0"' {0}
     steps:
+    - name: Say that it began
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: pending
+        JOB: check() of bromigos-boot (lab)
+      run: eval "$SAY_MARK"
     - name: git
       run: pacman -Syu --noconfirm --needed git >/dev/null
     - name: Check out
@@ -2767,6 +3567,15 @@ jobs:
         useradd -m builder
         chown -R builder "$GITHUB_WORKSPACE"
         su builder -c "cd '$GITHUB_WORKSPACE' && BROMIGOS_NO_SKIPS=1 packaging/check.sh '$PKG'"
+    - name: Say that it reached its end
+      if: always()
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: success
+        JOB: check() of bromigos-boot (lab)
+      run: eval "$SAY_MARK"
 
   package-checks-bromigos-settings:
     # for: ["desktop/wallpaper/**", "packaging/bromigos-settings/**", "packaging/check.sh", "settings/**", "themes/**", "tools/ci/skips-allowed.txt", "tools/ci/tmpguard.py"]
@@ -2783,6 +3592,14 @@ jobs:
       run:
         shell: sh -c 'umask 022; exec sh -e "$0"' {0}
     steps:
+    - name: Say that it began
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: pending
+        JOB: check() of bromigos-settings (lab)
+      run: eval "$SAY_MARK"
     - name: git
       run: pacman -Syu --noconfirm --needed git >/dev/null
     - name: Check out
@@ -2829,6 +3646,15 @@ jobs:
         useradd -m builder
         chown -R builder "$GITHUB_WORKSPACE"
         su builder -c "cd '$GITHUB_WORKSPACE' && BROMIGOS_NO_SKIPS=1 packaging/check.sh '$PKG'"
+    - name: Say that it reached its end
+      if: always()
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: success
+        JOB: check() of bromigos-settings (lab)
+      run: eval "$SAY_MARK"
 
   package-imports-bromigos-core:
     # for: ["packaging/check-python-imports.py", "packaging/bromigos-core/PKGBUILD", "bin/**", "lib/**"]
@@ -2845,6 +3671,14 @@ jobs:
       run:
         shell: sh -c 'umask 022; exec sh -e "$0"' {0}
     steps:
+    - name: Say that it began
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: pending
+        JOB: Python imports of bromigos-core are in its depends (lab)
+      run: eval "$SAY_MARK"
     - name: python
       run: pacman -Syu --noconfirm --needed python >/dev/null
     - name: Check out
@@ -2872,6 +3706,15 @@ jobs:
       env:
         PKG: bromigos-core
       run: python packaging/check-python-imports.py "$PKG"
+    - name: Say that it reached its end
+      if: always()
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: success
+        JOB: Python imports of bromigos-core are in its depends (lab)
+      run: eval "$SAY_MARK"
 
   packages-build:
     # for: ["core/**", "themes/**", "theme/**", "live/**", "widgets/**", "desktop/**", "homelab/**", "settings/**", "secureboot/**", "install.sh", "bin/**", "migrations/**", "lib/**", "packaging/**", "apps/**", "board/**", "server/**", "LICENSE-*", "manual/**"]
@@ -2888,6 +3731,14 @@ jobs:
       run:
         shell: sh -c 'umask 022; exec sh -e "$0"' {0}
     steps:
+    - name: Say that it began
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: pending
+        JOB: Build and check the changed packages (nothing signed or published) (lab)
+      run: eval "$SAY_MARK"
     - name: git
       run: pacman -Syu --noconfirm --needed git >/dev/null
     - name: Check out
@@ -2968,6 +3819,15 @@ jobs:
         chmod 0755 "$script"
         sudo -u builder --preserve-env=CARGO_HOME,BROMIGOS_CARGO_TARGET_DIR,SRCDEST bash "$script"
       shell: bash -c 'umask 022; exec bash --noprofile --norc -eo pipefail "$0"' {0}
+    - name: Say that it reached its end
+      if: always()
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: success
+        JOB: Build and check the changed packages (nothing signed or published) (lab)
+      run: eval "$SAY_MARK"
 
   pkgver:
     # for: ["packaging/*/PKGBUILD", "tools/ci/test_pkgver_width.py"]
@@ -2985,6 +3845,14 @@ jobs:
       run:
         shell: bash -c 'umask 022; exec bash -e "$0"' {0}
     steps:
+    - name: Say that it began
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: pending
+        JOB: pkgver (lab)
+      run: eval "$SAY_MARK"
     - name: Check out
       working-directory: ${{ github.workspace }}
       env:
@@ -3008,6 +3876,15 @@ jobs:
         git log -1 --format="%H %s"
     - name: Every pkgver() cuts its hash to 8 characters
       run: python3 tools/ci/tmpguard.py --no-skips -v tools/ci/test_pkgver_width.py
+    - name: Say that it reached its end
+      if: always()
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: success
+        JOB: pkgver (lab)
+      run: eval "$SAY_MARK"
 
   release-tools:
     # for: ["tools/release/**", "tools/pkgs-oidc/**", ".github/actions/**", ".github/workflows/*.yml", "packaging/ci/publish.sh", "tools/ci/*tmpguard.py"]
@@ -3024,6 +3901,14 @@ jobs:
       run:
         shell: sh -c 'umask 022; exec sh -e "$0"' {0}
     steps:
+    - name: Say that it began
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: pending
+        JOB: release-tools (lab)
+      run: eval "$SAY_MARK"
     - name: tools
       run: pacman -Syu --noconfirm --needed git git-cliff python python-pytest python-yaml shellcheck jq nodejs >/dev/null
     - name: Check out
@@ -3067,6 +3952,15 @@ jobs:
             assert w.get("jobs"), f
             print("ok", f)
         EOF
+    - name: Say that it reached its end
+      if: always()
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: success
+        JOB: release-tools (lab)
+      run: eval "$SAY_MARK"
 
   rerun-stopped-test:
     # for: [".github/scripts/rerun_stopped.py", ".github/scripts/test_rerun_stopped.py"]
@@ -3084,6 +3978,14 @@ jobs:
       run:
         shell: bash -c 'umask 022; exec bash -e "$0"' {0}
     steps:
+    - name: Say that it began
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: pending
+        JOB: Re-run helper tests (lab)
+      run: eval "$SAY_MARK"
     - name: Check out
       working-directory: ${{ github.workspace }}
       env:
@@ -3107,6 +4009,15 @@ jobs:
         git log -1 --format="%H %s"
     - run: python3 tools/ci/tmpguard.py --no-skips discover -s .github/scripts -p 'test_rerun_stopped.py' -v
       name: python3 tools/ci/tmpguard.py --no-skips discover -s .github/scripts -p
+    - name: Say that it reached its end
+      if: always()
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: success
+        JOB: Re-run helper tests (lab)
+      run: eval "$SAY_MARK"
 
   traces-tests:
     # for: ["lib/bromigos_traces.py", "bin/bromigos-traces", "tests/traces/**"]
@@ -3123,6 +4034,14 @@ jobs:
       run:
         shell: sh -c 'umask 022; exec sh -e "$0"' {0}
     steps:
+    - name: Say that it began
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: pending
+        JOB: Trace store sign-in unit tests (lab)
+      run: eval "$SAY_MARK"
     - name: tools
       run: pacman -Syu --noconfirm --needed git python >/dev/null
     - name: Check out
@@ -3151,6 +4070,15 @@ jobs:
         useradd -m builder
         chown -R builder "$GITHUB_WORKSPACE"
         su builder -c "cd '$GITHUB_WORKSPACE' && PYTHONPATH=lib python tools/ci/tmpguard.py --no-skips discover -s tests/traces -v"
+    - name: Say that it reached its end
+      if: always()
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: success
+        JOB: Trace store sign-in unit tests (lab)
+      run: eval "$SAY_MARK"
 
   x11-session:
     # for: ["desktop/x11/**", "theme/templates/i3.conf.tpl", "tools/x11/**"]
@@ -3167,6 +4095,14 @@ jobs:
       run:
         shell: sh -c 'umask 022; exec sh -e "$0"' {0}
     steps:
+    - name: Say that it began
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: pending
+        JOB: The X11 session starts (Xvfb) (lab)
+      run: eval "$SAY_MARK"
     - name: Packages (the session's optional dependencies, a virtual X server)
       run: pacman -Syu --noconfirm --needed i3-wm i3status xorg-server-xvfb dunst python >/dev/null
     - name: Check out
@@ -3254,3 +4190,12 @@ jobs:
         for _ in $(seq 25); do kill -0 "$session" 2>/dev/null || break; sleep 0.2; done
         ! kill -0 "$session" 2>/dev/null || { echo "::error::the session didn't leave"; exit 1; }
         echo "i3 started with bromigOS's config and left cleanly"
+    - name: Say that it reached its end
+      if: always()
+      working-directory: /
+      shell: bash
+      env:
+        TOKEN: ${{ github.token }}
+        STATE: success
+        JOB: The X11 session starts (Xvfb) (lab)
+      run: eval "$SAY_MARK"
