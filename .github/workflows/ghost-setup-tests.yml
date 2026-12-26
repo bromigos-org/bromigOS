@@ -9,6 +9,7 @@ on:
     paths:
       - "bin/bromigos-ghost-setup"
       - "bin/bromigos-ghost-tickets-key"
+      - "bin/bromigos-lead"
       - "lib/bromigos_private.py"
       - "lib/bromigos_ghost_coordinator.py"
       - "tests/ghost-setup/**"
@@ -22,6 +23,7 @@ on:
     paths:
       - "bin/bromigos-ghost-setup"
       - "bin/bromigos-ghost-tickets-key"
+      - "bin/bromigos-lead"
       - "lib/bromigos_private.py"
       - "lib/bromigos_ghost_coordinator.py"
       - "tests/ghost-setup/**"
