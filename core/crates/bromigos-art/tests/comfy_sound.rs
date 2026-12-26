@@ -88,6 +88,51 @@ const NODES: &[Node] = &[
     ("SaveAudio", &["audio", "filename_prefix"], &[]),
 ];
 
+/// What each class above takes through a link and what it returns, from the same files:
+/// `INPUT_TYPES` for the linked inputs and `RETURN_TYPES` for the outputs, in order.
+/// execution.py `validate_inputs` looks up the linked node's `RETURN_TYPES[slot]` and
+/// answers `return_type_mismatch` when it isn't the input's type.
+type Types = (
+    &'static str,
+    &'static [(&'static str, &'static str)],
+    &'static [&'static str],
+);
+
+const TYPES: &[Types] = &[
+    ("CheckpointLoaderSimple", &[], &["MODEL", "CLIP", "VAE"]),
+    ("CLIPLoader", &[], &["CLIP"]),
+    ("CLIPTextEncode", &[("clip", "CLIP")], &["CONDITIONING"]),
+    ("EmptyLatentAudio", &[], &["LATENT"]),
+    (
+        "ConditioningStableAudio",
+        &[("positive", "CONDITIONING"), ("negative", "CONDITIONING")],
+        &["CONDITIONING", "CONDITIONING"],
+    ),
+    (
+        "KSampler",
+        &[
+            ("model", "MODEL"),
+            ("positive", "CONDITIONING"),
+            ("negative", "CONDITIONING"),
+            ("latent_image", "LATENT"),
+        ],
+        &["LATENT"],
+    ),
+    (
+        "VAEDecodeAudio",
+        &[("samples", "LATENT"), ("vae", "VAE")],
+        &["AUDIO"],
+    ),
+    ("SaveAudio", &[("audio", "AUDIO")], &[]),
+];
+
+fn types(class: &str) -> &'static Types {
+    TYPES
+        .iter()
+        .find(|(c, _, _)| *c == class)
+        .expect("every class in NODES has its types")
+}
+
 /// The node classes above that are output nodes (`OUTPUT_NODE = True`): of these, only
 /// SaveAudio (comfy_extras/nodes_audio.py, `SaveAudio`).
 const OUTPUTS: &[&str] = &["SaveAudio"];
@@ -130,13 +175,30 @@ fn refused(graph: &Value) -> Option<String> {
             }
         }
         for (k, v) in inputs {
-            if let Some(link) = v.as_array()
-                && link.len() == 2
-                && let Some(to) = link[0].as_str()
-                && !nodes.contains_key(to)
-            {
+            let Some(link) = v.as_array().filter(|l| l.len() == 2) else {
+                continue;
+            };
+            let Some(to) = link[0].as_str() else {
+                continue;
+            };
+            let Some(source) = nodes.get(to) else {
                 return Some(format!(
                     "node {id} ({class}): {k} links to missing node {to}"
+                ));
+            };
+            let Some(want) = types(class).1.iter().find(|(i, _)| i == k).map(|(_, t)| *t) else {
+                return Some(format!("node {id} ({class}): {k} takes no link"));
+            };
+            let from = source["class_type"].as_str().unwrap_or("");
+            let returns = TYPES.iter().find(|(c, _, _)| *c == from).map(|t| t.2);
+            let got = link[1]
+                .as_u64()
+                .and_then(|slot| returns?.get(slot as usize).copied());
+            if got != Some(want) {
+                return Some(format!(
+                    "node {id} ({class}): return_type_mismatch: {k} wants {want}, \
+                     node {to} ({from}) slot {} gives {got:?}",
+                    link[1]
                 ));
             }
         }
@@ -234,9 +296,41 @@ fn the_stand_in_refuses_what_comfyui_refuses() {
     let ok = json!({
         "1": {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": "x"}},
         "2": {"class_type": "CLIPLoader", "inputs": {"clip_name": "t", "type": "stable_audio"}},
-        "3": {"class_type": "SaveAudio", "inputs": {"audio": ["1", 0], "filename_prefix": "x"}},
+        "5": {"class_type": "EmptyLatentAudio", "inputs": {"seconds": 5.0, "batch_size": 1}},
+        "6": {"class_type": "VAEDecodeAudio", "inputs": {"samples": ["5", 0], "vae": ["1", 2]}},
+        "3": {"class_type": "SaveAudio", "inputs": {"audio": ["6", 0], "filename_prefix": "x"}},
     });
     assert_eq!(refused(&ok), None);
+    // a link from an output of the wrong type: SaveAudio fed the checkpoint's MODEL
+    let mut wrong_type = ok.clone();
+    wrong_type["3"]["inputs"]["audio"] = json!(["1", 0]);
+    assert!(
+        refused(&wrong_type)
+            .unwrap()
+            .contains("return_type_mismatch")
+    );
+    // the VAE fed from the checkpoint's CLIP slot, and a slot the node doesn't have
+    let mut wrong_slot = ok.clone();
+    wrong_slot["6"]["inputs"]["vae"] = json!(["1", 1]);
+    assert!(
+        refused(&wrong_slot)
+            .unwrap()
+            .contains("return_type_mismatch")
+    );
+    let mut no_slot = ok.clone();
+    no_slot["6"]["inputs"]["vae"] = json!(["1", 3]);
+    assert!(refused(&no_slot).unwrap().contains("return_type_mismatch"));
+    // the workflow the crate ships passes, link types and all
+    let shipped: Value =
+        serde_json::from_str(include_str!("../workflows/stable-audio-open-1.0.json")).unwrap();
+    let graph: serde_json::Map<String, Value> = shipped
+        .as_object()
+        .unwrap()
+        .iter()
+        .filter(|(k, _)| !k.starts_with('_'))
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect();
+    assert_eq!(refused(&Value::Object(graph)), None);
     // not a graph of nodes at all
     assert!(refused(&json!([])).unwrap().contains("not an object"));
     // no output node: prompt_no_outputs
