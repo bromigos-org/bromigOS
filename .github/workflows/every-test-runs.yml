@@ -37,5 +37,7 @@ jobs:
         run: |
           python3 tools/ci/forge_checks.py
           python3 tools/ci/tmpguard.py --no-skips tools/ci/test_forge_checks.py
+      - name: nothing is published before the tests on a machine have passed (docs/ci-runners.md)
+        run: python3 tools/ci/tmpguard.py --no-skips tools/ci/test_machine_tests.py
       - name: every test file, and every suite
         run: python3 tools/ci/tests_run.py

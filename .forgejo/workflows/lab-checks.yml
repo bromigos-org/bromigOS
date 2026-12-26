@@ -404,7 +404,7 @@ jobs:
       run: eval "$SAY_MARK"
 
   board-tests-unit:
-    # for: ["board/**", "docs/board.md", "packaging/bromigos-board/**", "lib/bromigos_activity.py", "lib/bromigos_labjobs.py", "bin/bromigos-activity", "homelab/lib/bromigos_homelab/fleet.py", "homelab/tests/fixtures/fleet-mirror.json", "homelab/lib/bromigos_homelab/shift.py", "homelab/tests/fixtures/shift/**", "homelab/lib/bromigos_homelab/provcatalog.py", "homelab/lib/bromigos_homelab/localprovision.py", "homelab/share/provision-catalogue.toml", "server/bromigos-server"]
+    # for: ["board/**", "docs/board.md", "packaging/bromigos-board/**", "lib/bromigos_activity.py", "lib/bromigos_labjobs.py", "bin/bromigos-activity", "homelab/lib/bromigos_homelab/fleet.py", "homelab/tests/fixtures/fleet-mirror.json", "homelab/lib/bromigos_homelab/shift.py", "homelab/tests/fixtures/shift/**", "homelab/lib/bromigos_homelab/provcatalog.py", "homelab/lib/bromigos_homelab/localprovision.py", "homelab/share/provision-catalogue.toml", "server/bromigos-server", "homelab/lib/bromigos_homelab/*.py", "lib/bromigos_alerts*.py", "lib/bromigos_ghostwords.py"]
     name: Board unit tests
     needs: which
     strategy:
@@ -1544,6 +1544,8 @@ jobs:
       run: |
         python3 tools/ci/forge_checks.py
         python3 tools/ci/tmpguard.py --no-skips tools/ci/test_forge_checks.py
+    - name: nothing is published before the tests on a machine have passed (docs/ci-runners.md)
+      run: python3 tools/ci/tmpguard.py --no-skips tools/ci/test_machine_tests.py
     - name: every test file, and every suite
       run: python3 tools/ci/tests_run.py
     - name: Say that it reached its end
@@ -1926,7 +1928,7 @@ jobs:
       run: eval "$SAY_MARK"
 
   homelab-tests-unit:
-    # for: ["homelab/**", "bin/bromigos-activity", "bin/bromigos-connect", "bin/bromigos-mascot", "core/crates/bromigos-art/comfyui-relay/__init__.py", "docs/art.md", "docs/lab-names-triage.md", "docs/salvage.md", "iso/profile/airootfs/usr/local/lib/bromigos-iso/**", "iso/profile/airootfs/usr/local/share/bromigos-iso/archinstall.json", "lib/bromigos_account.py", "lib/bromigos_activity.py", "lib/bromigos_alerts.py", "lib/bromigos_alerts_checks.py", "lib/bromigos_backup_drive.py", "lib/bromigos_backups.py", "lib/bromigos_browser.py", "lib/bromigos_cast.py", "lib/bromigos_claude_connect.py", "lib/bromigos_drives.py", "lib/bromigos_firstrun.py", "lib/bromigos_ghostmail.py", "lib/bromigos_ghosts.py", "lib/bromigos_ghostwords.py", "lib/bromigos_keyring.py", "lib/bromigos_labjobs.py", "lib/bromigos_localpage.py", "lib/bromigos_localpage_logo.py", "lib/bromigos_login.py", "lib/bromigos_notify.py", "lib/bromigos_private.py", "lib/bromigos_qr.py", "lib/bromigos_rack.py", "lib/bromigos_static.py", "lib/bromigos_static_art.py", "lib/bromigos_static_term.py", "lib/bromigos_term.py", "lib/bromigos_textual.py", "lib/bromigos_theme.py", "lib/bromigos_tracks.py", "lib/bromigos_tv.py", "lib/bromigos_tvchannels.py", "lib/bromigos_tvconfig.py", "lib/bromigos_tvplay.py", "lib/bromigos_tvremote.py", "lib/bromigos_youtube.py", "packaging/ci/prepare-aur-lab.py", "packaging/install-lab.sh", "test/vm/vm-keeper.py", "themes/mire/**", "themes/mire/holo/**", "tools/ci/**", "tools/ci/tmpguard.py", "tools/lab/connectors-import.py", "tools/lab/connectors/checked.json", "tools/lab/connectors/starnet.json", "tools/ci/homelab_lib_paths.py", "server/bromigos-server", "tests/mascot/**", "packaging/bromigos-homelab/**", "packaging/bromigos-lab/**"]
+    # for: ["homelab/**", "bin/bromigos-activity", "bin/bromigos-connect", "bin/bromigos-mascot", "core/crates/bromigos-art/comfyui-relay/__init__.py", "docs/art.md", "docs/lab-names-triage.md", "docs/salvage.md", "iso/profile/airootfs/usr/local/lib/bromigos-iso/**", "iso/profile/airootfs/usr/local/share/bromigos-iso/archinstall.json", "lib/bromigos_account.py", "lib/bromigos_activity.py", "lib/bromigos_alerts.py", "lib/bromigos_alerts_checks.py", "lib/bromigos_backup_drive.py", "lib/bromigos_backups.py", "lib/bromigos_browser.py", "lib/bromigos_cast.py", "lib/bromigos_claude_connect.py", "lib/bromigos_drives.py", "lib/bromigos_firstrun.py", "lib/bromigos_ghostmail.py", "lib/bromigos_ghosts.py", "lib/bromigos_ghostwords.py", "lib/bromigos_keyring.py", "lib/bromigos_labjobs.py", "lib/bromigos_localpage.py", "lib/bromigos_localpage_logo.py", "lib/bromigos_login.py", "lib/bromigos_notify.py", "lib/bromigos_private.py", "lib/bromigos_qr.py", "lib/bromigos_rack.py", "lib/bromigos_static.py", "lib/bromigos_static_art.py", "lib/bromigos_static_term.py", "lib/bromigos_term.py", "lib/bromigos_textual.py", "lib/bromigos_theme.py", "lib/bromigos_tracks.py", "lib/bromigos_tv.py", "lib/bromigos_tvchannels.py", "lib/bromigos_tvconfig.py", "lib/bromigos_tvplay.py", "lib/bromigos_tvremote.py", "lib/bromigos_youtube.py", "packaging/ci/prepare-aur-lab.py", "packaging/install-lab.sh", "test/vm/vm-keeper.py", "themes/mire/**", "themes/mire/holo/**", "tools/ci/**", "tools/ci/tmpguard.py", "tools/lab/connectors-import.py", "tools/lab/connectors/checked.json", "tools/lab/connectors/starnet.json", "tools/ci/homelab_lib_paths.py", "server/bromigos-server", "tests/mascot/**", "packaging/bromigos-homelab/**", "packaging/bromigos-lab/**", "core/crates/bromigos-art/workflows/**"]
     name: Homelab unit tests
     needs: which
     strategy:

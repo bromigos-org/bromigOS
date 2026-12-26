@@ -47,8 +47,10 @@ on:
   # merge-queue/**: the coordinator's merge queue tests each queued pull request merged
   # onto main with the ones ahead of it, before it squash-merges; merge_group: GitHub's
   # own, if it is turned on. Both are tested like a pull request: nothing is published.
+  # main: on our own git server a change lands without the jobs that need a machine of their own. They run here then
+  # (docs/ci-runners.md, "Before a publish").
   push:
-    branches: ["merge-queue/**"]
+    branches: ["main", "merge-queue/**"]
     paths:
       - "lib/**"
       - "homelab/lib/bromigos_homelab/**"
@@ -92,8 +94,10 @@ permissions:
   contents: read
 
 concurrency:
-  group: ghosts-tests-${{ github.ref }}
-  cancel-in-progress: true
+  # A newer push to a pull request cancels its older run, waiting or running. Never on main (each commit keeps its own
+  # run: a newer push must not cancel an older commit's only proof), in the merge line or by hand.
+  group: ghosts-tests-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   unit:

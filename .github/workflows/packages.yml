@@ -182,8 +182,31 @@ jobs:
           chmod 0755 "$script"
           sudo -u builder --preserve-env=CARGO_HOME,BROMIGOS_CARGO_TARGET_DIR,SRCDEST bash "$script"
 
+  # What needs a machine of its own is tested here, after a change has landed on our own git server
+  # (docs/ci-runners.md, "Before a publish"). Nothing is published until that has passed.
+  machine-tests:
+    name: The tests on a machine have passed
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    # more than the script waits: a job stopped by this is only "cancelled", and nobody hears of it
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0    # which of their runs came before this commit
+      - name: Wait for them
+        # a run by hand that builds nothing, or that publishes under a test's own folder
+        if: ${{ !inputs.mirror_only && !inputs.prefix }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/ci/machine_tests.py
+
   publish:
     name: Build, sign and publish
+    needs: machine-tests
     permissions:
       contents: read
       id-token: write   # pkgs.bromigos.org's short-lived credentials (.github/actions/pkgs-credentials)

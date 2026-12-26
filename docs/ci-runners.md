@@ -37,11 +37,11 @@ workflows, because a test fails when it doesn't.
 
 <!-- ci-runners (tools/release/ci_runners.py; don't edit by hand) -->
 
-80 jobs in 49 workflows:
+81 jobs in 49 workflows:
 
 - 34 ask for the paid runner.
 - 21 ask for a lab runner, which they get only while the repository is private.
-- 24 name a fixed runner in the workflow.
+- 25 name a fixed runner in the workflow.
 - 1 call another workflow, whose jobs are listed on their own.
 
 | Where the runner is set | Job | Runner while the repository is public | Back to the lab | Billed minutes |
@@ -53,8 +53,8 @@ workflows, because a test fails when it doesn't.
 | `assets.yml:42` | `lab-only` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
 | `board-image.yml:54` | `test` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
 | `board-image.yml:76` | `publish` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
-| `board-tests.yml:67` | `unit` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
-| `board-tests.yml:92` | `integration` | the paid runner `CI_RUNNER` names, else `ubuntu-24.04` | when private | unavailable |
+| `board-tests.yml:79` | `unit` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
+| `board-tests.yml:104` | `integration` | the paid runner `CI_RUNNER` names, else `ubuntu-24.04` | when private | unavailable |
 | `board-web.yml:55` | `web` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
 | `board-web.yml:129` | `shapes` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
 | `brodec-desktop.yml:40` | `check` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
@@ -78,12 +78,12 @@ workflows, because a test fails when it doesn't.
 | `every-test-runs.yml:26` | `check` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
 | `ghost-setup-tests.yml:44` | `unit` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
 | `ghost-setup-tests.yml:60` | `package` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
-| `ghosts-tests.yml:102` | `unit` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
-| `ghosts-tests.yml:128` | `builder-scopes` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
-| `ghosts-tests.yml:156` | `site-browser` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
-| `homelab-tests.yml:162` | `unit` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
-| `homelab-tests.yml:191` | `apps` | the paid runner `CI_RUNNER` names, else `ubuntu-24.04` | when private | unavailable |
-| `homelab-tests.yml:219` | `databases` | the paid runner `CI_RUNNER` names, else `ubuntu-24.04` | when private | unavailable |
+| `ghosts-tests.yml:106` | `unit` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
+| `ghosts-tests.yml:132` | `builder-scopes` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
+| `ghosts-tests.yml:160` | `site-browser` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
+| `homelab-tests.yml:168` | `unit` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
+| `homelab-tests.yml:197` | `apps` | the paid runner `CI_RUNNER` names, else `ubuntu-24.04` | when private | unavailable |
+| `homelab-tests.yml:225` | `databases` | the paid runner `CI_RUNNER` names, else `ubuntu-24.04` | when private | unavailable |
 | `image-pulls.yml:43` | `lint` | `ubuntu-24.04` | no: fixed in the workflow | unavailable |
 | `image-pulls.yml:53` | `pull` | `ubuntu-24.04` | no: fixed in the workflow | unavailable |
 | `image-pulls.yml:64` | `pull-paid` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
@@ -112,8 +112,9 @@ workflows, because a test fails when it doesn't.
 | `package-checks.yml:85` | `check` | `ubuntu-24.04` (`CI_RUNNER` only when private) | when private | unavailable |
 | `package-imports.yml:39` | `imports` | `ubuntu-24.04` (`CI_RUNNER_LIGHT`, `CI_RUNNER` only when private) | when private | unavailable |
 | `packages.yml:112` | `build` | `ubuntu-latest` (`CI_RUNNER_PACKAGES` only when private) | when private | unavailable |
-| `packages.yml:199` | `publish` | `ubuntu-latest` (`CI_RUNNER_PACKAGES` only when private) | when private | unavailable |
-| `packages.yml:274` | `aur-bootstrap` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
+| `packages.yml:190` | `machine-tests` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
+| `packages.yml:222` | `publish` | `ubuntu-latest` (`CI_RUNNER_PACKAGES` only when private) | when private | unavailable |
+| `packages.yml:297` | `aur-bootstrap` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
 | `pkgver.yml:33` | `width` | `ubuntu-24.04` | no: fixed in the workflow | unavailable |
 | `release-lab.yml:29` | `publish` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
 | `release-prepare.yml:53` | `prepare` | `ubuntu-latest` (`CI_RUNNER_SMOKE` only when private) | when private | unavailable |
@@ -171,6 +172,26 @@ CI" says the file isn't current.
 - **The MCP server's image** is tested before the landing only when a file of the image
   changed. A change of the server's code runs its own tests before the landing. After it,
   `mcp-image.yml` tests the code in the image and publishes nothing until that passed.
+
+## Before a publish
+
+`packages.yml` publishes what is on main. Before that, its job "The tests on a machine have
+passed" waits for the five jobs that need a machine of their own: the board on a Server, the
+builders' systemd test, the website sign-in, and the apps and their databases on a Server
+(`tools/ci/machine_tests.py`). On our own git server they run after a change has landed, so
+nothing else would stop a broken one from being published. A release's tag waits the same way.
+
+- **Which run counts.** For each of their workflows, the newest one on main at this commit or
+  before it. A publish carries everything that isn't published yet, so a landing that starts
+  none of them still waits for an earlier one's.
+- **When one is red** nothing is published, and nothing after it either, until a later run on
+  main passes. A job that only lost its machine is started again by itself, and is waited for.
+  If you ran a job again by hand, run `packages` again after it.
+- **When one never ends**, this gives up after 100 minutes and the run is a failure. The
+  `main-broken` issue opens for both.
+- **The board's and the MCP server's images** are built after `packages` has published. Each
+  is tested in the same job that pushes it, before the push.
+- **What doesn't wait:** a run by hand with `mirror_only`, or with a test's own `prefix`.
 
 ## Billed minutes of one run
 
