@@ -87,6 +87,7 @@ SYSTEM_ASKERS = ("lead", "doctor")                  # who may ask with no person
 ENDED = ("merged", "stopped", "failed", "done")
 STATES = ("asked", "starting", "working", "needs_you", "idle", "pr_open", "queued") + ENDED
 REVIEW_LABEL = "builder-review"
+PIN_BY = ("vector", "owner", "ghost-owner")          # whose ask may name a head: as the engine reads it (agents scripts/agentlib/builderprs.py)
 # A builder whose ghost ended in the middle of its turn (a restart, a power cut) is sent on by itself, at most this many
 # times before it ends a turn: one that brings the computer down each time stands still instead, and says so.
 CUT_OFF = "cut_off"
@@ -1192,6 +1193,10 @@ class Git:
         return [str(c["body"] or "") for c in sorted(rows, key=lambda c: c["id"])
                 if c["type"] == "Bot" and str(c["login"]).lower() == f"{app}[bot]"]
 
+    def pr_say(self, pr, comment):
+        org, repo, n = _PR.fullmatch(pr).groups()
+        self.gh("pr", "comment", n, "-R", f"{org}/{repo}", "--body", comment)
+
     def pr_queue(self, pr, comment):
         org, repo, n = _PR.fullmatch(pr).groups()
         # Through the API, which makes a label the repository doesn't have yet. `gh pr edit --add-label` refuses
@@ -1200,7 +1205,8 @@ class Git:
         now = self.gh("api", "-X", "POST", f"repos/{org}/{repo}/issues/{n}/labels", "-f", f"labels[]={REVIEW_LABEL}", "--jq", ".[].name")
         if REVIEW_LABEL not in now.splitlines():
             raise BuilderError(f"GitHub did not put `{REVIEW_LABEL}` on {pr}")
-        self.gh("pr", "comment", n, "-R", f"{org}/{repo}", "--body", comment)
+        if comment:
+            self.pr_say(pr, comment)
 
 
 class OwnServer(Git):
@@ -1525,15 +1531,20 @@ class Host:
 
     def queue_pr(self, company, ask, rec=None):
         """The pull request into review and the merge queue: the label the engine's review and merge take
-        (agents docs/how-it-works.md, "Builders' pull requests"). Checks first; never merges."""
-        pr = str(ask.get("pr") or (rec or {}).get("pr") or "")
+        (agents docs/how-it-works.md, "Builders' pull requests"). Checks first; never merges. An ask that names the head
+        it read (`sha`) pins it: the engine then merges that commit and no other."""
+        pr, sha = str(ask.get("pr") or (rec or {}).get("pr") or ""), ask.get("sha")
         m = _PR.fullmatch(pr)
         if not m:
             raise Refused(f"{line(pr, 60)!r} isn't a pull request (org/repo#N)")
         if self.cfg.get("org") and m.group(1).lower() != str(self.cfg["org"]).lower():
             raise Refused(f"{pr} isn't one of {self.cfg['org']}'s repositories")
+        if sha is not None and (ask.get("by") not in PIN_BY or not re.fullmatch(r"[0-9a-f]{40}", str(sha))):
+            raise Refused("a head is named by VECTOR or the owner, as its full commit (40 characters)")
         builder = rec or next((r for r in self.registry.load().values() if r.get("pr") == pr), None)
         if builder is not None and builder.get("home") == OWN:
+            if sha is not None:
+                raise Refused(f"{pr} is on the company's own Git server, where a head can't be named yet: queue it without one")
             return self._queue_own(pr, builder)
         if self.server.home(m.group(2)):
             raise Refused(f"{pr} is on the company's own Git server, and no builder of this computer opened it: its own builder's computer queues it")
@@ -1550,6 +1561,8 @@ class Host:
         if author.lower() != builders.lower():
             raise Refused(f"{pr} was opened by {author or 'someone else'}, not the builders ({builders}): only a builder's "
                           "pull request goes this way")
+        if sha is not None:
+            return self._queue_at(pr, builder, got, sha, ask["by"], REVIEW_LABEL in labels)
         if REVIEW_LABEL in labels:
             said = f"{pr} is queued for review already ({REVIEW_LABEL})"
         else:
@@ -1558,6 +1571,19 @@ class Host:
                                   "approved and green the merge queue merges it. No person's account merges it.")
             said = f"{pr} is queued for review ({REVIEW_LABEL}); the merge queue merges it once it is approved and green"
         return self._queued(pr, builder, said)
+
+    def _queue_at(self, pr, builder, got, sha, by, labelled):
+        """The same for one commit. The pin is written before the label, so no review or merge starts without it."""
+        head = str(got.get("headRefOid") or "")
+        if head != sha:
+            raise Refused(f"the head of {pr} is {line(head, 40) or 'unknown'}, not the {sha[:12]} that was read: read it again and name that one")
+        self.git.pr_say(pr, f"<!-- builder-queue by={by} sha={sha} -->\n"
+                            f"Queued for review by VECTOR for the commit {sha[:12]}: a reviewer of another model family reads it, and once approved "
+                            "and green the merge queue merges that commit and no other. After a new push VECTOR names the new one. "
+                            "No person's account merges it.")
+        if not labelled:
+            self.git.pr_queue(pr, "")
+        return self._queued(pr, builder, f"{pr} is queued for review ({REVIEW_LABEL}), pinned at {sha[:12]}: it merges only at that commit")
 
     def _queue_own(self, pr, rec):
         """The same on the company's own server: it opened with the review's label, as a draft. Taking the draft off sends it in."""

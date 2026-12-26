@@ -389,7 +389,7 @@ class StoreHandler(BaseHTTPRequestHandler):
                         return self.send_json(409, {"schema": 1, "error": {"code": "ended", "message": "that builder has ended"}})
                     ask.update(builder_id=found["builder_id"], card=found["card"], text=body.get("text"), why=body.get("why"))
                 else:
-                    ask.update(pr=body.get("pr"), builder_id=body.get("builder"))
+                    ask.update(pr=body.get("pr"), builder_id=body.get("builder"), **({"sha": body["sha"]} if "sha" in body else {}))
                 st.asks.append(ask)
                 return self.send_json(202, {"schema": 1, "status": "queued", "ask_id": ask["ask_id"], "builder_id": ask.get("builder_id"),
                                             "op": op, "say": "Asked: the builder host takes it at its next pass.", "by": "vector"})

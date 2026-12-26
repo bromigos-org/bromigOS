@@ -61,6 +61,8 @@ Builders started before areas (23 December 2026) are followed, and can be stoppe
 
 **queue_pr** checks the pull request (open, not a draft, into the default branch, opened by the builders' own login) and puts the label `builder-review` on it with one comment. A repository that doesn't have the label yet gets it then. That label is the engine's path for a builder's pull request (agents `docs/how-it-works.md`, "Builders' pull requests"): a reviewer of another model family, then the merge queue where it serves the repository. In the lab repository the queue commit's own checks (`validate`, with every touched chart's tests) are the chart and validate gate a person's script used to run. Nothing here merges.
 
+**A pull request for one commit.** With `sha`, the full commit that was read, `queue_pr` first checks that it is the head, and refuses otherwise. It then writes one comment, whose first line names who asked and that commit, and only after that puts the label on. The engine merges at that commit and at no other: after a new push the pull request is reviewed again as always, and waits until another `queue_pr` names the new head (agents `docs/how-it-works.md`, "VECTOR's pin"). `sha` only adds this condition. Without it everything is as before. On [the company's own Git server](#the-companys-own-git-server) a commit can't be named yet, and such an ask is refused.
+
 ## A builder's own area
 
 A builder runs whatever a repository's tests are. On 21 December 2026 a test sent `kill -9` to process group 1, which means every process its user has, and the login ended. An hour later a test that stopped "everything in my cgroup" (the group systemd keeps a program's processes in) ended the terminal it ran in, and a script that filled 21 GB took the desktop with it. So each builder, and everything it starts, has:
@@ -199,7 +201,7 @@ bromigos builders list [--all] [--card CARD]
 bromigos builders start CARD [--kind engine|lab] [--text WORDS]
 bromigos builders steer BUILDER WORDS
 bromigos builders stop BUILDER [--why WORDS]
-bromigos builders queue-pr ORG/REPO#N [--builder BUILDER]
+bromigos builders queue-pr ORG/REPO#N [--builder BUILDER] [--sha COMMIT]
 bromigos builders host [--once]
 ```
 

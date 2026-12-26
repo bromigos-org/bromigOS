@@ -16,7 +16,7 @@ to review and the merge queue. Nothing here merges.
                                         ask for a builder for a card (PROJ-12 or org/repo#34)
   bromigos builders steer BUILDER WORDS a message to a running builder's session
   bromigos builders stop BUILDER [--why WORDS]
-  bromigos builders queue-pr ORG/REPO#N [--builder BUILDER]
+  bromigos builders queue-pr ORG/REPO#N [--builder BUILDER] [--sha COMMIT]
                                         a builder's pull request into review and the merge queue
   bromigos builders install --company C --owner-sub ID --org ORG --wrapper CMD [--root DIR] [--engine-repo R] [--lab-repo R]
                                         [--vault-config FILE] [--max-running N] [--reviewer APP] [--merge-queue APP]
@@ -185,6 +185,7 @@ def main(argv):
     qp = sub.add_parser("queue-pr")
     qp.add_argument("pr")
     qp.add_argument("--builder")
+    qp.add_argument("--sha", help="the full commit you read: it merges at that one only")
     ins = sub.add_parser("install")
     ins.add_argument("--company", dest="companies", action="append", required=True)
     ins.add_argument("--owner-sub", required=True)
@@ -250,7 +251,8 @@ def main(argv):
     if args.action == "stop":
         return show(*tool.call("stop_builder", {"company": company, "builder": args.builder, **({"why": args.why} if args.why else {})}))
     if args.action == "queue-pr":
-        return show(*tool.call("queue_pr", {"company": company, "pr": args.pr, **({"builder": args.builder} if args.builder else {})}))
+        return show(*tool.call("queue_pr", {"company": company, "pr": args.pr, **({"builder": args.builder} if args.builder else {}),
+                                               **({"sha": args.sha} if args.sha else {})}))
     return 2
 
 
