@@ -91,7 +91,7 @@ class Chosen(unittest.TestCase):
     def test_everything_runs_when_it_cannot_tell(self):
         every = set(JOBS) - {which.FIRST}
         for got, words in ((runs("docs/lab.md", "a/new/folder.x"), "no check says it tests a/new/folder.x"), (runs(which.SELF), which.SELF),
-                           (runs(which.CHECKS, before=TEXT.replace("agent/**", "agents/**")), "how the checks are chosen"),
+                           (runs(which.CHECKS, before=TEXT.replace("builder/**", "builders/**")), "how the checks are chosen"),
                            (runs(which.CHECKS, before=TEXT.replace('"docs/images/**", ', "")), "how the checks are chosen"),
                            (runs(which.CHECKS, before=None), "how the checks are chosen"), (runs("docs/lab.md", before="jobs: none"), "has no jobs"),
                            (runs("docs/lab.md", after=TEXT.replace('["docs/**"', '["docs/[ab]*"', 1), before=TEXT) if '["docs/**"' in TEXT else (every, "all"), "all")):

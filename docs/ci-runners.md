@@ -143,6 +143,9 @@ python3 tools/ci/forge_checks.py write
 Run it after you change a workflow that runs on pull requests, or when "Every test runs in
 CI" says the file isn't current.
 
+- **On which branches.** `builder/**` and `candidate/**`. The agents' branches (`agent/**`) join
+  them when main has moved. Until then their changes are checked at GitHub, and a second time
+  here would only keep the runners busy.
 - **What runs.** The first job, "Which checks this needs", compares the change with where it
   left main. A check runs when the change touches a file it tests, or when the check itself
   changed. Three run on every change: that first job, "Every test runs in CI" and "Media
