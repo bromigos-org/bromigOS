@@ -172,6 +172,42 @@ class ReadTools(Base):
         self.assertEqual(self.call("tickets", {"q": "agent-ready"})[1]["count"], 1)
         self.assertEqual(self.call("tickets")[1]["count"], 2)
 
+    def test_a_long_list_is_read_page_by_page(self):
+        rows = [{"company": "example-co", "tracker": "plane", "project": "EXA", "ref": f"EXA-{n}", "title": f"Ticket {n}", "state": "Todo",
+                 "labels": (["for:lead"] if n % 2 else ["needs-owner", "queued"]) + (["Docs"] if n == 7 else [])} for n in (30, 4, 7, 100, 12, 9, 2)]
+        both = [dict(rows[0], tracker=tracker, ref="EXA-5") for tracker in ("plane", "linear")]
+        with unittest.mock.patch.dict(F.TRACKER, {"items": both}):
+            one = self.call("tickets", {"limit": 1, "order": "oldest"})[1]
+            two = self.call("tickets", {"limit": 1, "order": "oldest", "after": one["next"]})[1]
+        self.assertEqual(sorted(got["items"][0]["tracker"] for got in (one, two)), ["linear", "plane"], "one number in two trackers")
+        with unittest.mock.patch.dict(F.TRACKER, {"items": rows}):
+            _f, got = self.call("tickets", {"limit": 3})
+            self.assertEqual((got["count"], len(got["items"]), got["more"], "next" in got), (7, 3, True, False))
+            self.assertEqual(got["says"], "3 of 7; to read them all, ask with order oldest.")
+            for order, wanted in (("oldest", [2, 4, 7, 9, 12, 30, 100]), ("newest", [100, 30, 12, 9, 7, 4, 2])):
+                read, after = [], None
+                for _page in range(3):
+                    _f, got = self.call("tickets", {"limit": 3, "order": order, **({"after": after} if after else {})})
+                    self.assertEqual((got["count"], got["says"]), (7, f"{len(got['items'])} of 7."))
+                    read, after = read + [it["ref"] for it in got["items"]], got.get("next")
+                self.assertEqual((read, after), ([f"EXA-{n}" for n in wanted], None), "each once, and an end")
+            _f, got = self.call("tickets", {"limit": 3, "order": "oldest", "after": "example-co/plane/EXA/8"})
+            self.assertEqual(got["items"][0]["ref"], "EXA-9", "the last one of the page before may have closed")
+            self.assertEqual([[it["ref"] for it in self.call("tickets", {"order": "oldest", **narrow})[1]["items"]] for narrow in
+                              ({"lane": "lead"}, {"lane": "owner"}, {"lane": "none"}, {"label": "docs"})],
+                             [["EXA-7", "EXA-9"], ["EXA-2", "EXA-4", "EXA-12", "EXA-30", "EXA-100"], [], ["EXA-7"]])
+            self.assertTrue(self.call("tickets", {"after": "example-co/plane/EXA/8"})[0])
+            self.assertTrue(self.call("tickets", {"order": "oldest", "after": "EXA-8"})[0])
+
+    def test_tickets_by_the_day_they_were_filed(self):
+        rows = [{"company": "example-co", "tracker": "plane", "project": "EXA", "ref": f"EXA-{n}", "title": "x", "state": "Todo", "labels": [],
+                 **({"filed": day} if day else {})} for n, day in ((1, "2026-12-01"), (2, "2026-12-08"), (3, None))]
+        with unittest.mock.patch.dict(F.TRACKER, {"items": rows}):
+            _f, got = self.call("tickets", {"filed_before": "2026-12-08"})
+            self.assertNotIn("says", self.call("tickets", {"filed_before": "2026-12-08", "q": "nothing like it"})[1], "only those the other filters leave")
+        self.assertEqual(([it["ref"] for it in got["items"]], got["count"]), (["EXA-1"], 1))
+        self.assertEqual(got["says"], "1 more may be as old: the store doesn't say when they were filed.")
+
     def test_tickets_say_how_old_the_list_is(self):
         _f, got = self.call("tickets")
         self.assertEqual([(p["project"], p["age_minutes"], p["age"], p["stale"]) for p in got["synced"]], [("EXA", 4, "4 minutes", False)])

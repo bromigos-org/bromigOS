@@ -148,6 +148,8 @@ REF = {"type": "string", "maxLength": 120,
        "description": "A session: GS-12, ses_…, org/repo#34 (its issue or pull request), plane:PROJ-5 or lead:<id>."}
 DAYS = {"type": "integer", "minimum": 7, "maximum": 90, "description": "Days back, 7 to 90 (default 7)."}
 LIMIT = {"type": "integer", "minimum": 1, "maximum": 200}
+# A ticket's lane by the label triage gave it (agents docs/lead.md, "Triage"; the store's sessions/tracker.py `lane_of`).
+LANES = {"owner": "needs-owner", "lead": "for:lead", "coordinator": "for:coordinator", "queued": "queued", "moved": "moved"}
 MIDDLE = ("review", "merge", "pin", "roll", "publish", "check")
 RESERVED = ("money", "arming", "funds", "legal", "secret", "send_as_person")
 MAX_ITEMS = 50
@@ -278,12 +280,20 @@ TOOLS = {
             "and transcript are. Token counts are given when the run reported them.", _obj(["company", "ref"], company=SLUG, ref=REF), READ),
     "tickets": ("Tickets", "The companies' tracker items (Bromigos's Plane, each tenant's Linear) as the store indexes "
                 "them: ref, title, state, priority, labels, assignees, due date, cycle and modules, intake proposals, the "
-                "work session. Words in q narrow by title, ref or label. `synced` says how old each project's list is; "
+                "work session. Words in q narrow by title, ref or label, `lane` and `label` by those. `count` is how many match "
+                "in the whole list; when fewer are shown, `says` says so (\"200 of 1,234\"). To read them all, ask with `order: oldest` and "
+                "give each answer's `next` as `after` until there is none. `synced` says how old each project's list is; "
                 "when one is `stale` (over 30 minutes) `says` puts it in words: what changed since isn't here. `ticket` "
                 "reads one item's description.",
                 _obj(companies=COMPANIES, q={"type": "string", "maxLength": 80},
                      assignee={"type": "string", "maxLength": 60, "description": "ghost:<id> or a display name."},
                      open={"type": "boolean", "description": "Open items only (default true); false adds the closed and the proposals."},
+                     lane={"type": "string", "enum": [*LANES, "none"], "description": "Whose move triage said it is; none: triage hasn't said."},
+                     label={"type": "string", "minLength": 1, "maxLength": 50, "description": "Only items with this very label."},
+                     filed_before={"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "description": "Only items filed before this day (UTC)."},
+                     order={"type": "string", "enum": ["next", "oldest", "newest"],
+                            "description": "next (default): started first, then soonest due. oldest, newest: by ticket number, a page at a time."},
+                     after={"type": "string", "maxLength": 120, "description": "The last answer's `next`, with the same order: the page after it."},
                      limit=LIMIT), READ),
     "ticket": ("One ticket's description", "One tracker item whole, by its `ref` as `tickets` lists it: its title, state and "
                "address, and its description read live from the company's Plane or Linear, each line numbered `L0012 | …`, in "
@@ -629,8 +639,8 @@ OUTPUTS = {
     "run": _out(["company", "ref", "session_id", "attempts", "refs", "where"], company=_S, ref=_S, session_id=_S, work=_ON,
                 attempts=_rows(attempt_id=_S, engine=_S, model=_S, account=_S, outcome=_S, github_run=_S),
                 tokens_note=_SN, refs=_rows(provider=_SN, display=_SN, url=_SN), where=_O),
-    "tickets": _out(["items", "count", "more", "synced"], items=_rows(company=_S, tracker=_S, ref=_S, title=_S, state=_S),
-                    count=_I, more=_B, says=_S,
+    "tickets": _out(["items", "count", "more", "synced"], items=_rows(company=_S, tracker=_S, ref=_S, title=_S, state=_S, filed=_S),
+                    count=_I, more=_B, next=_S, says=_S,
                     synced=_rows(company=_S, tracker=_S, project=_S, synced_at=_SN, age_minutes=_IN, age=_SN, stale=_B)),
     "ticket": _out(["company", "ref", "text", "first_line", "last_line", "total_lines", "next_offset", "by"], company=_S, ref=_S,
                    tracker=_S, project=_S, title=_SN, state=_SN, url=_SN, list=_O, text=_S, first_line=_I, last_line=_I,
@@ -1348,24 +1358,63 @@ class Tools:
                 "refs": [{k: r.get(k) for k in ("provider", "native_kind", "display", "url")} for r in s.get("provider_refs") or [] if isinstance(r, dict)],
                 "where": {k: {"state": (c or {}).get("state"), "open": (c or {}).get("open")} for k, c in caps.items() if isinstance(c, dict)}}
 
-    def t_tickets(self, companies=None, q=None, assignee=None, open=True, limit=50):
+    @staticmethod
+    def _lane(labels):
+        """The one lane an item is in: moved, then the owner's, then the only one its labels name; `none` else."""
+        found = [lane for lane, label in LANES.items() if label in labels]
+        return next((lane for lane in ("moved", "owner") if lane in found), found[0] if len(found) == 1 else "none")
+
+    @staticmethod
+    def _place(it):
+        """Where an item is when they go by number: a page starts after a place, not after a count, so what closes meanwhile moves nothing."""
+        number = str(it.get("ref") or "").rpartition("-")[2]
+        return (str(it.get("company") or ""), str(it.get("tracker") or ""), str(it.get("project") or ""), int(number) if number.isdecimal() else 0)
+
+    def t_tickets(self, companies=None, q=None, assignee=None, open=True, limit=50, lane=None, label=None, filed_before=None, order="next", after=None):
+        start = None
+        if after is not None:
+            found = re.fullmatch(r"([a-z0-9][a-z0-9-]{0,62})/([a-z]{1,20})/([A-Za-z0-9]{1,12})/([0-9]{1,9})", after)
+            if order == "next" or found is None:
+                raise Refused("`after` is the last answer's `next`, with `order` oldest or newest as it had; the default order has no pages")
+            start = (*found.group(1, 2, 3), int(found[4]))
         slugs = self._companies(companies)
         doc = self._get("/v1/tracker", {"companies": ",".join(slugs), "assignee": assignee, "open": "true" if open else "false"})
         words = (q or "").lower().split()
-        items = []
+        items, undated = [], 0
         for it in doc.get("items") or []:
             if not isinstance(it, dict):
                 continue
             hay = " ".join([str(it.get("ref") or ""), str(it.get("title") or ""), " ".join(map(str, it.get("labels") or []))]).lower()
-            if all(w in hay for w in words):
-                items.append({k: it.get(k) for k in ("company", "tracker", "project", "ref", "title", "state", "group", "priority", "due",
-                                                     "labels", "assignees", "intake", "url", "session", "route", "cycle", "modules") if it.get(k) is not None})
+            labels = [str(name) for name in it.get("labels") or []]
+            if lane is not None and self._lane(labels) != lane or label is not None and label.casefold() not in [name.casefold() for name in labels]:
+                continue
+            if not all(w in hay for w in words):
+                continue
+            if filed_before is not None and not (it.get("filed") and str(it["filed"])[:10] < filed_before):
+                undated += not it.get("filed")
+                continue
+            items.append({k: it.get(k) for k in ("company", "tracker", "project", "ref", "title", "state", "group", "priority", "due",
+                                                 "labels", "assignees", "intake", "url", "session", "route", "cycle", "modules", "filed") if it.get(k) is not None})
+        count = len(items)
+        if order != "next":
+            items.sort(key=self._place, reverse=order == "newest")
+            if start is not None:
+                items = [it for it in items if (self._place(it) < start if order == "newest" else self._place(it) > start)]
+        page = items[:limit]
+        says = []
+        if undated:
+            says.append(f"{undated:,} more may be as old: the store doesn't say when they were filed")
+        if len(page) < count:
+            says.append(f"{len(page):,} of {count:,}" + ("" if order != "next" else "; to read them all, ask with order oldest"))
         # How old each list is comes from the store (agents docs/sessions.md, "The tracker"); one from before it says only when.
         synced = [{**{k: p.get(k) for k in ("company", "tracker", "project", "synced_at")}, **{k: p[k] for k in ("age_minutes", "age", "stale") if k in p}}
                   for p in doc.get("projects") or [] if isinstance(p, dict)]
         old = [f"{p['company']}'s {p['project']} list is {p['age']} old (as of {p['synced_at']})" for p in synced if p.get("stale") is True and p.get("age")]
-        return {"items": items[:limit], "count": len(items), "more": len(items) > limit, "synced": synced,
-                **({"says": "; ".join(old) + ": what changed since isn't here."} if old else {})}
+        if old:
+            says.append("; ".join(old) + ": what changed since isn't here")
+        more = len(items) > limit
+        return {"items": page, "count": count, "more": more, **({"next": "/".join(map(str, self._place(page[-1])))} if more and order != "next" else {}),
+                "synced": synced, **({"says": ". ".join(says) + "."} if says else {})}
 
     def t_ticket(self, company, ref, offset=None):
         try:
