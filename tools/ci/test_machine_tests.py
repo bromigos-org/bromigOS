@@ -9,6 +9,7 @@ import pathlib
 import subprocess
 import sys
 import unittest
+from unittest import mock
 
 import yaml
 
@@ -45,6 +46,15 @@ class TheWorkflows(unittest.TestCase):
                 here = which.listed(jobs[f"{file}-{job}"], which.FOR)
                 self.assertEqual([f for f in files if which.chosen(here, f) and not which.chosen(push["paths"], f)], [])
 
+    def test_it_knows_what_starts_each_of_them(self):
+        for file in wait.TESTS:
+            on = workflow(file)[1]
+            self.assertEqual(wait.paths(file), on["push"]["paths"])
+            self.assertIn("workflow_dispatch", on, "a lost start is mended by hand")
+            for commit, changed, name in (("a", "board/x.py\0lib/x.py\0homelab/x.py\0", True), ("b", "README.md\0", False), ("c", "", False)):
+                with mock.patch.object(wait.subprocess, "run", return_value=mock.Mock(stdout=changed)):
+                    self.assertEqual(bool(wait.lost(file, "0", commit)), name, (file, changed))
+
     def test_one_landing_does_not_stop_another_ones_run(self):
         for file in wait.TESTS:
             self.assertEqual(workflow(file)[0]["concurrency"], {"group": f"{file[:-4]}-${{{{ github.ref == 'refs/heads/main' && github.sha || github.ref }}}}",
@@ -71,6 +81,7 @@ class TheWait(unittest.TestCase):
 
     def setUp(self):
         self.now, self.runs = 0, {file: [] for file in wait.TESTS}
+        self.touched = {}                   # {workflow: the commit that changed a file of its}
 
     def ran(self, file, sha, *ends, status="completed"):
         """`ends`: how each job of that workflow stands, None while it runs."""
@@ -92,7 +103,8 @@ class TheWait(unittest.TestCase):
                 todo.pop(minute)()
         older = lambda sha, of: self.ORDER.index(sha) <= self.ORDER.index(of)
         with contextlib.redirect_stdout(io.StringIO()) as said:
-            code = wait.wait(commit, see=lambda *a: wait.look(*a, ask=self.ask, older=older), clock=lambda: self.now, sleep=sleep)
+            missed = lambda file, since, of: "its/file" if file in self.touched and not older(self.touched[file], since) and older(self.touched[file], of) else None
+            code = wait.wait(commit, see=lambda *a: wait.look(*a, ask=self.ask, older=older, missed=missed), clock=lambda: self.now, sleep=sleep)
         return code, self.now / 60, said.getvalue()
 
     def test_a_commit_that_started_none_and_passed_before_is_published(self):
@@ -120,6 +132,22 @@ class TheWait(unittest.TestCase):
         self.ran("board-tests.yml", "three", "failure")
         self.assertEqual(self.result("two")[0], 0)
         self.assertEqual(self.result("three")[0], 1)
+
+    def test_a_start_that_got_lost_is_no_pass(self):
+        self.ran("board-tests.yml", "one", "success")
+        self.touched["board-tests.yml"] = "two"
+        code, minutes, said = self.result()
+        self.assertEqual((code, minutes), (1, 6))
+        self.assertIn("Nothing is published: board-tests.yml has not started for its/file, which changed after its last run", said)
+        self.now = 0
+        self.assertEqual(self.result("three")[0], 1, "nor may the next commit publish it")
+        self.now = 0
+        self.assertEqual(self.result("one")[0], 0, "the commit before it has nothing to do with it")
+
+    def test_one_that_starts_late_or_by_hand_counts(self):
+        self.ran("board-tests.yml", "one", "success")
+        self.touched["board-tests.yml"] = "two"
+        self.assertEqual(self.result(at={4: lambda: self.ran("board-tests.yml", "two", "success")})[:2], (0, 4))
 
     def test_a_job_that_is_started_once_more_is_waited_for(self):
         self.ran("board-tests.yml", "two", "failure")

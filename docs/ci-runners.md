@@ -187,8 +187,12 @@ nothing else would stop a broken one from being published. A release's tag waits
 - **When one is red** nothing is published, and nothing after it either, until a later run on
   main passes. A job that only lost its machine is started again by itself, and is waited for.
   If you ran a job again by hand, run `packages` again after it.
+- **When GitHub lost a start:** a file has changed since a workflow's last run that should have
+  started it, and six minutes later there is still no run. That is no pass. Start the workflow
+  by hand on main (Actions, "Run workflow"), then run `packages` again. A release's tag doesn't
+  ask this.
 - **When one never ends**, this gives up after 100 minutes and the run is a failure. The
-  `main-broken` issue opens for both.
+  `main-broken` issue opens for all three.
 - **The board's and the MCP server's images** are built after `packages` has published. Each
   is tested in the same job that pushes it, before the push.
 - **What doesn't wait:** a run by hand with `mirror_only`, or with a test's own `prefix`.
