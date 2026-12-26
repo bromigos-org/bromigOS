@@ -33,8 +33,8 @@ READ_ALL = {"release-tools", "image-pulls-lint"}       # their tests read every 
 MACHINES = {job for job, about in JOBS.items() if about["runs-on"].startswith("lab-candidate-")}
 
 
-def runs(*files, before=TEXT, after=TEXT, lands=True):
-    answer, why = which.choose(list(files), before, after, lands)
+def runs(*files, before=TEXT, after=TEXT):
+    answer, why = which.choose(list(files), before, after)
     return {job for job, yes in answer.items() if yes}, why
 
 
@@ -69,7 +69,7 @@ class TheFile(unittest.TestCase):
                          "a last job over the others would never start while one of them is left out")
 
     def test_it_has_no_secret_and_nothing_the_server_refuses(self):
-        self.assertEqual(re.findall(r"\$\{\{[^}]*\b(?:secrets|vars)\.|docker push|cosign", TEXT), [])
+        self.assertEqual(re.findall(r"\$\{\{[^}]*\b(?:secrets|vars)\.\w*|docker push|cosign", TEXT), ["${{ vars.LAB_MACHINES"], "GitHub's variables aren't there; that one is the server's own")
         self.assertEqual(re.findall(r"(?m)^ *(?:- |[A-Za-z-]+: )[&*][a-z]+$", TEXT), [], "the server refuses a file with YAML anchors")
         self.assertFalse([job for job, about in JOBS.items() if "if" in about])
 
@@ -104,11 +104,6 @@ class Chosen(unittest.TestCase):
         before = TEXT.replace("tools/ci/check_koji_pins.py\n", "tools/ci/check_koji_pins.py --old\n")
         self.assertNotEqual(before, TEXT)
         self.assertEqual(runs(which.CHECKS, ".github/workflows/koji-pins.yml", before=before)[0], ALWAYS | {"koji-pins"} | READ_ALL)
-
-    def test_a_branch_being_worked_on_starts_no_machine(self):
-        self.assertEqual(len(MACHINES), 7)
-        got, _ = runs("lib/bromigos_area.py", "a/new/folder.x", lands=False)
-        self.assertEqual(got, set(JOBS) - {which.FIRST} - MACHINES)
 
     def test_the_patterns(self):
         for glob, path, hit in (("lib/**", "lib/a/b.py", True), ("lib/*.py", "lib/a/b.py", False), ("**/x.md", "x.md", True), ("**/x.md", "a/b/x.md", True), ("a.b", "axb", False), ("packaging/*/PKGBUILD", "packaging/a/PKGBUILD", True)):
@@ -175,7 +170,8 @@ class ComparedWith(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.addCleanup(os.chdir, os.getcwd())
-        os.chdir(folder.name)
+        os.mkdir(f"{folder.name}/repository")
+        os.chdir(f"{folder.name}/repository")
         self.git("init", "-q", "-b", "main")
         self.main = self.commit("one")
         self.git("update-ref", "refs/lab/main", self.main)
@@ -204,12 +200,59 @@ class ComparedWith(unittest.TestCase):
         self.git("update-ref", "refs/lab/main", self.git("rev-parse", "HEAD"))
         for number, file in enumerate(("docs/diagrams/a.mmd", "lib/bromigos_area.py", "manual/src/a.md"), 1):
             self.git("update-ref", f"refs/lab/candidate/pr-{number}", self.commit(file))
-        with mock.patch.dict(os.environ, {"GITHUB_REF": "refs/heads/candidate/pr-3", "GITHUB_OUTPUT": "said"}), contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(which.main([]), 0)
-        said = dict(line.split("=", 1) for line in pathlib.Path("said").read_text().splitlines())
-        run = {job for job, where in said.items() if where == '["lab"]'}
+        run, _ = self.said("candidate/pr-3", "true")
         self.assertLessEqual({"diagrams", "ghosts-tests-builder-scopes", "manual"}, run)
         self.assertNotIn("jetson-build", run, "and no more than that: it isn't everything")
+
+    def said(self, branch, machines=""):
+        """(the jobs that run, everything the first job gives to its next step)."""
+        with mock.patch.dict(os.environ, {"GITHUB_REF": f"refs/heads/{branch}", "GITHUB_OUTPUT": "../said", "LAB_MACHINES": machines}), contextlib.redirect_stdout(io.StringIO()) as log:
+            self.assertEqual(which.main([]), 0)
+        out = pathlib.Path("../said")
+        said = dict(line.split("=", 1) for line in out.read_text().splitlines())
+        out.unlink()
+        return {job for job, where in said.items() if where == '["lab"]'}, {**said, "log": log.getvalue()}
+
+    def test_what_needs_a_machine_never_waits_for_one_that_is_not_there(self):
+        """It is named on the commit as what GitHub tests after the landing, and isn't counted with what the change doesn't need."""
+        self.assertEqual(len(MACHINES), 7)
+        self.commit(which.CHECKS, TEXT)
+        self.git("update-ref", "refs/lab/main", self.git("rev-parse", "HEAD"))
+        self.commit("lib/bromigos_site_connect.py")
+        name = "Website sign-in in a real browser"
+        for branch, machines, where in (("candidate/pr-1", "", "at GitHub"), ("builder/x", "", "at GitHub"), ("builder/x", "true", "as it lands"), ("candidate/pr-1", "true", None)):
+            with self.subTest(branch=branch, machines=machines):
+                run, said = self.said(branch, machines)
+                self.assertEqual(run & MACHINES, set() if where else {"ghosts-tests-site-browser"})
+                self.assertIn("ghosts-tests-unit", run)
+                self.assertEqual(said["later"], name if where else "")
+                self.assertEqual(int(said["left"]), len(JOBS) - 1 - len(run) - bool(where), "and none is lost between the two")
+                told = self.told(said)
+                self.assertIn((f"left out / {said['left']} checks", "Nothing they test changed. The run says which."), told)
+                self.assertEqual([one for one in told if name in one[0]], [(f"not tested here, {where} / {name}", "It needs a machine of its own. " + (
+                    "GitHub tests it once this has landed." if where == "at GitHub" else "The commit that lands is tested with it."))] if where else [])
+
+    def test_all_seven_are_named(self):
+        self.commit(which.CHECKS, TEXT)
+        self.git("update-ref", "refs/lab/main", self.git("rev-parse", "HEAD"))
+        self.commit("a/new/folder.x")
+        run, said = self.said("candidate/pr-1")
+        self.assertEqual((run, said["left"]), (set(JOBS) - {which.FIRST} - MACHINES, "0"))
+        self.assertEqual({context for context, _ in self.told(said)}, {f"not tested here, at GitHub / {JOBS[job]['name']}" for job in MACHINES})
+
+    def told(self, said):
+        """What the first job's last step writes on the commit: [(name, words)]."""
+        step = next(step for step in JOBS[which.FIRST]["steps"] if step["name"] == "Say on the commit what doesn't run here")
+        folder = pathlib.Path(tempfile.mkdtemp(dir="."))
+        curl = folder / "curl"
+        curl.write_text('#!/bin/sh\nwhile [ $# -gt 0 ]; do [ "$1" = -d ] && printf "%s\\n" "$2" >> "$SAID"; shift; done\n')
+        curl.chmod(0o755)
+        env = {"PATH": f"{folder.resolve()}:{os.environ['PATH']}", "SAID": str(folder / "said"), "TOKEN": "x", "REPO": "o/r", "SHA": "0" * 40, "RUN": "r", "FORGE_INTERNAL_URL": "http://forge",
+               "LEFT": said["left"], "LATER": said["later"], "WHERE": said["where"]}
+        subprocess.run(["bash", "-euo", "pipefail", "-c", step["run"]], env=env, check=True)
+        lines = [json.loads(line) for line in (folder / "said").read_text().splitlines()] if (folder / "said").exists() else []
+        self.assertEqual({line["state"] for line in lines} - {"success"}, set())
+        return [(line["context"], line["description"]) for line in lines]
 
     def test_a_branch_being_worked_on_with_where_it_left_main(self):
         self.commit("two")
