@@ -7,8 +7,9 @@
 Each job there says in its first line what it tests (`# for:`). A job runs when the change touches one of those paths, or
 when the job itself is another than before. Everything runs when this can't tell: a file no job and no list knows, no commit
 to compare with, a git that doesn't answer, or a change to this script or to the first job. A job without the line always
-runs. A job that needs a machine of its own (`lab-candidate-...`) runs on the commit that lands (candidate/...) and on no
-other: a branch still being worked on has no such machine.
+runs. A job that needs a machine of its own (`lab-candidate-...`) runs on the commit that lands (candidate/...) and only where
+there are such machines: the server's variable LAB_MACHINES is `true`. Without them it would wait for good. It then runs at
+GitHub, after the landing, and the commit says so by its name.
 
 Standard library only: the runner has nothing else.
 """
@@ -61,11 +62,11 @@ def machine(text):
     return "runs-on: lab-candidate-" in text
 
 
-def choose(files, before, after, lands=True):
-    """({job: whether it runs}, why). `before` and `after`: the file of checks on both sides; `lands`: is this a commit that would land?"""
+def choose(files, before, after):
+    """({job: whether the change needs it}, why). `before` and `after`: the file of checks on both sides."""
     head, now = jobs(after)
     def answer(of, why):
-        return {job: of(job) and (lands or not machine(text)) for job, text in now.items() if job != FIRST}, why
+        return {job: of(job) for job in now if job != FIRST}, why
     try:
         if files is None:
             raise Unreadable("git can't say what it changes")
@@ -109,15 +110,18 @@ def main(args):
     ref = os.environ["GITHUB_REF"]
     lands, start = ref.startswith("refs/heads/candidate/"), base(ref)
     changed = git("diff", "--name-only", "--no-renames", "-z", start, "HEAD") if start else None
-    answer, why = choose(None if changed is None else [f for f in changed.split("\0") if f], git("show", f"{start}:{CHECKS}") if start else None, after, lands)
-    names = {job: re.search(r"(?m)^    name: (.+)$", text)[1].strip("\"'") for job, text in jobs(after)[1].items()}
-    out = [names[job] for job, runs in answer.items() if not runs]
-    print(why, "", "These run:", *(f"  {names[job]}" for job, runs in answer.items() if runs), "", "Left out:", *(f"  {name}" for name in out), sep="\n")
-    if not lands:
-        print("", "This branch isn't what lands: what needs a machine of its own runs then.", sep="\n")
+    needs, why = choose(None if changed is None else [f for f in changed.split("\0") if f], git("show", f"{start}:{CHECKS}") if start else None, after)
+    now, machines = jobs(after)[1], os.environ.get("LAB_MACHINES") == "true"
+    names = {job: re.search(r"(?m)^    name: (.+)$", text)[1].strip("\"'") for job, text in now.items()}
+    runs = {job: need and (not machine(now[job]) or machines and lands) for job, need in needs.items()}
+    out, later = [names[job] for job, need in needs.items() if not need], [names[job] for job, need in needs.items() if need and not runs[job]]
+    print(why, "", "These run:", *(f"  {names[job]}" for job, yes in runs.items() if yes), "", "Left out, nothing they test changed:", *(f"  {name}" for name in out), sep="\n")
+    if later:
+        print("", "Not here, they need a machine of their own. They run " + ("on the commit that lands:" if machines else "at GitHub, once this has landed:"), *(f"  {name}" for name in later), sep="\n")
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as handle:
-        handle.writelines(f"{job}={json.dumps(['lab'] if runs else [])}\n" for job, runs in answer.items())
+        handle.writelines(f"{job}={json.dumps(['lab'] if yes else [])}\n" for job, yes in runs.items())
         handle.write(f"left={len(out)}\n")
+        handle.write(f"later={'|'.join(later)}\nwhere={'as it lands' if machines else 'at GitHub'}\n")
     return 0
 
 

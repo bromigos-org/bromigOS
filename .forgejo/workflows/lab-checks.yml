@@ -120,22 +120,31 @@ jobs:
         git log -1 --format="%H %s"
     - name: Compare it with where it left main
       id: which
+      env:
+        LAB_MACHINES: ${{ vars.LAB_MACHINES }}
       shell: bash
       run: |
         python3 .forgejo/which.py
-    - name: Say on the commit how many were left out
+    - name: Say on the commit what doesn't run here
       shell: bash
       env:
         TOKEN: ${{ github.token }}
         REPO: ${{ github.repository }}
         SHA: ${{ github.sha }}
         LEFT: ${{ steps.which.outputs.left }}
+        LATER: ${{ steps.which.outputs.later }}
+        WHERE: ${{ steps.which.outputs.where }}
         RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_number }}
       run: |
-        [ "$LEFT" != 0 ] || exit 0
-        curl -fsS -X POST -H "Authorization: token $TOKEN" -H "Content-Type: application/json" \
-          -d "{\"state\": \"success\", \"context\": \"left out / $LEFT checks\", \"description\": \"Nothing they test changed. The run says which.\", \"target_url\": \"$RUN\"}" \
-          "$FORGE_INTERNAL_URL/api/v1/repos/$REPO/statuses/$SHA" >/dev/null
+        say() {
+          curl -fsS -X POST -H "Authorization: token $TOKEN" -H "Content-Type: application/json" \
+            -d "{\"state\": \"success\", \"context\": \"$1\", \"description\": \"$2\", \"target_url\": \"$RUN\"}" \
+            "$FORGE_INTERNAL_URL/api/v1/repos/$REPO/statuses/$SHA" >/dev/null
+        }
+        [ "$LEFT" = 0 ] || say "left out / $LEFT checks" "Nothing they test changed. The run says which."
+        when="GitHub tests it once this has landed."; [ "$WHERE" = "at GitHub" ] || when="The commit that lands is tested with it."
+        IFS="|" read -r -a names <<<"$LATER"
+        for name in "${names[@]}"; do say "not tested here, $WHERE / $name" "It needs a machine of its own. $when"; done
     - name: Say that it reached its end
       if: always()
       working-directory: /

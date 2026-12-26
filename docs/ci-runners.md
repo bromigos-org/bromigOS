@@ -156,8 +156,11 @@ CI" says the file isn't current.
   change has reached GitHub's main. A failure there opens the `main-broken` issue. A new
   job that is in neither place fails "Every test runs in CI".
 - **A machine of its own.** Seven checks start containers or a whole system with systemd.
-  Each gets an empty machine that is thrown away after it. They run on the commit that
-  lands, not on a branch you are still working on.
+  There are no such machines there yet, so those seven run at GitHub once the change has
+  landed. The commit names each one the change needs: "not tested here, at GitHub / ...".
+  Once there are machines, the server's Actions variable `LAB_MACHINES` is set to `true`.
+  Each then gets an empty machine that is thrown away after it, on the commit that lands and
+  not on a branch you are still working on.
 - **A lost machine is no failure.** On a commit that lands, each check writes `reached-end`
   on it twice: as it begins and as it ends. A check that failed and never reached its end has
   lost its machine, and the queue tests the change again. A check that ran to its end and

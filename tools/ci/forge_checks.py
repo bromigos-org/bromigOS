@@ -154,11 +154,18 @@ fi
 git log -1 --format="%H %s"
 '''
 SEEN = {"TOKEN": "${{ github.token }}", "REPO": "${{ github.repository }}", "REF": "${{ github.ref }}", "SHA": "${{ github.sha }}"}
+# Two kinds of checks that didn't run here: what they test didn't change, or they need a machine that isn't here. The second is
+# named one by one, as something still to come.
 SAY = '''\
-[ "$LEFT" != 0 ] || exit 0
-curl -fsS -X POST -H "Authorization: token $TOKEN" -H "Content-Type: application/json" \\
-  -d "{\\"state\\": \\"success\\", \\"context\\": \\"left out / $LEFT checks\\", \\"description\\": \\"Nothing they test changed. The run says which.\\", \\"target_url\\": \\"$RUN\\"}" \\
-  "$FORGE_INTERNAL_URL/api/v1/repos/$REPO/statuses/$SHA" >/dev/null
+say() {
+  curl -fsS -X POST -H "Authorization: token $TOKEN" -H "Content-Type: application/json" \\
+    -d "{\\"state\\": \\"success\\", \\"context\\": \\"$1\\", \\"description\\": \\"$2\\", \\"target_url\\": \\"$RUN\\"}" \\
+    "$FORGE_INTERNAL_URL/api/v1/repos/$REPO/statuses/$SHA" >/dev/null
+}
+[ "$LEFT" = 0 ] || say "left out / $LEFT checks" "Nothing they test changed. The run says which."
+when="GitHub tests it once this has landed."; [ "$WHERE" = "at GitHub" ] || when="The commit that lands is tested with it."
+IFS="|" read -r -a names <<<"$LATER"
+for name in "${names[@]}"; do say "not tested here, $WHERE / $name" "It needs a machine of its own. $when"; done
 '''
 # A job whose machine is lost fails like any other. The queue that lands changes tells them apart by this mark: a failed job
 # that began and never reached its end is no result, and is tested again. It makes nothing green, and no job fails for want of it.
@@ -416,7 +423,7 @@ def around(key: tuple, steps: list[dict], paths) -> list[dict]:
 
 def marked(name: str, steps: list[dict]) -> list[dict]:
     """The steps, with the mark at both ends. `name`: the job's, as our server shows it."""
-    if re.search(r'["\\\\$`]', name):
+    if re.search(r'["\\\\$`|]', name):
         raise Unknown(f"the name {name}: its mark would not be readable")
     def say(title, state, **more):
         return {"name": title, **more, "working-directory": "/", "shell": "bash", "env": {"TOKEN": SEEN["TOKEN"], "STATE": state, "JOB": name}, "run": MARK}
@@ -446,9 +453,10 @@ def made() -> str:
         "steps": [
             {"name": "Check out", "env": {**SEEN, "MAIN": "${{ github.event.repository.default_branch }}"}, "shell": "bash",
              "run": CHECKOUT.format(depth="--depth 200 ", more=' \\\n  "+refs/heads/$MAIN:refs/lab/main"')},
-            {"name": "Compare it with where it left main", "id": "which", "shell": "bash", "run": "python3 .forgejo/which.py\n"},
-            {"name": "Say on the commit how many were left out", "shell": "bash",
-             "env": {**{k: SEEN[k] for k in ("TOKEN", "REPO", "SHA")}, "LEFT": "${{ steps.which.outputs.left }}", "RUN": "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_number }}"},
+            {"name": "Compare it with where it left main", "id": "which", "env": {"LAB_MACHINES": "${{ vars.LAB_MACHINES }}"}, "shell": "bash", "run": "python3 .forgejo/which.py\n"},
+            {"name": "Say on the commit what doesn't run here", "shell": "bash",
+             "env": {**{k: SEEN[k] for k in ("TOKEN", "REPO", "SHA")}, "LEFT": "${{ steps.which.outputs.left }}", "LATER": "${{ steps.which.outputs.later }}",
+                     "WHERE": "${{ steps.which.outputs.where }}", "RUN": "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_number }}"},
              "run": SAY},
         ]}
     first["steps"] = marked(first["name"], first["steps"])
