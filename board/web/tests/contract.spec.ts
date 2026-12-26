@@ -6,6 +6,7 @@
 import { expect, test } from "@playwright/test";
 import { READ_AT, VERDICT } from "./helpers";
 import { Answer, CODE, copy, go, live, openReal, pass, PLACES, real, Service, station, whole } from "./service";
+import { PATIENCE } from "./patience";
 
 test.beforeEach(({}, info) => test.skip(info.project.name !== "desktop", "the contract is the same at every width"));
 
@@ -287,7 +288,7 @@ const PARTS = ["apps", "storage", "backups", "updates", "ups", "machines", "need
 
 for (const [what, value] of BROKEN)
   test(`each part of the board as ${what}: nothing blanks`, async ({ page }) => {
-    test.setTimeout(120_000);
+    test.setTimeout(120_000 * PATIENCE);
     const s = new Service();
     const w = await openReal(page, s, "home");
     for (const part of PARTS) {

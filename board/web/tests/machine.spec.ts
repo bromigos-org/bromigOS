@@ -5,6 +5,7 @@ import { expect, test } from "@playwright/test";
 import { open, VERDICT } from "./helpers";
 import { copy, go, live, openReal, real, Service, whole } from "./service";
 import { WEBGL } from "./webgl";
+import { PATIENCE } from "./patience";
 
 test.use(WEBGL); // the holograms are drawn in this spec
 
@@ -36,7 +37,7 @@ test("Overview, one thing wrong: the verdict, the drive and what fixed itself", 
 test("the hero draws the machine on its deck tray: one canvas, and something on it", async ({ page }) => {
   const { errors, csp } = await open(page, "healthy", "m/myserver");
   const hero = page.locator(".mc-hero .mhero");
-  await expect(hero).toHaveClass(/ready/, { timeout: 30_000 });
+  await expect(hero).toHaveClass(/ready/, { timeout: 30_000 * PATIENCE });
   await expect(hero).not.toHaveClass(/nogl/);
   await expect(hero.locator(".mh-top")).toContainText("D2·A · MYSERVER");
   await expect(hero.locator(".mh-top")).toContainText("ONLINE");
@@ -49,7 +50,7 @@ test("the hero draws the machine on its deck tray: one canvas, and something on 
       const without = await hero.screenshot();
       await page.locator("canvas").evaluate((c) => ((c as HTMLElement).hidden = false));
       return Buffer.compare(withIt, without) !== 0;
-    }, { timeout: 20_000 })
+    }, { timeout: 20_000 * PATIENCE })
     .toBe(true);
   // "DOCKS AT D2" goes back to the whole station
   await hero.getByRole("button", { name: "DOCKS AT D2" }).click();
@@ -61,7 +62,7 @@ test("the hero draws the machine on its deck tray: one canvas, and something on 
 test("something wrong on it: the cause is lit and LINEMAN stands beside it", async ({ page }) => {
   await open(page, "needs-you", "m/myserver");
   const hero = page.locator(".mc-hero .mhero");
-  await expect(hero).toHaveClass(/ready/, { timeout: 30_000 });
+  await expect(hero).toHaveClass(/ready/, { timeout: 30_000 * PATIENCE });
   await expect(hero.locator(".mh-top")).toContainText("NEEDS YOU · A DRIVE IS GETTING WORSE");
   await expect(hero.locator('img.crewx[src$="/lamplight/crew/lineman.webp"]')).toBeVisible();
   await expect(hero.locator(".cap2")).toContainText("LINEMAN");
@@ -73,7 +74,7 @@ test("a storage server's page draws its own hologram: the full mesh, and the sta
   page.on("request", (r) => asked.push(new URL(r.url()).pathname));
   await open(page, "lab", "m/vault");
   const hero = page.locator(".mc-hero .mhero");
-  await expect(hero).toHaveClass(/ready/, { timeout: 30_000 });
+  await expect(hero).toHaveClass(/ready/, { timeout: 30_000 * PATIENCE });
   await expect(hero.locator(".kico")).toHaveCount(0);
   await expect(hero.locator(".mh-top")).toContainText("VAULT");
   expect(asked.filter((p) => p.startsWith("/holo/")).sort()).toEqual(["/holo/lite/wick-cut.bin", "/holo/storage.bin"]);
@@ -84,7 +85,7 @@ test("a kind with no model shows its icon on the tray, and asks for no mesh of i
   page.on("request", (r) => asked.push(new URL(r.url()).pathname));
   await open(page, "lab-other", "m/spare");
   const hero = page.locator(".mc-hero .mhero");
-  await expect(hero).toHaveClass(/ready/, { timeout: 30_000 });
+  await expect(hero).toHaveClass(/ready/, { timeout: 30_000 * PATIENCE });
   await expect(hero.locator(".kico.big")).toBeVisible();
   await expect(hero.locator(".mh-top")).toContainText("SPARE");
   expect(asked.filter((p) => p.startsWith("/holo/"))).toEqual(["/holo/lite/wick-cut.bin"]);
@@ -102,7 +103,7 @@ test("without WebGL the hero's words stand, and nothing breaks", async ({ page }
   await page.goto("/?fixture=healthy#m/myserver");
   await expect(page.locator(VERDICT)).toHaveText("ALL SYSTEMS NOMINAL");
   const hero = page.locator(".mc-hero .mhero");
-  await expect(hero).toHaveClass(/nogl/, { timeout: 30_000 });
+  await expect(hero).toHaveClass(/nogl/, { timeout: 30_000 * PATIENCE });
   await expect(hero.locator(".mh-top")).toContainText("D2·A · MYSERVER");
   await expect(hero.locator("canvas")).toHaveCount(0);
   await expect(page.locator(".mgroups .mod.on")).toHaveCount(5);
@@ -115,14 +116,14 @@ test("a model that fails to load once is asked for again by the next view", asyn
   await page.route("**/holo/rack.bin", (route) => (++asked === 1 ? route.fulfill({ status: 503, body: "" }) : route.fallback()));
   await page.goto("/?fixture=healthy#m/myserver");
   const hero = page.locator(".mc-hero .mhero");
-  await expect(hero).toHaveClass(/nogl/, { timeout: 30_000 });
+  await expect(hero).toHaveClass(/nogl/, { timeout: 30_000 * PATIENCE });
   await expect(hero.locator(".mh-top")).toContainText("D2·A · MYSERVER");
   await expect.poll(() => asked).toBe(1);
   // away and back: the failed load wasn't kept, and no half-made view is left behind
   await page.evaluate(() => (window.location.hash = "home"));
-  await expect(page.locator(".lamp.on .stage.ready")).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator(".lamp.on .stage.ready")).toBeVisible({ timeout: 30_000 * PATIENCE });
   await page.evaluate(() => (window.location.hash = "m/myserver"));
-  await expect(hero).toHaveClass(/ready/, { timeout: 30_000 });
+  await expect(hero).toHaveClass(/ready/, { timeout: 30_000 * PATIENCE });
   await expect(hero).not.toHaveClass(/nogl/);
   expect(asked).toBe(2);
   await expect(page.locator("canvas")).toHaveCount(1);

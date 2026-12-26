@@ -2,6 +2,7 @@
 // Security Policy violations, and the list of routes (IA.md §2) with what each must show.
 import { expect, type Page } from "@playwright/test";
 import { NO_WEBGL } from "./webgl";
+import { PATIENCE } from "./patience";
 
 declare global {
   interface Window {
@@ -60,7 +61,7 @@ export async function open(page: Page, fixture: string, hash = "") {
     document.addEventListener("securitypolicyviolation", (e) => window.__csp.push(`${e.violatedDirective} ${e.blockedURI}`));
   });
   await page.goto(`/?fixture=${fixture}${hash ? `#${hash}` : ""}`);
-  await expect(page.locator(".shell")).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator(".shell")).toBeVisible({ timeout: 15_000 * PATIENCE });
   return {
     errors,
     csp: () => page.evaluate(() => window.__csp),

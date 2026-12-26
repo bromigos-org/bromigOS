@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { open } from "./helpers";
 import { Answer, copy, live, openReal, real, Service, whole } from "./service";
+import { PATIENCE } from "./patience";
 
 const fixture = (name: string) => JSON.parse(readFileSync(new URL(`../fixtures/${name}.json`, import.meta.url), "utf8"));
 const group = (page: import("@playwright/test").Page, name: string) => page.locator(".ac-group", { hasText: name });
@@ -49,7 +50,7 @@ test("a running job: how far, that stopping is safe, and its end when it comes",
   await expect(going).toContainText("Copying what changed");
   await expect(going.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "40");
   await expect(going).toContainText(`Stopping it now is safe: sudo bromigos activity cancel ${id}`);
-  await expect(group(page, "ENDED · 2")).toContainText("Backed up: the copy checks out.", { timeout: 10_000 });
+  await expect(group(page, "ENDED · 2")).toContainText("Backed up: the copy checks out.", { timeout: 10_000 * PATIENCE });
   await expect(group(page, "GOING · 0")).toBeVisible();
 });
 

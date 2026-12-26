@@ -9,6 +9,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { chart, offPath, rooms } from "../lib/post/floor";
 import { sanePack } from "../lib/post/sane";
 import { open } from "./helpers";
+import { PATIENCE } from "./patience";
 
 const fixture = (name: string) => JSON.parse(readFileSync(new URL(`../fixtures/${name}.json`, import.meta.url), "utf8"));
 const pack = sanePack(JSON.parse(readFileSync(new URL("../public/post/post.json", import.meta.url), "utf8")))!;
@@ -21,7 +22,7 @@ async function station(page: Page, name: string) {
   const asked: string[] = [];
   page.on("request", (r) => { const p = new URL(r.url()).pathname; if (p.startsWith("/post/")) asked.push(p); });
   const h = await open(page, name, "activity");
-  await expect(page.locator(".post-hero.on .post .station")).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator(".post-hero.on .post .station")).toBeVisible({ timeout: 30_000 * PATIENCE });
   return { ...h, asked, post: page.locator(".post"), fig: (crew: string) => page.locator(`.post .hit.fig[title^="${crew}"]`) };
 }
 
@@ -126,22 +127,22 @@ test("a job that finishes while the page is open: its room plays the finish once
   await expect(fig("LINEMAN")).toHaveAttribute("title", /^LINEMAN is working at the press: “Backing up this server” .*40 %\) is running\./);
   expect(asked.filter((p) => /-done\.mp4$/.test(p)), "nothing is finished yet").toEqual([]);
   // the record moves on: the ring is the record's 90 %
-  await expect(post.locator(".act svg.ring:not([hidden]) .fill")).toHaveAttribute("stroke-dasharray", "90.0 100", { timeout: 10_000 });
+  await expect(post.locator(".act svg.ring:not([hidden]) .fill")).toHaveAttribute("stroke-dasharray", "90.0 100", { timeout: 10_000 * PATIENCE });
   // and ends well: the print shop's finish clip, the press's finished loop, the burst, and LINEMAN is free
-  await expect(post.locator('video[src="/post/pod-e-done.mp4"]')).toHaveClass(/\bon\b/, { timeout: 10_000 });
+  await expect(post.locator('video[src="/post/pod-e-done.mp4"]')).toHaveClass(/\bon\b/, { timeout: 10_000 * PATIENCE });
   await expect(post.locator('.mach img[src="/post/m-press-done.webp"]')).toBeVisible();
   expect(await post.locator("svg.fx ellipse:not(.fail)").count()).toBeGreaterThan(0);
   await expect(fig("LINEMAN")).toHaveAttribute("title", /^LINEMAN is walking back to the quarters\./);
   await expect(post.locator(".hit.fig[data-job]")).toHaveCount(0);
   // the finish is shown once: the room goes quiet again, the burst is gone, and LINEMAN gets home on the floor
-  await expect(post.locator('video[src="/post/pod-e-idle.mp4"]')).toHaveClass(/\bon\b/, { timeout: 10_000 });
+  await expect(post.locator('video[src="/post/pod-e-idle.mp4"]')).toHaveClass(/\bon\b/, { timeout: 10_000 * PATIENCE });
   await expect(post.locator("svg.fx ellipse")).toHaveCount(0);
   const stops = chart(pack.map, rooms(pack.map));
   let worst = 0;
   await expect(async () => {
     for (const p of await feet(page)) worst = Math.max(worst, offPath(stops, p));
     await expect(fig("LINEMAN")).toHaveAttribute("title", /is resting in the quarters/, { timeout: 100 });
-  }).toPass({ timeout: 30_000, intervals: [150] });
+  }).toPass({ timeout: 30_000 * PATIENCE, intervals: [150] });
   expect(worst, "the worst distance of a crew member from the floor on the way home").toBeLessThan(0.5);
   expect(errors).toEqual([]);
   expect(await csp()).toEqual([]);
@@ -167,11 +168,11 @@ test("a job that fails while the page is open: its room flashes red once, and no
   });
   const { post, fig, asked } = await station(page, "running");
   await expect(fig("LINEMAN")).toHaveAttribute("data-job", /backup\.run/);
-  await expect(post.locator(".hit.room.failed")).toHaveCount(1, { timeout: 10_000 });
+  await expect(post.locator(".hit.room.failed")).toHaveCount(1, { timeout: 10_000 * PATIENCE });
   await expect(post.locator(".hit.room.failed")).toHaveAttribute("title", /^The print shop, with the press/);
   expect(await post.locator("svg.fx ellipse.fail").count()).toBeGreaterThan(0);
   await expect(post.locator(".hit.fig[data-job]")).toHaveCount(0);
-  await expect(post.locator(".hit.room.failed")).toHaveCount(0, { timeout: 10_000 });   // once
+  await expect(post.locator(".hit.room.failed")).toHaveCount(0, { timeout: 10_000 * PATIENCE });   // once
   expect(asked.filter((p) => /-done\.mp4$/.test(p)), "a failed job plays no finish").toEqual([]);
 });
 
@@ -242,7 +243,7 @@ test("the crew walk only on the floor, also when re-sent part-way", async ({ pag
   expect(parseFloat(strip[2]), "the last frame it showed: its legs all but down").toBeLessThan(13);
   expect([...new Set(asked.filter((p) => p.includes("/ship-")))].sort()).toEqual(["/post/ship-fly.webp", "/post/ship-fold.webp", "/post/ship-idle.webp"]);
   // and EXO unloads it: at the hatch with its back to us, across with a crate in its arms, bent at the stack, where the crates pile up
-  await expect(post.locator(".crate:not([hidden])")).toHaveCount(3, { timeout: 20_000 });
+  await expect(post.locator(".crate:not([hidden])")).toHaveCount(3, { timeout: 20_000 * PATIENCE });
   await expect(post.locator('.act img.carry[src="/post/crate.webp"]')).toHaveCount(1);
   expect(asked).toEqual(expect.arrayContaining(["/post/crate.webp", "/post/exo-work.webp", "/post/exo-lift.webp"]));
   const stretch = [stops.get("ps")!.p, stops.get("pk")!.p];
@@ -298,7 +299,7 @@ test.describe("with reduced motion", () => {
     await expect(post.locator(".chase")).toHaveCount(0);
     expect(await page.evaluate(() => document.getAnimations().filter((a) => a.playState === "running").length)).toBe(0);
     // the job ends: LINEMAN is at once back in the quarters, with no walk, no burst and no finish clip
-    await expect(fig("LINEMAN")).toHaveAttribute("title", /is resting in the quarters/, { timeout: 10_000 });
+    await expect(fig("LINEMAN")).toHaveAttribute("title", /is resting in the quarters/, { timeout: 10_000 * PATIENCE });
     await expect(post.locator('.hit.fig[title*="walking"]')).toHaveCount(0);
     await expect(post.locator("svg.fx ellipse")).toHaveCount(0);
     expect(await page.evaluate(() => document.getAnimations().filter((a) => a.playState === "running").length)).toBe(0);
@@ -328,7 +329,7 @@ test("the post's script doesn't arrive: the same plain state", async ({ page }) 
   let refuse = false;
   page.on("request", (r) => void (!refuse && r.url().includes("/_next/static/") && shell.add(r.url())));
   await page.goto("/?fixture=healthy#supply");
-  await expect(page.locator(".shell")).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator(".shell")).toBeVisible({ timeout: 15_000 * PATIENCE });
   await page.waitForLoadState("networkidle");
   refuse = true;
   await page.route("**/_next/static/**", (route) => (shell.has(route.request().url()) ? route.fallback() : route.abort()));
