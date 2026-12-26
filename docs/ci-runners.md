@@ -37,11 +37,11 @@ workflows, because a test fails when it doesn't.
 
 <!-- ci-runners (tools/release/ci_runners.py; don't edit by hand) -->
 
-81 jobs in 49 workflows:
+84 jobs in 51 workflows:
 
 - 34 ask for the paid runner.
 - 21 ask for a lab runner, which they get only while the repository is private.
-- 25 name a fixed runner in the workflow.
+- 28 name a fixed runner in the workflow.
 - 1 call another workflow, whose jobs are listed on their own.
 
 | Where the runner is set | Job | Runner while the repository is public | Back to the lab | Billed minutes |
@@ -76,6 +76,7 @@ workflows, because a test fails when it doesn't.
 | `docs.yml:67` | `commands` | `ubuntu-24.04` (`CI_RUNNER_PACKAGES`, `CI_RUNNER` only when private) | when private | unavailable |
 | `docs.yml:106` | `docs` | `ubuntu-24.04` (`CI_RUNNER_SMOKE`, `CI_RUNNER` only when private) | when private | unavailable |
 | `every-test-runs.yml:26` | `check` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
+| `ghost-package.yml:30` | `bump` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
 | `ghost-setup-tests.yml:46` | `unit` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
 | `ghost-setup-tests.yml:62` | `package` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
 | `ghosts-tests.yml:106` | `unit` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
@@ -118,7 +119,9 @@ workflows, because a test fails when it doesn't.
 | `pkgver.yml:33` | `width` | `ubuntu-24.04` | no: fixed in the workflow | unavailable |
 | `release-lab.yml:29` | `publish` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
 | `release-prepare.yml:53` | `prepare` | `ubuntu-latest` (`CI_RUNNER_SMOKE` only when private) | when private | unavailable |
-| `release-promote.yml:41` | `promote` | `ubuntu-latest` (`CI_RUNNER_SMOKE` only when private) | when private | unavailable |
+| `release-promote.yml:47` | `promote` | `ubuntu-latest` (`CI_RUNNER_SMOKE` only when private) | when private | unavailable |
+| `release-schedule.yml:49` | `rc` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
+| `release-schedule.yml:126` | `stable` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
 | `release-start.yml:25` | `start` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
 | `release-tools.yml:35` | `test` | `ubuntu-latest` (`CI_RUNNER_SMOKE` only when private) | when private | unavailable |
 | `release.yml:63` | `release` | `ubuntu-latest` (`CI_RUNNER_SMOKE` only when private) | when private | unavailable |

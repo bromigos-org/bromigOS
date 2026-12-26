@@ -56,6 +56,13 @@ else
   fail "no VECTOR checkout: VECTOR is promoted with bromigOS"
 fi
 
+# A promotion the schedule started (RECHECK=1): its decision is checked again here, right before
+# the first tag, since a blocker, a withdrawal or a rollback may have come while this run waited.
+if [[ ${RECHECK:-} && -z $have_tag ]]; then  # a resumed promotion (its tag already there) goes on
+  decision=$(python3 -u "$root/tools/release/schedule.py" stable --event workflow_dispatch ${vdir:+--vector "$vdir"} | grep -E '^(due|rc|reason)=' || true)
+  echo "release: the schedule's decision, again: ${decision//$'\n'/; }"
+  grep -qx 'due=1' <<<"$decision" && grep -qx "rc=$rc" <<<"$decision" || fail "the schedule no longer promotes $rc: ${decision//$'\n'/; }"
+fi
 if [[ -n $vrc && -z ${have_vtag:-} ]]; then
   act git -C "$vdir" tag -a "$tag" -m "bromigos-vector $version: $rc, promoted to stable" "$vrc"
   act git -C "$vdir" push -q origin "refs/tags/$tag"

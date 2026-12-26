@@ -20,6 +20,10 @@ on:
         description: "Only check and say what it would do: no tag, no publish, no GitHub Release"
         type: boolean
         default: true
+      recheck:
+        description: "Started by release-schedule: check its decision again just before tagging"
+        type: boolean
+        default: false
 
 concurrency:
   group: release
@@ -28,6 +32,7 @@ concurrency:
 permissions:
   contents: write
   actions: read
+  issues: read   # the schedule's recheck reads release-blocker issues
 
 jobs:
   promote:
@@ -35,6 +40,7 @@ jobs:
     permissions:
       contents: write
       actions: read
+      issues: read     # the schedule's recheck reads release-blocker issues
       id-token: write   # pkgs.bromigos.org's short-lived credentials (.github/actions/pkgs-credentials)
     # a homelab runner for the private bucket, but not the packages one it waits for (see
     # release.yml); on GitHub's runner, the public bucket
@@ -74,6 +80,7 @@ jobs:
         shell: bash
         env:
           RC: ${{ inputs.rc }}
+          RECHECK: ${{ inputs.recheck && '1' || '' }}
           GH_TOKEN: ${{ github.token }}
           VECTOR_GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
           PRIVACY_PATTERNS: ${{ secrets.PRIVACY_PATTERNS }}

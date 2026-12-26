@@ -42,6 +42,8 @@ sha256sums=('f2c3d3dde05a34158514291b64187f9aca82245fe9ef2335e083790d99d4b353')
 build() {
   cd "ghost-$_commit"
   export npm_config_cache="$srcdir/npm-cache"
+  # the release's version is its tag's: ghost's schedule tags main without a version commit
+  npm pkg set version="$pkgver"
   npm pack --ignore-scripts --silent --pack-destination "$srcdir" >/dev/null
 }
 
