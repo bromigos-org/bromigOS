@@ -437,7 +437,7 @@ bromigos connect site --company example-co --site forum --remove
 - **What nobody can check** is who signed in: cookies don't say. Sign in as the agents' account and not as yourself; the command asks you again before it stores anything.
 - **It may not work on every site.** A browser that a program can talk to tells the site so, and some sites (Google's sign-in among them) may refuse it. Some also end a sign-in that is used from another address.
 
-`tests/ghosts/test_connect_site.py` signs in with a real browser to a website on the same computer, with no window and in one on a display of the test's own. The ghosts tests' job "Website sign-in in a real browser" runs it and fails without a browser.
+`tests/ghosts/test_site_browser.py` signs in with a real browser to a website on the same computer, with no window and in one on a display of the test's own. The ghosts tests' job "Website sign-in in a real browser" runs it and fails without a browser.
 
 Exit status: 0 stored, removed or checked, 2 a bad option, no terminal or no browser, 3 refused, not signed in, or you said no, 4 the lab didn't answer, 130 Ctrl-C.
 

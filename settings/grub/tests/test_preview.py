@@ -127,7 +127,10 @@ class LaunchArgs(unittest.TestCase):
 @unittest.skipUnless(sys.platform.startswith("linux"), "the keeper reads /proc")
 class KilledPreview(unittest.TestCase):
     def setUp(self):
-        if free_gib() < 14:
+        # A CI machine gives the keeper this test's share beforehand (vm-keeper.py): the VM here is a stand-in of a few MiB,
+        # and on a machine that others work on too, 14 GiB may not be free just then.
+        ci = {"BROMIGOS_VM_CI_BUDGET": "2048:4"} if os.environ.get("GITHUB_ACTIONS") == "true" else {}
+        if not ci and free_gib() < 14:
             self.skipTest("the keeper starts a test VM only with at least 14 GiB free")
         base = os.environ.get("TMPDIR", "/tmp")
         if len(base) > 60:
@@ -142,7 +145,7 @@ class KilledPreview(unittest.TestCase):
         os.chmod(fake, 0o755)
         self.work = os.path.join(self.dir, "work")
         os.mkdir(self.work)
-        env = dict(os.environ, PATH=bin_ + os.pathsep + os.environ.get("PATH", ""))
+        env = dict(os.environ, **ci, PATH=bin_ + os.pathsep + os.environ.get("PATH", ""))
         env.pop("BROMIGOS_VM_OWNER", None)
         self.owner = subprocess.Popen([sys.executable, "-c", OWNER, os.path.join(GRUB, "preview.py"), self.work],
                                       env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)

@@ -47,8 +47,10 @@ def later():
 REPO = pathlib.Path(".")
 open(os.path.join(REPO, "docs", "one.md"))
 (REPO / "bin" / "tool").read_text()
-open("lib/data.json")
+open("lib/bromigos_ghosts.py")
 open(os.path.join(HERE, "lib", "x.py"))        # not joined onto the top: not a path of the repository
+(engine / ".github/workflows").mkdir()         # in a temp folder: not this repository's workflows
+os.path.join(tmp, "docs/architecture.md")
 """
         with tempfile.TemporaryDirectory() as tmp:
             path = pathlib.Path(tmp, "probe.py")
@@ -62,6 +64,7 @@ open(os.path.join(HERE, "lib", "x.py"))        # not joined onto the top: not a 
             self.assertIn("bin/tool", found)
             self.assertIn("docs/one.md", found)
             self.assertNotIn("lib/x.py", found, "joined onto another folder: not taken for the repository's")
+            self.assertEqual(H.read_paths(path), {"lib/bromigos_ghosts.py"}, "the one that is there, and nothing of what a test makes in its temp folder")
 
 
 if __name__ == "__main__":

@@ -144,7 +144,7 @@ jobs:
         run: |
           systemctl --user is-system-running || true
           for n in test_on_a_real_user_manager_the_login_survives_and_the_builder_outlives_its_host test_a_kill_of_everything_ends_the_builder_alone test_what_it_sees_and_what_it_doesnt; do
-            PYTHONPATH=../../lib python3 -m unittest -v "test_builders.TheArea.$n" 2>&1 | tee "$RUNNER_TEMP/$n.log"
+            PYTHONPATH=../../lib python3 -m unittest -v "test_area.TheArea.$n" 2>&1 | tee "$RUNNER_TEMP/$n.log"
             grep -qx "OK" "$RUNNER_TEMP/$n.log" || { echo "::error::$n did not run and pass"; exit 1; }
           done
 
@@ -172,10 +172,10 @@ jobs:
           BROMIGOS_NEED_BROWSER: "1"
         run: |
           set -o pipefail
-          PYTHONPATH=lib python3 tools/ci/tmpguard.py --no-skips discover -s tests/ghosts -p test_connect_site.py -v 2>&1 | tee "$RUNNER_TEMP/site.log"
+          PYTHONPATH=lib python3 tools/ci/tmpguard.py --no-skips discover -s tests/ghosts -p test_site_browser.py -v 2>&1 | tee "$RUNNER_TEMP/site.log"
       - name: every real-browser test ran, by name
         run: |
-          mapfile -t names < <(sed -n '/^class RealBrowser/,$ s/^    def \(test_[a-z_]*\).*/\1/p' tests/ghosts/test_connect_site.py)
+          mapfile -t names < <(sed -n '/^class RealBrowser/,$ s/^    def \(test_[a-z_]*\).*/\1/p' tests/ghosts/test_site_browser.py)
           [[ ${#names[@]} -ge 5 ]] || { echo "::error::found ${#names[@]} real-browser tests in the file"; exit 1; }
           for n in "${names[@]}"; do
             grep -E "^$n \(.*\) \.\.\. ok$" "$RUNNER_TEMP/site.log" || { echo "::error::$n did not run and pass"; exit 1; }

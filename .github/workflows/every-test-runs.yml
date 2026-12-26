@@ -33,5 +33,9 @@ jobs:
         run: python3 tools/ci/tmpguard.py --no-skips tools/ci/test_tests_run.py
       - name: every workflow on a lab runner is on the re-run list (.github/workflows/rerun-stopped.yml)
         run: python3 tools/ci/tmpguard.py --no-skips discover -s .github/scripts -p 'test_rerun_stopped.py'
+      - name: the checks on our own git server are made from these workflows (docs/ci-runners.md)
+        run: |
+          python3 tools/ci/forge_checks.py
+          python3 tools/ci/tmpguard.py --no-skips tools/ci/test_forge_checks.py
       - name: every test file, and every suite
         run: python3 tools/ci/tests_run.py
