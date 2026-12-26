@@ -42,6 +42,7 @@ optdepends=('python-textual: the console welcome tour (bromigos welcome-console)
             'python-cryptography: lab jobs that act with a sealed token (bromigos activity), and the key of your VECTOR (bromigos vector connect)'
             'python-websockets: a lab job'"'"'s live progress from ComfyUI (bromigos activity)'
             'qrencode: the pairing QR in the console welcome tour (bromigos welcome-console)'
+            'tmux: the session that stays (bromigos lead), with bromigos-ghost'
             'terminus-font: readable text console font sizes'
             'openssh: bromigos login --ssh, and the SSH keys a new lab box gets from your account'
             'libsecret: keep account sign-ins (bromigos login, bromigos account) in your keyring'
@@ -215,11 +216,11 @@ package() {
   install -Dm0644 -t "$pkgdir/usr/share/bromigos/guide/" "$_root"/lib/guide/lines.toml
   install -Dm0644 -t "$pkgdir/usr/share/bromigos/guide/clips/" "$_root"/lib/guide/clips/manifest.json \
     "$_root"/lib/guide/clips/*.opus
-  # `bromigos private|secrets|emblem|qr|mascot|traces|ghost setup|ghost tickets-key …`: the CLI routes to bromigos-<group>[-<name>] here
+  # `bromigos private|secrets|emblem|qr|mascot|traces|ghost setup|ghost tickets-key|lead …`: the CLI routes to bromigos-<group>[-<name>] here
   install -Dm0755 -t "$pkgdir/usr/lib/bromigos/bin/" "$_root"/bin/bromigos-private \
     "$_root"/bin/bromigos-secrets "$_root"/bin/bromigos-emblem "$_root"/bin/bromigos-qr \
     "$_root"/bin/bromigos-mascot "$_root"/bin/bromigos-traces \
-    "$_root"/bin/bromigos-ghost-setup "$_root"/bin/bromigos-ghost-tickets-key
+    "$_root"/bin/bromigos-ghost-setup "$_root"/bin/bromigos-ghost-tickets-key "$_root"/bin/bromigos-lead
   # the private overlay decrypted at login, and again when it changes: on for every user
   # (shipped default.target.wants links, as pipewire ships its own), doing nothing for one
   # without the encrypted file or the age key

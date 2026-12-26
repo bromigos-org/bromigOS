@@ -1,0 +1,169 @@
+"""`bromigos lead` (bin/bromigos-lead): the session that stays, and messages into it that are never yours.
+
+A stand-in tmux and ghost on PATH that write down what they were asked, and a HOME of the test's own.
+
+    python -m unittest discover -s tests/ghost-setup -p test_lead.py
+"""
+import json
+import os
+import pty
+import subprocess
+import sys
+import tempfile
+import unittest
+
+SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "bin", "bromigos-lead")
+TMUX = """#!/usr/bin/env python3
+import json, os, sys
+T = os.environ["STAND"]; args = sys.argv[1:]; up = os.path.join(T, "up")
+with open(os.path.join(T, "log"), "a") as f: f.write(json.dumps(["tmux", *args]) + "\\n")
+if args[0] == "has-session": sys.exit(0 if os.path.exists(up) else 1)
+if args[0] == "new-session":
+    if os.path.exists(os.path.join(T, "broken")): sys.exit("no server")
+    open(up, "w").close()
+if args[0] == "show-options": print(os.environ.get("PREFIX", "C-b"))
+"""
+# It answers from the third call after its start on, as a ghost that is still loading does.
+GHOST = """#!/usr/bin/env python3
+import json, os, sys
+T = os.environ["STAND"]; method, params = sys.argv[2], json.loads(sys.argv[3])
+with open(os.path.join(T, "log"), "a") as f: f.write(json.dumps(["ghost", method, params]) + "\\n")
+if not os.path.exists(os.path.join(T, "up")): sys.exit("ghost: no ghost is running")
+n = os.path.join(T, "asked"); asked = int(open(n).read()) + 1 if os.path.exists(n) else 1
+with open(n, "w") as f: f.write(str(asked))
+if asked < 3: sys.exit("ghost: no ghost is running")
+if method == "hello": print(json.dumps({"ok": True, "result": {"ghost": "1", **({} if os.path.exists(os.path.join(T, "old")) else {"by": True})}})); sys.exit()
+refuse = os.path.join(T, "refuse")
+if os.path.exists(refuse): print(json.dumps({"ok": False, "error": json.load(open(refuse))})); sys.exit(1)
+print(json.dumps({"ok": True, "result": {"steer": "st_1"}}))
+"""
+
+
+class Lead(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.t = os.path.realpath(tmp.name)
+        self.home = os.path.join(self.t, "home")
+        os.makedirs(os.path.join(self.home, ".config/ghost-shift"))
+        self.work = os.path.join(self.t, "work")
+        os.mkdir(self.work)
+        self.bin = os.path.join(self.t, "bin")
+        os.mkdir(self.bin)
+        for name, text in (("tmux", TMUX), ("ghost", GHOST)):
+            path = os.path.join(self.bin, name)
+            with open(path, "w") as f:
+                f.write(text)
+            os.chmod(path, 0o755)
+
+        self.log = os.path.join(self.home, ".local/state/ghost-shift/sessions/ses_lead.jsonl")
+        os.makedirs(os.path.dirname(self.log))
+        with open(self.log, "w"):
+            pass
+
+    def mark(self, name, text=""):
+        with open(os.path.join(self.t, name), "w") as f:
+            f.write(text)
+
+    def env(self, **more):
+        return {"PATH": f"{self.bin}:{os.path.dirname(sys.executable)}:/usr/bin:/bin", "HOME": self.home, "STAND": self.t, "BROMIGOS_LEAD_WAIT": "6", **more}
+
+    def run_lead(self, *args, screen=False, said="", **env):
+        """The command's end; `screen`: in a terminal."""
+        call = [sys.executable, SCRIPT, *args]
+        if not screen:
+            return subprocess.run(call, env=self.env(**env), input=said, capture_output=True, text=True, timeout=60)
+        ours, theirs = pty.openpty()
+        try:
+            return subprocess.run(call, env=self.env(**env), stdin=theirs, capture_output=True, text=True, timeout=60)
+        finally:
+            os.close(ours)
+            os.close(theirs)
+
+    def asked(self, who, what=None):
+        try:
+            with open(os.path.join(self.t, "log")) as f:
+                rows = [json.loads(line) for line in f]
+        except FileNotFoundError:
+            return []
+        return [row[1:] for row in rows if row[0] == who and what in (None, row[1])]
+
+    def test_the_first_time_it_is_made_and_after_that_come_back_to(self):
+        with open(os.path.join(self.home, ".config/ghost-shift/coordinator.json"), "w") as f:
+            json.dump({"folder": self.work}, f)
+        self.assertEqual(self.run_lead(screen=True, PREFIX="C-a").returncode, 0)
+        self.assertEqual(self.asked("tmux", "new-session"), [["new-session", "-d", "-s", "lead", "-c", self.work, "ghost", self.work, "--session", "ses_lead"]])
+        self.assertIn("leave: Ctrl-a, then d", json.dumps(self.asked("tmux", "set-option")))
+        self.assertEqual(self.run_lead(screen=True).returncode, 0)
+        self.assertEqual(len(self.asked("tmux", "new-session")), 1)
+        self.assertEqual(self.asked("tmux", "attach-session"), [["attach-session", "-t", "=lead"]] * 2)
+        self.assertEqual(self.run_lead(screen=True, TMUX="/tmp/x,1,0").returncode, 0)
+        self.assertEqual(self.asked("tmux", "switch-client"), [["switch-client", "-t", "=lead"]], "inside tmux")
+
+    def test_its_folder(self):
+        self.run_lead(screen=True)
+        self.assertEqual(self.asked("tmux", "new-session")[0][6:8], ["ghost", self.home], "nothing set up: the home folder")
+        os.remove(os.path.join(self.t, "up"))
+        self.run_lead("--folder", self.work, screen=True)
+        self.assertEqual(self.asked("tmux", "new-session")[1][6:8], ["ghost", self.work])
+        gone = self.run_lead("--folder", "/no/such", screen=True)
+        self.assertEqual((gone.returncode, "is no folder" in gone.stderr), (1, True))
+
+    def test_without_a_terminal_it_opens_nothing(self):
+        r = self.run_lead()
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("run it in a terminal", r.stderr)
+        self.assertEqual(self.asked("tmux"), [])
+
+    def test_a_message_names_its_program_and_starts_the_session_when_there_is_none(self):
+        r = self.run_lead("tell", "--from", "night-script", "it", "failed")
+        self.assertEqual((r.returncode, r.stdout), (0, "Sent. Read it: bromigos lead\n"), r.stderr)
+        self.assertEqual(len(self.asked("tmux", "new-session")), 1)
+        self.assertEqual(self.asked("ghost", "steer"), [["steer", {"session": "ses_lead", "kind": "message", "by": "night-script", "text": "it failed"}]])
+        self.assertEqual(self.asked("tmux", "attach-session"), [])
+        r = self.run_lead("tell", said="two\nlines\n")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        last = self.asked("ghost", "steer")[-1][1]
+        self.assertEqual((last["by"], last["text"]), ("another program", "two\nlines\n"), "never without a name")
+        self.assertEqual(len(self.asked("tmux", "new-session")), 1)
+
+    def test_the_first_message_is_the_persons(self):
+        os.remove(self.log)
+        r = self.run_lead("tell", "x")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("no conversation yet", r.stderr)
+        self.assertEqual(self.asked("tmux") + self.asked("ghost"), [])
+
+    def test_a_ghost_that_would_take_it_for_yours_gets_nothing(self):
+        self.mark("old")
+        r = self.run_lead("tell", "start a builder")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("nothing was sent", r.stderr)
+        self.assertEqual(self.asked("ghost", "steer"), [])
+
+    def test_what_ghost_refuses_is_said_and_not_sent_again(self):
+        self.mark("refuse", json.dumps({"code": "bad_request", "message": "by names the program"}))
+        r = self.run_lead("tell", "--from", "a\nb", "x")
+        self.assertEqual((r.returncode, r.stderr.splitlines()[-1]), (1, "bromigos lead: by names the program"))
+        self.assertEqual(len(self.asked("ghost", "steer")), 1)
+
+    def test_a_session_that_never_answers_and_one_that_cant_start(self):
+        self.mark("refuse", json.dumps({"code": "not_found", "message": "no running ghost has it"}))
+        r = self.run_lead("tell", "x", BROMIGOS_LEAD_WAIT="2")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("nothing was sent", r.stderr)
+        os.remove(os.path.join(self.t, "up"))
+        self.mark("broken")
+        r = self.run_lead("tell", "x")
+        self.assertEqual((r.returncode, "tmux couldn't start it: no server" in r.stderr), (1, True))
+
+    def test_wrong_calls_do_nothing(self):
+        for args, said in ((["tell"], ""), (["tell", "  "], ""), (["tell", "-", "--folder", "x"], ""), (["--from", "x"], ""), (["tell", "x" * 60_001], "")):
+            r = self.run_lead(*args, said=said)
+            self.assertEqual(r.returncode, 1, args[:3])
+        self.assertEqual(self.asked("ghost", "steer"), [])
+        self.assertEqual(self.run_lead("--help").returncode, 0)
+
+
+if __name__ == "__main__":
+    unittest.main()
