@@ -1,8 +1,10 @@
 # bromigos-ghost follows ghost's releases (docs/release.md, "The schedule"): on weekdays,
 # when bromigos-org/ghost has published a release newer than the PKGBUILD's, this moves
 # packaging/bromigos-ghost/PKGBUILD to it (`_commit`, `pkgver`, `pkgrel` 1, `sha256sums`,
-# the checksum taken twice from GitHub's archive) and opens the pull request, which lands
-# through the merge line like any other. The work is tools/release/schedule.py ghost-bump.
+# the checksum taken twice from GitHub's archive) and opens the pull request, which is
+# reviewed and lands through the merge line like any other. Once main lives on our own git
+# server the branch alone is pushed, and that server fetches it (docs/release.md, "When main
+# lives on our own git server"). The work is tools/release/schedule.py ghost-bump.
 # By hand it's a dry run unless dry run is off: the change and the pull request's text in
 # the run's log, nothing pushed.
 name: ghost-package
@@ -72,6 +74,19 @@ jobs:
             echo "bromigos-ghost $VERSION: its pull request is open already: $open" | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
+          # merged at GitHub, main's newest commit is GitHub's own; if it isn't, main lives on our own
+          # git server (as in tools/release/prepare.sh), which fetches this branch. A second push would
+          # start its review again, so the same change is pushed at most once a day.
+          elsewhere=
+          if [[ $(git log -1 --format=%ce origin/main) != noreply@github.com ]]; then
+            elsewhere=1
+            there=refs/remotes/origin/$branch
+            if git rev-parse -q --verify "$there" >/dev/null && git diff --quiet "$there" -- packaging/bromigos-ghost/PKGBUILD &&
+               (( $(date +%s) - $(git log -1 --format=%ct "$there") < 86400 )); then
+              echo "bromigos-ghost $VERSION: $branch is pushed already; our git server fetches it" | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+          fi
           # ghost's own notes, written from its merged pull requests' titles (ghost scripts/release.mjs)
           notes=$(GH_TOKEN=$READ_TOKEN gh release view "$TAG" -R bromigos-org/ghost --json body -q .body |
                     sed -n '/<!-- changes -->/,/<!-- \/changes -->/p' | sed '/<!-- \/\{0,1\}changes -->/d')
@@ -98,5 +113,11 @@ jobs:
           git checkout -q -B "$branch"
           git commit -q -am "bromigos-ghost $VERSION"
           git push -q -f origin "$branch"
+          if [[ $elsewhere ]]; then
+            echo "Pushed $branch: main lives on our own git server, which fetches it and opens the pull request there" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           url=$(gh pr create -R "$REPO" --base main --head "$branch" --title "bromigos-ghost $VERSION" --body-file "$body")
+          # asks for its review; without it the pull request waits for somebody to ask
+          gh pr edit "$url" --add-label builder-review >/dev/null || echo "::warning::$url has no label builder-review: add it, or nobody reviews it"
           echo "Opened $url" | tee -a "$GITHUB_STEP_SUMMARY"
