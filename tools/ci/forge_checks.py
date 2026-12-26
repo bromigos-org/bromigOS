@@ -121,7 +121,8 @@ name: Lab checks
 
 on:
   push:
-    branches: ["agent/**", "builder/**", "candidate/**"]
+    # When main moves to our own git server, "agent/**" belongs here too. Until then the agents' changes are checked at GitHub.
+    branches: ["builder/**", "candidate/**"]
 
 concurrency:
   group: lab-checks-${{ github.ref }}
