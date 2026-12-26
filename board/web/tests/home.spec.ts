@@ -3,11 +3,12 @@
 // per machine whose readings go grey when old.
 import { expect, test } from "@playwright/test";
 import { open, READ_AT, VERDICT } from "./helpers";
+import { PATIENCE } from "./patience";
 
 test("healthy: all machines nominal, nothing needs you", async ({ page }) => {
   await open(page, "healthy", "home");
   await expect(page.locator("[data-lamplight='mount']")).toHaveCount(1);
-  await expect(page.locator(".lamp.on")).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator(".lamp.on")).toBeVisible({ timeout: 30_000 * PATIENCE });
   await expect(page.locator(VERDICT)).toHaveText("ALL MACHINES NOMINAL");
   await expect(page.locator(".lamp .readout").first()).toHaveAttribute("title", "1 of 1 machine answers now");
   await expect(page.locator(READ_AT)).toHaveText("21:53 · JUST NOW");
@@ -65,7 +66,7 @@ test("stale: the verdict says how old, and the readings go grey", async ({ page 
   await open(page, "stale", "home");
   // just opened: the page is still reading; after that, how old the server's reading is
   await expect(page.locator(VERDICT)).toHaveText("READING THE SERVER");
-  await expect(page.locator(VERDICT)).toHaveText("NOT READ FOR 5 MIN", { timeout: 20_000 });
+  await expect(page.locator(VERDICT)).toHaveText("NOT READ FOR 5 MIN", { timeout: 20_000 * PATIENCE });
   await expect(page.locator(".hm-m .spec.q")).toHaveCount(3);
 });
 

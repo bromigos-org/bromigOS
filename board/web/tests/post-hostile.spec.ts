@@ -10,6 +10,7 @@ import { expect, test } from "@playwright/test";
 import { rooms } from "../lib/post/floor";
 import { sanePack } from "../lib/post/sane";
 import { open } from "./helpers";
+import { PATIENCE } from "./patience";
 
 const SRC = new URL("../lib/post/", import.meta.url).pathname;
 const PAYLOAD = `x"'><i data-pwn="1"></i><img src=x onerror=1>&lt;`;
@@ -58,7 +59,7 @@ for (const pass of [1, 2, 3])
     page.on("request", (r) => asked.push(r.url()));
     // the fixture build hands the tests the module the page itself loaded (components/Post.tsx)
     const { csp } = await open(page, "healthy", "activity");
-    await page.waitForFunction(() => !!(window as any).__post, null, { timeout: 30_000 });
+    await page.waitForFunction(() => !!(window as any).__post, null, { timeout: 30_000 * PATIENCE });
     const found = await page.evaluate(async ({ LAB, pass, PAYLOAD, KNOWN }) => {
       const P = (window as any).__post;
       const host = document.body.appendChild(Object.assign(document.createElement("div"), { id: "t-post" }));
@@ -153,7 +154,7 @@ test("hostile job records through the page: the hero and the list", async ({ pag
   });
   const { errors, csp } = await open(page, "post", "activity");
   const post = page.locator(".post-hero.on .post");
-  await expect(post.locator(".station")).toBeVisible({ timeout: 30_000 });
+  await expect(post.locator(".station")).toBeVisible({ timeout: 30_000 * PATIENCE });
   await expect(post.locator(".hit.fig[data-job]")).toHaveCount(3);
   await expect(post.locator('.hit.fig[title^="OWL is working at the press: "]')).toHaveAttribute("title", new RegExp(`“${PAYLOAD.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}” \\(step 2 of 2 · `));
   await expect(post.locator('.hit.mach[title^="The terminal: "]')).toHaveCount(1);
@@ -182,7 +183,7 @@ test("a hostile drawing: its words stay text, and a name that isn't one stops it
   page.on("request", (r) => asked.push(r.url()));
   const { errors, csp } = await open(page, "jobs", "activity");
   const post = page.locator(".post-hero.on .post");
-  await expect(post.locator(".station")).toBeVisible({ timeout: 30_000 });
+  await expect(post.locator(".station")).toBeVisible({ timeout: 30_000 * PATIENCE });
   await expect(post.locator(".hit.room").first()).toHaveAttribute("title", new RegExp(`^The ${PAYLOAD.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
   expect(await page.locator("[data-pwn], [onerror], img[src='x' i]").count()).toBe(0);
   // each room's plate carries the name as text, cut to a plate's length; the pad's name is the module's own
