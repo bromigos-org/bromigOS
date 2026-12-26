@@ -35,6 +35,9 @@ REPO = "bromigos-org/bromigOS"
 VECTOR = "bromigos-org/vector"
 GHOST = "bromigos-org/ghost"
 HOLD_HOURS = 48                 # a candidate is out this long before it may become stable
+# From the morning's run to a published candidate (notes, the pull request's checks, the landing, the packages): one cut
+# later than this before Friday's 48 hours begin would be too young on Friday, and would replace the one that isn't.
+CUT_HOURS = 12
 # Friday's stable run, in UTC (release-schedule.yml: 30 18 * * 5): 10:30 PST, 11:30 PDT
 STABLE_WEEKDAY, STABLE_HOUR, STABLE_MINUTE = 4, 18, 30
 STATUS_LABEL = "release-schedule"
@@ -174,13 +177,13 @@ def rc_decision(now, event, merges, open_release_prs, running, red, hold):
 
 
 def promotable_by(rc, now):
-    """The candidate's hold: {"tag", "published", "friday"} when Friday's stable run comes within
-    HOLD_HOURS and the candidate will have been out HOLD_HOURS by then; else None."""
+    """The candidate's hold: {"tag", "published", "friday"} when a new one could no longer be out
+    HOLD_HOURS by Friday's stable run (from Wednesday morning) and this candidate will have been out HOLD_HOURS by then; else None."""
     if not rc or rc.get("stable") or rc.get("withdrawn") or not rc.get("published") or rc.get("blockers") \
             or rc.get("rollback") or rc.get("commit_red"):
         return None
     friday = next_stable_run(now)
-    if hours(friday - now) > HOLD_HOURS or hours(friday - rc["published"]) < HOLD_HOURS:
+    if hours(friday - now) > HOLD_HOURS + CUT_HOURS or hours(friday - rc["published"]) < HOLD_HOURS:
         return None
     return {"tag": rc["tag"], "published": rc["published"], "friday": friday}
 
@@ -593,11 +596,11 @@ def unreadable(rc):
 
 
 def hold_for(now, get):
-    """The hold rc_decision gets: when Friday's stable run is within HOLD_HOURS and a candidate
+    """The hold rc_decision gets: when a new candidate would be too young for Friday's stable run and one
     waits for it, promotable_by on the full checks (get(deep) -> the candidate); and when a check
     couldn't be read, a hold all the same (`unread`): a failed read says nothing about Friday."""
     rc = get(False)
-    if not rc or rc.get("stable") or hours(next_stable_run(now) - now) > HOLD_HOURS:
+    if not rc or rc.get("stable") or hours(next_stable_run(now) - now) > HOLD_HOURS + CUT_HOURS:
         return None
     if not unreadable(rc):
         if not promotable_by(rc, now):

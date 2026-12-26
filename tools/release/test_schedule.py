@@ -79,8 +79,33 @@ class Candidate(unittest.TestCase):
     def test_no_hold_early_in_the_week(self):
         rc = {"tag": "v0.1.10-rc2", "stable": False, "published": at("2026-12-21T16:30:00"), "withdrawn": False, "blockers": []}
         self.assertIsNone(schedule.promotable_by(rc, MONDAY))
-        # Wednesday's run is more than 48 hours before Friday's stable run
-        self.assertIsNone(schedule.promotable_by(rc, at("2026-12-23T15:00:00")))
+        self.assertIsNone(schedule.promotable_by(rc, at("2026-12-22T15:00:00")))
+
+    def test_wednesday_holds_too(self):
+        # its own candidate would be published hours after the run: too young for Friday, in place of one that isn't
+        wednesday = at("2026-12-23T15:00:00")
+        rc = {"tag": "v0.1.10-rc2", "stable": False, "published": at("2026-12-22T18:00:00"), "withdrawn": False, "blockers": []}
+        self.assertEqual(schedule.promotable_by(rc, wednesday)["tag"], "v0.1.10-rc2")
+        self.assertIsNotNone(schedule.hold_for(wednesday, lambda deep: rc))
+        self.assertIsNone(schedule.promotable_by({**rc, "withdrawn": True}, wednesday), "with none for Friday, one is cut")
+
+    def test_a_week_with_merges_every_day_still_has_its_stable(self):
+        """Every weekday's run with something merged, each candidate published four hours after it."""
+        rc, promoted, n = None, [], 0
+        for day in range(14):
+            morning = at("2026-12-28T15:00:00") + schedule.datetime.timedelta(days=day)
+            if morning.weekday() > 4:
+                continue
+            runs = [(morning, "rc")] if morning.weekday() < 4 else [(morning.replace(hour=18, minute=30), "stable"), (morning.replace(hour=21), "rc")]
+            for now, what in runs:
+                if what == "stable":
+                    if schedule.stable_decision(now, "schedule", rc)[0]:
+                        rc["stable"] = True
+                        promoted.append(now.date().isoformat())
+                elif self.decide(now=now, hold=schedule.hold_for(now, lambda deep: rc))[0]:
+                    n += 1
+                    rc = {"tag": f"v0.1.10-rc{n}", "stable": False, "published": now + schedule.datetime.timedelta(hours=4), "withdrawn": False, "blockers": []}
+        self.assertEqual(promoted, ["2027-01-01", "2027-01-08"])
 
     def test_no_hold_for_what_friday_could_not_promote(self):
         late = {"tag": "v0.1.10-rc3", "stable": False, "published": at("2026-12-23T20:00:00"), "withdrawn": False, "blockers": []}

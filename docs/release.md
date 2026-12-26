@@ -67,10 +67,18 @@ Releases go out by themselves (`.github/workflows/release-schedule.yml`, decided
   - no release workflow is running. release-promote, started by the schedule, checks all of
     this again just before it tags (its `recheck` input), so a blocker, a withdrawal or a
     rollback that comes while it waits still stops it.
-- **Thursday holds the candidate for Friday**: when Friday's stable run is less than 48
-  hours away and the newest candidate will have been out 48 hours by then, Thursday cuts
-  no new one (it would replace the candidate Friday promotes). What merged meanwhile goes
-  into Friday afternoon's candidate. When a check can't be read that day, it holds too.
+- **Wednesday and Thursday hold the candidate for Friday.** One cut on Wednesday morning is published a few
+  hours later, too young for Friday's 48 hours, and it would replace the one that is old enough. So from
+  Wednesday on, no new one is cut when the newest candidate will have been out 48 hours by Friday's run. What
+  merged meanwhile goes into Friday afternoon's candidate. When a check can't be read that day, it holds too.
+  With no candidate Friday could promote, Wednesday and Thursday cut one as usual.
+
+**To switch it off**, in one line each (`enable` switches it on again):
+
+```bash
+gh workflow disable release-schedule.yml -R bromigos-org/bromigOS   # no candidates and no stable by themselves
+gh workflow disable ghost-package.yml -R bromigos-org/bromigOS      # bromigos-ghost stays where it is
+```
 
 A run that isn't due skips quietly: it passes, and says why in its summary and on the
 **release schedule issue** (one open issue labelled `release-schedule`, kept up to date by
