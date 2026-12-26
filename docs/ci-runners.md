@@ -121,7 +121,7 @@ workflows, because a test fails when it doesn't.
 | `release-prepare.yml:53` | `prepare` | `ubuntu-latest` (`CI_RUNNER_SMOKE` only when private) | when private | unavailable |
 | `release-promote.yml:47` | `promote` | `ubuntu-latest` (`CI_RUNNER_SMOKE` only when private) | when private | unavailable |
 | `release-schedule.yml:49` | `rc` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
-| `release-schedule.yml:125` | `stable` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
+| `release-schedule.yml:126` | `stable` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
 | `release-start.yml:25` | `start` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
 | `release-tools.yml:35` | `test` | `ubuntu-latest` (`CI_RUNNER_SMOKE` only when private) | when private | unavailable |
 | `release.yml:63` | `release` | `ubuntu-latest` (`CI_RUNNER_SMOKE` only when private) | when private | unavailable |

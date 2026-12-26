@@ -134,8 +134,12 @@ last stable release).
 ### When main lives on our own git server
 
 bromigOS's main is moving to our own git server, which copies it to GitHub. Everything that
-publishes stays at GitHub. A release is as deliberate as before: you prepare it by hand, and
-landing its pull request is the yes to it. Nothing here runs on a clock.
+publishes stays at GitHub. A release is as deliberate as before: landing its pull request is
+the yes to it.
+
+The schedule goes on, with one gap: a candidate stops each morning at its branch, because
+nothing brings that to our git server by itself yet (next point). Stable is as before, since a
+promotion changes nothing on main. bromigos-ghost's pull requests need the same step.
 
 - **release-prepare** pushes the `release/v0.1.2-rc1` branch at GitHub and opens no bromigOS
   pull request there: merging one at GitHub would stop the copy. It tells the two cases apart

@@ -33,9 +33,10 @@ jobs:
       DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && '1' || '' }}
       HAVE_RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN != '' && '1' || '' }}
     steps:
-      # the workflow's own ref: main on the schedule; a run with dry run off from any other ref pushes nothing
+      # main's scripts, whichever branch the run is started from: the job holds a key (test_workflow_keys.py)
       - uses: actions/checkout@v5
         with:
+          ref: main
           fetch-depth: 0 # the whole history: the privacy check's author rules read it
           token: ${{ secrets.RELEASE_TOKEN || github.token }}
       # the PKGBUILD is changed in this checkout either way: a dry run shows the change and pushes nothing
@@ -43,6 +44,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           repository: bromigos-org/ghost
+          ref: main
           fetch-depth: 0
           path: .release/ghost
           persist-credentials: false

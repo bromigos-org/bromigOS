@@ -709,6 +709,9 @@ def status_cmd(a):
         return
     def gh(*args):
         return release.run(["gh", *args, "-R", REPO]).strip()
+    # the label that holds a stable release has to be there before someone needs it
+    subprocess.run(["gh", "label", "create", BLOCKER_LABEL, "-R", REPO, "--color", "B60205",
+                    "--description", "Holds the next stable release while it is open"], capture_output=True)
     subprocess.run(["gh", "label", "create", STATUS_LABEL, "-R", REPO, "--color", "0E8A16",
                     "--description", "The release schedule's decisions (one open issue)"], capture_output=True)
     number = gh("issue", "list", "--label", STATUS_LABEL, "--state", "open", "--json", "number", "-q", ".[0].number // empty")

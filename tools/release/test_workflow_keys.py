@@ -42,6 +42,7 @@ HOW = {
     "packages.yml publish": "main or tag", "packages.yml aur-bootstrap": "after packages.yml publish",
     "release-lab.yml publish": "tag", "release.yml aur-lab": "calls release-lab.yml",
     "release.yml release": "checks out main", "release-prepare.yml prepare": "checks out main", "release-promote.yml promote": "checks out main",
+    "release-schedule.yml rc": "checks out main", "release-schedule.yml stable": "checks out main", "ghost-package.yml bump": "checks out main",
     "iso.yml build": "iso build", "iso.yml import": "iso publish", "iso.yml finish": "iso publish",
 }
 
@@ -204,6 +205,7 @@ class KeysStayOnMain(unittest.TestCase):
                 ("packages.yml publish", lambda job: job["steps"].insert(1, {"run": "packaging/ci/x.sh"})),
                 ("packages.yml aur-bootstrap", lambda job: job.update({"if": "!cancelled()"})),
                 ("release-promote.yml promote", checkout("${{ github.ref }}")),
+                ("release-schedule.yml rc", checkout("${{ github.ref }}")), ("ghost-package.yml bump", checkout("${{ github.ref }}")),
                 ("release-lab.yml publish", lambda job: job["steps"].insert(0, {"run": "packaging/ci/x.sh"})),
                 ("release-lab.yml publish", lambda job: next(s for s in job["steps"] if "--is-ancestor" in s.get("run", "")).update(run="git fetch -q origin refs/heads/main\nif ! git merge-base --is-ancestor HEAD FETCH_HEAD; then exit 1; fi\npackaging/x")),
                 ("packages.yml publish", lambda job: next(s for s in job["steps"] if is_checkout(s)).setdefault("with", {}).update(repository="x/bromigOS")),
