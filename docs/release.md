@@ -101,7 +101,7 @@ weekdays while merges wait, it files a ticket that says why, from this issue.
 `.github/workflows/ghost-package.yml` looks every three hours on weekdays: when ghost's
 newest release is newer than `packaging/bromigos-ghost/PKGBUILD`, it moves `_commit`,
 `pkgver`, `pkgrel` and `sha256sums` to it (the archive's checksum taken twice) and opens
-the pull request, with ghost's notes. It lands through the merge line.
+the pull request, with ghost's notes. It is reviewed and lands through the merge line.
 
 ## Cutting a release candidate
 
@@ -118,7 +118,8 @@ By hand, when one shouldn't wait for the morning:
    side in bromigos-org/vector. Read the bromigOS one: its description shows the notes as
    users will see them. Edit `manual/src/whats-new.md` on the PR's branch to change them.
    Leave the VECTOR PR alone: it lands by itself.
-4. Merge the bromigOS PR, by the lab's merge queue or by hand. Both squash it, so its own
+4. The bromigOS PR asks for its review itself (label `builder-review`): approved and green, it
+   goes through the lab's merge queue. It can be merged by hand too. Both squash it, so its own
    release commit never reaches main; the release then tags the PR's squash-merge commit on
    main, provided that holds every file the PR changed exactly as the release commit has them
    (`tools/release/release.py` `squashed_release`). The same goes for the VECTOR PR.
@@ -137,15 +138,19 @@ bromigOS's main is moving to our own git server, which copies it to GitHub. Ever
 publishes stays at GitHub. A release is as deliberate as before: landing its pull request is
 the yes to it.
 
-The schedule goes on, with one gap: a candidate stops each morning at its branch, because
-nothing brings that to our git server by itself yet (next point). Stable is as before, since a
-promotion changes nothing on main. bromigos-ghost's pull requests need the same step.
+The schedule goes on. Our git server looks at GitHub every ten minutes for the newest
+`release/v*` and `packaging/bromigos-ghost-*` branch, and opens a pull request for it there,
+which is reviewed and lands like any other. It takes a branch only when it is one commit on
+main that changes nothing but a release's five files (or the PKGBUILD), and is less than two
+days old. Stable is as before, since a promotion changes nothing on main.
 
 - **release-prepare** pushes the `release/v0.1.2-rc1` branch at GitHub and opens no bromigOS
   pull request there: merging one at GitHub would stop the copy. It tells the two cases apart
-  by who made main's newest commit. Bring the branch to our git server, open the pull request
-  there with the text from the run's summary, and read it as in step 3 above. VECTOR's side is
-  as before.
+  by who made main's newest commit. The text it wrote is in the run's summary. Running it again
+  for the same version puts the new commit in the pull request that is open there. VECTOR's
+  side is as before.
+- **ghost-package** pushes its branch and opens no pull request at GitHub either, and pushes
+  the same change at most once a day.
 - **release-start** (`release-start.yml`) runs when the landed release reaches GitHub's main.
   It starts **release** with the release's tag and commit. A release merged at GitHub starts
   **release** by itself, and then release-start does nothing.
