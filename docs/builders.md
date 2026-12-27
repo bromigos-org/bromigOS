@@ -179,7 +179,7 @@ bromigos builders install --company COMPANY --owner-sub ACCOUNT_ID --org ORG --w
   --root DIR --engine-repo REPO --lab-repo REPO --vault-config FILE --reviewer APP --merge-queue APP --forge-tool CMD --boards DIR
 ```
 
-writes `~/.config/bromigos/builders.toml` and `builders.env` (the Vault config and the platform checkout the seat's sign-in reads) and turns on `bromigos-builders-host.service`. The host signs in as VECTOR's seat exactly as `bromigos mcp` does ([coordinator-mcp.md](coordinator-mcp.md), "Who it is"). `wrapper` is any command that runs its arguments as the builders' GitHub identity (`wrapper git push …`, `wrapper gh pr create …`) and refuses rather than fall back to anyone else's. A wrapper that reads its credential from Vault finds the address in `VAULT_ADDR`: the host sets it from your private settings (`endpoints.vault`) when the service has none.
+writes `~/.config/bromigos/builders.toml` and `builders.env` (the Vault config and the platform checkout the seat's sign-in reads) and turns on `bromigos-builders-host.service`. The platform checkout comes from `BROMIGOS_PLATFORM_REPO`; what you don't give stays as `builders.env` has it, else it is taken from what `bromigos ghost setup coordinator` kept. At the end it signs the seat in with exactly what the service will have. When that fails it says "on, but no builder can start", why, and exits with 1. The host signs in as VECTOR's seat exactly as `bromigos mcp` does ([coordinator-mcp.md](coordinator-mcp.md), "Who it is"). `wrapper` is any command that runs its arguments as the builders' GitHub identity (`wrapper git push …`, `wrapper gh pr create …`) and refuses rather than fall back to anyone else's. A wrapper that reads its credential from Vault finds the address in `VAULT_ADDR`: the host sets it from your private settings (`endpoints.vault`) when the service has none.
 
 `builders.toml`:
 
@@ -191,7 +191,7 @@ writes `~/.config/bromigos/builders.toml` and `builders.env` (the Vault config a
 | `repos.engine`, `repos.lab` | | the repository for a card with no `repo:<name>` label |
 | `max_running` | 3 | builders at once |
 | `ghost`, `job` | `ghost`, `builder` | the ghost command, and ghost's job a builder runs as |
-| `vault_config` | | `VAULT_CONFIG_PATH` for the builders' narrow Vault token |
+| `vault_config` | | `VAULT_CONFIG_PATH` for the builders' narrow Vault token. Installing again without `--vault-config` keeps it |
 | `companies` | (required) | the companies to take asks for (`--company`, once for each) |
 | `owner_sub` | (required) | the account id of the one person whose builders these are |
 | `poll_s` | 20 | the longest wait for an ask |
