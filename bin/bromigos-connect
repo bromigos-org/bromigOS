@@ -1117,7 +1117,9 @@ def stripe(argv, check=None):
         elif a == "--no-wait":
             got[a] = True
         else:
-            say(f"unknown option {G.clean(a, 30)}. `bromigos connect --help` lists them. A key is never an option: it is asked.")
+            # Never echoed: a key typed on the command line by mistake would be printed back.
+            say("an option it doesn't know (not repeated here, in case it was a key). `bromigos connect --help` lists them. "
+                "A key is never an option: it is asked.")
             return G.BAD
     company = got.get("--company", "")
     if not G._SLUG.fullmatch(company):

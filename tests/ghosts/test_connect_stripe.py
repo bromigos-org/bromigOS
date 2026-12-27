@@ -71,6 +71,11 @@ class StripeStandIn:
         self.seen = []           # (method, path, the key it was sent, or None)
         self.not_balance = False  # answer 200 with a page that isn't Stripe's (a captive portal)
         self.live_balance = False  # answer the balance with "livemode": true, as Stripe's live mode does
+        # Failures of the network between here and Stripe, never Stripe's own answers (Stripe's API
+        # documents no redirect for GET /v1/balance): a proxy that sends the request elsewhere, and
+        # an answer cut off before its end (a dropped connection).
+        self.redirect_to = None   # answer 302 with this Location
+        self.truncate = None      # answer this status chunked, promise a 500-byte chunk, send 15 bytes, close
         stand_in = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -102,7 +107,20 @@ class StripeStandIn:
                 key = self.key()
                 path = self.path.split("?", 1)[0]
                 stand_in.seen.append((self.command, path, key))
-                if self.command != "GET" or path != "/v1/balance":
+                if stand_in.redirect_to:
+                    self.send_response(302)
+                    self.send_header("Location", stand_in.redirect_to)
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                elif stand_in.truncate:
+                    self.send_response(stand_in.truncate)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Transfer-Encoding", "chunked")
+                    self.end_headers()
+                    self.wfile.write(b'1f4\r\n{"object": "bal')     # a chunk of 500 bytes, cut off after 15
+                    self.wfile.flush()
+                    self.close_connection = True
+                elif self.command != "GET" or path != "/v1/balance":
                     self.answer(404, {"error": {"message": NO_ROUTE["error"]["message"].replace("GET: /v1/no_such_route",
                                                                                                 f"{self.command}: {path}"),
                                                 "type": "invalid_request_error"}})
@@ -301,6 +319,54 @@ class ConnectStripe(Base):
         self.assertEqual(self.run_connect("stripe")[0], G.BAD)                                      # no company
         self.assertEqual(self.run_connect("stripe", "--company", "example-co", "--key", TEST_KEY)[0], G.BAD)  # a key is never an option
         self.assertEqual(self.stripe.seen, [])
+        self.assertFalse(self.store.command.tools)
+
+    def test_a_key_typed_as_an_argument_is_refused_and_not_printed(self):
+        """A key put on the command line by mistake (alone, after an option, or as --company's
+        value) is refused, and none of it is echoed back."""
+        for argv in (["--company", "example-co", TEST_KEY], ["--company", "example-co", "--key=" + TEST_KEY],
+                     ["--company", "example-co", "--key", TEST_KEY], [TEST_KEY, "--company", "example-co"],
+                     ["--company", TEST_KEY], ["--company", "example-co", LIVE_KEYS[0]]):
+            code, out, err = self.run_connect("stripe", *argv)
+            self.assertEqual(code, G.BAD, argv)
+            for key in (TEST_KEY, LIVE_KEYS[0]):
+                self.assertNotIn(key[8:16], out + err, argv)
+        self.assertEqual(self.stripe.seen, [])
+        self.assertEqual(self.lab_heard(), [])
+
+    def test_a_redirect_does_not_carry_the_key_and_is_not_stored(self):
+        elsewhere = StripeStandIn()
+        self.addCleanup(elsewhere.close)
+        self.stripe.redirect_to = elsewhere.url + "/v1/balance"
+        code, _out, err = self.run_connect("stripe", "--company", "example-co", stdin=Pipe(TEST_KEY + "\n"))
+        self.assertEqual(code, G.DENIED, err)
+        self.assertIn("HTTP 302", err)
+        self.assertEqual(elsewhere.seen, [])
+        self.assertFalse(self.store.command.tools)
+        self.assertNotIn(TEST_KEY, err)
+
+    def test_a_redirect_to_another_host_is_not_followed_by_the_check(self):
+        elsewhere = StripeStandIn()
+        self.addCleanup(elsewhere.close)
+        self.stripe.redirect_to = elsewhere.url + "/v1/balance"
+        ok, why = SK.accepts(RESTRICTED_KEY, base=self.stripe.url)
+        self.assertFalse(ok)
+        self.assertIn("302", why)
+        self.assertEqual(elsewhere.seen, [])
+
+    def test_a_cut_off_balance_is_not_stored(self):
+        self.stripe.truncate = 200
+        code, _out, err = self.run_connect("stripe", "--company", "example-co", stdin=Pipe(TEST_KEY + "\n"))
+        self.assertEqual(code, G.DENIED, err)
+        self.assertIn("cut off", err)
+        self.assertFalse(self.store.command.tools)
+        self.assertNotIn(TEST_KEY, err)
+
+    def test_a_cut_off_refusal_is_not_stored(self):
+        self.stripe.truncate = 401
+        code, _out, err = self.run_connect("stripe", "--company", "example-co", stdin=Pipe(TEST_KEY + "\n"))
+        self.assertEqual(code, G.DENIED, err)
+        self.assertIn("401", err)
         self.assertFalse(self.store.command.tools)
 
     def test_another_companys_key_is_checked_then_refused_by_the_lab(self):

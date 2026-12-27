@@ -22,6 +22,7 @@ Standard library only.
 """
 from __future__ import annotations
 
+import http.client
 import json
 import re
 import urllib.error
@@ -49,6 +50,18 @@ def refusal(key: str) -> str:
     return ""
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Follow no redirect: urllib's own handler sends the request again, Authorization header
+    included, to wherever the Location points. Stripe documents no redirect for GET /v1/balance,
+    so one is answered as a refusal (an HTTPError with the 3xx status), and the key goes nowhere else."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect)
+
+
 def accepts(key: str, base: str | None = None, timeout: float = 20.0) -> tuple[bool, str]:
     """(True, '') when Stripe takes the key for a test-mode balance read, else (False, why). The
     words never carry the key, nor Stripe's own message (which repeats part of it)."""
@@ -57,15 +70,17 @@ def accepts(key: str, base: str | None = None, timeout: float = 20.0) -> tuple[b
     req = urllib.request.Request((base or API).rstrip("/") + "/v1/balance", method="GET",
                                  headers={"Authorization": "Bearer " + key, "Accept": "application/json"})
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        with _OPENER.open(req, timeout=timeout) as resp:
             status, raw = resp.status, resp.read(65536)
     except urllib.error.HTTPError as e:
         status, raw = e.code, b""
         try:
             raw = e.read(65536)
-        except OSError:
-            pass
+        except (OSError, http.client.HTTPException):
+            pass                    # the status alone decides: any HTTPError is a refusal, never stored
         return False, _refused(status, raw)
+    except http.client.HTTPException as e:
+        return False, f"Stripe's answer was cut off or broken ({type(e).__name__}), so the key wasn't checked"
     except (urllib.error.URLError, OSError) as e:
         reason = getattr(e, "reason", None) or e
         return False, f"Stripe couldn't be reached ({str(reason)[:80]}), so the key wasn't checked"
