@@ -185,6 +185,23 @@ def objects():
     return out
 
 
+def why(when):
+    """What the proof needs to see who changed the forge: the app's notes, operation and history, and the workloads."""
+    x = get("forgejo-bromigos")
+    s = x.get("status") or {}
+    d = json.loads(kube("-n", "forgejo-bromigos", "get", "deployment", "forgejo", "-o", "json"))
+    st = json.loads(kube("-n", "forgejo-bromigos", "get", "statefulset", "runner", "-o", "json"))
+    print(f"     [{when}] notes={ {k: v for k, v in (x['metadata'].get('annotations') or {}).items() if 'kubectl' not in k} } "
+          f"source={x['spec']['source']} sync={(s.get('sync') or {}).get('status')}/{((s.get('sync') or {}).get('revision') or '')[:8]} "
+          f"op={(s.get('operationState') or {}).get('phase')}@{(s.get('operationState') or {}).get('startedAt')} "
+          f"history={[(h.get('id'), (h.get('revision') or '')[:8], h.get('deployStartedAt')) for h in s.get('history') or []]} "
+          f"deploy={d['spec']['template']['spec']['containers'][0]['image']} rev={d['metadata']['annotations'].get('deployment.kubernetes.io/revision')} "
+          f"managers={[(m.get('manager'), m.get('operation'), m.get('time')) for m in d['metadata'].get('managedFields') or []]} "
+          f"sts={st['spec']['template']['spec']['containers'][0]['image']}", flush=True)
+    if (s.get("operationState") or {}).get("syncResult"):
+        print(f"     [{when}] last op: {json.dumps((s.get('operationState') or {}).get('operation'))[:300]} finished={(s.get('operationState') or {}).get('finishedAt')}", flush=True)
+
+
 def clean():
     for n in ("k3s", "forge", "copy"):
         subprocess.run(["docker", "rm", "-f", f"{P}-{n}"], capture_output=True)
@@ -243,14 +260,22 @@ def main():
     sh("docker", "stop", "-t", "1", f"{P}-forge")
     refresh("homelab-apps", "forgejo-bromigos", "tiny")
     time.sleep(15)
+    # Argo CD retries a sync it began, also on an app it was told to leave alone: one of each app's is under way.
+    for n in ("forgejo-bromigos", "homelab-apps"):
+        kube("-n", "argocd", "patch", "application", n, "--type=merge", "-p", json.dumps({"operation": {
+            "initiatedBy": {"username": "proof"}, "sync": {"revision": second, "prune": True}, "retry": {"limit": 5, "backoff": {"duration": "20s", "factor": 1}}}}))
+    time.sleep(10)
     code, said = lab("rollback", "forgejo-bromigos", "--all")
     expect("rollback --all, dry: it could be done", code, 0)
+    expect("rollback --all, dry: it names the sync Argo CD retries", "it would be stopped first" in said, True)
     expect("rollback --all, dry: it names the database and leaves it", "forgejo-postgres: a database" in said, True)
     expect("rollback --all, dry: nothing changed", images("forgejo-bromigos", "deployment", "forgejo"), ["python:3.13-alpine"])
     code, said = lab("rollback", "forgejo-bromigos", "--all", "--apply")
     expect("rollback --all --apply, with the server down: done", code, 0)
-    expect("the server's Deployment runs its earlier version", running("forgejo-bromigos", "deployment", "forgejo", "alpine:3.22")(), True)
-    expect("its StatefulSet too", running("forgejo-bromigos", "statefulset", "runner", "alpine:3.22")(), True)
+    expect("the sync Argo CD retried is gone", "operation" in get("forgejo-bromigos"), False)
+    expect("the server's Deployment runs its earlier version", until("the old pods gone", running("forgejo-bromigos", "deployment", "forgejo", "alpine:3.22"), 90), True)
+    expect("its StatefulSet too", until("the old pod gone", running("forgejo-bromigos", "statefulset", "runner", "alpine:3.22"), 90), True)
+    why("after rollback --all --apply")
     expect("the database's program stays", images("forgejo-bromigos", "deployment", "forgejo-postgres"), ["postgres:17-alpine"])
     expect("nothing is pruned or made anew", {k: (began[k], v) for k, v in objects().items() if began.get(k) != v}, {})
 
@@ -261,6 +286,8 @@ def main():
     expect("argo-source github, dry: the root app's source unchanged", get("homelab-apps")["spec"]["source"]["repoURL"], OWN)
     code, said = lab("argo-source", "github", "--copy", GH, "--apply")
     expect("argo-source github --apply: done", code, 0)
+    expect("the root app's retried sync is gone", "operation" in get("homelab-apps"), False)
+    why("after argo-source github --apply")
     refresh("tiny")
     until("tiny reads the copy", synced(None, "tiny", repo=f"{GH}/bromigos-org/homelab"), 180)
     expect("at the commit it ran", get("tiny")["spec"]["source"]["targetRevision"], get("tiny")["status"]["sync"]["revision"])
@@ -269,9 +296,10 @@ def main():
     # 3. Your own Git server answers again: nothing goes back by itself while you haven't said so.
     sh("docker", "start", f"{P}-forge")
     until("the server answers again", lambda: urllib.request.urlopen(f"http://{FORGE}:3000/api/healthz", timeout=2).status == 200)
-    for _ in range(3):
+    for n in range(4):
         refresh("homelab-apps", "forgejo-bromigos", "tiny")
         time.sleep(30)
+        why(f"server back, {30 * (n + 1)} s")
     expect("with the server back, tiny still reads the copy", get("tiny")["spec"]["source"]["repoURL"], f"{GH}/bromigos-org/homelab")
     expect("and the earlier forge still runs", images("forgejo-bromigos", "deployment", "forgejo"), ["alpine:3.22"])
     expect("nothing is pruned or made anew", {k: (began[k], v) for k, v in objects().items() if began.get(k) != v}, {})

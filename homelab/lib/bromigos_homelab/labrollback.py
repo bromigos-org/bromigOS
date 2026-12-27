@@ -6,7 +6,8 @@ Argo CD keeps an app as the repository says, so a version put back by hand is un
 minutes. In order, with --apply:
 
   1. Argo CD is told to leave this one app alone (its own `skip-reconcile` annotation), and it is
-     noted on the app since when;
+     noted on the app since when. A sync Argo CD had already queued, is retrying or running goes on
+     in spite of that annotation, so it is stopped, and this waits until it has ended;
   2. the earlier version's settings go back into their ConfigMaps, when that version carries them
      (below), then its pod template into the Deployment;
   3. it waits until the app runs that version again and nothing else of the app does.
@@ -197,6 +198,43 @@ def held(app):
     return _notes(app).get(SKIP) == "true"
 
 
+def busy(app):
+    """What Argo CD has under way for the app that a hold doesn't stop, or '': Argo CD runs an operation it
+    queued (a sync, or its retries) also on an app it was told to leave alone."""
+    phase = ((app.get("status") or {}).get("operationState") or {}).get("phase")
+    if app.get("operation"):
+        return "a sync Argo CD has queued or is retrying"
+    if phase in ("Running", "Terminating"):
+        return "a sync Argo CD is running"
+    return ""
+
+
+def hold(cluster, app, clock=time.monotonic, sleep=time.sleep, words=say):
+    """Argo CD leaves the app alone, and nothing it had under way goes on: its queued sync is taken away, a
+    running one is ended, and this waits until it has. Raises Stop when it doesn't end in time (the app stays held)."""
+    if not held(app):
+        annotate(cluster, app, [{"op": "add", "path": _path(SKIP), "value": "true"},
+                                {"op": "add", "path": _path(SINCE), "value": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}])
+    name, namespace = app["metadata"]["name"], app["metadata"]["namespace"]
+    end = clock() + WAIT
+    while True:
+        now = cluster.get("applications.argoproj.io", name, "-n", namespace)
+        why = busy(now)
+        if not why:
+            return now
+        if clock() >= end:
+            raise Stop(f"{name}: {why} didn't end within {WAIT // 60} minutes; Argo CD leaves it alone, nothing else was changed", FAILED)
+        operations = []
+        if now.get("operation"):
+            operations.append({"op": "remove", "path": "/operation"})
+        if ((now.get("status") or {}).get("operationState") or {}).get("phase") == "Running":
+            operations.append({"op": "replace", "path": "/status/operationState/phase", "value": "Terminating"})
+        if operations:
+            words(f"{name}: {why}: it is stopped")
+            cluster.patch("applications.argoproj.io", name, namespace, operations)
+        sleep(3)
+
+
 # ------------------------------------------------------------------ doing it
 
 def annotate(cluster, app, operations):
@@ -247,12 +285,12 @@ def back(cluster, opts, clock=time.monotonic, sleep=time.sleep):
     if _images(template) == _images(deployment["spec"]["template"]):
         say(f"version {_number(chosen)} is the same program as today's; only its settings may differ")
     say(f"it would go back to version {_number(chosen)}" + (f", with its settings ({', '.join(config)})" if config else "; its settings aren't kept, so they stay today's"))
+    if busy(app):
+        say(f"{busy(app)}: it would be stopped first")
     if not opts["apply"]:
         say("nothing was changed: run it again with --apply")
         return OK
-    if not held(app):
-        annotate(cluster, app, [{"op": "add", "path": _path(SKIP), "value": "true"},
-                                {"op": "add", "path": _path(SINCE), "value": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}])
+    hold(cluster, app, clock, sleep)
     say("Argo CD leaves the app alone now")
     for each, data in (config or {}).items():
         cluster.patch("configmap", each, namespace, [{"op": "add", "path": "/data", "value": data}])
@@ -377,6 +415,8 @@ def back_all(cluster, opts, clock=time.monotonic, sleep=time.sleep):
     if not plan:
         say("nothing to put back: no part ran another program or other settings then")
         return OK
+    if busy(app):
+        say(f"{busy(app)}: it would be stopped first")
     for kind, namespace, name, thing, chosen in plan:
         config = settings(chosen[1])
         gone = lost(cluster, namespace, config or {}, thing["spec"]["template"])
@@ -386,9 +426,7 @@ def back_all(cluster, opts, clock=time.monotonic, sleep=time.sleep):
     if not opts["apply"]:
         say("nothing was changed: run it again with --apply")
         return OK
-    if not held(app):
-        annotate(cluster, app, [{"op": "add", "path": _path(SKIP), "value": "true"},
-                                {"op": "add", "path": _path(SINCE), "value": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}])
+    hold(cluster, app, clock, sleep)
     say("Argo CD leaves the app alone now")
     for kind, namespace, name, thing, chosen in plan:
         for each, data in (settings(chosen[1]) or {}).items():

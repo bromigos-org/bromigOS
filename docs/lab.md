@@ -1513,7 +1513,9 @@ bromigos lab rollback APP --resume --apply   # the repair is in the repository: 
 With `--apply` it does three things, in this order:
 
 1. It tells Argo CD to leave this one app alone (the annotation
-   `argocd.argoproj.io/skip-reconcile` on its Application).
+   `argocd.argoproj.io/skip-reconcile` on its Application). Argo CD still runs a sync it had
+   already queued, is retrying or running, in spite of that annotation, so such a sync is
+   stopped, and the command waits until it has ended before it changes anything else.
 2. It puts the earlier version's settings and pod template back.
 3. It waits up to five minutes until that version runs.
 
@@ -1568,7 +1570,8 @@ bromigos lab argo-source back --apply                  # your own Git server is 
 
 `argo-source github --apply` first tells Argo CD to leave the root app alone (the app that makes
 the other apps), so it can't put the old sources back, also not once your server answers again.
-The root app's own source stays. Then each app that reads from your own Git server reads GitHub's
+A sync of the root app that Argo CD had queued or is running is stopped too. The root app's own
+source stays. Then each app that reads from your own Git server reads GitHub's
 copy of the same repository, pinned to the commit it last ran, so nothing in the lab changes and
 nothing is pruned. Each app keeps a note of its old source (`bromigos.org/source-was`). An app is
 named and left as it is when the copy doesn't have its commit yet, or when its Argo CD project

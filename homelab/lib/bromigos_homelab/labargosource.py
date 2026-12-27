@@ -12,6 +12,7 @@ it and to the copy, and nothing from your own Git server.
              order, with --apply:
                1. Argo CD is told to leave the root app alone (the one that makes the other apps),
                   so it can't put the old sources back, also not once your server answers again;
+                  a sync of it Argo CD had queued or is running is stopped;
                2. each app's source is noted on the app (bromigos.org/source-was), then set to the
                   copy of the same repository at that commit.
              An app whose commit the copy doesn't have yet, or whose Argo CD project doesn't allow
@@ -40,7 +41,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import time
 
 from . import labrollback
 
@@ -221,13 +221,12 @@ def to_copy(cluster, opts, asks=has_commit):
     if not plan:
         say("nothing to move: no app reads your lab repository from your own Git server, or the copy can't take them")
         return OK
-    say(f"it would hold the root app {top['metadata']['name']} first, then move {len(plan)} app(s)")
+    say(f"it would hold the root app {top['metadata']['name']} first" + (f" ({labrollback.busy(top)}: it would be stopped)" if labrollback.busy(top) else "")
+        + f", then move {len(plan)} app(s)")
     if not opts["apply"]:
         say("nothing was changed: run it again with --apply")
         return OK
-    if not labrollback.held(top):
-        annotate(cluster, top, [{"op": "add", "path": _path(SKIP), "value": "true"},
-                                {"op": "add", "path": _path(SINCE), "value": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}])
+    labrollback.hold(cluster, top, words=say)
     say(f"Argo CD leaves the root app {top['metadata']['name']} alone now")
     for app, changes in plan:
         was = {str(index): {"repoURL": source["repoURL"], "targetRevision": source.get("targetRevision", "")} for index, source, _, _ in changes}

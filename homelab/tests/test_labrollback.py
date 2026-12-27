@@ -46,6 +46,8 @@ class Cluster:
     def get(self, kind, *args):
         self.log.append(("get", kind))
         other = {"metadata": {"annotations": {R.REVISION: "99"}, "ownerReferences": [{"uid": "u2"}]}, "spec": {"template": template("other:1")}}
+        if kind == "applications.argoproj.io" and args and args[0] != "-A":
+            return copy.deepcopy(self.app)
         return copy.deepcopy({"applications.argoproj.io": {"items": [self.app]}, "deployment": self.deployment, "replicasets": {"items": [*self.sets, other]},
                               "configmap": self.config}[kind])
 
@@ -209,8 +211,8 @@ class Forge:
     """The app `forge` (your own Git server): a Deployment `forgejo` (versions 1-2), a StatefulSet `runner`
     (revisions 1-2), a Deployment `forgejo-postgres` (versions 1-2) and Argo CD's syncs 7 and 8 (the newest at Dec 30)."""
 
-    def __init__(self, history=True, starts=True):
-        self.log, self.starts = [], starts
+    def __init__(self, history=True, starts=True, ends_after=2):
+        self.log, self.starts, self.ticks, self.ends_after = [], starts, 0, ends_after
         self.app = {"metadata": {"name": "forge", "namespace": "argocd"}, "status": {"resources": [
             {"kind": "Deployment", "name": "forgejo", "namespace": "ns"}, {"kind": "StatefulSet", "name": "runner", "namespace": "ns"},
             {"kind": "Deployment", "name": "forgejo-postgres", "namespace": "ns"}, {"kind": "Service", "name": "forgejo", "namespace": "ns"}],
@@ -241,6 +243,11 @@ class Forge:
 
     def get(self, kind, *args):
         self.log.append(("get", kind) + args[:1])
+        if kind == "applications.argoproj.io" and args and args[0] != "-A":
+            self.ticks += 1
+            if self.ticks >= self.ends_after:                       # Argo CD ends the sync it was told to stop
+                self.app.get("status", {}).get("operationState", {}).update(phase="Failed")
+            return copy.deepcopy(self.app)
         return copy.deepcopy({"applications.argoproj.io": {"items": [self.app]}, "deployment": self.deployments.get(args[0] if args else "", {}),
                               "replicasets": {"items": self.sets}, "statefulset": self.sts, "controllerrevisions": {"items": self.revisions},
                               "configmap": self.config}[kind])
@@ -337,6 +344,30 @@ class EveryPart(unittest.TestCase):
         code, said = ask_all(forge, "forge", "--all")
         self.assertIn("Deployment forgejo: forgejo:11.0.1 -> version 1, forgejo:11.0.0", said)
         self.assertIn("(2026-12-30T00:00:00Z)", said)
+
+    def test_a_sync_argo_cd_queued_or_runs_is_stopped_before_anything_changes(self):
+        forge = Forge()
+        forge.app["operation"] = {"sync": {"revision": "b"}, "retry": {"limit": 5}}
+        forge.app["status"]["operationState"] = {"phase": "Running"}
+        code, said = ask_all(forge, "forge", "--all")
+        self.assertIn("a sync Argo CD has queued or is retrying: it would be stopped first", said)
+        self.assertEqual(forge.patches, [])
+        code, said = ask_all(forge, "forge", "--all", "--apply")
+        self.assertEqual(code, R.OK, said)
+        self.assertNotIn("operation", forge.app)
+        app_patches = [i for i, p in enumerate(forge.patches) if p[0] == "applications.argoproj.io"]
+        first_workload = next(i for i, p in enumerate(forge.patches) if p[0] in ("deployment", "statefulset"))
+        self.assertLess(max(app_patches), first_workload, "the sync is stopped before any workload changes")
+        self.assertIn("it is stopped", said)
+
+    def test_a_sync_that_does_not_end_stops_it_before_anything_changes(self):
+        forge = Forge(ends_after=10**9)
+        forge.app["status"]["operationState"] = {"phase": "Running"}
+        code, said = ask_all(forge, "forge", "--all", "--apply")
+        self.assertEqual(code, R.FAILED, said)
+        self.assertEqual(forge.app["metadata"]["annotations"][R.SKIP], "true")
+        self.assertFalse([p for p in forge.patches if p[0] in ("deployment", "statefulset")])
+        self.assertIn("didn't end within", said)
 
     def test_no_sync_on_record_asks_for_a_time(self):
         code, said = ask_all(Forge(history=False), "forge", "--all")

@@ -31,6 +31,8 @@ class Cluster:
 
     def get(self, kind, *args):
         self.log.append(("get", kind))
+        if kind.startswith("applications") and args and args[0] != "-A":
+            return copy.deepcopy(self.named(args[0]))
         return copy.deepcopy({"items": self.apps if kind.startswith("applications") else self.projects})
 
     def patch(self, kind, name, namespace, operations):
@@ -112,6 +114,16 @@ class ArgoSource(unittest.TestCase):
         self.assertEqual((mon[1]["repoURL"], mon[1]["targetRevision"], mon[1]["ref"]), (GITHUB, SHA, "values"))
         self.assertNotIn("annotations", cluster.named("already")["metadata"])
         self.assertIn("bromigos lab argo-source back --apply", said)
+
+    def test_a_sync_of_the_root_app_that_argo_cd_queued_is_stopped_first(self):
+        cluster = lab()
+        cluster.named("homelab-apps")["operation"] = {"sync": {"revision": "HEAD"}}
+        code, said = ask(cluster, "github")
+        self.assertIn("a sync Argo CD has queued or is retrying: it would be stopped", said)
+        code, said = ask(cluster, "github", "--apply")
+        self.assertEqual(code, S.OK, said)
+        self.assertNotIn("operation", cluster.named("homelab-apps"))
+        self.assertEqual(cluster.patches[1], ("applications.argoproj.io", "homelab-apps"), "stopped before any app moves")
 
     def test_nothing_else_of_an_app_changes(self):
         cluster = lab()
