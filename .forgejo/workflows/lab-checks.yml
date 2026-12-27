@@ -12,7 +12,8 @@ name: Lab checks
 
 on:
   push:
-    branches: ["agent/**", "builder/**", "candidate/**"]
+    # When main moves to our own git server, "agent/**" belongs here too. Until then the agents' changes are checked at GitHub.
+    branches: ["builder/**", "candidate/**"]
 
 concurrency:
   group: lab-checks-${{ github.ref }}
@@ -1559,7 +1560,7 @@ jobs:
       run: eval "$SAY_MARK"
 
   ghost-setup-tests-unit:
-    # for: ["bin/bromigos-ghost-setup", "bin/bromigos-ghost-tickets-key", "lib/bromigos_private.py", "lib/bromigos_ghost_coordinator.py", "tests/ghost-setup/**", "packaging/bromigos-ghost/**"]
+    # for: ["bin/bromigos-ghost-setup", "bin/bromigos-ghost-tickets-key", "bin/bromigos-lead", "lib/bromigos_private.py", "lib/bromigos_ghost_coordinator.py", "tests/ghost-setup/**", "packaging/bromigos-ghost/**"]
     name: bromigos ghost setup against a stand-in Vault
     needs: which
     strategy:
@@ -1620,7 +1621,7 @@ jobs:
       run: eval "$SAY_MARK"
 
   ghost-setup-tests-package:
-    # for: ["bin/bromigos-ghost-setup", "bin/bromigos-ghost-tickets-key", "lib/bromigos_private.py", "lib/bromigos_ghost_coordinator.py", "tests/ghost-setup/**", "packaging/bromigos-ghost/**"]
+    # for: ["bin/bromigos-ghost-setup", "bin/bromigos-ghost-tickets-key", "bin/bromigos-lead", "lib/bromigos_private.py", "lib/bromigos_ghost_coordinator.py", "tests/ghost-setup/**", "packaging/bromigos-ghost/**"]
     name: The bromigos-ghost package builds, passes ghost's tests and runs
     needs: which
     strategy:

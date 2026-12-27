@@ -1,7 +1,7 @@
 # Starts release.yml for a release that landed on our own git server (docs/release.md, "When
 # main lives on our own git server"). It reaches GitHub as a plain push to main, so no pull
 # request is merged here, and that is what starts release.yml otherwise. No clock and no other
-# start: a release is still prepared by hand, and landing its pull request is the yes to it.
+# start: landing a release's pull request is the yes to it, whoever prepared it.
 # When it can't tell which of the two starts is the right one it fails, and starts nothing.
 name: release-start
 

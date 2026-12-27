@@ -6,12 +6,13 @@
 // "Show me today" plays the day back. The sample data says it is sample data.
 import { expect, test, type Page } from "@playwright/test";
 import { open } from "./helpers";
+import { PATIENCE } from "./patience";
 
 async function station(page: Page, fixture: string) {
   await page.clock.install({ time: new Date("2026-11-30T18:00:00Z") });
   await page.clock.resume();
   const h = await open(page, fixture, "room/station");
-  await expect(page.locator(".stn-deck .post.st .station").first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator(".stn-deck .post.st .station").first()).toBeVisible({ timeout: 30_000 * PATIENCE });
   return h;
 }
 const deck = (page: Page, name: string) => page.locator(".stn-deck", { has: page.locator(".stn-plate h3", { hasText: name }) });
@@ -67,7 +68,7 @@ test("pressing a ghost opens its session's page; pressing a room lists what goes
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/#c\/example-co\/s\/ses_e0{22}12a$/);
   await page.goBack();
-  await expect(co.locator(".post.st .station")).toBeVisible({ timeout: 30_000 });
+  await expect(co.locator(".post.st .station")).toBeVisible({ timeout: 30_000 * PATIENCE });
   await co.locator('.hit.room[title^="The print shop"]').focus();
   await page.keyboard.press("Enter");
   const panel = co.locator(".stn-panel");
