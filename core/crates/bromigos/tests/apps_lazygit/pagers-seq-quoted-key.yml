@@ -1,0 +1,4 @@
+git:
+  pagers:
+  - "pager": "delta"
+    args: ["--x"]

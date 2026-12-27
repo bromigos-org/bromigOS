@@ -1,0 +1,2 @@
+git:
+  pagers: [{mode: normal, pager: delta, args: ["--x"]}]
