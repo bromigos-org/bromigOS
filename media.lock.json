@@ -332,13 +332,13 @@
  },
  "installer-server-text-mode-role": {
   "by": "media run",
-  "commit": "94f7bca2128bb8671af3586d99054437524d345e",
-  "files": 56,
-  "made": "2026-12-11T19:54Z",
+  "commit": "600d9cc346b1598bf330870850eba00b0dac9f2d",
+  "files": 59,
+  "made": "2026-12-27T20:32Z",
   "outs": {
    "manual/src/images/installer-server-text-mode-role.webp": "31993c971885234cbd04d037af18a634c5f608d0"
   },
-  "sources": "f0c85cabda44bb6c180b9e783a22bdea849d4ea762caded9ff1c84157ea044f1"
+  "sources": "8baf1bd0204544e49e7c86d60eeffd9a38f3d5de44e2929543e491271ece95a5"
  },
  "installer-summary": {
   "by": "media run",
@@ -352,33 +352,33 @@
  },
  "installer-text-mode-about-you": {
   "by": "media run",
-  "commit": "94f7bca2128bb8671af3586d99054437524d345e",
-  "files": 56,
-  "made": "2026-12-11T19:54Z",
+  "commit": "600d9cc346b1598bf330870850eba00b0dac9f2d",
+  "files": 59,
+  "made": "2026-12-27T20:32Z",
   "outs": {
-   "manual/src/images/installer-text-mode-about-you.webp": "0e42d8eb36730db38c62ec0ea171ff41c1dd7a15"
+   "manual/src/images/installer-text-mode-about-you.webp": "8e3071b6ced040f2df6f4b54dee3a2bd38a8ac3e"
   },
-  "sources": "f0c85cabda44bb6c180b9e783a22bdea849d4ea762caded9ff1c84157ea044f1"
+  "sources": "8baf1bd0204544e49e7c86d60eeffd9a38f3d5de44e2929543e491271ece95a5"
  },
  "installer-text-mode-summary": {
   "by": "media run",
-  "commit": "94f7bca2128bb8671af3586d99054437524d345e",
-  "files": 56,
-  "made": "2026-12-11T19:54Z",
+  "commit": "600d9cc346b1598bf330870850eba00b0dac9f2d",
+  "files": 59,
+  "made": "2026-12-27T20:32Z",
   "outs": {
-   "manual/src/images/installer-text-mode-summary.webp": "a4213c836e431163d54359be75140ac9d63b6301"
+   "manual/src/images/installer-text-mode-summary.webp": "75ac6558373a28cc766cbab0ebaecf07afbf1ad0"
   },
-  "sources": "f0c85cabda44bb6c180b9e783a22bdea849d4ea762caded9ff1c84157ea044f1"
+  "sources": "8baf1bd0204544e49e7c86d60eeffd9a38f3d5de44e2929543e491271ece95a5"
  },
  "installer-text-mode-where": {
   "by": "media run",
-  "commit": "94f7bca2128bb8671af3586d99054437524d345e",
-  "files": 56,
-  "made": "2026-12-11T19:54Z",
+  "commit": "600d9cc346b1598bf330870850eba00b0dac9f2d",
+  "files": 59,
+  "made": "2026-12-27T20:32Z",
   "outs": {
-   "manual/src/images/installer-text-mode-where.webp": "decf528f726b781c52ddd4b44e572e56b3504cf4"
+   "manual/src/images/installer-text-mode-where.webp": "41caec58858b1a882895990a3300216222eb0ebe"
   },
-  "sources": "f0c85cabda44bb6c180b9e783a22bdea849d4ea762caded9ff1c84157ea044f1"
+  "sources": "8baf1bd0204544e49e7c86d60eeffd9a38f3d5de44e2929543e491271ece95a5"
  },
  "installer-where-alongside-windows": {
   "by": "media run",
