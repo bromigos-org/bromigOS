@@ -1005,7 +1005,8 @@ class ShellRunner:
 
 # ------------------------------------------------------------------ git and GitHub, as the builders
 
-OPEN_PRS = """query($q: String!) { search(type: ISSUE, first: 50, query: $q) { nodes { ... on PullRequest {
+OPEN_PRS = """query($q: String!, $endCursor: String) { search(type: ISSUE, first: 50, after: $endCursor, query: $q) {
+  pageInfo { hasNextPage endCursor } nodes { ... on PullRequest {
   number url isDraft mergeable body baseRefName headRefName headRefOid repository { nameWithOwner defaultBranchRef { name } }
   labels(first: 30) { nodes { name } } comments(last: 50) { nodes { body } } } } } }"""
 
@@ -1201,9 +1202,9 @@ class Git:
 
     def open_prs(self, days):
         """{pull request: as `pr_view` gives it, and its `body`} for every one the builders' account has open in the
-        organisation, into the default branch, not a draft, touched in the last `days`. One question for all of them."""
+        organisation, into the default branch, not a draft, touched in the last `days`. One question for each 50 of them."""
         since = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
-        raw = self.gh("api", "graphql", "-f", f"query={OPEN_PRS}", "-f",
+        raw = self.gh("api", "graphql", "--paginate", "-f", f"query={OPEN_PRS}", "-f",
                       f"q=org:{self.cfg['org']} is:pr is:open draft:false author:{self.login()['login']} updated:>={since} sort:updated-desc",
                       "--jq", ".data.search.nodes[]")
         found = {}
@@ -1415,6 +1416,8 @@ class Host:
         self.log = log or (lambda words: None)
         self.failing = 0                        # passes in a row in which no company's asks could be read
         self.others = Registry(os.path.join(state_dir(environ), OTHERS_FILE))
+        self._told_here = set()                 # what this host told, for when it can't be kept
+        self._no_board = {}                     # pull request -> the commit nobody could be told of, as the log said
         self._conflicts = {}                    # pull request -> the commit its own server said a conflict of once
         self._others_at = 0.0                   # when the pull requests of sessions this host didn't start were last asked for
         self._said = {}                         # company -> (the failure's words, when last logged, times since)
@@ -1951,7 +1954,7 @@ class Host:
             return
         self._others_at = self.clock()
         mine = {rec.get("pr") for rec in self.registry.open()}
-        told = {pr: one for pr, one in self.others.load().items() if self.clock() - one["at"] < 30 * 86400}
+        told = self.others.load()               # {pull request: {commit: when}}, kept: a commit that comes back isn't said again
         found = {}
         for where in (self.git, self.server):
             try:
@@ -1962,7 +1965,7 @@ class Host:
             if self._stopping():
                 return
             head = got["headRefOid"]
-            if pr in mine or (told.get(pr) or {}).get("head") == head:
+            if pr in mine or head in told.get(pr, {}) or (pr, head) in self._told_here:
                 continue
             rec = {"home": got.get("home"), "conflicts": self._conflicts.get(pr)}
             try:
@@ -1972,29 +1975,37 @@ class Host:
                 self.log(f"{pr}: whether it waits for its builder couldn't be told: {e}")
                 continue
             self._conflicts[pr] = rec["conflicts"]
-            if waits:
-                self.log(f"{pr}: {waits[0]}; " + (f"written on the board {name}" if name else "no board for its builder, nobody was told"))
-                told[pr] = {"head": head, "at": self.clock()}
+            if name:
+                self.log(f"{pr}: {waits[0]}; written on the board {name}")
+                self._told_here.add((pr, head))
+                told.setdefault(pr, {})[head] = now_iso(self.clock)
                 self.others.save(told)
+            elif waits and self._no_board.get(pr) != head:
+                self._no_board[pr] = head       # said once; tried again at every pass, for a board made later
+                self.log(f"{pr}: {waits[0]}; no board for its builder, nobody was told")
 
     def _on_board(self, pr, got, why, found):
-        """Write it on the board its pull request names (`Builder: <name>` in the description, or `<name>/…` as its branch),
-        else on `unnamed`. Only on one that is there: which, or None. What a reviewer wrote isn't copied: the line says where it is."""
-        names = _BOARD_NAMED.findall(str(got.get("body") or ""))[:1] + _BOARD_BRANCH.findall(str(got["headRefName"]))[:1] + [BOARD_NOBODY]
+        """Write it on the board its pull request names (`Builder: <name>` in the description or, when that names none,
+        `<name>/…` as its branch), else on `unnamed`. Only on one that is there: which, or None. What a reviewer wrote
+        isn't copied: the line says where it is."""
+        named = _BOARD_NAMED.findall(str(got.get("body") or "")) or _BOARD_BRANCH.findall(str(got["headRefName"]))
         more = ". What it asks for is in its comment there" if why == ASKED_FOR else f" ({line(found.replace(chr(10) + '- ', ', ').removeprefix('- '))})" if found else ""
         said = BOARD_LINE.format(at=time.strftime("%H:%M %Z", time.localtime(self.clock())), pr=pr, url=got["url"], sha=got["headRefOid"][:12], why=why, more=more)
-        for name in names:
+        for name in [*named[:1], BOARD_NOBODY]:
             path = os.path.join(self.cfg["boards"], name + ".md")
             try:
                 fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+                try:
+                    if not stat.S_ISREG(os.fstat(fd).st_mode):
+                        raise BuilderError(f"the board {path} isn't a file")
+                    if os.write(fd, said.encode()) != len(said.encode()):
+                        raise BuilderError(f"the board {path} took only a part of the line")
+                finally:
+                    os.close(fd)
             except FileNotFoundError:
                 continue
             except OSError as e:
                 raise BuilderError(f"the board {path}: {e.strerror}") from None
-            with os.fdopen(fd, "wb") as f:
-                if not stat.S_ISREG(os.fstat(fd).st_mode):
-                    raise BuilderError(f"the board {path} isn't a file")
-                f.write(said.encode())
             return name
         return None
 
@@ -2037,7 +2048,7 @@ class Host:
         if companies and not stopping():
             try:
                 self._tell_others()
-            except BuilderError as e:
+            except (BuilderError, OSError) as e:        # OSError: what was told couldn't be kept (a full disk, say)
                 self.log(f"the pull requests of sessions this host didn't start: {e}")
         self.failing = self.failing + 1 if companies and all(c in self._said for c in companies) else 0
         return done

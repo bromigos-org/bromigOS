@@ -68,15 +68,74 @@ elif args[:2] == ["pr", "view"]:
 elif args[:2] == ["repo", "view"]:
     print("main")
 elif args[:2] == ["api", "graphql"]:
-    # the search for open pull requests, one a line as --jq gives them; an App's login is not in what is asked for
+    # GitHub's search (https://docs.github.com/en/graphql/reference/queries#search, the fields of PullRequest beside it, and
+    # https://cli.github.com/manual/gh_api for --paginate; read 2026-12-26). Recorded that day with the host's own query: 29 pull
+    # requests on one page ({"endCursor": "Y3Vyc29yOjI5", "hasNextPage": false}); over 50, pages of 50, each one's nodes given to
+    # --jq in turn; labels and comments as {"nodes": [...]}; and for a field GitHub doesn't have, exit 1 and the words below.
+    import re
+    rest, q, jq = args[2:], {}, None
+    paginate = "--paginate" in rest
+    rest = [a for a in rest if a != "--paginate"]
+    while rest:
+        flag, value = rest.pop(0), rest.pop(0)
+        if flag == "-f":
+            q.update([value.split("=", 1)])
+        elif flag == "--jq":
+            jq = value
+        else:
+            sys.exit("unknown flag: " + flag)
+    assert jq == ".data.search.nodes[]", jq
+    HAS = {"Query": {"search": "Search"}, "Search": {"pageInfo": "PageInfo", "nodes": "PullRequest", "issueCount": None},
+           "PageInfo": {"hasNextPage": None, "endCursor": None},
+           "PullRequest": {**dict.fromkeys(["number", "url", "isDraft", "mergeable", "body", "baseRefName", "headRefName", "headRefOid", "title", "updatedAt"]),
+                           "repository": "Repository", "labels": "Labels", "comments": "Comments"},
+           "Repository": {"nameWithOwner": None, "defaultBranchRef": "Ref"}, "Ref": {"name": None}, "Labels": {"nodes": "Label"}, "Label": {"name": None},
+           "Comments": {"nodes": "Comment"}, "Comment": {"body": None}}
+    head = re.match(r"query\(\$q: String!, \$endCursor: String\) (?=\{)", q["query"])
+    if not head:
+        sys.exit("gh: Variable $q is used by anonymous query but not declared")
+    words = re.findall(r"\{|\}|\([^()]*\)|\.\.\. on \w+|\w+", q["query"][head.end():])
+    asked = {}
+    def chosen(kind):
+        """The fields asked for in one pair of braces; GitHub refuses one it doesn't have, and an object with none chosen."""
+        fields = {}
+        assert words.pop(0) == "{"
+        while words[0] != "}":
+            name = words.pop(0)
+            if name.startswith("... on "):
+                assert name[7:] == "PullRequest" == kind, name
+                fields.update(chosen(kind))
+                continue
+            if name not in HAS[kind]:
+                sys.exit("gh: Field '%s' doesn't exist on type '%s'" % (name, kind))
+            if words[0].startswith("("):
+                asked[name] = words.pop(0)
+            of = HAS[kind][name]
+            if of and words[0] != "{":
+                sys.exit("gh: Field '%s' must have selections (field '%s' returns %s but has no selections. Did you mean '%s { ... }'?)" % (name, name, of, name))
+            fields[name] = chosen(of) if of else None
+        words.pop(0)
+        return fields
+    fields = chosen("Query")["search"]
+    assert not words, words
+    first = int(re.fullmatch(r"\(type: ISSUE, first: (\d+), after: \$endCursor, query: \$q\)", asked["search"]).group(1))
+    assert first <= 100 and all(re.fullmatch(r"\((first|last): (100|[1-9]\d?)\)", asked[k]) for k in ("labels", "comments")), asked
+    want = dict(w.split(":", 1) for w in q["q"].split())
+    assert set(want) == {"org", "is", "draft", "author", "updated", "sort"} and "is:pr is:open" in q["q"], q["q"]
+    assert re.fullmatch(r">=\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", want["updated"]) and want["sort"] == "updated-desc", want
     with open(os.environ["FAKE_GH_PR"]) as f:
-        pr = json.load(f)
-    if pr["unreadable"] == "graphql":
+        one = json.load(f)
+    if one["unreadable"] == "graphql":
         sys.exit("gh: Server Error (HTTP 502)")
-    print(json.dumps({**{k: pr[k] for k in ("number", "url", "isDraft", "mergeable", "baseRefName", "headRefOid")},
-                      "headRefName": pr["branch"], "body": pr["text"], "labels": {"nodes": pr["labels"]},
-                      "comments": {"nodes": [{"body": c["body"]} for c in pr["comments"]]},
-                      "repository": {"nameWithOwner": "example-co/widgets", "defaultBranchRef": {"name": "main"}}}))
+    every = [{**one, "number": one["number"] + 1000 + n, "headRefOid": "%040x" % n, "mergeable": "MERGEABLE"} for n in range(one["others"])] + [one]
+    every = [pr for pr in every if pr["state"] == "OPEN" and not pr["isDraft"] and want["org"] == "example-co" and want["author"] == "builder-bot"]
+    def given(fields, of):
+        return {k: given(v, of[k]) if isinstance(of[k], dict) else [given(v, x) for x in of[k]] if isinstance(of[k], list) else of[k] for k, v in fields.items()}
+    for n in range(0, len(every), first) if paginate and "endCursor" in fields["pageInfo"] and "hasNextPage" in fields["pageInfo"] else [0]:
+        for pr in every[n:n + first]:
+            print(json.dumps(given(fields["nodes"], {**pr, "headRefName": pr["branch"], "body": pr["text"], "url": "https://github.com/example-co/widgets/pull/%d" % pr["number"],
+                                                     "labels": {"nodes": pr["labels"]}, "comments": {"nodes": pr["comments"]},
+                                                     "repository": {"nameWithOwner": "example-co/widgets", "defaultBranchRef": {"name": "main"}}})))
 elif args[0] == "api" and args[2:] == ["--jq", ".visibility"]:
     said = os.environ.get("FAKE_GH_VISIBILITY", "private")
     if said == "unreadable":
@@ -311,7 +370,7 @@ class Base(unittest.TestCase):
               "mergeable": kw.get("mergeable", "MERGEABLE"), "runs": kw.get("runs", []), "unreadable": kw.get("unreadable", ""),
               # GraphQL gives an App's login without its "[bot]": an account of that name looks the same
               "comments": [{"body": c["body"], "author": {"login": c["login"].removesuffix("[bot]")}} for c in kw.get("comments", [])],
-              "rest": kw.get("comments", []), "branch": kw.get("branch", "builder/exa-7"), "text": kw.get("text", "")}
+              "rest": kw.get("comments", []), "branch": kw.get("branch", "builder/exa-7"), "text": kw.get("text", ""), "others": kw.get("others", 0)}
         self.pr_file.write_text(json.dumps(pr))
 
     def store(self):
@@ -1544,7 +1603,10 @@ class HostOverGhost(Base):
         self.assertEqual(look(by=self.host()), {}, "nor by the next host")
         self.set_pr(head=new, branch="a1b2c3/csv", runs=red(new))
         self.assertIn("at commit " + "b" * 12, look()["a1b2c3"])
-        for asked in [c[5] for c in self.gh_calls() if c[:2] == ["api", "graphql"]]:
+        self.set_pr(head=head, branch="a1b2c3/csv", runs=red(head))
+        self.assertEqual(look(), {}, "back at the first commit: said already")
+        self.assertEqual(look(after=90 * 86400, by=self.host()), {}, "and long after")
+        for asked in [c[c.index("-f", 5) + 1] for c in self.gh_calls() if c[:2] == ["api", "graphql"]]:
             self.assertRegex(asked, r"^q=org:example-co is:pr is:open draft:false author:builder-bot updated:>=\S+Z sort:updated-desc$")
         self.assertFalse([c for c in self.gh_calls() if "comment" in c or "merge" in c], "nothing is written on GitHub")
 
@@ -1553,7 +1615,11 @@ class HostOverGhost(Base):
         self.set_pr(head="a" * 40, mergeable="CONFLICTING", branch="csv")
         self.assertEqual(look(), {}, "it names no builder, and there is no board for those")
         self.assertIn("nobody was told", said["log"][-1])
+        logged = len(said["log"])
+        self.assertEqual((look(), len(said["log"])), ({}, logged), "the log says it once")
         (folder / "unnamed.md").write_text("")
+        self.assertIn("it conflicts", look()["unnamed"], "a board made later gets it")
+        self.assertEqual(look(), {}, "once")
         outside = self.root / "outside.md"
         outside.write_text("mine")
         (folder / "link.md").symlink_to(outside)
@@ -1562,6 +1628,7 @@ class HostOverGhost(Base):
                 ("named in the description", {"text": "Reads CSV.\r\n\r\nBuilder: d4e5f6\r\n", "branch": "a1b2c3/csv"}, "d4e5f6"),
                 ("by its branch", {"branch": "builder/a1b2c3/csv"}, "a1b2c3"),
                 ("one without a board", {"text": "Builder: 777777", "branch": "csv"}, "unnamed"),
+                ("one without a board, on another's branch", {"text": "Builder: 777777", "branch": "a1b2c3/csv"}, "unnamed"),
                 ("not a name", {"text": "Builder: ../outside", "branch": "csv"}, "unnamed"),
                 ("in the middle of a sentence", {"text": "The Builder: d4e5f6", "branch": "csv"}, "unnamed"))):
             with self.subTest(what):
@@ -1575,6 +1642,23 @@ class HostOverGhost(Base):
         self.assertEqual(look(), {})
         self.assertIn("link.md", said["log"][-1])
         self.assertEqual(outside.read_text(), "mine", "no link is followed")
+
+    def test_more_than_one_page_of_pull_requests(self):
+        _host, look, _said, _folder = self.boards("a1b2c3")
+        self.set_pr(head="a" * 40, mergeable="CONFLICTING", branch="a1b2c3/csv", others=120)
+        self.assertIn("widgets#35 ", look()["a1b2c3"])
+
+    def test_a_disk_that_is_full_stops_nothing(self):
+        host, look, said, _folder = self.boards("a1b2c3")
+        self.set_pr(head="a" * 40, mergeable="CONFLICTING", branch="a1b2c3/csv")
+        full = OSError(28, "No space left on device")
+        with unittest.mock.patch.object(B.os, "write", side_effect=full):
+            self.assertEqual(look(), {})
+        self.assertIn("No space left", said["log"][-1])
+        with unittest.mock.patch.object(host.others, "save", side_effect=full):
+            self.assertEqual(list(look()), ["a1b2c3"], "tried again, and written")
+            self.assertIn("No space left", said["log"][-1])
+            self.assertEqual(look(), {}, "not said twice for want of a note")
 
     def test_which_pull_requests_are_no_boards_matter(self):
         host, look, said, _folder = self.boards("unnamed")
