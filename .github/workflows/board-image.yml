@@ -68,9 +68,10 @@ jobs:
     name: Build, test and publish
     # `branches: [main]` above is the branch's name alone: a fork's pull request from a branch it calls main passes it
     if: >-
+      github.ref == 'refs/heads/main' && (
       github.event_name == 'push' || github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' &&
-       github.event.workflow_run.event != 'pull_request' && github.event.workflow_run.head_repository.full_name == github.repository)
+       github.event.workflow_run.event != 'pull_request' && github.event.workflow_run.head_repository.full_name == github.repository))
     # GitHub's hosted runner for now: a publish job stays there until a release on the paid runner is proven
     runs-on: ubuntu-latest
     timeout-minutes: 30

@@ -778,7 +778,8 @@ class StoreSource(Source):
         except self._g.Problem as e:
             raise self._problem(e) from None
         said = M.sent_words("the session", got, True).split("\n")
-        return {"words": " ".join(said[:2]), "state": got.get("state")}
+        # each line is a sentence; "the session" may start one ("the session's mailbox doesn't…")
+        return {"words": " ".join(ln[:1].upper() + ln[1:] for ln in said[:2]), "state": got.get("state")}
 
     def editions(self, tenant, session_id):
         try:
@@ -949,6 +950,7 @@ class FixtureSource(Source):
             except (OSError, ValueError):
                 raw["command"] = None
         self.data = _relative(raw, now or datetime.now(timezone.utc))
+        self.now = now                  # when an edition's expiry is judged; None: the clock
 
     def _tenant(self, tenant):
         t = self.data.get("tenants", {}).get(tenant)
@@ -1060,8 +1062,10 @@ class FixtureSource(Source):
         if not any(r.get("session_id") == session_id for r in self.local_sessions(tenant)):
             raise ShiftError("This session isn't registered on this computer.", 3)
         box = (self._tenant(tenant).get("mailboxes") or {}).get(session_id) or {}
-        return {"accept": box.get("accept", "off"), "from": list(box.get("from", MAIL_SENDERS)),
-                "waiting": int(box.get("waiting") or 0)} if not box.get("stale") else {"stale": True}
+        accept = box.get("accept", "off")
+        # the store lists a mailbox's waiting notes only while it takes them: none when off
+        return {"accept": accept, "from": list(box.get("from", MAIL_SENDERS)),
+                "waiting": int(box.get("waiting") or 0) if accept != "off" else 0} if not box.get("stale") else {"stale": True}
 
     def set_mailbox(self, tenant, session_id, accept, senders=None):
         if accept not in MAIL_ACCEPT:
@@ -1072,30 +1076,95 @@ class FixtureSource(Source):
         return mailbox_words(accept, box.get("from", MAIL_SENDERS))
 
     def send_note(self, tenant, session_id, text, kind="note"):
+        """What the store path does with a person's note (StoreSource.send_note: bromigos_ghostmail.send,
+        then the store's POST /v1/t/{slug}/sessions/{id}/messages, docs/sessions.md "Messages" in the
+        fleet's repository; tests/ghosts/fake_mail.py post_message): the same refusals, with the same
+        words and codes, and queued, held at the cap or refused by the mailbox as the store decides."""
+        t = self._tenant(tenant)
+        if kind not in MAIL_KINDS:
+            raise ShiftError("A message is a note or an ask", 2)
+        if not clean(text, NOTE_MAX):
+            raise ShiftError("A note needs some text", 2)
+        if not re.fullmatch(r"ses_[0-9a-z]{26}", str(session_id or "")):
+            raise ShiftError("The store didn't accept that (400) and gave no reason.", 2)
+        if not any(s.get("session_id") == session_id for s in t.get("sessions") or [] if isinstance(s, dict)):
+            raise ShiftError("The store refused it.", 3)
+        box = (t.get("mailboxes") or {}).get(session_id)
+        notes = self.__dict__.setdefault("notes", [])
+        if box is not None and "person" not in box.get("from", MAIL_SENDERS):
+            state = "refused"
+        elif sum(1 for n in notes if n["to"] == (tenant, session_id) and n["state"] != "refused") >= NOTE_CAP:
+            state = "held"
+        else:
+            state = "queued"
+        notes.append({"to": (tenant, session_id), "kind": kind, "text": text, "state": state})
         self.__dict__.setdefault("sent", []).append((tenant, session_id, kind, text))
-        return {"words": "Sent. It waits in the session's mailbox and reaches it at the start of its next turn, if its "
-                         "mailbox takes notes.", "state": "queued"}
+        if state == "queued" and box is not None:
+            box["waiting"] = int(box.get("waiting") or 0) + 1
+        return {"words": {"queued": "Sent. It waits in the session's mailbox and reaches it at the start of its next turn, "
+                                    "if its mailbox takes notes.",
+                          "held": "Sent. It's held: the session and its sender reached their cap of notes. An owner can "
+                                  "release it.",
+                          "refused": "Sent. The session's mailbox doesn't take notes from people: it was recorded and won't "
+                                     "be delivered."}[state], "state": state}
 
     def _editions(self, tenant):
         return self._tenant(tenant).setdefault("editions", {})
+
+    def _access(self, tenant, e):
+        """The store's rule for who sees an edition (its Store.edition_access; recorded from the
+        store in tests/ghosts/store_edition_access.json, which test_shift_shelf.py holds this to):
+        who cut it, or an owner, manages it; its audience sees it once it is no longer a draft;
+        nobody else sees it at all. "manage", "audience" or None, for the fixture's `me`."""
+        me = self.me()
+        sub = me.get("sub")
+        role = next((t.get("role") for t in me.get("tenants") or [] if isinstance(t, dict) and t.get("slug") == tenant), None)
+        if e.get("created_by") == sub or role == "owner":
+            return "manage"
+        aud = e.get("audience") if isinstance(e.get("audience"), dict) else {}
+        if e.get("state") != "draft" and (sub in (aud.get("subs") or [])
+                                          or (role in ("owner", "member") and role in (aud.get("roles") or []))):
+            return "audience"
+        return None
 
     def editions(self, tenant, session_id):
         return [{"edition_id": e["edition_id"], "number": e.get("number"), "state": e.get("state"), "items": len(e.get("items") or []),
                  "note": e.get("note"), "expires_at": e.get("expires_at"), "sealed_at": e.get("sealed_at"),
                  "published": bool((e.get("published") or {}).get("state") == "live")}
-                for e in self._editions(tenant).get(session_id) or [] if isinstance(e, dict)]
+                for e in self._editions(tenant).get(session_id) or [] if isinstance(e, dict) and self._shown(tenant, e)]
+
+    def _gone(self, e):
+        """For its audience: withdrawn or expired (the store lists it to them no more and answers 410)."""
+        exp = moment(e.get("expires_at"))
+        return e.get("state") == "revoked" or (exp is not None and exp <= (self.now or datetime.now(timezone.utc)))
+
+    def _shown(self, tenant, e):
+        acc = self._access(tenant, e)
+        return acc == "manage" or (acc == "audience" and not self._gone(e))
 
     def edition(self, tenant, edition_id):
         for rows in self._editions(tenant).values():
             for e in rows:
-                if e.get("edition_id") == edition_id:
+                if e.get("edition_id") != edition_id:
+                    continue
+                acc = self._access(tenant, e)
+                if acc == "manage":
                     return dict(e, manage=True)
+                if acc == "audience":
+                    if e.get("state") == "revoked":
+                        raise ShiftError("This edition was withdrawn.", 3)          # the store's 410
+                    if self._gone(e):
+                        raise ShiftError("This edition has expired.", 3)
+                    return dict({k: v for k, v in e.items() if k not in ("audience", "created_by", "previewed_at")},
+                                manage=False)
         raise ShiftError("Not found, or not an edition you can see.", 3)
 
     def _live_edition(self, tenant, edition_id):
+        """An edition to preview, seal or revoke: only who cut it, or an owner, may (the store
+        answers anyone else 404)."""
         for rows in self._editions(tenant).values():
             for e in rows:
-                if e.get("edition_id") == edition_id:
+                if e.get("edition_id") == edition_id and self._access(tenant, e) == "manage":
                     return e
         raise ShiftError("Not found, or not an edition you can see.", 3)
 
@@ -1596,6 +1665,9 @@ def ghost_cards(rows):
 # ------------------------------------------------------------------ mailboxes and proof editions (slice 2b)
 MAIL_ACCEPT = ("off", "preview", "on")
 MAIL_SENDERS = ("ghost", "vector", "person")
+MAIL_KINDS = ("note", "ask")            # bromigos_ghostmail.KINDS
+NOTE_MAX = 2000                         # bromigos_ghostmail.MAX_TEXT: a note's text, at most
+NOTE_CAP = 8                            # notes between one sender and one session before the store holds the next
 MAIL_TIPS = {"off": "Off: no note reaches the session. The default for your own sessions",
              "preview": "Preview: you see each note first, and it's added only when you say +note",
              "on": "On: notes are added at the start of each turn, as notes, never instructions"}
@@ -1622,10 +1694,15 @@ _EDN = re.compile(r"edn_[0-9a-hjkmnp-tv-z]{26}")
 
 def edition_row(e, now=None, tenant=None):
     """A proof edition as every screen lists it: {"id", "number", "state", "items", "label",
-    "note", "audience", "published", "can_seal", "can_revoke", "preview_as", "link"}. `link` is
-    the edition's BRODEC link (brodec://edition/<company>/<edn_…>, a card in BRODEC's chat; no
-    address, and it grants nothing by itself). Its items are its files' names and sizes; the
-    board gets the metadata only."""
+    "note", "audience", "published", "manage", "can_preview", "can_seal", "can_revoke",
+    "preview_as", "link"}. `link` is the edition's BRODEC link (brodec://edition/<company>/<edn_…>,
+    a card in BRODEC's chat; no address, and it grants nothing by itself). Its items are its
+    files' names and sizes; the board gets the metadata only.
+
+    `manage`: this reader may preview, seal and revoke it, as the store's view of the edition says
+    (its `manage`, or else whether it shows the audience, which the store gives only to who cut it
+    or an owner). Someone who is only in its audience, or a list row read without the edition,
+    gets no action: the store would refuse each one."""
     now = now or datetime.now(timezone.utc)
     items = e.get("items")
     n = len(items) if isinstance(items, list) else (_int(items) or 0)
@@ -1639,12 +1716,14 @@ def edition_row(e, now=None, tenant=None):
     published = (pub.get("state") == "live") if isinstance(pub, dict) else bool(pub)
     roles, subs = (aud or {}).get("roles") or [], (aud or {}).get("subs") or []
     eid = clean(e.get("edition_id"), 40)
+    manage = e["manage"] if isinstance(e.get("manage"), bool) else aud is not None
     tenant = clean(e.get("tenant") or tenant, 63)
     link = f"brodec://edition/{tenant}/{eid}" if _TENANT.fullmatch(tenant or "") and _EDN.fullmatch(eid) else ""
     return {"id": eid, "number": _int(e.get("number")), "state": state, "items": n, "link": link,
             "label": label + (" · published" if published else ""), "note": clean(e.get("note"), 300),
             "audience": audience_words(aud) if aud is not None else "", "published": published,
-            "can_seal": state == "draft", "can_revoke": state != "revoked",
+            "manage": manage, "can_preview": manage, "can_seal": manage and state == "draft",
+            "can_revoke": manage and state != "revoked",
             "preview_as": "member" if "member" in roles else (clean(subs[0], 128) if subs else "owner"),
             "files": [clean(i.get("name"), 80) for i in items if isinstance(i, dict) and i.get("name")]
             if isinstance(items, list) else []}

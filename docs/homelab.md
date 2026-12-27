@@ -298,6 +298,7 @@ With no provider, everything is empty and whatever asked hides itself. Every rec
 | `packages` | `name, repo, latest, built, age_h, packages` |
 | `backups` | `name, kind, last_success, age_h, schedule, ok, max_age_hours, offsite` |
 | `ocr` | `name, endpoint, up, model, via`: where the `ocr` job kind sends pages |
+| `photos` | `name, kind, up, last_upload, last_file, last_type, within_days, link`. `last_upload` is when the newest photo was uploaded (backed up), in Unix seconds, or `None` when there's none in the last `within_days` days. |
 | `youtube-downloader` | `name, kind, up, videos, newest, newest_at, queue, errors, state, link`. The first record is the downloader itself (`kind` is `downloader`, with `queue`, `errors`, `sources` and `recent`). Then there's one per channel or playlist. Read it from Python as `H.youtube_downloader()`. |
 | `requests` | `name, kind, state, progress, speed, eta_s, size, left, client`. Seerr's requests (`kind` movie or tv), and what qBittorrent, SABnzbd and slskd are downloading (`kind` torrent, usenet or soulseek; `progress` in %, `speed` in bytes a second). `bromigos lab media` joins them with the *arr queues ([lab.md](lab.md#media-requests)). Read it from Python as `H.requests()`. |
 | `tasks` | `name, kind, business, lane, repo, number, title, phrase, url, since`. What a fleet of coding agents is doing ([lab.md](lab.md#tasks)). The first record of each business is the business itself (`kind` is `fleet`, with its headline in `phrase` and the whole picture in `view`). Then there's one per task (`kind` is `task`; `lane` is needs_you, proposed, working, waiting or done). |
@@ -442,6 +443,7 @@ read the way it's configured reads *unreachable* and says why. Nothing else is a
 | `pbs` | Proxmox Backup Server's API: each backup group's newest snapshot | backups |
 | `enphase` | Enphase's IQ Gateway (the Envoy): `/production.json`, else `/api/v1/production` | energy |
 | `minecraft` | A Minecraft Java server's status, as any client sees it before logging in | games |
+| `immich` | Immich's search: the newest upload and its file name | photos |
 
 Their options:
 
@@ -464,12 +466,13 @@ Their options:
 | `pbs` | `endpoint`, `auth_ref` (a token, sent as `PBSAPIToken=`) |
 | `enphase` | `endpoint`, `auth_ref` (an owner token, for firmware 7 and later), `tls_verify = false` or `tls_ca`; `history_metric` |
 | `minecraft` | `endpoint` (`minecraft://host:25565`), or `servers = [{ name, address }]` for several; `timeout` (4 s) |
+| `immich` | `endpoint`, `auth_ref` (an API key with the `asset.read` permission, sent as `x-api-key`) |
 | `jellyfin` | `endpoint`, `auth_ref` (an API key); `user` (whose continue watching; default the first administrator); `web_url`; `cast_url`; `direct_max_mbps` (20) |
 | `plex` | `endpoint`, `auth_ref` (a Plex token); `web_url`; `cast_url`; `direct_max_mbps` (20) |
 
 Numbers in brackets are the defaults.
 
-Two more need a few words:
+Three more need a few words:
 
 - **enphase**: firmware 7 and later answer only over HTTPS with a token. An owner gets
   one, valid for a year, from entrez.enphaseenergy.com. Put it in a file and point
@@ -480,6 +483,13 @@ Two more need a few words:
 - **minecraft**: it sends the handshake and the status request any client sends, and
   reads the answer: players, the most allowed, the version, the message of the day, and
   a sample of names. It never logs in.
+- **immich**: make an API key in Immich under **Account Settings › API Keys**, with the
+  `asset.read` permission, and point `auth_ref` at a file holding it. Immich sorts a
+  search by when a photo was taken, not when it was uploaded. So the adapter asks for the
+  photos uploaded since a moment (`createdAfter`), and takes the newest upload among them.
+  It starts from the last upload it saw, else the last hour, day, week, month and year.
+  It sees what the key's user sees: their photos and videos, and partners' photos they
+  show in their timeline. It only reads.
 
 ```toml
 [[source]]
@@ -491,6 +501,11 @@ tls_verify = false
 [[source]]
 type = "minecraft"
 endpoint = "minecraft://mc.example.org:25565"
+
+[[source]]
+type = "immich"
+endpoint = "https://photos.example.org"
+auth_ref = "@file:~/.local/share/bromigos/immich-key"
 ```
 
 A namespace with no pods reads *not deployed* on the `workload` adapter, not *down*.

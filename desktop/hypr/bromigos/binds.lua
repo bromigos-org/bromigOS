@@ -34,6 +34,8 @@ K.exec(mainMod .. " + p", "rofi -show drun", MOD)
 K.exec("SUPER + SPACE", "bromigos-menu")
 K.exec("SUPER + CTRL + SHIFT + SPACE", "bromigos-theme-switcher")
 K.exec("SUPER + CTRL + SPACE", "bromigos-wallpaper next")
+-- ghost, the coding agent, in a terminal: asks which folder first.
+K.exec("SUPER + RETURN", "bromigos-ghost-start")
 -- Settings: idle and lock, the theme, shortcuts, … (bromigos settings).
 K.exec("SUPER + comma", "bromigos settings")
 K.exec(mainMod .. " + ESCAPE", "systemctl suspend", MOD)   -- logind lets the active session suspend

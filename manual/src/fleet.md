@@ -168,11 +168,20 @@ use the installed company request reported by the command:
 ```bash
 sudo bromigos fleet provider login chatgpt /etc/bromigos/fleets/example-co.json
 sudo bromigos fleet provider login claude /etc/bromigos/fleets/example-co.json
+sudo bromigos fleet provider login copilot /etc/bromigos/fleets/example-co.json
 sudo bromigos fleet provider keys /etc/bromigos/fleets/example-co.json --json
 sudo bromigos fleet provider probe /etc/bromigos/fleets/example-co.json --family gateway --model your-alias --json
 bromigos fleet status /etc/bromigos/fleets/example-co.json --json
 bromigos fleet activate /etc/bromigos/fleets/example-co.json --expected-plan REVIEWED_DIGEST --json
 ```
+
+`bromigos connect chatgpt --company example-co` and `bromigos connect copilot
+--company example-co` run the same ChatGPT or Copilot sign-in. They pick the
+company's installed request, ask for sudo, and refuse a company this computer's
+fleet isn't set up for. The sign-in is kept on the gateway's account storage.
+The Copilot sign-in also asks GitHub for Copilot's own key, so it fails for an
+account without a Copilot plan. The company manifest doesn't send work to
+Copilot yet.
 
 Publish the prepared engine with a separately reviewed repository plan:
 

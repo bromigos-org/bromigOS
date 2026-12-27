@@ -5,6 +5,7 @@
 import { readFileSync } from "node:fs";
 import { expect, type Page, type Route } from "@playwright/test";
 import { NO_WEBGL } from "./webgl";
+import { PATIENCE } from "./patience";
 
 type Json = Record<string, any>;
 export const real: { now: number; http: Record<string, { status: number; headers: Record<string, string>; body: any }>; boards: Record<string, Json>; doors: Record<string, Json> } =
@@ -186,7 +187,7 @@ export async function openReal(page: Page, service: Service, hash = "", opts: { 
   });
   await service.attach(page);
   await page.goto(`/${hash ? `#${hash}` : ""}`);
-  await expect(page.locator(".shell")).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator(".shell")).toBeVisible({ timeout: 15_000 * PATIENCE });
   return { errors, csp: () => page.evaluate(() => (window as any).__csp as string[]) };
 }
 
@@ -203,8 +204,8 @@ export async function whole(page: Page, watch: Watch, where: string) {
  * it draws from the document in hand is part of the run.
  */
 export async function station(page: Page, where: string) {
-  if (await page.locator(".lamp").count()) await expect(page.locator(".lamp.on .lp .stage"), `${where}: Home's station`).toBeVisible({ timeout: 30_000 });
-  if (await page.locator(".mc-hero").count()) await expect(page.locator(".mc-hero.on .lp .mhero"), `${where}: the machine's hero`).toBeVisible({ timeout: 30_000 });
+  if (await page.locator(".lamp").count()) await expect(page.locator(".lamp.on .lp .stage"), `${where}: Home's station`).toBeVisible({ timeout: 30_000 * PATIENCE });
+  if (await page.locator(".mc-hero").count()) await expect(page.locator(".mc-hero.on .lp .mhero"), `${where}: the machine's hero`).toBeVisible({ timeout: 30_000 * PATIENCE });
 }
 
 /** Go to another place of the page without loading it again. */

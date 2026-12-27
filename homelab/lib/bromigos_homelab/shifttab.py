@@ -33,9 +33,9 @@ On a narrow terminal (under 100 columns) the list fills the screen and Space ope
 session as a page of its own; Escape comes back with the list and its filter as they were.
 A ghost's open requests (Q-n) head Needs you; on one, `a` answers it with one of its
 options. On a session, `a` attaches: it opens the session's native place (a Herdr pane,
-BRODEC, GitHub), as the store's capabilities name it. `m` leaves the session a note (or an
+BRODEC, GitHub), as the store's capabilities name it. `q` leaves the session a note (or an
 ask) from you: information for it, never an instruction. On a session registered on this
-computer, `b` sets its mailbox (off, preview or on). `e` opens the session's proof shelf:
+computer, `m` (or `b`) sets its mailbox (off, preview or on). `e` opens the session's proof shelf:
 each edition's state, items and audience, with preview, seal and revoke. The only writes are
 yours: an answer, your read place (opening a session moves it on the store, so your phone
 stops telling you about what you've read here), your notes, your sessions' mailboxes and
@@ -342,6 +342,7 @@ class Shelf(Dialog):
     (verb, edition row), or None."""
 
     AUTO_FOCUS = ""
+    ONLY = "You can open it; only who cut it, or an owner, previews, seals or revokes it."
 
     def __init__(self, short, rows):
         super().__init__()
@@ -361,23 +362,26 @@ class Shelf(Dialog):
                     t.append("\n" + " · ".join(r["files"]), style="dim")
                 if r["link"] and r["state"] == "sealed":
                     t.append(f"\nIn BRODEC: {r['link']}", style="cyan")
+                if not r["manage"]:
+                    t.append(f"\n{self.ONLY}", style="dim")
                 yield Static(t, markup=False)
                 with Horizontal(classes="shelf-acts"):
-                    b = Button("Preview", id=f"ed-preview-{i}")
-                    b.tooltip = _t(f"See it exactly as {r['preview_as']} would")
+                    b = Button("Preview", id=f"ed-preview-{i}", disabled=not r["can_preview"])
+                    b.tooltip = _t(f"See it exactly as {r['preview_as']} would" if r["manage"] else self.ONLY)
                     yield b
                     b = Button("Seal", id=f"ed-seal-{i}", disabled=not r["can_seal"])
-                    b.tooltip = _t("Fix it for good, as previewed. A new cut is a new edition")
+                    b.tooltip = _t("Fix it for good, as previewed. A new cut is a new edition" if r["manage"] else self.ONLY)
                     yield b
                     b = Button("Revoke", id=f"ed-revoke-{i}", disabled=not r["can_revoke"])
-                    b.tooltip = _t("Withdraw it for its whole audience at once. A download made before can't be recalled")
+                    b.tooltip = _t("Withdraw it for its whole audience at once. A download made before can't be recalled"
+                                   if r["manage"] else self.ONLY)
                     yield b
             yield Button("Close", id="ed-close")
             yield Static("Tab choose · Enter does it · Esc closes. A shared edition never grants control.",
                          classes="dialog-keys", markup=False)
 
     def on_mount(self):
-        self.query(Button).first().focus()
+        next(b for b in self.query(Button) if not b.disabled).focus()       # Close, when nothing else is yours
 
     @on(Button.Pressed)
     def choose(self, ev):
@@ -886,6 +890,8 @@ class ShiftPane(Vertical):
         self.request = None
         if extras is not None:
             self.box, self.shelf = extras
+            if self.shelf == [] and S.has_files(self.events):
+                self.shelf = None               # a follow-up read sees only new events: the files are in the earlier ones
         last = max([e.get("seq") or 0 for e in self.events] + [0])
         self.current["last_seq_shown"] = last
         if self.seen is not None and last:
@@ -1132,12 +1138,13 @@ class ShiftPane(Vertical):
 
     # ------------------------------------------------------------------ notes, mailboxes, editions (slice 2b)
     def note(self):
-        """`m`: a note (or an ask) from you for the session under the cursor."""
+        """`q`: a note (or an ask) from you for the session under the cursor. It goes to the session
+        the dialog names, whatever the pane reads while the dialog is open."""
         if not self.current:
             self.app.notify("Open a session first: a note goes to one session.", severity="warning")
             return
-        r = S.row(self.current)
-        self.app.push_screen(Note(r["short"]), lambda got: got and self._send_note(self.current["session_id"], *got))
+        r, sid = S.row(self.current), self.current["session_id"]
+        self.app.push_screen(Note(r["short"]), lambda got: got and self._send_note(sid, *got))
 
     @work(thread=True, group="shift-write")
     def _send_note(self, sid, kind, text):
@@ -1146,7 +1153,7 @@ class ShiftPane(Vertical):
             words, ok = got["words"], got.get("state") != "refused"
         except Exception as e:
             words, ok = str(e), False
-        self.app.call_from_thread(self.app.notify, words, severity="information" if ok else "warning", timeout=10)
+        self.app.call_from_thread(self._wrote, sid, words, ok)     # the MAILBOX line counts the note waiting
 
     def mailbox(self):
         if not self.current:
@@ -1158,8 +1165,8 @@ class ShiftPane(Vertical):
         if self.box.get("stale") or self.box.get("error"):
             self.app.notify("Its mailbox can't be set from here now: register the session again.", severity="warning")
             return
-        r = S.row(self.current)
-        self.app.push_screen(Mailbox(r["short"], self.box), lambda a: a and self._set_mailbox(self.current["session_id"], a))
+        r, sid = S.row(self.current), self.current["session_id"]
+        self.app.push_screen(Mailbox(r["short"], self.box), lambda a: a and self._set_mailbox(sid, a))
 
     @work(thread=True, group="shift-write")
     def _set_mailbox(self, sid, accept):
@@ -1177,20 +1184,22 @@ class ShiftPane(Vertical):
                                                                   f"{S.row(self.current)['short']}." if self.shelf is None
                                                                   else ""), severity="warning")
             return
-        rows = [S.edition_row(e, tenant=self.tenant) for e in self.shelf]
+        # the session and company the dialog was opened on, whatever the pane reads while it is open
+        sid, tenant = self.current["session_id"], self.tenant
+        rows = [S.edition_row(e, tenant=tenant) for e in self.shelf]
         self.app.push_screen(Shelf(S.row(self.current)["short"], rows),
-                             lambda got: got and self._edition(self.current["session_id"], *got))
+                             lambda got: got and self._edition(tenant, sid, *got))
 
     @work(thread=True, group="shift-write")
-    def _edition(self, sid, verb, r):
+    def _edition(self, tenant, sid, verb, r):
         try:
             if verb == "preview":
-                words = S.preview_words(self.src.preview_edition(self.tenant, r["id"], r["preview_as"]))
+                words = S.preview_words(self.src.preview_edition(tenant, r["id"], r["preview_as"]))
             elif verb == "seal":
-                self.src.seal_edition(self.tenant, r["id"])
+                self.src.seal_edition(tenant, r["id"])
                 words = "Sealed. It never changes now; its audience can open it."
             else:
-                self.src.revoke_edition(self.tenant, r["id"])
+                self.src.revoke_edition(tenant, r["id"])
                 words = "Withdrawn for its whole audience: they read \"This edition was withdrawn\"."
             ok = True
         except Exception as e:

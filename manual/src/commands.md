@@ -97,16 +97,17 @@ This page lists the commands by task first, then each one in full.
 | [`bromigos mail`](#bromigos-mail) | What [the lab's mail keeper](ghosts.md#your-mail) did in your mailboxes and your say over what it sends. `triage --company example-co` lists what needs you first, then the labels and filters it made for you and the rest it did, each with why and whether you can undo it. `switch ask --company example-co` makes each send wait for your Send; `switch auto --rule follow_ups` lets follow-ups go by themselves; `switch drafts` stops all sending. `sends` lists what waits for you, with the Gmail link to read each draft, and `send r-512` sends one. For a company's owners. |
 | [`bromigos company`](#bromigos-company) | Have your lab make [a company's generated secrets](ghosts.md#make-a-companys-secrets), the ones nobody has to choose, and see what's still to do by hand. `setup example-co --check` only checks whether each could be made. For a company's owners. |
 | [`bromigos import`](#bromigos-import) | Bring what you made with Claude into your lab: `claude-export ZIP --company example-co` takes [your own conversations in a Claude Team export](ghosts.md#bring-in-what-you-made-with-claude), and each becomes one of the company's documents, linked to its call, that its ghosts turn into tickets and work. Other members' are counted, never brought in. Run it with `--check` first. For a company's owners. |
-| [`bromigos context`](#bromigos-context) | Take [your context](ghosts.md#take-your-context-with-you) to another AI tool or computer, and bring it back: `export --out ~/my-context.zip --company example-co` puts your instructions, Agent Skills and the company's pages in one Agent Plugin folder that Codex, Copilot, Cursor and other tools install as it is; `import ~/my-context.zip --check` says what it would bring in. |
+| [`bromigos context`](#bromigos-context) | Take [your context](ghosts.md#take-your-context-with-you) to another AI tool or computer, and bring it back: `export --out ~/my-context.zip --company example-co` puts your instructions, Agent Skills and the company's pages in one Agent Plugin folder that Codex, Copilot, Cursor and other tools install as it is, and `--memories` adds VECTOR's memories; `import ~/my-context.zip --check` says what it would bring in. |
 | [`bromigos builders`](#bromigos-builders) | VECTOR's [builders](coordinator-mcp.md) for engine and lab work no ghost can do: `list` shows them with their card, state and pull request, `start PROJ-12 --kind lab` asks for one, `steer` and `stop` reach a running one, and `queue-pr org/repo#34` sends its pull request to review and the merge queue. `host` is the builder host on a computer with ghost, which starts each one in a worktree of its own and opens its pull request as your builders' GitHub account; `install` sets it up and turns it on. |
 | [`bromigos desk`](#bromigos-desk) | Sign VECTOR's Google seat in on [its desk](ghosts.md#sign-vectors-seat-in), once: `sign-in --company example-co` starts a desk with no call, opens its live view with the keyboard and mouse, and says when the seat is signed in. `doctor --company example-co` checks the desk line by line, green or red, with a fix for each red line. `sso --company example-co` sets up [its sign-in with no password](ghosts.md#vectors-seat-signs-itself-in): your lab becomes the seat's single sign-on, and the desk signs it in by itself. For a company's owners. |
 | [`bromigos owner steps`](#bromigos-owner-steps) | Do [the jobs in your lab only you can do](lab.md#for-power-users), one by one, from a list your lab's repository keeps. Each step shows what it would change, then asks. |
 | [`bromigos traces`](#bromigos-traces) | Open [the lab's trace store](traces.md), where you see what every ghost, company, ticket and model spent: `sign-in` opens it and puts its admin password on your clipboard, read from the cluster with your own kube access. |
 | [`bromigos ghost setup`](#bromigos-ghost-setup) | Connect [ghost](ghosts.md#ghost-the-coding-agent-you-drive), the coding agent in your terminal, to your lab's model gateway: your key from Vault with your own Vault login, into your keyring, never shown. When your lab has a ticket service, also [your company's tickets](ghosts.md#tickets-from-ghost), with nothing to fill in: your company map with your own GitHub login, and your own tickets key, made when you have none. Run `vault login` and `gh auth login` first. `coordinator` sets ghost up to [do the coordinator's job](ghosts.md#ghost-as-the-coordinator) in one folder: VECTOR's tools, the builders' rules, its sessions in BRODEC, and this machine's hand-off key pinned for the company's lead. |
 | [`bromigos ghost tickets-key`](#bromigos-ghost-tickets-key) | Make your own key for [your company's ticket service](ghosts.md#tickets-from-ghost) in Vault, with your own Vault login, never shown. `--check` only says whether you have one. `bromigos ghost setup` does this too. |
+| [`bromigos lead`](#bromigos-lead) | Open [the session that stays](ghosts.md#a-session-that-stays): your Lead in ghost, which keeps running when you leave and is where you left it when you come back. `tell` leaves a message in it from a script, shown as the script's and never taken for your word. |
 | [`bromigos ghosts mcp`](#bromigos-ghosts-mcp) | The MCP server that lets a Claude Code or Codex session [talk to your ghosts](ghosts.md#let-claude-talk-to-your-ghosts): `send`, `ask` and `inbox`. Add it with `claude mcp add`. |
 | [`bromigos mcp`](#bromigos-mcp) | The [coordinator's MCP server](coordinator-mcp.md): a Claude Code session that runs your build reads and acts on how work flows, runs, tickets, the lead's channel, Needs you, sessions, pages, usage and the shift doctor, as a service identity of its own, never your sign-in; every act is recorded with `by: coordinator`. `check` signs it in and says what it can read; `install --project DIR` adds it to that directory's Claude Code settings. |
-| [`bromigos shift`](#bromigos-shift) | Open [the shift](lab.md#the-shift) on the desktop: the shift window, or Peek with `peek`. `open /c/example-co/s/GS-226` opens one session, and `open --ref example-co/app#211` the session for an issue or pull request. `notify set` sets a company's quiet hours, how finished work is told, and which of your notices also go to its [Slack or Discord](ghosts.md#notices-in-slack-or-discord) (`--outside`). `doctor` shows the shift doctor's newest reports, and `doctor --run` asks the lab to run its checks now. |
+| [`bromigos shift`](#bromigos-shift) | Open [the shift](lab.md#the-shift) on the desktop: BRODEC at its Command Center, or Peek with `peek`. `open /c/example-co/s/GS-226` opens one session in BRODEC, and `open --ref example-co/app#211` the session for an issue or pull request. `notify set` sets a company's quiet hours, how finished work is told, and which of your notices also go to its [Slack or Discord](ghosts.md#notices-in-slack-or-discord) (`--outside`). `doctor` shows the shift doctor's newest reports, and `doctor --run` asks the lab to run its checks now. |
 | [`bromigos fleet`](#bromigos-fleet) | Set up and check a local AI worker fleet. `init` saves a request, `plan` lists prerequisites, `apply` installs a reviewed runtime bundle, and `status` checks service readiness. See [Fleet setup](fleet.md). |
 | [`bromigos fleet setup`](#bromigos-fleet-setup) | Set up a fleet step by step: the [Fleet setup](fleet.md) page in Settings on a desktop, or [the same steps in the terminal](fleet.md#set-up-in-the-terminal) over SSH or with `--terminal`. It resumes where it stopped. |
 | [`bromigos business`](#bromigos-business) | Check a [business manifest](business.md), render the files it makes, and compare them with what's live. `adopt` writes one for a business you set up by hand. `provision tickets` sets up its tracker in your lab, as a pull request to your lab repository. |
@@ -916,7 +917,7 @@ From the `bromigos-core` package.
 What each of your companies has connected for its agents (Google Workspace, mail, the tracker, GitHub, the model accounts, its own tools, budgets and switches, social accounts) and how each stands, from your lab's session store.
 
 ```text
-bromigos connect [--company NAME] [--json] | github --company NAME [--events|--lab-pins|--schedule|--merge-queue] [--check] [--no-browser] | google --company NAME [--connection NAME [--use all|meeting] [--yes]] [--customer-data none|IDS] [--mail [--customer-mail none|LIST]] [--ask-again] [--no-browser] | google --company NAME --connection NAME --remove | google --company NAME --connection NAME --change-use all|meeting | google --clients FILE... --company NAME | google setup --company NAME [--account ADDRESS] [--project ID] [--mail] [--connection NAME [--use all|meeting]] [--from DIR] [--check] [--yes] [--no-browser] | admin --company NAME [--name CONNECTION] [--no-wait] | token --company NAME --name CONNECTION [--project ID] [--no-wait] | token --company NAME --name notify_slack|notify_discord --test | gcloud --company NAME [--project ID] [--lab-repo DIR] [--check] [--yes] [--show] [--adopt NAME] [--jwks FILE] [--no-pr] | site --company NAME --site SITE --account ADDRESS [--check] | site --company NAME --site SITE --remove | claude [--label NAME] | claude --rotate N [--label NAME] | claude --number N --label NAME
+bromigos connect [--company NAME] [--json] | github --company NAME [--events|--lab-pins|--schedule|--merge-queue] [--check] [--no-browser] | google --company NAME [--connection NAME [--use all|meeting] [--yes]] [--customer-data none|IDS] [--mail [--customer-mail none|LIST]] [--ask-again] [--no-browser] | google --company NAME --connection NAME --remove | google --company NAME --connection NAME --change-use all|meeting | google --clients FILE... --company NAME | google setup --company NAME [--account ADDRESS] [--project ID] [--mail] [--connection NAME [--use all|meeting]] [--from DIR] [--check] [--yes] [--no-browser] | admin --company NAME [--name CONNECTION] [--no-wait] | token --company NAME --name CONNECTION [--project ID] [--no-wait] | token --company NAME --name notify_slack|notify_discord --test | gcloud --company NAME [--project ID] [--lab-repo DIR] [--check] [--yes] [--show] [--adopt NAME] [--jwks FILE] [--no-pr] | site --company NAME --site SITE --account ADDRESS [--check] | site --company NAME --site SITE --remove | claude [--label NAME] | claude --rotate N [--label NAME] | claude --number N --label NAME | chatgpt --company NAME [--file PATH] | copilot --company NAME [--file PATH]
 ```
 
 For example:
@@ -952,6 +953,8 @@ bromigos connect site --company example-co --site forum --remove
 bromigos connect claude --label personal
 bromigos connect claude --rotate 2
 bromigos connect claude --number 1 --label personal
+bromigos connect chatgpt --company example-co
+bromigos connect copilot --company example-co
 ```
 
 From the `bromigos-core` package.
@@ -976,10 +979,10 @@ From the `bromigos-core` package.
 
 ### bromigos context
 
-Take your context with you, or bring it in: your instructions, Agent Skills and a company's pages as one Agent Plugin folder other AI tools install.
+Take your context with you, or bring it in: your instructions, Agent Skills, a company's pages and VECTOR's memories as one Agent Plugin folder other AI tools install.
 
 ```text
-bromigos context export [--out DIR|FILE.zip] [--company NAME] [--skills DIR]... [--json] | import BUNDLE [--company NAME] [--claude] [--force] [--check] [--json]
+bromigos context export [--out DIR|FILE.zip] [--company NAME] [--skills DIR]... [--memories] [--json] | import BUNDLE [--company NAME] [--claude] [--force] [--check] [--json]
 ```
 
 For example:
@@ -987,6 +990,7 @@ For example:
 ```text
 bromigos context export
 bromigos context export --out ~/my-context.zip --company example-co
+bromigos context export --memories
 bromigos context import ~/my-context.zip --check
 bromigos context import ~/my-context --company example-co
 ```
@@ -1495,7 +1499,7 @@ From the `bromigos-core` package.
 What your ghosts (AI coding agents) are doing and asking, across every company: the Command Center (what needs you, what's running, what's coming up, what finished), the calendar of scheduled jobs, the crew, the company's tracker, their sessions from your lab's session store, one in full, one live, their requests and your answers, and the BRODEC jobs and Claude Code sessions on this computer.
 
 ```text
-bromigos ghosts [--company NAME] [--json] | status [--company NAME] [--json] | schedule [status] [--company NAME] [--json] | schedule run ID [--company NAME] [--no-wait] [--json] | schedule add [--title T --does TEXT --when W --model local|claude|gateway] [--yes] [--company NAME] [--json] | acts [status] [--company NAME] [--json] | acts stop|start --company NAME [--no-wait|--check] | yes [list] [--company NAME] [--json] | yes give|back ACTION [--for WHOM] [--yes] [--company NAME] [--json] | facts [list] [--company NAME] [--json] | facts allow COMPANY FACT... [--yes] [--company NAME] [--json] | facts back COMPANY [FACT...] [--company NAME] [--json] | calendar [--day|--week|--month] [--company NAME] [--json] | crew [--company NAME] [--json] | cast [--json] | tracker [--mine|--ghost ID|--assignee NAME] [--all] [--company NAME] [--json] | pages [WORDS] [--company NAME] [--json] | page WORDS [--company NAME] [--json] | feedback REF|--schedule ID|--ghost ID up|down|none [--comment TEXT] | direct TEXT [--company NAME] | list [--company NAME] [--limit N] [--all] [--json] | show REF [--company NAME] [--json] | watch REF [--after N] [--company NAME] [--json] | local [--limit N] [--json] | requests [show Q-n] [--state S] [--company NAME] [--json] | answer Q-n --choice ID [--note TEXT] [--company NAME] [--json] | answer --recommended [--company NAME] [--yes] [--json] | inbox [--company NAME] [--json] | seen REF [--seq N] [--company NAME] | notices [--follow] [--after N] [--json] | register [--engine claude|codex] [--session UUID] [--company NAME] [--again] [--no-hook] | send REF TEXT [--from REF|--as-me] [--reply-to MSG] [--expires 1h] | ask REF TEXT | messages REF | mailbox [REF] | mailbox accept off|preview|on [REF] [--from ghost,vector,person] | mailbox release|drop MSG | edition new|list|show|preview|seal|revoke|publish
+bromigos ghosts [--company NAME] [--json] | status [--company NAME] [--json] | schedule [status] [--company NAME] [--json] | schedule run ID [--company NAME] [--no-wait] [--json] | schedule add [--title T --does TEXT --when W --model local|claude|gateway] [--yes] [--company NAME] [--json] | acts [status] [--company NAME] [--json] | acts stop|start --company NAME [--no-wait|--check] | yes [list] [--company NAME] [--json] | yes give|back ACTION [--for WHOM] [--yes] [--company NAME] [--json] | facts [list] [--company NAME] [--json] | facts allow COMPANY FACT... [--yes] [--company NAME] [--json] | facts back COMPANY [FACT...] [--company NAME] [--json] | calendar [--day|--week|--month] [--company NAME] [--json] | crew [--company NAME] [--json] | cast [--json] | tracker [--mine|--ghost ID|--assignee NAME] [--all] [--company NAME] [--json] | pages [WORDS] [--company NAME] [--json] | page WORDS [--company NAME] [--json] | feedback REF|--schedule ID|--ghost ID up|down|none [--comment TEXT] | direct TEXT [--company NAME] | list [--company NAME] [--limit N] [--all] [--json] | show REF [--company NAME] [--json] | watch REF [--after N] [--company NAME] [--json] | local [--limit N] [--json] | requests [show Q-n] [--state S] [--company NAME] [--json] | answer Q-n --choice ID [--note TEXT] [--company NAME] [--json] | answer --recommended [--company NAME] [--yes] [--json] | inbox [--company NAME] [--json] | seen REF [--seq N] [--company NAME] | notices [--follow] [--after N] [--json] | register [--engine claude|codex] [--session UUID] [--company NAME] [--again] [--no-hook] | send REF TEXT [--from REF|--as-me] [--reply-to MSG] [--expires 1h] | ask REF TEXT | messages REF | mailbox [REF] | mailbox accept off|preview|on [REF] [--from ghost,vector,person] | mailbox release|drop MSG | edition new|list|show|preview|seal|revoke|publish | take SOURCE [--into DIR] [--branch NAME] [--engine claude|codex] [--no-open] [--json] | accept DIR [--json]
 ```
 
 For example:
@@ -1542,6 +1546,8 @@ bromigos ghosts register
 bromigos ghosts mailbox accept preview
 bromigos ghosts send GS-214 "the API moved to v2"
 bromigos ghosts edition new GS-214 --to owner,member
+bromigos ghosts take ./branch.bundle
+bromigos ghosts accept branch
 ```
 
 From the `bromigos-core` package.
@@ -1995,7 +2001,7 @@ From the `bromigos-desktop` package.
 Your homelab's console: status, models, jobs, doctor and guided maintenance (no arguments: the live dashboard).
 
 ```text
-bromigos lab [status [--json] | models [list|load|unload|recommend|plan|upgrades] … | run KIND [PRESET] [--prompt …] [--input FILE] [--text …] [--cloud] [--wait] | jobs [list|watch|logs|cancel|retry] [ID] | doctor [--json] | tasks [--json] [--all] [--repo OWNER/NAME] | shift [--demo FILE] | maintenance [check|status|plan shutdown|startup|CHANGE|run PLAN_ID|resume RUN_ID] … | power [status|plan TARGET on|off|run PLAN_ID|resume RUN_ID] … | network [setup|join|connect|status|approve|remove|rotate] … | media search|get|status|upcoming|language … | provision [--guided [--start-over] | --local … --plan|--apply | --check ITEM | plan|apply|cluster|add-node|remove-node|vm|storage|capacity|add SERVICE|remove SERVICE --repo PATH …] | secrets [status|set|generate|rotate|recovery] … | identity add NAME [--vault-tag TAG] [--apply] | identity client CLIENT_ID [--apply] | egress-ca COMPANY [--recertify] [--apply] | vault apply TAG [--apply] [--homelab PATH] | sandbox setup [--apply] [--homelab PATH] | nas shares [--apply] [--homelab PATH] | rollback APP [--to N | --resume] [--apply] [--deployment NAME] [--kubeconfig PATH] | recovery-key [--second] [--replace] [--homelab PATH] | gateway-keys [--rotate NAME | --retire NAME [--now]] [--apply] [--homelab PATH] | router [--apply] [--homelab PATH] [--kubeconfig PATH] | keys [list|set NAME [--apply] [--replace]] [--homelab PATH] | app-data [status|move [--dry-run]|remove-old] | studio [status | plan | apply | rollback [CAPABILITY] | upgrade [--apply]] [--licence L] [--json] | apps [list [--all] | show ID | add ID… [--plan] | remove ID [--delete-data] [--plan] | restart ID | logs ID [-f] | budget [ID…]] [--json] | deploy ID | restart ID | logs ID | backups [list | show [ID] [PATH] | restore [ID] [PATH…] [--to DIR | --in-place [--apply]] | test [--all] | run | check | go-bag [status | drives | setup [DRIVE] [--erase] | run | forget] | copy-databases | holds [PATH…] | job PATH…] [--from go-bag] [--json] | connectors [list [--kind one-click|key] [--category NAME] [--all] | search WORDS | show ID] [--json] | connect … | link [--intent self-hosted|hosted] [--json] | target …]
+bromigos lab [status [--json] | models [list|load|unload|recommend|plan|upgrades] … | run KIND [PRESET] [--prompt …] [--input FILE] [--text …] [--cloud] [--wait] | jobs [list|watch|logs|cancel|retry] [ID] | doctor [--json] | tasks [--json] [--all] [--repo OWNER/NAME] | shift [--demo FILE] | maintenance [check|status|plan shutdown|startup|CHANGE|run PLAN_ID|resume RUN_ID] … | power [status|plan TARGET on|off|run PLAN_ID|resume RUN_ID] … | network [setup|join|connect|status|approve|remove|rotate] … | media search|get|status|upcoming|language … | provision [--guided [--start-over] | --local … --plan|--apply | --check ITEM | plan|apply|cluster|add-node|remove-node|vm|storage|capacity|add SERVICE|remove SERVICE --repo PATH …] | secrets [status|set|generate|rotate|recovery] … | identity add NAME [--vault-tag TAG] [--apply] | identity client CLIENT_ID [--apply] | egress-ca COMPANY [--recertify] [--apply] | vault apply TAG [--apply] [--homelab PATH] | sandbox setup [--apply] [--homelab PATH] | nas shares [--apply] [--homelab PATH] | power-key [--apply] [--homelab PATH] | rollback APP [--to N | --resume] [--apply] [--deployment NAME] [--kubeconfig PATH] | worker [status|on|off|toggle] [--drain] [--node NAME] [--kubeconfig PATH] [--json] | recovery-key [--second] [--replace] [--homelab PATH] | gateway-keys [--rotate NAME | --retire NAME [--now]] [--apply] [--homelab PATH] | router [--apply] [--homelab PATH] [--kubeconfig PATH] | keys [list|set NAME [--apply] [--replace]] [--homelab PATH] | app-data [status|move [--dry-run]|remove-old] | studio [status | plan | apply | rollback [CAPABILITY] | upgrade [--apply]] [--licence L] [--json] | apps [list [--all] | show ID | add ID… [--plan] | remove ID [--delete-data] [--plan] | restart ID | logs ID [-f] | budget [ID…]] [--json] | deploy ID | restart ID | logs ID | backups [list | show [ID] [PATH] | restore [ID] [PATH…] [--to DIR | --in-place [--apply]] | test [--all] | run | check | go-bag [status | drives | setup [DRIVE] [--erase] | run | forget] | copy-databases | holds [PATH…] | job PATH…] [--from go-bag] [--json] | connectors [list [--kind one-click|key] [--category NAME] [--all] | search WORDS | show ID] [--json] | connect … | link [--intent self-hosted|hosted] [--json] | target …]
 ```
 
 For example:
@@ -2024,6 +2030,23 @@ bromigos lab link
 ```
 
 From the `bromigos-homelab` package.
+
+### bromigos lead
+
+Open your Lead's own session in ghost: it keeps running when you leave, and is where you left it when you come back.
+
+```text
+bromigos lead [--folder DIR] | tell [--from NAME] [TEXT | -]
+```
+
+For example:
+
+```text
+bromigos lead
+bromigos lead tell --from night-script "The backup failed twice."
+```
+
+From the `bromigos-core` package.
 
 ### bromigos live
 
@@ -2260,15 +2283,16 @@ From the `bromigos-desktop` package.
 
 ### bromigos notifications
 
-Notifications (dunst): do not disturb, where they appear, how long they stay, each app's rule.
+Notifications (dunst): do not disturb, a pause that ends by itself, where they appear, how long they stay, each app's rule.
 
 ```text
-bromigos notifications [status] | dnd on|off|toggle | position CORNER | offset X Y | timeout low|normal|critical SECONDS | app NAME show|quiet|hide | clear-history | test | reset  [--json]
+bromigos notifications [status] | dnd on|off|toggle | pause 30m|1h|morning|open|off | position CORNER | offset X Y | timeout low|normal|critical SECONDS | app NAME banner|brief|quiet|off | clear-history | test | reset  [--json]
 ```
 
 For example:
 
 ```text
+bromigos notifications pause 1h
 bromigos notifications dnd on
 bromigos notifications position bottom-right
 bromigos notifications timeout normal 12
@@ -2985,10 +3009,10 @@ From the `bromigos-desktop` package.
 
 ### bromigos shift
 
-The shift on the desktop: the window (opening on the Command Center, every company at once, with its calendar and crew), the bar's Peek and the item's reading, all opening the same session routes.
+The shift on the desktop: the bar item's reading and Peek, each opening BRODEC at the same route (its Command Center, calendar, crew or one session).
 
 ```text
-bromigos shift [open [ROUTE | command | calendar[/day|/month] | crew | --ref REF]] | peek [pin|close] | bar | status [--json] | doctor [--company NAME] [--run [--no-wait]] [--events N] [--json] | notices [--once] | notify [--json] | notify set COMPANY [--quiet FROM-TO|off] [--completions notify|digest|off] [--digest-at HH:MM] [--requests-in-quiet on|off] [--outside KINDS|all|off] [--outside-every now|hourly|digest] [--must-see money|stuck|alert on|off] | render window|peek OUT.png --demo FILE [--route ROUTE] [--tour [STEP]] [--profile GHOST] [--crew]
+bromigos shift [open [ROUTE | command | calendar[/day|/month] | crew | --ref REF]] | peek [pin|close] | bar | status [--json] | doctor [--company NAME] [--run [--no-wait]] [--events N] [--json] | notify [--json] | notify set COMPANY [--quiet FROM-TO|off] [--completions notify|digest|off] [--digest-at HH:MM] [--requests-in-quiet on|off] [--outside KINDS|all|off] [--outside-every now|hourly|digest] [--must-see money|stuck|alert on|off] | render peek OUT.png --demo FILE
 ```
 
 For example:
@@ -3395,7 +3419,7 @@ From the `bromigos-desktop` package.
 The welcome tour after an install: Wi-Fi, your screens, a world, VECTOR and his voice, your homelab, the keys; every step skippable.
 
 ```text
-bromigos welcome [--if-pending] [--step STEP] [--render DIR]
+bromigos welcome [--if-pending] [--step STEP] [--health] [--render DIR]
 ```
 
 For example:
@@ -3403,6 +3427,7 @@ For example:
 ```text
 bromigos welcome
 bromigos welcome --step world
+bromigos welcome --health
 ```
 
 From the `bromigos-desktop` package.

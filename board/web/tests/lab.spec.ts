@@ -7,6 +7,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { open } from "./helpers";
+import { PATIENCE } from "./patience";
 
 const fixture = (name: string) => JSON.parse(readFileSync(new URL(`../fixtures/${name}.json`, import.meta.url), "utf8"));
 type Job = { id: string; kind: string; state: string; title: string; lab?: { source: string } };
@@ -22,7 +23,7 @@ test("the generation that runs now: its picture, ring, stage and the queue behin
   await expect(hero(page).locator(".lab-pv img")).toHaveAttribute("src", /^\/fixtures\/lab\/pv-[0-9a-f]{16}\.webp$/);
   await expect(hero(page).locator(".chip", { hasText: "LIVE" })).toBeVisible();
   // the stream moves it on: the sampler's next steps, and a new picture
-  await expect(hero(page).getByRole("progressbar")).toHaveAttribute("aria-valuenow", "88", { timeout: 10_000 });
+  await expect(hero(page).getByRole("progressbar")).toHaveAttribute("aria-valuenow", "88", { timeout: 10_000 * PATIENCE });
   await expect(hero(page).locator(".lab-stage")).toHaveText("Sample · 46 of 50 steps");
   await expect(hero(page).locator(".lab-steps li.now")).toHaveText("Sample");
   await expect(hero(page).locator(".lab-queue")).toContainText("NEXT · 1");
@@ -82,7 +83,7 @@ test("what ended jobs made: a picture, a clip, a 3D model on the table", async (
   await card(page, model.id).getByRole("button", { name: "On the table" }).click();
   // WebGL is off in this spec (tests/webgl.ts): the file's name and a way to it stand in
   await expect(card(page, model.id).locator(".lab-holo")).toContainText(/Putting it on the table|can't draw it here/);
-  await expect(card(page, model.id).locator(".lab-holo.flat")).toBeVisible({ timeout: 15_000 });
+  await expect(card(page, model.id).locator(".lab-holo.flat")).toBeVisible({ timeout: 15_000 * PATIENCE });
   // its sheet puts the model on the table at once
   await page.evaluate((id) => (window.location.hash = `job/${id}`), model.id);
   const sheet = page.getByRole("dialog");

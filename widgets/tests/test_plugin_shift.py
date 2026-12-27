@@ -1,5 +1,5 @@
 """The SHIFT panel (plugins/shift.py): the shift from the bar's snapshot, on the example-co
-fixture; rows open the shift window at their route; no store set up says so; no account
+fixture; rows open BRODEC at their route; no store set up says so; no account
 window shows a percentage."""
 import os
 import sys
@@ -37,7 +37,7 @@ class ShiftPanelTest(unittest.TestCase):
         T.every_class(self, p)
         hints = T.draw(p, 420, 300)
         self.assertTrue(any(h.startswith("Security · Kai: Tests fail on main") for h in hints))
-        self.assertFalse(any("GS-231" in h for h in hints), "ids stay in the shift window's Details")
+        self.assertFalse(any("GS-231" in h for h in hints), "ids stay in BRODEC's Details")
         self.assertFalse(any("%" in h for h in hints if h.startswith("account")))
 
     def test_a_row_opens_its_route(self):

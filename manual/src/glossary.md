@@ -21,6 +21,22 @@ playing, readings such as processor and memory use, and the clock. See
 The bromigOS emblem: a flame inside a ring of text. It appears on the lock screen, at
 login, in the boot menu and on the screensaver.
 
+## Business
+
+One company whose [ghosts](#ghost) work for it: its people, its GitHub repositories, its
+tracker and its share of [the lab](#the-lab). "Business" and "company" mean the same thing.
+BRODEC and the [Command Center](#command-center) say *company* and show each one in its
+own colour. bromigOS's setup files and commands say *business*.
+
+Each business is kept apart from the others. It has its own fleet of ghosts, its own
+[session store](#session-store) records and its own *lane*, the runner machines in your
+lab that run only its jobs. You can belong to several businesses at once.
+
+A *business manifest* is one file that describes one business. `bromigos business` checks
+it and makes the business's other files from it, such as the `business.yml` in the
+business's control repository and its lane in your lab repository. See
+[Business manifests](business.md).
+
 ## Channel
 
 Which stream of updates your machine follows: `stable`, `rc`, `edge` or `dev`. See
@@ -49,7 +65,7 @@ Tidewell and Wick · Mire, the den in Tidewell's and Mire's colours.
 ## Command Center
 
 The view of every company you belong to at once: what needs you, what's going on, what's
-coming up and what finished since you last looked. The shift window opens on it. See
+coming up and what finished since you last looked. BRODEC opens on it. See
 [The Command Center](command-center.md).
 
 ## Creation tools
@@ -123,6 +139,13 @@ The keeper works while you work and dozes when you leave.
 
 Your [homelab](#homelab). `bromigos lab` is its console. See
 [The lab console](lab.md).
+
+## Lead
+
+The part of [VECTOR](#vector) that reads what you ask him and files it as a ticket for your
+[ghosts](#ghost). A file in your company's settings decides whether the ticket starts by
+itself, waits for your yes, or isn't filed at all. See
+[What VECTOR starts by himself](lead.md).
 
 ## Live layer
 
@@ -226,7 +249,7 @@ yours.
 ## The shift
 
 Your company's [ghosts](#ghost) on duty, and their work. VECTOR runs the shift. The bar's
-SHIFT item, the shift window, the lab console's Shift tab and BRODEC show it. See
+SHIFT item, Peek, BRODEC and the lab console's Shift tab show it. See
 [The shift](shift.md).
 
 ## Snapshot

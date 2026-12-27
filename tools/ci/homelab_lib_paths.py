@@ -96,14 +96,27 @@ def _joined(node) -> str | None:
     return None
 
 
+def _elsewhere(tree) -> set[int]:
+    """The strings joined onto a folder that isn't this repository's top: tmp / ".github/workflows", os.path.join(HERE, "x/y").
+    Until 25 Dec 2026 a test that made that folder in its temp folder had every workflow file on the list."""
+    found = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div) and isinstance(node.left, ast.Name) and not _top(node.left):
+            found.add(id(node.right))
+        elif (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "join" and len(node.args) > 1
+              and isinstance(node.args[0], ast.Name) and not _top(node.args[0])):
+            found.update(id(arg) for arg in node.args[1:])
+    return found
+
+
 def read_paths(path: pathlib.Path) -> set[str]:
     """Files of this repository a file names by a fixed path (outside the workflow's own folders)."""
     tree = parse(path)
     if tree is None:
         return set()
-    found = set()
+    found, elsewhere = set(), _elsewhere(tree)
     for node in ast.walk(tree):
-        text = _text(node)
+        text = _text(node) if id(node) not in elsewhere else None
         # a plain string names a path only with a folder in it ("bin/x"); joined onto the top, any name is one
         for candidate in ((text if text and "/" in text else None), _joined(node)):
             if not candidate or " " in candidate or candidate.startswith("/") or candidate.split("/")[0] == ".git":

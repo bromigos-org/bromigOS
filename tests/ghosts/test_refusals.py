@@ -29,7 +29,7 @@ PR = "example-co/widgets#35"
 ARGS = {
     "seat": {}, "runs": C, "run": {**C, "ref": "GS-12"}, "tickets": {}, "ticket": {**C, "ref": "EXA-7"}, "channel": C, "needs_you": {}, "request": {**C, "ref": "Q-7"},
     "sessions": C, "session": {**C, "ref": "GS-12"}, "transcript": {**C, "ref": "GS-12"}, "notes": {**C, "ref": "GS-12"}, "pages": C,
-    "page": {**C, "page_id": "pg_abcd1234"}, "usage": {}, "doctor": C, "rounds": C, "builders": C, "task": {"task_id": "task_" + "0" * 26},
+    "page": {**C, "page_id": "pg_abcd1234"}, "usage": {}, "evaluation": {}, "doctor": C, "rounds": C, "builders": C, "task": {"task_id": "task_" + "0" * 26},
     "meetings": {**C, "since": "2026-12-01"}, "meeting": {**C, "record": "rec-1"}, "documents": {**C, "words": TEXT},
     "document": {**C, "file_id": "file_0123456789"}, "files_report": C, "archive_plan": C, "lab": {**C, "what": "apps"},
     "tell_lead": {**C, "text": TEXT}, "propose_ticket": {**C, "title": TEXT, "why": TEXT, "done_when": TEXT},
@@ -40,6 +40,7 @@ ARGS = {
     "file_ticket": {**C, "title": TEXT, "why": TEXT, "done_when": TEXT},
     "answer_request": {**C, "ref": "Q-7", "choice": "main", "note": TEXT}, "note_session": {**C, "ref": "GS-12", "text": TEXT},
     "order_session": {**C, "ref": "GS-12", "order": "stop", "reason": TEXT},
+    "put_first": {**C, "ref": "EXA-7", "key": "0" * 32, "owner_proof": "e" * 20 + "." + "A" * 86},
     "save_page": {**C, "page": {"name": "plan", "title": TEXT}}, "comment_page": {**C, "page_id": "pg_abcd1234", "body": TEXT},
     "run_job": {**C, "job": "shift-doctor"}, "start_builder": {**C, "card": "EXA-7", "text": TEXT}, "steer_builder": {**C, "builder": BLD, "text": TEXT},
     "stop_builder": {**C, "builder": BLD, "why": TEXT}, "queue_pr": {**C, "pr": PR},

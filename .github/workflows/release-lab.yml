@@ -46,6 +46,11 @@ jobs:
           SOURCE_TAG: ${{ steps.release.outputs.tag }}
         run: |
           test "$(git rev-parse "refs/tags/$SOURCE_TAG^{commit}")" = "$(git rev-parse HEAD)"
+          # the tag's own scripts get the AUR key below, so its commit has to be on main
+          git fetch -q origin refs/heads/main      # a tag called main would come first
+          if ! git merge-base --is-ancestor HEAD FETCH_HEAD; then
+            echo "::error::$SOURCE_TAG isn't on main: nothing is published from it"; exit 1
+          fi
           python packaging/ci/prepare-aur-lab.py "$SOURCE_TAG"
       - name: Install and test with no bromigOS desktop
         run: >-

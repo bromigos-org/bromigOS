@@ -47,7 +47,8 @@
 #   PKGS_PREBUILT=      a folder of packages built elsewhere: nothing in packaging/ is built,
 #                       and each *.pkg.tar.zst there that the channel doesn't have yet is
 #                       signed and added like a build. A version older than the one in the
-#                       channel's database is refused (versions only go up). With
+#                       channel's database is refused (versions only go up), as for every
+#                       build (packaging/ci/versions-up.sh). With
 #                       PKGS_PRIMARY=public it publishes only while R2 is the primary
 #                       (<repo>/.primary is there): it never writes that note itself. Used by
 #                       brodec-desktop.yml (packaging/README.md, "BRODEC's desktop app").
@@ -454,19 +455,26 @@ rcl lsf --files-only "$dest" > "$work/listing" 2>/dev/null || : > "$work/listing
 for f in "$repo.db.tar.gz" "$repo.db.tar.gz.sig" "$repo.files.tar.gz" "$repo.files.tar.gz.sig"; do
   if in_bucket "$f"; then rcl copyto "$dest/$f" "$work/repo/$f"; fi   # a failed copy stops the run
 done
-# A prebuilt package's version only goes up: refuse one older than the database's entry.
-if [[ -n $prebuilt && -f $db ]]; then
+# Every package's version only goes up (packaging/ci/versions-up.sh): one older than the
+# database's entry, or the same commit under a hash of another length (pacman reads one of the
+# two as a downgrade, so installed copies stop updating: bromigOS#842), stops the run before
+# the database changes. Built here, reused from another channel or prebuilt alike.
+if [[ -f $db ]]; then
+  check=()
   for f in "${built[@]}"; do
     info=$(bsdtar -xOf "$f" .PKGINFO)
-    name=$(awk -F' = ' '$1 == "pkgname" { print $2; exit }' <<<"$info")
-    ver=$(awk -F' = ' '$1 == "pkgver" { print $2; exit }' <<<"$info")
-    have=$(tar -xzOf "$db" --wildcards "$name-*/desc" 2>/dev/null \
-      | awk -v n="$name" '/^%NAME%$/ { getline; m = ($0 == n) } m && /^%VERSION%$/ { getline; print; exit }' || true)
-    if [[ -n $have ]] && (( $(vercmp "$ver" "$have") < 0 )); then
-      echo "publish: $name $ver is older than the $have in $prefix: refused (versions only go up)" >&2
-      exit 1
-    fi
+    check+=("$(awk -F' = ' '$1 == "pkgname" { print $2; exit }' <<<"$info")"
+            "$(awk -F' = ' '$1 == "pkgver" { print $2; exit }' <<<"$info")")
   done
+  rc=0
+  "$here/versions-up.sh" "$db" "${check[@]}" || rc=$?
+  if (( rc == 1 )); then
+    echo "publish: nothing published to $prefix: a version above would go down (packaging/README.md, Versions)" >&2
+    exit 1
+  elif (( rc != 0 )); then
+    echo "publish: versions-up.sh failed (exit $rc): nothing published to $prefix" >&2
+    exit 1
+  fi
 fi
 # --verify checks the current database's signature before touching it;
 # --sign signs the new one. repo-add replaces an older entry of the same name.

@@ -1,0 +1,79 @@
+%FILENAME%
+bromigos-fieldkit-tools-0.1.10.r35.g431d6e10-1-any.pkg.tar.zst
+
+%NAME%
+bromigos-fieldkit-tools
+
+%BASE%
+bromigos-fieldkit-tools
+
+%VERSION%
+0.1.10.r35.g431d6e10-1
+
+%DESC%
+bromigOS Field Kit engine: repair an install (black screen, last boot, rollback, boot menu, disks, backups), the stick and remote help
+
+%CSIZE%
+91074
+
+%ISIZE%
+271154
+
+%URL%
+https://github.com/bromigos-org/bromigOS
+
+%LICENSE%
+MIT OR Apache-2.0
+
+%ARCH%
+any
+
+%BUILDDATE%
+1797890280
+
+%PACKAGER%
+bromigOS CI <packages@bromigos.org>
+
+%DEPENDS%
+python
+bromigos-core
+bromigos-boot
+arch-install-scripts
+btrfs-progs
+cryptsetup
+util-linux
+rsync
+smartmontools
+micro
+grub
+
+%OPTDEPENDS%
+bromigos-fieldkit: Field Kit in the boot menu
+bromigos-lab: Lab › Lab console, Provision a machine, Model catalog
+bromigos-homelab: Lab › Media library
+networkmanager: Lab › Network settings (nmtui), Wi-Fi from the stick
+nvme-cli: NVMe drives' health and secure erase
+testdisk: Recover deleted files, Repair a partition table
+btop: Tools › System monitor
+htop: Tools › Processes
+nvtop: Tools › Graphics card monitor
+gdu: Tools › Disk usage
+inxi: Tools › Hardware report
+tmux: remote help's shared session
+openssh: remote help
+lynx: the manual in the terminal
+bromigos-manual: the manual
+partclone: disk images and clones
+chntpw: Windows password reset
+ntfs-3g: Windows repair
+dosfstools: make-stick --image
+mtools: make-stick --image
+
+%MAKEDEPENDS%
+git
+python
+
+%CHECKDEPENDS%
+dosfstools
+mtools
+

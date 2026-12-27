@@ -34,14 +34,14 @@
  },
  "clip-command-center": {
   "by": "locked by hand",
-  "commit": "8c949b6fab1e2217f3219dd23facf104ba388d30",
+  "commit": "1a6167287b1d707fdbb5fef88b5991f8f61b4ea6",
   "files": 6,
-  "made": "2026-11-29T22:41:53-08:00",
+  "made": "2026-12-19T01:05:02Z",
   "outs": {
-   "docs/images/command-center-tour.webp": "04e769808aefd8da92238ecaa806040826a024f7",
-   "manual/src/images/command-center-tour.webp": "04e769808aefd8da92238ecaa806040826a024f7"
+   "docs/images/command-center-tour.webp": "36b5d2592c62047b7fa50947396af69a1c8bb3a1",
+   "manual/src/images/command-center-tour.webp": "36b5d2592c62047b7fa50947396af69a1c8bb3a1"
   },
-  "sources": "8e5f4d9b6e4a9b47c27113c6ddd00fc067976812e279e0fcbb044eef7cf3457a"
+  "sources": "24dc8c32340da5d45052ea812621896e45468b51f8e359376bdf4ec605185127"
  },
  "clip-den-tv": {
   "by": "locked by hand",
@@ -54,14 +54,14 @@
   "sources": "3c3f25ec9b6c6dc8a695f19af342bf3a7f486d5f67e65824201402af86e7beef"
  },
  "clip-desktop-tour": {
-  "by": "media run",
-  "commit": "85968334e6b7788cf8b905514e0cc843be71d1ee",
+  "by": "locked by hand",
+  "commit": "1a6167287b1d707fdbb5fef88b5991f8f61b4ea6",
   "files": 7,
-  "made": "2026-12-12T00:43Z",
+  "made": "2026-12-19T01:05:02Z",
   "outs": {
-   "docs/images/desktop-tour.webp": "7f63cbcfaecce0694827e6bf3c429e32d046d920"
+   "docs/images/desktop-tour.webp": "1e7c43c493c0da297c6746d7c03f5b59468314a3"
   },
-  "sources": "d6674adacb001239f0072d1f04c8f2233f909f5350631db44d62cf41f69a889e"
+  "sources": "8a27f51b060e24ab9d08055e4a078c5dadf969e55e760e85228d26bbf20609de"
  },
  "customize-widgets": {
   "by": "media run",
@@ -947,57 +947,57 @@
   "sources": "4062ebdb407c1ceeddac1642d4c91e9a79ba1de8e88fbe6ce5ab3cae8357a343"
  },
  "shift-calendar": {
-  "by": "media run",
-  "commit": "a554a915175c9b722ed117b359a80f070ee3114b",
-  "files": 67,
-  "made": "2026-11-30T06:23Z",
+  "by": "locked by hand",
+  "commit": "1a6167287b1d707fdbb5fef88b5991f8f61b4ea6",
+  "files": 3,
+  "made": "2026-12-19T01:05:02Z",
   "outs": {
-   "docs/images/shift-calendar.webp": "1f4400a87f5777c434d51af0bf687b16c96c9a1f"
+   "docs/images/shift-calendar.webp": "7165f4569ffcd6bf016fd2d4fb7d9bed8a58b05b"
   },
-  "sources": "176e5c03a5e272bc0e12f6df48ef304b8d173a97ab218a8b8960b539713db6da"
+  "sources": "a944f75719e1f592c618b5ad6c83c1b5a14ace961c2ffd61d3a8b8ecd17a051c"
  },
  "shift-command-center": {
-  "by": "media run",
-  "commit": "a554a915175c9b722ed117b359a80f070ee3114b",
-  "files": 67,
-  "made": "2026-11-30T06:23Z",
+  "by": "locked by hand",
+  "commit": "1a6167287b1d707fdbb5fef88b5991f8f61b4ea6",
+  "files": 3,
+  "made": "2026-12-19T01:05:02Z",
   "outs": {
-   "docs/images/shift-command-center.webp": "51a846feef77a6a251a1c2f1c9a31401bc1c78ac",
-   "manual/src/images/shift-command-center.webp": "51a846feef77a6a251a1c2f1c9a31401bc1c78ac"
+   "docs/images/shift-command-center.webp": "453d091b481e18d447c681faedcffc62a5d3a328",
+   "manual/src/images/shift-command-center.webp": "453d091b481e18d447c681faedcffc62a5d3a328"
   },
-  "sources": "176e5c03a5e272bc0e12f6df48ef304b8d173a97ab218a8b8960b539713db6da"
+  "sources": "a944f75719e1f592c618b5ad6c83c1b5a14ace961c2ffd61d3a8b8ecd17a051c"
  },
  "shift-crew": {
   "by": "locked by hand",
-  "commit": "8c949b6fab1e2217f3219dd23facf104ba388d30",
-  "files": 67,
-  "made": "2026-11-29T22:41:53-08:00",
+  "commit": "1a6167287b1d707fdbb5fef88b5991f8f61b4ea6",
+  "files": 3,
+  "made": "2026-12-19T01:05:02Z",
   "outs": {
-   "docs/images/shift-crew.webp": "8c90e54a3b50ab5a45929fb99e56e460dd36fc79"
+   "docs/images/shift-crew.webp": "f38a47358f08f51252fd8d2029a73f6d424dcb84"
   },
-  "sources": "176e5c03a5e272bc0e12f6df48ef304b8d173a97ab218a8b8960b539713db6da"
+  "sources": "a944f75719e1f592c618b5ad6c83c1b5a14ace961c2ffd61d3a8b8ecd17a051c"
  },
  "shift-desk": {
-  "by": "media run",
-  "commit": "8c949b6fab1e2217f3219dd23facf104ba388d30",
-  "files": 82,
-  "made": "2026-11-30T07:01Z",
+  "by": "locked by hand",
+  "commit": "dfb49d650b28fcaf13fda754836d3372c82189eb",
+  "files": 74,
+  "made": "2026-12-24T16:35:28Z",
   "outs": {
-   "docs/images/shift-desk.webp": "3ae6dd238588f4a9fe39b66b0b775c1ef4534fb4",
-   "manual/src/images/shift-desk.webp": "3ae6dd238588f4a9fe39b66b0b775c1ef4534fb4"
+   "docs/images/shift-desk.webp": "10f5d5e0ef2ee049741c8fb725c9dd42aedd483c",
+   "manual/src/images/shift-desk.webp": "10f5d5e0ef2ee049741c8fb725c9dd42aedd483c"
   },
-  "sources": "02ee095d4cc4e5473ae723085d344097987ad4ec6a9761c1f188d530570e2f4d"
+  "sources": "e1dff7e025f02c6153b7fc361d880e1a52165c037dc63f4ff376cc48f978678f"
  },
  "shift-window": {
-  "by": "media run",
-  "commit": "a554a915175c9b722ed117b359a80f070ee3114b",
-  "files": 67,
-  "made": "2026-11-30T06:23Z",
+  "by": "locked by hand",
+  "commit": "1a6167287b1d707fdbb5fef88b5991f8f61b4ea6",
+  "files": 3,
+  "made": "2026-12-19T01:05:02Z",
   "outs": {
-   "docs/images/shift-window.webp": "9356582611a3422e45bde6de10822cc56be6a956",
-   "manual/src/images/shift-window.webp": "9356582611a3422e45bde6de10822cc56be6a956"
+   "docs/images/shift-window.webp": "213f4967664497a28ebbd7f3f8f9e72a50fb5346",
+   "manual/src/images/shift-window.webp": "213f4967664497a28ebbd7f3f8f9e72a50fb5346"
   },
-  "sources": "176e5c03a5e272bc0e12f6df48ef304b8d173a97ab218a8b8960b539713db6da"
+  "sources": "a944f75719e1f592c618b5ad6c83c1b5a14ace961c2ffd61d3a8b8ecd17a051c"
  },
  "theme-cinder": {
   "by": "media run",

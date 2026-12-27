@@ -79,6 +79,11 @@ if [[ ${PUSH:-} ]]; then
     else
       url=$(GH_TOKEN=$3 gh pr create -R "$1" --base main --head "$branch" --title "release: $tag" \
               --body-file "$2" ${dry:+--draft})
+      # asks for its review; without it the pull request waits for somebody to ask. VECTOR's lands with the release
+      if [[ ! $dry && $1 == bromigos-org/bromigOS ]]; then
+        GH_TOKEN=$3 gh pr edit "$url" --add-label builder-review >/dev/null ||
+          echo "::warning::$url has no label builder-review: add it, or nobody reviews it" >&2
+      fi
     fi
     echo "$url"
   }
@@ -92,7 +97,15 @@ if [[ ${PUSH:-} ]]; then
     ${dry:+--dry-run} > "$out/pr-body.md"
   rel check "$out/pr-body.md" --repos "$root" ${vdir:+"$vdir"}
   git push -q -f origin "$branch"
-  links="$(pr bromigos-org/bromigOS "$out/pr-body.md" "${GH_TOKEN:-}") $vector_pr"
+  # main lives on our own git server once its newest commit isn't GitHub's own. A pull request
+  # merged here would then stop the copy, so there is none: that server fetches the branch and
+  # opens it there (docs/release.md, "When main lives on our own git server").
+  if [[ $(git log -1 --format=%ce origin/main) == noreply@github.com ]]; then
+    links="$(pr bromigos-org/bromigOS "$out/pr-body.md" "${GH_TOKEN:-}") $vector_pr"
+  else
+    links="$vector_pr"
+    echo "::notice::bromigOS's main isn't merged at GitHub: $branch is pushed, and no pull request is opened here. Our own git server fetches it and opens one there"
+  fi
   echo "release: PRs: $links"
 fi
 printf 'TAG=%q\nBRANCH=%q\nPR_LINKS=%q\n' "$tag" "$branch" "$links" > "$out/result.env"

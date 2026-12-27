@@ -88,6 +88,8 @@ by the store under the seat's own account:
     note_session     POST /v1/t/{c}/sessions/{id}/messages     a note or an ask to a session
     order_session    POST /v1/t/{c}/sessions/{id}/orders       stop, pause or resume (a member's is an ask an
                                                                owner's yes carries out)
+    put_first        POST /v1/t/{c}/tickets/{ref}/order        "this first" on a ticket: an owner's word alone, so
+                                                               only with their ghost's signature
     save_page        POST /v1/t/{c}/pages                      a new page, or a page's next version
     comment_page     POST /v1/t/{c}/pages/{id}/comments        a comment on a page or a widget, or a reply
     start_builder    POST /v1/t/{c}/builders  start            a builder session for a card on the builder lane, which
@@ -214,6 +216,12 @@ EVIDENCE = {"type": "object", "additionalProperties": False, "required": ["room"
 OWNER_PROOF_RE = re.compile(r"[A-Za-z0-9_-]{16,4000}\.[A-Za-z0-9_-]{86}")
 OWNER_PROOF = {"type": "string", "maxLength": 4096, "pattern": "^" + OWNER_PROOF_RE.pattern + "$",
                "description": "Leave out: ghost's own code fills it in on its Lead's calls, never you. A made-up one is refused."}
+# The same signature on three more calls, when the person said it themselves (docs/coordinator-mcp.md, "As the person, by
+# their ghost"): the store does it as them. Where the store does not take it as theirs, for one of these reasons, the call
+# goes as VECTOR's, as it did before, and the answer says so.
+NOT_AS_THEM = {"ghost_acts_off": "this company hasn't turned on acts by a person's own ghost",
+               "reserved": "it touches something only they do themselves (money, legal, secrets, sign-ins, roles, an approval, a founders' card)",
+               "too_many": "their ghost did many things in their name this hour"}
 TASK_ID = {"type": "string", "pattern": "^task_[0-9a-z]{26}$"}
 DATE = {"type": "string", "pattern": "^20[0-9]{2}-[0-9]{2}-[0-9]{2}$", "description": "A local date, YYYY-MM-DD."}
 OFFSET = {"type": "integer", "minimum": 1, "maximum": 1000000, "description": "The first line of the part (default 1)."}
@@ -221,6 +229,27 @@ OFFSET = {"type": "integer", "minimum": 1, "maximum": 1000000, "description": "T
 SEAT_READS = ("meetings", "meeting", "documents", "document", "files_report", "archive_plan", "ticket", "lab")
 LAB_READS = {"apps": "lab_apps", "pods": "lab_pods", "events": "lab_events", "log": "lab_log"}        # `lab`'s `what`, and the store's op
 SEAT_READ_TIMEOUT_S = 60
+
+# What a page is made of, for a model that can't open the store's docs/pages.md. The store checks a page itself; this only
+# says the format, with an example it takes.
+PAGE_EXAMPLE = {"name": "week-in-numbers", "title": "The week in numbers", "home": {"kind": "company"}, "audience": "members", "layout": "grid",
+                "why": "The owner asked how the week went",
+                "widgets": [{"id": "merged", "kind": "series", "title": "Merged per day", "size": "wide",
+                             "source": {"name": "store.stats", "params": {"days": 7}},
+                             "map": {"select": "landed.series", "x": "at", "y": "count"}},
+                            {"id": "short", "kind": "note", "title": "In short", "options": {"text": "22 merged in seven days."}}]}
+PAGE_DECLARATION = {
+    "type": "object", "examples": [PAGE_EXAMPLE],
+    "description": "`name` (a new page: small letters, digits, -) or `page` (its id, for its next version, with `base`); `title`; `home` "
+                   "{kind: company}; `audience` members or owners; `why` one line; `layout` grid, column, document or deck; `widgets`, at most 24. "
+                   "A widget is {id, kind, title, size?, hint?, source?, map?, options?, every?} and nothing else. "
+                   "A chart is kind `series` (over time; map select, x, y; `y` may be a list of up to 4) or `bars` (map select, label, value), "
+                   "always read live from a `source` {name, params}. Numbers of your own go in a `table` with no source (options.columns, "
+                   "options.rows) or a `note` (options.text, Markdown). Also: number (map value), list (map select, title), checklist, progress, "
+                   "flow, heatmap, timeline, board, diagram (options.lang d2 or mermaid, options.source). `select` is a dotted path in the "
+                   "source's answer. Sources every company has: store.stats {days: 7, 14, 28 or 90} (landed.series with at and count), "
+                   "store.tracker (by_group and by_state with key and count).",
+}
 
 # name -> (title, description, input schema, annotations)
 TOOLS = {
@@ -231,6 +260,13 @@ TOOLS = {
              "review, merge, the lab pin, the roll-out, publish or the Done-when check), what holds the open cards grouped "
              "by who moves them next, what waits on a person, the runner pools' queue, and the ghosts' merges a day (what "
              "the shift doctor's work_flowing reads).", _obj(companies=COMPANIES, days=DAYS), READ),
+    "evaluation": ("Evaluate the system", "How each company's ghosts and machines did over the last 24 hours and 7 days, each beside "
+                   "the same time before it, as numbers with when they were read. `places`: where the hours of the ghosts' "
+                   "places went (the ghost at work, its run's other steps, waiting for a machine, empty while a ticket was "
+                   "ready). Also what landed a day by ghosts, by everyone else and by version updates, ghosts at work an hour "
+                   "against the limit, the steps from ready to live, why runs ended, what holds the open cards, the machines, "
+                   "the plans, and the next three unlocks by hours lost. A null is not known, never zero: say so. `flow` is "
+                   "shorter when the question is only whether work moves.", _obj(companies=COMPANIES), READ),
     "runs": ("Runs", "Work sessions (one per ticket, with every attempt on it), newest change first: by ticket (any "
              "reference: GS-12, org/repo#34, plane:PROJ-5), ghost, model, lane or words of the title. Each with its "
              "lane, what it waits for, who moves it, the model and plan that wrote it and its reviewers.",
@@ -379,9 +415,12 @@ TOOLS = {
 WRITES = {
     "tell_lead": ("Tell the lead", "Post a message in a company's channel as VECTOR: General (for the lead, VECTOR) by "
                   "default, a line of work or a goal; `to` names a ghost by its roster id instead. The lead reads it as a member's "
-                  "word: it answers in the channel and may file a proposal, never starts work on it alone. Recorded. " + MESSAGE_SAYS,
+                  "word: it answers in the channel and may file a proposal, never starts work on it alone. When the person at ghost says "
+                  "\"tell the lead …\", pass their own words on exactly, to the end, with no `line`, `goal`, `to` or `links`: "
+                  "then it can go as theirs (`as`). Recorded. " + MESSAGE_SAYS,
                   _obj(["company", "text"], company=SLUG, text=TEXT, line={"type": "string", "maxLength": 120},
-                       goal={"type": "string", "maxLength": 20}, to={"type": "string", "maxLength": 40}, links=LINKS, key=KEY, evidence=EVIDENCE), WRITE),
+                       goal={"type": "string", "maxLength": 20}, to={"type": "string", "maxLength": 40}, links=LINKS, key=KEY, evidence=EVIDENCE,
+                       owner_proof=OWNER_PROOF), WRITE),
     "propose_ticket": ("Propose a ticket", "Ask the lead, in the company's channel, to file a decision-ready ticket: a plain "
                        "title, why, what done looks like, its size. The lead files it as a proposal, which `decide_proposal` "
                        "accepts. This answer only says it was sent: `channel`, or the same call again with its `key`, says what came "
@@ -449,20 +488,28 @@ WRITES = {
                      _obj(["company", "ref", "text"], company=SLUG, ref=REF, text=TEXT,
                           kind={"type": "string", "enum": ["note", "ask"]}, reply_to={"type": "string", "pattern": "^msg_[0-9a-z]{26}$"}, key=KEY), WRITE),
     "order_session": ("Stop, pause or resume", "Stop, pause or resume a session's work, with a reason. The seat is a member, "
-                      "so the store records it as an ask that an owner's yes carries out.",
+                      "so the store records it as an ask that an owner's yes carries out. When the person at ghost names the session "
+                      "(\"stop GS-12\"), give that `ref`: then it can be their own order (`as`).",
                       _obj(["company", "ref", "order"], company=SLUG, ref=REF, order={"type": "string", "enum": ["stop", "pause", "resume"]},
-                           reason={"type": "string", "maxLength": 300}, key=KEY), STOPS),
+                           reason={"type": "string", "maxLength": 300}, key=KEY, owner_proof=OWNER_PROOF), STOPS),
+    "put_first": ("This ticket first", "Put a ticket first in the fleet's line, so its work starts next: an owner's word, never "
+                  "yours. It works only when the person at ghost names the ticket and says so in their own message (\"start "
+                  "PROJ-5 first\"), and the company has turned that on; then ghost signs it. Otherwise tell them to say it by name, or to "
+                  "press \"this first\" on the card.",
+                  _obj(["company", "ref"], company=SLUG, ref=ITEM, key=KEY, owner_proof=OWNER_PROOF), SETTLES),
     "save_page": ("Save a page", "Make a page or Dossier for the company's members, or write a page's next version (give its "
-                  "`page` id, and `base`, the version you read, so a later change is not overwritten). `page` holds the "
-                  "declaration as docs/pages.md has it: name or page, home, title, audience, why, layout, widgets.",
-                  _obj(["company", "page"], company=SLUG, page={"type": "object"}, key=KEY), WRITE),
+                  "`page` id, and `base`, the version you read, so a later change is not overwritten). `page` is the page "
+                  "as data: its fields, the kinds of widget and a chart to copy are in this tool's schema. Afterwards read it "
+                  "with `page` and `live: true`: a widget its source can't fill says why there. A refusal names the widget "
+                  "and the field.",
+                  _obj(["company", "page"], company=SLUG, page=PAGE_DECLARATION, key=KEY), WRITE),
     "comment_page": ("Comment on a page", "Comment on a page or one of its widgets, or reply in a thread (`parent`).",
                      _obj(["company", "page_id", "body"], company=SLUG, page_id={"type": "string", "pattern": "^pg_[0-9a-z]{4,40}$"},
                           body={"type": "string", "minLength": 1, "maxLength": 2000}, widget={"type": "string", "maxLength": 60},
                           parent={"type": "integer", "minimum": 1}, key=KEY), WRITE),
     "start_builder": ("Start a builder", "Start a builder session for a card on the builder lane: engine or lab work no ghost "
                       "can do (`kind` engine or lab; lab work gets the lab's access). The company's builder host starts it in a "
-                      "worktree of its own, as a ghost session (or a shell job where ghost's host isn't running), with the "
+                      "worktree and an area of its own on that computer (own processes, a memory limit), as a ghost session, with the "
                       "builders' rules: it commits, the host pushes as the builders' own GitHub identity and opens the pull "
                       "request, nothing merges by hand. It shows on the card, in the sessions list, in BRODEC and in `flow`. "
                       "Never for a founders' card (needs-owner, owners-only, a founder question open, or reserved words), and one "
@@ -470,7 +517,7 @@ WRITES = {
                       _obj(["company", "card"], company=SLUG, card=CARD_ANY, kind={"type": "string", "enum": ["engine", "lab"]},
                            text=TEXT, why=REASON, key=KEY, evidence=EVIDENCE, owner_proof=OWNER_PROOF), WRITE),
     "steer_builder": ("Steer a builder", "Send a running builder's session a message: what to change or look at next. It reaches "
-                      "the session between its steps (a ghost session; a shell job can't be steered: stop it and start again). " + EVIDENCE_SAYS,
+                      "the session between its steps. " + EVIDENCE_SAYS,
                       _obj(["company", "builder", "text"], company=SLUG, builder=BUILDER, text=TEXT, key=KEY, evidence=EVIDENCE,
                            owner_proof=OWNER_PROOF), WRITE),
     "stop_builder": ("Stop a builder", "Stop a builder's session now. Its worktree and its commits are kept; a pull request it "
@@ -501,7 +548,8 @@ KINDS = ("tools", "tickets", "sessions", "pages")
 # (docs/coordinator-mcp.md, "VECTOR's reads in the lab"). Listed flat, each callable by its name, and
 # nothing else is: no write, no `act`, and not a company's calls or Drive documents.
 READS = ("flow", "search", "seat", "runs", "run", "tickets", "channel", "needs_you", "request", "sessions", "session",
-         "notes", "pages", "page", "usage", "doctor", "rounds", "builders")
+         "notes", "pages", "page", "usage", "doctor", "rounds", "builders",
+         "evaluation")
 
 
 # What only VECTOR's seat may do in the store (`/seat/read`, `/seat/tracker`): never served over a person's
@@ -511,7 +559,7 @@ SEAT_ONLY = ("label_item", "set_priority", "link_issue", *SEAT_READS)
 # the store takes a delegation's ask as the owner's own only with `evidence` from a device the bridge verified, and
 # refuses it otherwise (docs/builders.md, "Whose builders these are").
 BUILDER_ASKS = ("start_builder", "steer_builder", "stop_builder", "queue_pr")
-NOT_DELEGATED = SEAT_ONLY
+NOT_DELEGATED = (*SEAT_ONLY, "put_first")          # a person's own words come through their ghost, not a delegation
 PERSON_FILES = ("File a decision-ready ticket in the company's tracker: a plain title, why, what done looks like, its size "
                 "(title, why and done when together at most 3,800 characters). Say the right company. It goes to the company's "
                 "lead, who files it within a few minutes as an ordinary item labelled agent-filed, never ready for a ghost: "
@@ -570,6 +618,8 @@ OUTPUTS = {
                  held=_rows(company=_S, section=_S, mover=_S, waits_for=_S, count=_I),
                  needs_a_person=_rows(company=_S, kind=_S, count=_I), needs_you_count=_IN, waiting_line=_SN, ci_queue=_O, basis=_S,
                  builders=_O),
+    "evaluation": _out(["generated_at", "by_company", "plans"], generated_at=_SN, by_company=_rows(company=_S, state=_S, reason=_S),
+                       plans={"type": "array"}, windows=_O, say=_S),
     "search": _out(["q", "tools", "items", "unreadable"], q=_S,
                    tools=_rows(name=_S, title=_S, summary=_S, writes=_B),
                    items=_rows(kind=_S, company=_S, ref=_S, page_id=_S, title=_SN, state=_SN, use=_O),
@@ -622,7 +672,7 @@ OUTPUTS = {
                          would_move=_I, moved=_I, by=_S, files=_rows(account=_S, name=_SN, folder=_S, why=_SN, would=_S, reason=_SN)),
     # The writes: each says `by: vector`, the store's `status` (queued, duplicate, …) and the handle of what it made.
     "tell_lead": _out(["company", "status", "by"], company=_S, status=_SN, direction_id=_SN, at=_SN, screened={}, say=_SN, state=_SN, outcome=_SN,
-                      line=_SN, owners_message=_B, by=_S),
+                      line=_SN, owners_message=_B, not_as_them=_S, by=_S, **{"as": _O}),
     "propose_ticket": _out(["company", "status", "proposed", "by"], company=_S, status=_SN, direction_id=_SN, proposed=_S, state=_SN, outcome=_SN,
                            line=_SN, owners_message=_B, by=_S),
     "decide_proposal": _out(["company", "ref", "by"], company=_S, ref=_S, status=_SN, choice_id=_SN, by=_S),
@@ -635,7 +685,8 @@ OUTPUTS = {
     "answer_request": _out(["company", "ref", "status", "by"], company=_S, ref=_S, status=_S, resolution=_ON, by=_S),
     "note_session": _out(["company", "session_id", "status", "by"], company=_S, session_id=_S, status=_SN, message_id=_SN,
                          state=_SN, by=_S),
-    "order_session": _out(["company", "session_id", "by"], company=_S, session_id=_S, status=_SN, by=_S),
+    "order_session": _out(["company", "session_id", "by"], company=_S, session_id=_S, status=_SN, not_as_them=_S, by=_S, **{"as": _O}),
+    "put_first": _out(["company", "ref", "by"], company=_S, ref=_S, order=_S, by=_S, **{"as": _O}),
     "save_page": _out(["company", "by"], company=_S, page_id=_SN, version=_IN, status=_SN, by=_S),
     "comment_page": _out(["company", "page_id", "by"], company=_S, page_id=_S, by=_S),
     "start_builder": _out(["company", "card", "status", "by"], company=_S, card=_S, status=_S, ask_id=_SN, builder_id=_SN, say=_SN, by=_S),
@@ -1400,6 +1451,18 @@ class Tools:
                             "reason": "the store and the broker don't serve the model gateway's spend per route and per role yet",
                             "needs": "a read of the gateway's spend (tokens and requests per route and per role) on the store's people's port"}}
 
+    def t_evaluation(self, companies=None):
+        slugs = self._companies(companies)
+        try:
+            doc = self._get("/v1/evaluation", {"companies": ",".join(slugs)})
+        except G.Problem as e:
+            if getattr(e, "status", None) != 404:
+                raise
+            return {"generated_at": None, "by_company": [], "plans": [],
+                    "say": "nothing to read here: this session store can't evaluate the system yet (it needs its evaluation route)"}
+        return {"generated_at": doc.get("generated_at"), "by_company": [r for r in doc.get("by_company") or [] if isinstance(r, dict)],
+                "plans": doc.get("plans") or [], "windows": doc.get("windows") or {}}
+
     def t_doctor(self, company, events=30):
         slug = _slug(company)
         page = self._get(f"/v1/t/{G.q(slug)}/sessions", {"kind": "schedule", "q": DOCTOR_TITLE, "limit": 5})
@@ -1480,24 +1543,46 @@ class Tools:
     def _send(self, path, body, headers=None):
         return self.store().send("POST", path, body, **({"headers": headers} if headers else {}))
 
+    def _as_them(self, what, path, body, owner_proof, headers=None, fallback=True):
+        """(the store's answer, {`as`} or {`not_as_them`} for the tool's own): `body` sent as the person's own, by their
+        ghost's signature. When the store does not take it as theirs (NOT_AS_THEM), it is sent as VECTOR's, if that is
+        possible at all (`fallback`)."""
+        if owner_proof is _ABSENT:
+            return self._send(path, body, headers), {}
+        signed = _owner_proof_header(owner_proof)
+        if not re.fullmatch(r"[0-9a-f]{32}", str(body["key"])):
+            raise Refused("key: with ghost's signature, the key as ghost signed it")
+        try:
+            got = self._refusing(what, lambda: self._send(path, body, signed))
+            return got, {"as": got["as"]} if isinstance(got.get("as"), dict) else {}
+        except StoreRefused as e:
+            why = NOT_AS_THEM.get(e.problem.reason)
+            if why is None or not fallback:
+                raise
+        return self._send(path, body, headers), {"not_as_them": f"Sent as VECTOR's, not as the person's own: {why}."}
+
+    def _act_key(self, tool, arguments, given, owner_proof):
+        """The key of one of these calls: as ghost signed it, else the usual one."""
+        return given if owner_proof is not _ABSENT and given is not None else self._key(tool, arguments, given)
+
     def _target(self, line, goal):
         if line and goal:
             raise Refused("a channel is a line or a goal, not both")
         return {"kind": "line", "line": line} if line else {"kind": "goal", "goal": goal} if goal else {"kind": "company"}
 
-    def t_tell_lead(self, company, text, line=None, goal=None, to=None, links=None, key=None, evidence=_ABSENT):
+    def t_tell_lead(self, company, text, line=None, goal=None, to=None, links=None, key=None, evidence=_ABSENT, owner_proof=_ABSENT):
         slug, headers = _slug(company), _message_header(evidence)
-        body = {"schema": 1, "key": self._key("tell_lead", [slug, text, line, goal, to, links], key), "text": text,
+        body = {"schema": 1, "key": self._act_key("tell_lead", [slug, text, line, goal, to, links], key, owner_proof), "text": text,
                 "target": self._target(line, goal), "links": links or [], "device": self._device()}
         if to:
             body["to"] = to
-        got = self._send(f"/v1/t/{G.q(slug)}/direction", body, headers)
+        got, whose = self._as_them("telling the lead", f"/v1/t/{G.q(slug)}/direction", body, owner_proof, headers)
         # Sent before (`duplicate`): what came of it, as the store has it now.
         came = {k: got[k] for k in ("state", "outcome", "line") if got.get(k)}
         if isinstance(got.get("owners_message"), bool):
             came["owners_message"] = got["owners_message"]
         return {"company": slug, "status": got.get("status"), "direction_id": got.get("direction_id"), "at": got.get("at"),
-                "screened": got.get("screened"), "say": got.get("say"), **came, "key": body["key"]}
+                "screened": got.get("screened"), "say": got.get("say"), **came, **whose, "key": body["key"]}
 
     def t_propose_ticket(self, company, title, why, done_when, size=None, line=None, links=None, key=None, evidence=_ABSENT):
         text = (f"Please file this as a proposal (from VECTOR).\nTitle: {title}\nWhy: {why}\n"
@@ -1722,13 +1807,22 @@ class Tools:
         return {"company": slug, "session_id": sid, "status": got.get("status"), "message_id": got.get("message_id"), "state": got.get("state"),
                 "key": k}
 
-    def t_order_session(self, company, ref, order, reason=None, key=None):
+    def t_order_session(self, company, ref, order, reason=None, key=None, owner_proof=_ABSENT):
         slug, sid = self._session(company, ref)
-        body = {"schema": 1, "key": self._key("order_session", [slug, sid, order], key), "order": order, "device": self._device()}
+        body = {"schema": 1, "key": self._act_key("order_session", [slug, sid, order], key, owner_proof), "order": order, "device": self._device()}
         if reason:
             body["reason"] = reason
-        got = self._send(f"/v1/t/{G.q(slug)}/sessions/{G.q(sid)}/orders", body)
-        return {"company": slug, "session_id": sid, **{k: v for k, v in got.items() if k != "schema"}, "key": body["key"]}
+        got, whose = self._as_them("that order", f"/v1/t/{G.q(slug)}/sessions/{G.q(sid)}/orders", body, owner_proof)
+        return {"company": slug, "session_id": sid, **{k: v for k, v in got.items() if k != "schema"}, **whose, "key": body["key"]}
+
+    def t_put_first(self, company, ref, key=None, owner_proof=_ABSENT):
+        slug, bare = _slug(company), ref.split(":", 1)[-1].upper()
+        if owner_proof is _ABSENT:
+            raise Refused(f"putting {bare} first is an owner's own word, and ghost signs it only when they say it themselves: ask them to "
+                          f"write \"start {bare} first\", or to press \"this first\" on the card")
+        body = {"schema": 1, "key": self._act_key("put_first", [slug, bare], key, owner_proof), "order": "this-first", "device": self._device()}
+        got, whose = self._as_them("putting that ticket first", f"/v1/t/{G.q(slug)}/tickets/{G.q(bare)}/order", body, owner_proof, fallback=False)
+        return {"company": slug, "ref": bare, **{k: v for k, v in got.items() if k in ("order",)}, **whose, "key": body["key"]}
 
     def t_save_page(self, company, page, key=None):
         slug = _slug(company)
@@ -2040,6 +2134,15 @@ def summary(name, failed, answer):
         stuck = ", ".join(f"{k} {v}" for k, v in (answer.get("stuck_middle") or {}).items() if v)
         return (f"flow over {answer.get('window_days')} days: " + "; ".join(bits)
                 + (f"; stuck: {stuck}" if stuck else "") + f"; held cards: {sum(h.get('count', 0) for h in answer.get('held') or [])}")
+    if name == "evaluation":
+        bits = []
+        for row in answer.get("by_company") or []:
+            now = ((row.get("places") or {}).get("day") or {}).get("now") or {}
+            told = [f"{word} {now[key]:g} h" for key, word in (("ghost_h", "ghosts at work"), ("waiting_machine_h", "waiting for a machine"),
+                                                              ("empty_ready_h", "empty with work ready")) if isinstance(now.get(key), (int, float))]
+            bits.append(f"{row.get('company')}: " + (f"of {now['places_h']:g} h of places in 24 hours, {', '.join(told)}" if told and isinstance(now.get("places_h"), (int, float))
+                                                    else row.get("reason") or "where the places' hours went is not known"))
+        return "evaluation: " + ("; ".join(bits) or answer.get("say") or "nothing to read") + "; the numbers are in structuredContent."
     if name == "route_ask":
         return (f"route_ask: {answer.get('route')}, because {answer.get('reason')}; then "
                 + " → ".join(str(st.get("tool")) for st in answer.get("steps") or []) + "; the calls are in structuredContent.steps.")

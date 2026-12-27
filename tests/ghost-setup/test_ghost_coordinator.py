@@ -119,6 +119,8 @@ class Coordinator(Base):
         self.assertEqual(server["command"], [self.mcp, "serve", "--seat", "vector"])
         self.assertEqual(server["environment"], {"VAULT_CONFIG_PATH": self.vault_config})
         self.assertEqual(server["readOnlyTools"], ["flow", "search"])
+        self.assertEqual(server["protocol"], "2026-07-28", "tools that start slowly still arrive")
+        self.assertEqual(server["timeout"], {"startup": 120000})
         rules = os.path.join(self.gdir, "coordinator-rules.md")
         self.assertEqual(cfg["context"]["instructions"], [rules])
         self.assertEqual(cfg["companyFolders"], {"~/org": "example-co"})
@@ -338,6 +340,27 @@ class Coordinator(Base):
         self.assertEqual(cfg["account"], {"store": "https://sessions.example.org", "transcripts": False}, "words kept here stay here")
         self.assertEqual(cfg["monitor"], {"timeoutMinutes": 60, "maxPerSession": 3}, "his own monitor settings are kept")
         self.assertIn("kept: monitors run up to 60 minutes by default, 3 at once (monitor)", p.stdout)
+
+    def test_an_older_setup_gets_the_protocol_and_keeps_its_own_times(self):
+        self.coordinator()
+        cfg = self.config()
+        server = cfg["mcp"]["servers"]["bromigos"]
+        del server["protocol"]
+        server["timeout"] = {"execution": 90000}
+        with open(os.path.join(self.gdir, "ghost.json"), "w") as f:
+            json.dump(cfg, f)
+        p = self.coordinator()
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("changed: VECTOR's tools", p.stdout)
+        server = self.config()["mcp"]["servers"]["bromigos"]
+        self.assertEqual((server["protocol"], server["timeout"]), ("2026-07-28", {"startup": 120000, "execution": 90000}))
+        server["timeout"]["startup"] = 60000
+        cfg = self.config()
+        cfg["mcp"]["servers"]["bromigos"] = server
+        with open(os.path.join(self.gdir, "ghost.json"), "w") as f:
+            json.dump(cfg, f)
+        self.coordinator()
+        self.assertEqual(self.config()["mcp"]["servers"]["bromigos"]["timeout"]["startup"], 60000, "a time of your own stays")
 
     def test_whole_sessions_with_a_ghost_that_takes_the_setting(self):
         """`account.history` (ghost 0.1.7): an older ghost refuses the key, so it is never written for one."""

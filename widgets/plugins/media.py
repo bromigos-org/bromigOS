@@ -473,8 +473,10 @@ class MediaPanel(Panel):
             bx += self._button(cr, bx, y, "SKIP", f"Skip to the next item on {name}",
                                lambda: self._tv("skip")) + 6
         if n:
-            bx += self._button(cr, bx, y, "FULL", f"{name.capitalize()}'s channel in mpv, full screen with sound, at "
-                                                  "the same moment", self._open) + 6
+            bx += self._viewer(cr, bx, y, False, f"Watch {name}'s channel in a window, with sound",
+                               lambda: self._open("window")) + 6
+            bx += self._viewer(cr, bx, y, True, f"Watch {name}'s channel full screen, with sound",
+                               lambda: self._open("full")) + 6
         self._button(cr, bx, y, "GUIDE", "Every channel: the channel guide (Den TV)", self._guide)
         return y + 24
 
@@ -645,6 +647,21 @@ class MediaPanel(Panel):
         self.region(x, y, bw, 18, tip, action)
         return bw
 
+    def _viewer(self, cr, x, y, full, tip, action):
+        """The TV viewer's two buttons: a window with its title bar, or four corners."""
+        bw = self._button(cr, x, y, "", tip, action)
+        D.src(cr, "phosphor")
+        cr.set_line_width(1.4)
+        x, y, w, h = x + bw / 2 - 6, y + 4, 12, 10
+        if full:
+            for cx, cy, dx, dy in ((x, y, 1, 1), (x + w, y, -1, 1), (x, y + h, 1, -1), (x + w, y + h, -1, -1)):
+                cr.move_to(cx + dx * 3.5, cy); cr.line_to(cx, cy); cr.line_to(cx, cy + dy * 3.5)
+        else:
+            cr.rectangle(x, y, w, h)
+            cr.move_to(x, y + 3); cr.line_to(x + w, y + 3)
+        cr.stroke()
+        return bw
+
     # ---- actions
     def _tv(self, verb):
         _ask("tv " + verb + (f" --screen {self.sel}" if self.sel else ""))
@@ -657,11 +674,11 @@ class MediaPanel(Panel):
         subprocess.Popen(["bromigos-tv-guide"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                          start_new_session=True)
 
-    def _open(self):
-        out = _ask("tv open" + (f" --screen {self.sel}" if self.sel else ""))
+    def _open(self, how):
+        out = _ask("tv open " + how + (f" --screen {self.sel}" if self.sel else ""))
         if out is None:
             import subprocess
-            subprocess.Popen(["bromigos-live", "tv", "open"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            subprocess.Popen(["bromigos-live", "tv", "open", how], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                              start_new_session=True)
 
     def _web(self, it):
