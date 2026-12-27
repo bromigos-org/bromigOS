@@ -1022,7 +1022,7 @@ class ShellRunner:
 OPEN_PRS = """query($q: String!, $endCursor: String) { search(type: ISSUE, first: 50, after: $endCursor, query: $q) {
   pageInfo { hasNextPage endCursor } nodes { ... on PullRequest {
   number url isDraft mergeable body baseRefName headRefName headRefOid repository { nameWithOwner defaultBranchRef { name } }
-  labels(first: 30) { nodes { name } } comments(last: 50) { nodes { body } } } } } }"""
+  labels(first: 30) { nodes { name } } comments(last: 50) { totalCount nodes { body } } } } } }"""
 
 
 class Git:
@@ -1226,7 +1226,8 @@ class Git:
             for one in map(json.loads, filter(str.strip, raw.splitlines())):
                 if one["baseRefName"] == one["repository"]["defaultBranchRef"]["name"] and not one["isDraft"]:
                     found[f"{one['repository']['nameWithOwner']}#{one['number']}"] = {
-                        **one, "labels": one["labels"]["nodes"], "comments": one["comments"]["nodes"]}
+                        **one, "labels": one["labels"]["nodes"], "comments": one["comments"]["nodes"],
+                        "older_comments": one["comments"]["totalCount"] > len(one["comments"]["nodes"])}
         except (ValueError, KeyError, TypeError):
             raise BuilderError("GitHub's list of the builders' pull requests couldn't be read") from None
         return {pr: got for pr, got in found.items() if _PR.fullmatch(pr)}
@@ -1758,15 +1759,15 @@ class Host:
         # A look at what anyone wrote costs nothing more; who wrote it is asked only when there may be something.
         said = " ".join(mark for c in got.get("comments") or [] for body in [str(c.get("body") or "")]
                         for mark in _REVIEW.findall(body) + _QUEUE.findall(body) if head in mark)
-        found = None
-        if "verdict=" in said:
+        found, older = None, got.get("older_comments")       # some not given here: the review keeps to its first comment, so it may be there
+        if older or "verdict=" in said:
             for body in self.git.said_by(pr, self.cfg.get("reviewer")):
                 for mark in _REVIEW.findall(body):
                     verdict = re.search(r"\bverdict=(request_changes|approve)\b", mark)
                     if f"sha={head}" in mark.split() and verdict:
                         refused = verdict.group(1) != "approve" or not re.search(r"\brisk=low\b", mark)
                         found = (ASKED_FOR, _REVIEW.sub("", body).strip()[:MAX_FOUND]) if refused else None
-        if found is None and "dequeued" in said and QUEUE_LABEL not in [lb.get("name") for lb in got.get("labels") or []]:
+        if found is None and (older or "dequeued" in said) and QUEUE_LABEL not in [lb.get("name") for lb in got.get("labels") or []]:
             for body in self.git.said_by(pr, self.cfg.get("merge_queue")):
                 for mark in _QUEUE.findall(body):
                     found = self._taken_out(pr, head, mark) or found
@@ -2022,8 +2023,8 @@ class Host:
                     fd = os.open(name + ".md", os.O_RDWR | os.O_APPEND | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=root)
                     try:
                         about_it = os.fstat(fd)
-                        if not stat.S_ISREG(about_it.st_mode):
-                            raise BuilderError(f"the board {path} isn't a file")
+                        if not stat.S_ISREG(about_it.st_mode) or about_it.st_nlink != 1 or about_it.st_uid != os.geteuid():
+                            raise BuilderError(f"the board {path} isn't a file of its own (one link, and yours)")
                         if there.search(os.pread(fd, BOARD_READ, max(0, about_it.st_size - BOARD_READ))):
                             return name
                         if os.write(fd, said) != len(said):

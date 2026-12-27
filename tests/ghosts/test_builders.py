@@ -90,7 +90,7 @@ elif args[:2] == ["api", "graphql"]:
            "PullRequest": {**dict.fromkeys(["number", "url", "isDraft", "mergeable", "body", "baseRefName", "headRefName", "headRefOid", "title", "updatedAt"]),
                            "repository": "Repository", "labels": "Labels", "comments": "Comments"},
            "Repository": {"nameWithOwner": None, "defaultBranchRef": "Ref"}, "Ref": {"name": None}, "Labels": {"nodes": "Label"}, "Label": {"name": None},
-           "Comments": {"nodes": "Comment"}, "Comment": {"body": None}}
+           "Comments": {"totalCount": None, "nodes": "Comment"}, "Comment": {"body": None}}
     head = re.match(r"query\(\$q: String!, \$endCursor: String\) (?=\{)", q["query"])
     if not head:
         sys.exit("gh: Variable $q is used by anonymous query but not declared")
@@ -134,7 +134,7 @@ elif args[:2] == ["api", "graphql"]:
     for n in range(0, len(every), first) if paginate and "endCursor" in fields["pageInfo"] and "hasNextPage" in fields["pageInfo"] else [0]:
         for pr in every[n:n + first]:
             print(json.dumps(given(fields["nodes"], {**pr, "headRefName": pr["branch"], "body": pr["text"], "url": "https://github.com/example-co/widgets/pull/%d" % pr["number"],
-                                                     "labels": {"nodes": pr["labels"]}, "comments": {"nodes": pr["comments"]},
+                                                     "labels": {"nodes": pr["labels"]}, "comments": {"totalCount": len(pr["comments"]), "nodes": pr["comments"][-int(re.search(r"comments\(last: (\d+)\)", q["query"]).group(1)):]},
                                                      "repository": {"nameWithOwner": "example-co/widgets", "defaultBranchRef": {"name": "main"}}})))
 elif args[0] == "api" and args[2:] == ["--jq", ".visibility"]:
     said = os.environ.get("FAKE_GH_VISIBILITY", "private")
@@ -1653,6 +1653,11 @@ class HostOverGhost(Base):
         self.assertEqual(look(), {})
         self.assertIn("link.md", said["log"][-1])
         self.assertEqual(outside.read_text(), "mine", "no link is followed")
+        (folder / "link.md").unlink()
+        os.link(outside, folder / "link.md")
+        self.assertEqual(look(), {})
+        self.assertIn("link.md", said["log"][-1])
+        self.assertEqual(outside.read_text(), "mine", "nor a second name of a file elsewhere")
         real = folder.rename(self.root / "elsewhere")
         folder.symlink_to(real)
         self.set_pr(head="f" * 40, mergeable="CONFLICTING")
@@ -1665,6 +1670,15 @@ class HostOverGhost(Base):
         self.cfg["boards"] = str(self.root / "way" / "boards")
         self.assertEqual(look(), {}, "nor for a folder on the way there")
         self.assertIn("the folder of boards", said["log"][-1])
+
+    def test_a_long_discussion_hides_no_review_and_no_queue(self):
+        host, look, _said, _folder = self.boards("a1b2c3")
+        talk = [{"login": "someone", "type": "User", "body": "Any news?"}] * 60
+        for n, (app, mark, why) in enumerate((("engine[bot]", "<!-- agent-review verdict=request_changes risk=low sha=%s -->", "the reviewer asked for changes"),
+                                              ("queue[bot]", '<!-- merge-queue {"op":"dequeued","reason":"it conflicts with main","sha":"%s"} -->', "the merge queue"))):
+            head = "ab"[n] * 40
+            self.set_pr(head=head, branch="a1b2c3/csv", comments=[{"login": app, "type": "Bot", "body": mark % head}, *talk])
+            self.assertIn(why, look()["a1b2c3"])
 
     def test_more_than_one_page_of_pull_requests(self):
         _host, look, _said, _folder = self.boards("a1b2c3")
