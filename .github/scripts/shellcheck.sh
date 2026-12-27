@@ -11,9 +11,8 @@ sha256=28827970d4166f58329182a0593f506ea54b40e34f18414ff43392baff9dc754
 dir="${RUNNER_TEMP:-${TMPDIR:-/tmp}}/shellcheck-$version"
 if [[ ! -x $dir/shellcheck ]]; then
   mkdir -p "$dir"
-  curl -fsSL --retry 3 -o "$dir/shellcheck.tar.xz" \
-    "https://github.com/koalaman/shellcheck/releases/download/$version/shellcheck-$version.linux.x86_64.tar.xz"
-  echo "$sha256  $dir/shellcheck.tar.xz" | sha256sum -c --quiet -
+  "$(dirname "$0")/../../tools/ci/fetch-pinned.sh" \
+    "https://github.com/koalaman/shellcheck/releases/download/$version/shellcheck-$version.linux.x86_64.tar.xz" "$sha256" "$dir/shellcheck.tar.xz"
   tar -xJf "$dir/shellcheck.tar.xz" -C "$dir" --strip-components=1 "shellcheck-$version/shellcheck"
 fi
 "$dir/shellcheck" --version | sed -n 2p

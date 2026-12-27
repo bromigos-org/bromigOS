@@ -25,7 +25,8 @@ import yaml
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
 OUT = REPO / ".forgejo" / "workflows" / "lab-checks.yml"
-ARCH = "ghcr.io/archlinux/archlinux:"
+# Arch's image, as GitHub's files name it, and the same one (its digest too) where our server's machines get it: they have a cache of Docker Hub.
+ARCH, ARCH_HERE = "ghcr.io/archlinux/archlinux:", "docker.io/archlinux/archlinux:"
 
 # (workflow, job): why it stays at GitHub, where it runs after the change has landed or by hand.
 MAC, KVM = "a Mac: ours has none", "starts whole installed systems in virtual machines, up to five hours: GitHub's machine, on main"
@@ -81,9 +82,13 @@ PACKAGES = {
 }
 CHECK_SH = ("packaging/check.sh", "tools/ci/tmpguard.py", "tools/ci/skips-allowed.txt")
 
-# What GitHub's machine brings and the runner doesn't: Debian's or Ubuntu's packages, for the jobs without a container of their own.
+# An empty machine for one job. Where there are such machines (the server's variable LAB_MACHINES is `true`) every job asks for
+# one: our server gives a repository's machines nothing while an ordinary runner could take its jobs too.
+MACHINE = "lab-candidate-amd64"
+# What GitHub's machine brings and ours doesn't, for the jobs without a container of their own, beside what each of them gets
+# (.forgejo/machine/brings.sh): Debian's packages.
 BRINGS = {
-    ("every-test-runs", "check"): "python3-yaml jq",
+    ("every-test-runs", "check"): "python3-yaml",
     ("media", "manifest"): "python3-yaml python3-pil",
     ("board-web", "web"): "unzip",
     ("board-web", "shapes"): "python3-pip",
@@ -367,7 +372,7 @@ def taken() -> list[tuple]:
                     raise Unknown("it needs another job")
                 image = job.get("container")
                 image = image.get("image") if isinstance(image, dict) else image
-                image = None if key in NO_CONTAINER else image
+                image = None if key in NO_CONTAINER else image and image.replace(ARCH, ARCH_HERE)
                 for words in variants(job):
                     package = words.get("package", "") if file == "package-checks" else ""
                     name = str(filled(job.get("name") or data["name"], words))
@@ -375,7 +380,7 @@ def taken() -> list[tuple]:
                         name = f"{data['name']}: {name}"
                     seen.add(name)
                     mine = "-".join(re.sub(r"[^a-z0-9]+", "-", part.lower()).strip("-") for part in (file, id_ if len(data["jobs"]) > 1 and not words else "", *map(str, (words.get("package") or words.get("name"),) if words else ())) if part)
-                    made = {"name": name, "runs-on": "lab-candidate-amd64" if key in SHORT else "lab-amd64" if image else "lab-ubuntu-amd64"}
+                    made = {"name": name, "runs-on": MACHINE if key in SHORT else runner("lab-amd64" if image else "lab-ubuntu-amd64")}
                     if image or key in SHORT:
                         made["container"] = {"image": image or PYTHON}
                     made["timeout-minutes"] = 2 * (job.get("timeout-minutes") or 20)      # a machine there does other work too
@@ -390,7 +395,7 @@ def taken() -> list[tuple]:
                         here = {**here, "working-directory": "/lab/src"}
                     made["defaults"] = {"run": {**here, "shell": "bash /lab/src/.forgejo/machine/in-server.sh {0}" if key in SERVER else SHELL["sh" if image else "bash"]}}
                     steps = [s for one in job["steps"] for s in step(key, one, bool(image))]
-                    made["steps"] = around(key, steps, None if key in ALWAYS else wants(key, data, package))
+                    made["steps"] = around(key, steps, None if key in ALWAYS else wants(key, data, package), bool(image))
                     out.append((mine, name, None if key in ALWAYS else wants(key, data, package), filled(made, words)))
             except (Unknown, KeyError, ValueError) as error:
                 raise Unknown(f"{file}.yml, job {id_}: {error if isinstance(error, Unknown) else type(error).__name__ + ' ' + str(error)}. "
@@ -400,14 +405,20 @@ def taken() -> list[tuple]:
     return out
 
 
-def around(key: tuple, steps: list[dict], paths) -> list[dict]:
+def runner(ordinary: str) -> str:
+    return f"${{{{ vars.LAB_MACHINES == 'true' && '{MACHINE}' || '{ordinary}' }}}}"
+
+
+def around(key: tuple, steps: list[dict], paths, container: bool) -> list[dict]:
     """What comes before and after GitHub's steps here."""
     if key in SHORT:
         checkout = {**steps[0], "working-directory": "/", "run": "mkdir -p /lab/src && cd /lab/src\n" + steps[0]["run"]}
         if key not in SERVER:
             for one in steps[1:]:
                 one.setdefault("working-directory", "/lab/src")
-            return [checkout, *steps[1:]]
+            # Under the name its Containerfile starts from: a build takes an image that is there before it asks for one.
+            base = {"name": "Arch's image, from Docker Hub", "working-directory": "/", "run": f"docker pull -q {ARCH_HERE}base\ndocker tag {ARCH_HERE}base {ARCH}base\n"}
+            return [checkout, base, *steps[1:]]
         begin = {"name": "Start a system of its own", "working-directory": "/lab/src", "shell": "bash", "run": "bash .forgejo/machine/start.sh"}
         end = {"name": "It loaded nothing that its list doesn't have", "working-directory": "/lab/src", "shell": "bash",
                "env": {"PATHS": json.dumps(paths)}, "run": "docker exec -e PATHS lab-server python3 /lab/src/.forgejo/machine/loaded.py check"}
@@ -415,8 +426,10 @@ def around(key: tuple, steps: list[dict], paths) -> list[dict]:
     if key in PERSON:
         user = {"name": "An ordinary user, as at GitHub", "shell": "bash", "run": 'useradd -m checks-user\nchown -R checks-user: .\n'}
         steps = [steps[0], user, *(one if "id" in one else {**one, "shell": "runuser -u checks-user -- env HOME=/home/checks-user " + one.get("shell", SHELL["bash"])} for one in steps[1:])]      # a step with an id writes into the runner's own file
-    if key in BRINGS:
-        return [{"name": "What GitHub's machines bring", "working-directory": "${{ github.workspace }}", "shell": "bash", "run": "sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends " + BRINGS[key] + " >/dev/null\n"}, *steps]
+    if not container:
+        brings = {"name": "What GitHub's machines bring", "working-directory": "${{ github.workspace }}", "shell": "bash", "run": f"bash .forgejo/machine/brings.sh {BRINGS.get(key, '')}".rstrip() + "\n"}
+        after = 1 + next(at for at, one in enumerate(steps) if one["name"] == "Check out")
+        return [*steps[:after], brings, *steps[after:]]
     return steps
 
 
@@ -449,7 +462,7 @@ def made() -> str:
     if len({id_ for id_, *_ in jobs}) != len(jobs):
         raise Unknown("two jobs with one id")
     first = {
-        "name": "Which checks this needs", "runs-on": "lab-amd64", "timeout-minutes": 5,
+        "name": "Which checks this needs", "runs-on": runner("lab-amd64"), "timeout-minutes": 5,
         "outputs": {id_: f"${{{{ steps.which.outputs.{id_} }}}}" for id_, _, paths, _ in jobs if paths is not None},
         "steps": [
             {"name": "Check out", "env": {**SEEN, "MAIN": "${{ github.event.repository.default_branch }}"}, "shell": "bash",

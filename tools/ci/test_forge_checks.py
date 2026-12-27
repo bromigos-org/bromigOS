@@ -69,9 +69,79 @@ class TheFile(unittest.TestCase):
                          "a last job over the others would never start while one of them is left out")
 
     def test_it_has_no_secret_and_nothing_the_server_refuses(self):
-        self.assertEqual(re.findall(r"\$\{\{[^}]*\b(?:secrets|vars)\.\w*|docker push|cosign", TEXT), ["${{ vars.LAB_MACHINES"], "GitHub's variables aren't there; that one is the server's own")
+        self.assertEqual(set(re.findall(r"\$\{\{[^}]*\b(?:secrets|vars)\.\w*|docker push|cosign", TEXT)), {"${{ vars.LAB_MACHINES"}, "GitHub's variables aren't there; that one is the server's own")
         self.assertEqual(re.findall(r"(?m)^ *(?:- |[A-Za-z-]+: )[&*][a-z]+$", TEXT), [], "the server refuses a file with YAML anchors")
         self.assertFalse([job for job, about in JOBS.items() if "if" in about])
+
+
+class Machines(unittest.TestCase):
+    """docs/ci-runners.md, "On our own git server": where there are machines, every check runs on one."""
+
+    def test_every_job_asks_for_a_machine_where_there_are_any_and_for_an_ordinary_runner_elsewhere(self):
+        for job, about in JOBS.items():
+            if job in MACHINES:
+                continue        # a machine or nothing: .forgejo/which.py leaves it out where there is none
+            ordinary = "lab-ubuntu-amd64" if job != "which" and "container" not in about else "lab-amd64"
+            self.assertEqual(about["runs-on"], f"${{{{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || '{ordinary}' }}}}", job)
+
+    def test_a_job_without_a_container_brings_what_an_empty_machine_has_not_before_it_uses_it(self):
+        found = {}
+        for job, about in JOBS.items():
+            if job == "which" or "container" in about:
+                continue
+            names = [step["name"] for step in about["steps"]]
+            at = names.index("What GitHub's machines bring")
+            self.assertEqual(names[at - 1], "Check out", f"{job}: the script is in the checkout")
+            self.assertFalse(any("sudo" in step["run"] for step in about["steps"][:at]), f"{job}: a machine has no sudo before that")
+            found[job] = about["steps"][at]["run"]
+        self.assertEqual(len(found), 13)
+        self.assertEqual({job: run for job, run in found.items() if not run.startswith("bash .forgejo/machine/brings.sh")}, {})
+        self.assertEqual(found["board-web-web"], "bash .forgejo/machine/brings.sh unzip\n")
+
+
+class WithoutGitHub(unittest.TestCase):
+    """docs/ci-runners.md: a check there needs nothing from GitHub."""
+
+    def test_no_image_comes_from_githubs_registry(self):
+        images = {about["container"]["image"] for about in JOBS.values() if "container" in about}
+        self.assertFalse([one for one in images if not one.startswith(("docker.io/archlinux/", "python:"))], images)
+        for job in ("board-image-test", "mcp-image-test"):          # their Containerfiles start from it by GitHub's name
+            steps = [step["run"] for step in JOBS[job]["steps"]]
+            tag = next(at for at, run in enumerate(steps) if "docker tag docker.io/archlinux/archlinux:base ghcr.io/archlinux/archlinux:base" in run)
+            self.assertLess(tag, next(at for at, run in enumerate(steps) if run.startswith("docker build")), job)
+
+    def test_a_file_from_githubs_releases_is_asked_of_the_store_first(self):
+        scripts = {job: step["run"].replace("\\\n", " ") for job, about in JOBS.items() for step in about["steps"] if "github.com/" in step["run"] and "releases/download" in step["run"]}
+        scripts |= {str(path.relative_to(REPO)): path.read_text().replace("\\\n", " ") for path in (REPO / ".forgejo/machine/brings.sh", REPO / ".github/scripts/shellcheck.sh")}
+        self.assertGreater(len(scripts), 3)
+        for where, script in scripts.items():
+            for line in script.splitlines():
+                if "releases/download" in line:
+                    self.assertIn("tools/ci/fetch-pinned.sh", line, where)
+
+    def fetch(self, folder, **env):
+        return subprocess.run(["bash", str(REPO / "tools/ci/fetch-pinned.sh"), (folder / "theirs").as_uri(), self.SUM, str(folder / "out")],
+                              env={"PATH": os.environ["PATH"], **env}, capture_output=True, text=True)
+
+    SUM = "2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae"        # of "foo"
+
+    def test_the_pinned_fetch_takes_the_stores_file_and_says_when_it_did_not(self):
+        with tempfile.TemporaryDirectory() as temp:
+            folder = pathlib.Path(temp)
+            store = folder / "store/v2/engine/files/blobs"
+            store.mkdir(parents=True)
+            at = (folder / "store").as_uri()
+            (store / f"sha256:{self.SUM}").write_text("foo")
+            got = self.fetch(folder, LAB_STORE_URL=at)              # their server has nothing: it isn't asked
+            self.assertEqual((got.returncode, (folder / "out").read_text()), (0, "foo"), got.stderr)
+            self.assertIn("from the lab's store", got.stdout)
+            (folder / "theirs").write_text("foo")
+            for wrong in ("bar", None):                             # another file than the pin says, or none
+                (store / f"sha256:{self.SUM}").write_text(wrong) if wrong else (store / f"sha256:{self.SUM}").unlink()
+                got = self.fetch(folder, LAB_STORE_URL=at)
+                self.assertEqual((got.returncode, (folder / "out").read_text()), (0, "foo"), got.stderr)
+                self.assertIn("the lab's store hasn't got theirs: it comes from file://", got.stdout)
+            self.assertNotIn("store", self.fetch(folder).stdout, "where there is no store, none is spoken of")
 
 
 class Chosen(unittest.TestCase):
