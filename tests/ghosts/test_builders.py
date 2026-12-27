@@ -85,7 +85,7 @@ elif args[:2] == ["api", "graphql"]:
         else:
             sys.exit("unknown flag: " + flag)
     assert jq == ".data.search.nodes[]", jq
-    HAS = {"Query": {"search": "Search"}, "Search": {"pageInfo": "PageInfo", "nodes": "PullRequest", "issueCount": None},
+    HAS = {"Query": {"search": "Search"}, "Search": {"pageInfo": "PageInfo", "nodes": "SearchResultItem", "issueCount": None}, "SearchResultItem": {},
            "PageInfo": {"hasNextPage": None, "endCursor": None},
            "PullRequest": {**dict.fromkeys(["number", "url", "isDraft", "mergeable", "body", "baseRefName", "headRefName", "headRefOid", "title", "updatedAt"]),
                            "repository": "Repository", "labels": "Labels", "comments": "Comments"},
@@ -103,9 +103,11 @@ elif args[:2] == ["api", "graphql"]:
         while words[0] != "}":
             name = words.pop(0)
             if name.startswith("... on "):
-                assert name[7:] == "PullRequest" == kind, name
-                fields.update(chosen(kind))
+                assert (kind, name[7:]) == ("SearchResultItem", "PullRequest"), (kind, name)
+                fields.update(chosen("PullRequest"))
                 continue
+            if kind == "SearchResultItem":          # a union: https://docs.github.com/en/graphql/reference/unions#searchresultitem
+                sys.exit("gh: Selections can't be made directly on unions (see selections on SearchResultItem)")
             if name not in HAS[kind]:
                 sys.exit("gh: Field '%s' doesn't exist on type '%s'" % (name, kind))
             if words[0].startswith("("):
@@ -134,7 +136,7 @@ elif args[:2] == ["api", "graphql"]:
     for n in range(0, len(every), first) if paginate and "endCursor" in fields["pageInfo"] and "hasNextPage" in fields["pageInfo"] else [0]:
         for pr in every[n:n + first]:
             print(json.dumps(given(fields["nodes"], {**pr, "headRefName": pr["branch"], "body": pr["text"], "url": "https://github.com/example-co/widgets/pull/%d" % pr["number"],
-                                                     "labels": {"nodes": pr["labels"]}, "comments": {"totalCount": len(pr["comments"]), "nodes": pr["comments"][-int(re.search(r"comments\(last: (\d+)\)", q["query"]).group(1)):]},
+                                                     "labels": {"nodes": pr["labels"][:int(re.search(r"labels\(first: (\d+)\)", q["query"]).group(1))]}, "comments": {"totalCount": len(pr["comments"]), "nodes": pr["comments"][-int(re.search(r"comments\(last: (\d+)\)", q["query"]).group(1)):]},
                                                      "repository": {"nameWithOwner": "example-co/widgets", "defaultBranchRef": {"name": "main"}}})))
 elif args[0] == "api" and args[2:] == ["--jq", ".visibility"]:
     said = os.environ.get("FAKE_GH_VISIBILITY", "private")
@@ -439,6 +441,11 @@ class Guards(unittest.TestCase):
                 f.write("colour = \"red\"\n")
             with self.assertRaises(B.BuilderError):
                 B.load_config(env)
+            B.write_config({"org": "example-co", "boards": "notes/boards"}, env)
+            with self.assertRaisesRegex(B.BuilderError, "whole path"):
+                B.load_config(env)
+            B.write_config({"org": "example-co", "boards": "~/boards"}, env)
+            self.assertEqual(B.load_config(env)["boards"], os.path.expanduser("~/boards"))
 
 
 class OnlyTheOwners(Base):
@@ -1679,6 +1686,17 @@ class HostOverGhost(Base):
             head = "ab"[n] * 40
             self.set_pr(head=head, branch="a1b2c3/csv", comments=[{"login": app, "type": "Bot", "body": mark % head}, *talk])
             self.assertIn(why, look()["a1b2c3"])
+        head = "c" * 40
+        self.set_pr(head=head, branch="a1b2c3/csv", comments=[{"login": app, "type": "Bot", "body": mark % head}], labels=[*(f"l{n}" for n in range(60)), B.QUEUE_LABEL])
+        self.assertEqual(look(), {}, "in the queue again, whatever other labels it has")
+
+    def test_a_question_github_would_refuse_is_refused_here(self):
+        _host, look, said, _folder = self.boards("a1b2c3")
+        self.set_pr(head="a" * 40, mergeable="CONFLICTING", branch="a1b2c3/csv")
+        bare = B.OPEN_PRS.replace("... on PullRequest {", "").replace("} } } } }", "} } } }")
+        with unittest.mock.patch.object(B, "OPEN_PRS", bare):
+            self.assertEqual(look(), {})
+        self.assertIn("directly on unions", said["log"][-1])
 
     def test_more_than_one_page_of_pull_requests(self):
         _host, look, _said, _folder = self.boards("a1b2c3")

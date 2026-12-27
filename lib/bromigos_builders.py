@@ -352,6 +352,8 @@ def load_config(environ=os.environ, path=None):
     for key in ("root", "wrapper", "vault_config", "boards"):
         if cfg[key]:
             cfg[key] = os.path.expanduser(str(cfg[key]))
+    if cfg["boards"] and not os.path.isabs(cfg["boards"]):
+        raise BuilderError("boards is a folder's whole path, from / or ~ on")
     if not isinstance(cfg["max_running"], int) or not 1 <= cfg["max_running"] <= 12:
         raise BuilderError("max_running is a whole number from 1 to 12")
     return cfg
@@ -1019,10 +1021,11 @@ class ShellRunner:
 
 # ------------------------------------------------------------------ git and GitHub, as the builders
 
+# A pull request has at most 100 labels (GitHub's own limit), so one page has them all: a missing one is not there.
 OPEN_PRS = """query($q: String!, $endCursor: String) { search(type: ISSUE, first: 50, after: $endCursor, query: $q) {
   pageInfo { hasNextPage endCursor } nodes { ... on PullRequest {
   number url isDraft mergeable body baseRefName headRefName headRefOid repository { nameWithOwner defaultBranchRef { name } }
-  labels(first: 30) { nodes { name } } comments(last: 50) { totalCount nodes { body } } } } } }"""
+  labels(first: 100) { nodes { name } } comments(last: 50) { totalCount nodes { body } } } } } }"""
 
 
 class Git:
