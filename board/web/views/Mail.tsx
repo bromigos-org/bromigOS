@@ -1,12 +1,4 @@
-// Every company's mailboxes at once (#room/mail, the Shift place's Mail tab): from the lab
-// follower's answer (GET /api/overview, its `mail`, read from each session store's service port).
-// Three lists, every company in each, each item with its company's chip:
-//   Inbox           what needs the owner: sends that wait for their Send, "make this a filter?"
-//   Action history  what the mail keeper did in the mailboxes, newest first, with why and undo
-//   Decision log    what was decided: each send and filter answered, and how it ended
-// and under every item its chain: the mail, then the ticket, session and pull request it led to.
-// Read-only: a send is answered in BRODEC or with `bromigos mail send`; the page shows that command.
-// Never an address, a subject or a word of a mail: the store holds none.
+// The Mail tab renders mailbox summaries and their links to work.
 import type { ReactNode } from "react";
 import type { OvChainStep, OvCompany, OvMail, OvMailAct, OvMailAsk, OvMailProposal } from "@/lib/api/types";
 import { Capped } from "@/components/More";
@@ -127,17 +119,18 @@ function List({ title, hint, empty, items }: { title: string; hint: string; empt
 
 /** The Mail tab: the unified inbox, the action history and the decision log of every company shown. */
 export function Mail({ mail, cos, only, now }: { mail: OvMail; cos: Map<string, OvCompany>; only: Set<string>; now: number }) {
-  if (mail.state === "owners") {
-    return <p className="muted" role="status" title="The mailboxes are the owners'">The mailboxes are the lab owner&apos;s: sign in with the owner&apos;s Bromigos account to see them.</p>;
-  }
   if (mail.state === "absent") {
-    return (
-      <p className="muted" role="status" title="The board reads each company's mail from its session store's service port (GET /v1/svc/mail)">
-        No company&apos;s mail has reached the board yet: its session store doesn&apos;t report it. In a terminal, <code>bromigos mail triage --company NAME</code> shows the same.
-      </p>
-    );
+    return <p className="muted" role="status">Mail data is unavailable. The board has no mailbox data source.</p>;
   }
   const shown = mail.companies.filter((c) => !only.size || only.has(c.company));
+  const reported = new Set(shown.map((c) => c.company));
+  const missing = [...cos.values()].filter((c) => (!only.size || only.has(c.slug)) && !reported.has(c.slug));
+  const unavailable = (
+    <p className="muted" role="status">
+      {missing.length ? `Mail data is unavailable for ${missing.map((c) => c.name).join(", ")}.` : "Mail data is unavailable."}
+    </p>
+  );
+  if (!shown.length) return unavailable;
   const asks = shown.flatMap((c) => c.asks.map((a) => ({ ...a, company: c.company })));
   const proposals = shown.flatMap((c) => c.proposals.map((p) => ({ ...p, company: c.company })));
   const acts = shown.flatMap((c) => c.acts.map((a) => ({ ...a, company: c.company }))).sort(byNewest);
@@ -148,6 +141,7 @@ export function Mail({ mail, cos, only, now }: { mail: OvMail; cos: Map<string, 
   const boxes = shown.flatMap((c) => c.mailboxes.map((b) => ({ ...b, company: c.company })));
   return (
     <div className="ml" aria-label="Mail">
+      {missing.length > 0 && unavailable}
       <p className="gx-sub ml-boxes" title="Each mailbox's last pass by the lab's mail keeper">
         <Icon id="i-channel" size={16} />{" "}
         {boxes.length ? boxes.map((b, i) => (
@@ -158,12 +152,12 @@ export function Mail({ mail, cos, only, now }: { mail: OvMail; cos: Map<string, 
         )) : "No mailbox has been worked yet"}
       </p>
       <List title="Inbox" hint="What needs you in every company's mailboxes: sends that wait for your Send, and filters the keeper proposes"
-        empty="Nothing in the mailboxes needs you." items={inbox} />
+        empty="Nothing needs you in the available mailboxes." items={inbox} />
       <List title="Action history" hint="What the lab's mail keeper did in the mailboxes, newest first, with why and whether it can be undone"
-        empty="The keeper hasn't done anything in the mailboxes yet."
+        empty="No actions reported for the available mailboxes."
         items={acts.map((a) => <ActItem key={a.act_id} a={a} co={cos.get(a.company)} now={now} />)} />
       <List title="Decision log" hint="What was decided about the mail: each send and each filter answered, and how it ended"
-        empty="Nothing has been decided about the mail yet."
+        empty="No decisions reported for the available mailboxes."
         items={log.map((d) => <DecisionItem key={d.id} d={d} co={cos.get(d.company)} now={now} />)} />
     </div>
   );

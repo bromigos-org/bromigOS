@@ -1,19 +1,14 @@
-// The Mail tab (#room/mail; docs/shift.md, "Mail"): every company's mailboxes at once, from GET
-// /api/overview's `mail` as the service's own code makes it (tests/contract/overview-mail.json,
-// board/web/scripts/make-mail-contract.py, from homelab/tests/fixtures/shift/mail.json). The unified
-// inbox, the action history and the decision log, each item with its company, and under each its
-// chain from the mail to the work it led to.
+// Mail rendering uses local component data in the fixture build.
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { open } from "./helpers";
 
-const MAIL = JSON.parse(readFileSync(new URL("./contract/overview-mail.json", import.meta.url), "utf8"));
+const MAIL = JSON.parse(readFileSync(new URL("./mail-preview.json", import.meta.url), "utf8"));
 
 async function withMail(page: Page, mail: unknown) {
   await page.route("**/fixtures/command.json", async (route) => {
     const doc = await (await route.fetch()).json();
-    if (mail === undefined) delete doc.overview.mail;
-    else doc.overview.mail = mail;
+    doc.mailPreview = mail;
     await route.fulfill({ json: doc });
   });
 }
@@ -70,16 +65,20 @@ test("narrowed to one company, only its mail", async ({ page }) => {
   await expect(page.locator("section[aria-label='Action history'] .ml-item")).toHaveCount(1);
 });
 
-test("a member sees that the mailboxes are the owner's, and none of them", async ({ page }) => {
-  await withMail(page, { state: "owners", companies: [] });
-  await open(page, "command", "room/mail");
-  await expect(page.locator("section.ov [role='status']", { hasText: "The mailboxes are the lab owner's" })).toBeVisible();
-  await expect(page.locator(".ml-item")).toHaveCount(0);
-});
-
-test("a store without the route: the tab says so and the rest of the page is as it was", async ({ page }) => {
+test("mail is unavailable without a data source", async ({ page }) => {
   await withMail(page, undefined);
   const o = await open(page, "command", "room/mail");
-  await expect(page.locator("section.ov [role='status']", { hasText: "No company's mail has reached the board yet" })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Mail data is unavailable" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Inbox", exact: true })).toHaveCount(0);
   expect(o.errors).toEqual([]);
+});
+
+test("mail is unavailable for a company missing from a partial fixture", async ({ page }) => {
+  await withMail(page, { ...MAIL, companies: [MAIL.companies[0]] });
+  await open(page, "command", "room/mail");
+  await expect(page.getByRole("status").filter({ hasText: "Mail data is unavailable for Example Labs" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Inbox", exact: true })).toContainText("A follow-up to send");
+  await page.locator("section.ov .ov-cochip", { hasText: "Example Labs" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Mail data is unavailable for Example Labs" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Inbox", exact: true })).toHaveCount(0);
 });

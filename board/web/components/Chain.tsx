@@ -1,6 +1,6 @@
 // The chain: how a mail led to work (docs/shift.md, "Mail"). One row of steps, left to right, in
-// the store's order: the mail itself, then the ticket it was filed as, the session a ghost worked
-// it in, its pull request and how it ended. Each step is a link where the store gave an address:
+// the supplied order: the mail itself, then the ticket it was filed as, the session a ghost worked
+// it in, its pull request and how it ended. Each step is a link where an address is supplied:
 // the ticket in the company's tracker, the session's own page on the board, the pull request on
 // GitHub. A mail that led to no work yet shows the mail alone, and says so.
 import type { OvChainStep } from "@/lib/api/types";
@@ -40,7 +40,7 @@ function Step({ s, company }: { s: OvChainStep; company: string }) {
   return <span className={`ch-step ch-result chip ${end.tone}`} title={`How the work ended up: ${end.words.toLowerCase()}`}>{end.words}</span>;
 }
 
-/** The mail, then every step of the work it led to. `link` is the mail's Gmail address, when the store gave one. */
+/** The mail, then every step of the work it led to. `link` is the mail's Gmail address, when supplied. */
 export function Chain({ steps, company, link }: { steps: OvChainStep[]; company: string; link?: string | null }) {
   const mail = <><Icon id="i-channel" size={16} /> <b>Mail</b></>;
   return (

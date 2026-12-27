@@ -882,10 +882,10 @@ export function Overview({ route }: { route: Route }) {
       schedules: keep(ok?.schedules ?? []), crew: keep(ok?.crew ?? []), anyGhost: keep(ok?.any_ghost ?? []),
       projects: keep(ok?.projects ?? []), connections: keep(ok?.connections ?? []) };
   }, [ok, only]);
-  // no store with a Command Center (an older store, none set up, none answered yet): each company's room
-  if (doc && doc !== "error" && !doc.available) return <>{<NeverRead doc={doc} />}<Room route={route} /></>;
-  const now = ok?.generated_at ? Date.parse(ok.generated_at) : ok?.read_at ?? Date.now();
   const tab = TABS.some((t) => t.id === route.tab) ? route.tab : "";
+  // no store with a Command Center (an older store, none set up, none answered yet): each company's room
+  if (tab !== "mail" && doc && doc !== "error" && !doc.available) return <>{<NeverRead doc={doc} />}<Room route={route} /></>;
+  const now = ok?.generated_at ? Date.parse(ok.generated_at) : ok?.read_at ?? Date.now();
   const needsOf = (slug: string) => (ok?.needs_you ?? []).filter((n) => n.company === slug).length;
   const { awake, asleep } = splitNeeds(view.needs, snooze);
   return (
@@ -952,7 +952,7 @@ export function Overview({ route }: { route: Route }) {
       {ok && tab === "crew" && <Crew view={view} cos={cos} />}
       {ok && tab === "connections" && <Connections rows={view.connections} cos={cos} now={now} canAct={ok.can_act} actWhy={ok.act_why}
         actCompanies={ok.act_companies} />}
-      {ok && tab === "mail" && <Mail mail={ok.mail} cos={cos} only={only} now={now} />}
+      {doc !== null && tab === "mail" && <Mail mail={ok?.mail ?? { state: "absent", companies: [] }} cos={cos} only={only} now={now} />}
       {ok && tab === "station" && <Station only={only} cos={cos} />}
       {ok && tab === "flow" && <Flow fl={ok.flow_line} repos={ok.merge_line} cos={cos} only={only} now={Date.now()} />}
     </section>

@@ -133,6 +133,8 @@ own.
     week's work, how often it lands, what they cost to run and what's on their plate.
   - **Accounts** and **Station**: what each company's ghosts are connected to, and the
     ghosts drawn at their work.
+  - **Mail** (`#room/mail`): shows whether mailbox data is available. The board currently
+    has no mailbox data source.
   - **Flow** (`#room/flow`): your work in motion. Each company has a line of stations, from
     **Queued**, **Picked up** and **Coding** through **Checks**, **Review**, **Merge** and
     **Pin** to **Live**. Each piece of work is a round marker with its ghost's face, at the

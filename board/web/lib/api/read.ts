@@ -853,7 +853,7 @@ function ovConnections(o: Obj): OvConnections | null {
     entries: each(o.entries, ovConnection) };
 }
 
-export function readOverview(doc: unknown): OverviewDoc {
+export function readOverview(doc: unknown, mailPreview?: unknown): OverviewDoc {
   const d = obj(doc) ?? {};
   const errors: Record<string, string> = {};
   for (const [k, v] of Object.entries(obj(d.errors) ?? {})) if (typeof v === "string") errors[k] = v;
@@ -895,13 +895,12 @@ export function readOverview(doc: unknown): OverviewDoc {
       failing: bool(h.failing), down_since: num(h.down_since), checked_at: num(h.checked_at), words: str(h.words) } : null)),
     flow_line: readFlowLine(d.flow_line, seen),
     merge_line: readMergeLine(d.merge_line, seen),
-    mail: readMail(d.mail, seen),
+    mail: readMail(mailPreview, seen),
   };
 }
 
 // ---------------------------------------------------------------- the mailboxes (docs/shift.md, "Mail")
-// As bromigos_homelab.overview.clean_mail keeps them: ids, codes, counts and Gmail links, never an
-// address, a subject or a body. A row this can't read is left out; the tab never breaks for one.
+// Local Mail preview rows used by the fixture build.
 const MAIL_ID = { act: /^a[0-9a-f]{16}$/, proposal: /^p[0-9a-f]{16}$/, ask: /^k[0-9a-f]{16}$/ };
 const MAILBOX = /^(default|[a-z][a-z0-9-]{0,30})$/;
 const THREAD = /^[0-9a-f]{8,32}$/;
@@ -971,10 +970,9 @@ function mailCompany(o: Obj): OvMailCompany | null {
   return { company: str(o.company), mailboxes, acts, proposals, asks, corrected_7d: whole(o.corrected_7d) };
 }
 
-/** GET /api/overview's `mail`: missing (a store from before the route) is "absent". */
-export function readMail(v: unknown, seen: Set<string>): OvMail {
+function readMail(v: unknown, seen: Set<string>): OvMail {
   const o = obj(v);
-  const state = o ? maybe(o.state, ["ok", "absent", "owners"] as const) : null;
+  const state = o ? maybe(o.state, ["ok", "absent"] as const) : null;
   if (!o || !state) return { state: "absent", companies: [] };
   return { state, companies: state === "ok" ? each(o.companies, mailCompany).filter((c) => seen.has(c.company)) : [] };
 }

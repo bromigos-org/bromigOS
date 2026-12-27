@@ -744,15 +744,6 @@ def overview_now():
     return {"schema": SCHEMA, "configured": False, "available": False, "companies": [], "errors": {"board": why}}
 
 
-def mail_for(doc, rec):
-    """The mailboxes are the owners' (the engine's docs/sessions.md, "The mailbox"): the lab's owner
-    gets each company's mail as the follower read it; a member gets {"state": "owners"} and none of
-    it. A board whose stores have no mail route has no `mail` at all."""
-    if not isinstance(doc, dict) or "mail" not in doc or is_owner(rec):
-        return doc
-    return dict(doc, mail={"state": "owners", "companies": []})
-
-
 async def get_overview(request):
     """The Command Center for the big screen, every company at once: {"schema", "configured",
     "available", "companies", "needs_you", "now", "upcoming", "done", "calendar", "schedules",
@@ -768,7 +759,6 @@ async def get_overview(request):
     # The person signed in (their Bromigos account, verified at the device sign-in): their own
     # tickets apart and red, everyone else's in the day's fold (bromigos_homelab.overview.for_viewer).
     doc = _overview().for_viewer(doc, (rec.get("account") or {}).get("sub") if rec.get("via") == "account" else None)
-    doc = mail_for(doc, rec)
     state, _ = await run_in_threadpool(lab_state)
     act = await run_in_threadpool(act_doc, rec, await run_in_threadpool(shift_now))
     return JSONResponse(dict(doc, following=state is not None, **act))

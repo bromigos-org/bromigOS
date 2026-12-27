@@ -13,9 +13,6 @@ The four routes (GET, JSON with "schema": 1; the store's API note has every fiel
     GET /v1/svc/crew?companies=a,b&days=7
     GET /v1/svc/connections?companies=a,b   each company's connections for its agents, and how
                                             each stands (the engine's docs/connections.md)
-    GET /v1/svc/mail?companies=a,b          each company's mailbox page, as an owner's
-                                            GET /v1/t/{c}/mail answers it, with each item's chain
-                                            to the work it led to (clean_mail, below)
 
 The service port has no person: no read place, no `eligible_me`, no feedback, never a comment
 or a request's detail. What comes back is still other people's words, so everything is
@@ -32,7 +29,7 @@ from datetime import datetime, timedelta, timezone
 
 from . import shift as S
 
-KINDS = ("command", "calendar", "schedules", "crew", "connections", "flow", "checks", "line", "mail")
+KINDS = ("command", "calendar", "schedules", "crew", "connections", "flow", "checks", "line")
 DAYS_AHEAD = 7
 CALENDAR_BEFORE = timedelta(days=7)     # a week view of any week around now: a week back, eight on
 CALENDAR_AFTER = timedelta(days=8)
@@ -112,9 +109,7 @@ def read(src, companies, now=None):
                       # runner queue from the statistics, and the pull requests' live checks
                       ("flow", lambda: clean_flow(src.stats(names, days=FLOW_DAYS))),
                       ("checks", lambda: clean_checks(src.checks(names))),
-                      ("line", lambda: clean_line(src.line(names))),
-                      # the mailboxes: what needs the owner, what the keeper did, what was decided
-                      ("mail", lambda: clean_mail(src._across("/v1/svc/mail", names)))):
+                      ("line", lambda: clean_line(src.line(names)))):
         try:
             out[key] = call()
         except S.NoCommandCenter:
@@ -500,122 +495,6 @@ def clean_connections(doc):
     return {"companies": companies, "connections": out}
 
 
-# ------------------------------------------------------------------ the mailboxes
-# Each company's mailbox page (GET /v1/svc/mail?companies=a,b): per company the same fields an
-# owner's GET /v1/t/{c}/mail answers (the engine's docs/sessions.md "The mailbox"; bromigos mail
-# triage reads it, lib/bromigos_mail.py): the mailboxes' last passes, the keeper's acts, its filter
-# proposals and the sends that wait. Ids, codes, counts and Gmail links only: the store never holds
-# an address, a subject or a body, and nothing here keeps a field that could carry one. Each act,
-# proposal and ask may carry `chain`: the work that mail led to, in order (a ticket, the session
-# on it, its pull request, how it ended). A store from before the route answers 404 and the board
-# has no Mail to show. The board gives it to the lab's owner only (the mailbox is the owners').
-MAIL_OPS = ("label_create", "filter_create", "label_add", "label_remove", "label_delete", "filter_delete", "archive", "unarchive",
-            "mark_read", "mark_unread", "star", "unstar", "draft_create", "draft_delete", "trash", "untrash")
-MAIL_ASK_KINDS = ("reply", "follow_up")
-MAIL_CHOICES = ("send", "not_now", "accept", "decline")
-CHAIN_KINDS = ("ticket", "session", "pull", "result")
-CHAIN_ENDS = ("open", "started", "merged", "live", "closed", "dropped", "failed")
-MAX_MAIL = {"mailboxes": 20, "acts": 200, "proposals": 50, "asks": 50, "chain": 8}
-_ACT_ID = re.compile(r"a[0-9a-f]{16}")
-_PROPOSAL_ID = re.compile(r"p[0-9a-f]{16}")
-_ASK_ID = re.compile(r"k[0-9a-f]{16}")
-_DRAFT = re.compile(r"r-?[0-9]{1,25}|[0-9a-f]{8,32}")
-_THREAD = re.compile(r"[0-9a-f]{8,32}")
-_MAILBOX = re.compile(r"default|[a-z][a-z0-9-]{0,30}")      # a Google account's connection name
-_GMAIL = re.compile(r"https://mail\.google\.com/mail/u/[0-9]{1,2}/#[a-z]{1,20}/[0-9a-f]{8,32}")
-
-
-def _bool(v):
-    return v is True
-
-
-def _mail_answer(a):
-    if not isinstance(a, dict):
-        return None
-    choice = _one(a.get("choice"), MAIL_CHOICES)
-    if not choice:
-        return None
-    return {"choice": choice, "result": _re(a.get("result"), _WORD), "why": _text(a.get("why"), 160) or None, "at": _time(a.get("at"))}
-
-
-def _chain_step(st, company):
-    kind = _one(st.get("kind"), CHAIN_KINDS)
-    if kind == "ticket":
-        ref = _re(st.get("ref"), _REF)
-        url = S.link(st.get("url"))
-        return {"kind": kind, "ref": ref, "title": _text(st.get("title"), 160), "url": url if url.startswith("https://") else None,
-                "at": _time(st.get("at"))} if ref else None
-    if kind == "session":
-        sid = _re(st.get("session_id"), _SES)
-        short = _re(st.get("short_id"), _SHORT)
-        if not sid and not short:
-            return None
-        return {"kind": kind, "short_id": short, "title": _text(st.get("title"), 160),
-                "open": (_re(st.get("open"), _OPEN) if str(st.get("open") or "").startswith(f"/c/{company}/") else None)
-                or (S.route(company, sid) if sid else None), "at": _time(st.get("at"))}
-    if kind == "pull":
-        repo, number = _re(st.get("repo"), _REPO), _int(st.get("number"), 1)
-        return {"kind": kind, "repo": repo, "number": number, "title": _text(st.get("title"), 160), "url": _github(st.get("url")),
-                "at": _time(st.get("at"))} if repo and number else None
-    if kind == "result":
-        state = _one(st.get("state"), CHAIN_ENDS)
-        return {"kind": kind, "state": state, "at": _time(st.get("at"))} if state else None
-    return None
-
-
-def _chain(v, company):
-    """The work a mail led to, in the store's order; a step this module doesn't know is left out."""
-    return [s for s in (_chain_step(x, company) for x in _list(v, MAX_MAIL["chain"])) if s]
-
-
-def _mail_company(c):
-    company = c["company"]
-    boxes = [{"account": _re(b.get("account"), _MAILBOX), "at": _time(b.get("at")), "dry_run": _bool(b.get("dry_run")),
-              **{k: _int(b.get(k)) for k in ("seen", "acted", "would", "needs_you")}}
-             for b in _list(c.get("mailboxes"), MAX_MAIL["mailboxes"]) if _re(b.get("account"), _MAILBOX)]
-    acts = []
-    for a in _list(c.get("acts"), MAX_MAIL["acts"]):
-        aid, op = _re(a.get("act_id"), _ACT_ID), _one(a.get("op"), MAIL_OPS)
-        if not aid or not op:
-            continue
-        undo = a.get("undo")
-        acts.append({"act_id": aid, "account": _re(a.get("account"), _MAILBOX), "op": op, "thread": _re(a.get("thread"), _THREAD),
-                     "why": _text(a.get("why"), 160), "by": _re(a.get("by"), _WORD), "dry_run": _bool(a.get("dry_run")),
-                     "at": _time(a.get("at")), "undo": _re(undo, _WORD) if undo is not None else None,
-                     "can_undo": _bool(a.get("can_undo")), "chain": _chain(a.get("chain"), company)})
-    proposals = []
-    for p in _list(c.get("proposals"), MAX_MAIL["proposals"]):
-        pid = _re(p.get("proposal_id"), _PROPOSAL_ID)
-        if not pid:
-            continue
-        proposals.append({"proposal_id": pid, "account": _re(p.get("account"), _MAILBOX), "thread": _re(p.get("thread"), _THREAD),
-                          "category": _re(p.get("category"), _WORD), "label": _text(p.get("label"), 60), "archive": _bool(p.get("archive")),
-                          "cases": _int(p.get("cases")), "why": _text(p.get("why"), 160), "at": _time(p.get("at")),
-                          "answer": _mail_answer(p.get("answer")), "can_decide": _bool(p.get("can_decide")),
-                          "chain": _chain(p.get("chain"), company)})
-    asks = []
-    for k in _list(c.get("asks"), MAX_MAIL["asks"]):
-        kid = _re(k.get("ask_id"), _ASK_ID)
-        if not kid:
-            continue
-        asks.append({"ask_id": kid, "account": _re(k.get("account"), _MAILBOX), "draft": _re(k.get("draft"), _DRAFT),
-                     "thread": _re(k.get("thread"), _THREAD), "kind": _one(k.get("kind"), MAIL_ASK_KINDS) or "reply",
-                     "recipients": _int(k.get("recipients"), 0, 1000), "why": _text(k.get("why"), 160), "at": _time(k.get("at")),
-                     "link": _re(k.get("link"), _GMAIL), "answer": _mail_answer(k.get("answer")), "sent": _bool(k.get("sent")),
-                     "can_send": _bool(k.get("can_send")), "chain": _chain(k.get("chain"), company)})
-    return {"company": company, "mailboxes": boxes, "acts": acts, "proposals": proposals, "asks": asks,
-            "corrected_7d": _int(c.get("corrected_7d"))}
-
-
-def clean_mail(doc):
-    """{"companies", "mail": [one company's mailbox page]}, from GET /v1/svc/mail."""
-    if not isinstance(doc, dict):
-        raise S.ShiftError("The session store's mail wasn't an object.", 4)
-    companies = clean_companies(doc.get("companies"))
-    known = {c["slug"] for c in companies}
-    return {"companies": companies, "mail": [_mail_company(c) for c in _list(doc.get("mail"), 32) if _company(c) in known]}
-
-
 # ------------------------------------------------------------------ several stores, one page
 # ------------------------------------------------------------------ the work in motion
 # The store's statistics (GET /v1/svc/stats?days=7, the engine's docs/sessions.md "Statistics"):
@@ -861,10 +740,6 @@ def merge(stores):
         out["checks"]["state"] = "ok" if checks.get("state") == "ok" or out["checks"]["state"] == "ok" else out["checks"]["state"]
         out["checks"]["runs"] += keep(checks.get("runs"))
         out["checks"]["as_of"] += keep(checks.get("as_of"))
-        mail = got.get("mail")
-        if isinstance(mail, dict):
-            # only when a store has the route: a board without one keeps its page as it was
-            out.setdefault("mail", {"state": "ok", "companies": []})["companies"] += keep(mail.get("mail"))
         line = got.get("line") or {}
         repos = keep(line.get("repos"))
         if line.get("state") == "ok" and repos:
@@ -942,6 +817,3 @@ class FixtureSource:
 
     def line(self, companies=None):
         return self._across("/v1/svc/line", companies)
-
-    def mail(self, companies=None):
-        return self._across("/v1/svc/mail", companies)

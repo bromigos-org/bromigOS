@@ -331,7 +331,7 @@ screen. Its views, as tabs:
 | Flow | `#room/flow` | Every piece of work moving down its company's line, from picked up to live, with its GitHub Actions jobs running, the week's bursts and the runner queue (below, "Flow") |
 | Crew | `#room/crew` | Each company's ghosts: role, the jobs each owns, this week's work, success rate (and what it counts), cost tier, whether it is at work now, and what is on its plate in the company's tracker (open tickets, started, due soon, the first references); an "Any ghost" card per company for the tickets on the shared account, assigned to no one ghost yet |
 | Accounts | `#room/connections` | What each company has connected for its ghosts: a section a company, what needs you first, a card for everything they can use, connected or not, each saying the one useful fact (as whom, last used, "Back in 10 h · 100% used", "140 of 500 credits this week"). A Google card that needs you has **Connect** (or **Sign in again**): it asks which folders, drives or calendars hold customers' material (never read), the lab's connections receiver starts Google's sign-in under your own sign-in, and the card opens Google's page; Google sends you back to the lab, which keeps the sign-in. Email needs your decision first: its card asks what the agents may read from the company inbox (**Read everything**, **Only labels I pick**, **Not now**) and sends your choice to VECTOR as your direction, under your own sign-in; the card says "Recorded: …". Other cards that need you open what it takes. One rule for every card: a card that needs you is counted in its company's chip, comes first and is outlined. Each list shows 6 cards (one row on a wide screen), then **Show N more** |
-| Mail | `#room/mail` | Every company's mailboxes at once, for the lab's owner (below, "Mail") |
+| Mail | `#room/mail` | Mailbox availability and the Mail view (below, "Mail") |
 
 **Projects.** One chip per active project of every company, from the company's project keeper
 (a scheduled job of its ghost engine that checks each active project once a week): the
@@ -383,7 +383,6 @@ take the `/v1/svc/` routes for a service reader):
 | `GET /v1/svc/crew?companies=…&days=7` | Each company's ghosts and their week |
 | `GET /v1/svc/stats?companies=…&days=7` | The statistics: the flow (started and fully done a day, what waits after merge), what landed, the fleet's runner sets and slots (for Flow) |
 | `GET /v1/svc/checks?companies=…` | The live checks: every GitHub Actions run going or waiting in the companies' repositories, with its jobs (for Flow) |
-| `GET /v1/svc/mail?companies=…` | Each company's mailbox page, with each item's chain to the work it led to (for Mail) |
 
 `bromigos_homelab.overview` rebuilds every answer from a fixed list of fields (text cleaned,
 addresses only http or https, ghost ids and routes checked against their shapes), so a field
@@ -404,57 +403,22 @@ current.
 
 ### Mail
 
-The **Mail** tab (`#room/mail`, `board/web/views/Mail.tsx`) shows every company's mailboxes at
-once. It has three lists, with every company in each. Each item wears its company's chip, and
-the company chips in the head narrow the lists as they narrow every tab.
+Open **Shift → Mail** to check whether the board has mailbox data. The installed
+board says **Mail data is unavailable** because it has no mailbox data source.
 
-- **Inbox**: what needs you. A reply or follow-up the mail keeper drafted that waits for your
-  Send, with why it asked and the command that sends it (`bromigos mail send r-512 --company
-  example-co`; add `--not-now` to keep it a draft). And "Make this a filter?": a label (and
-  archive) the keeper proposes, with how many mails it saw and why.
-- **Action history**: what the keeper did in the mailboxes, newest first. Each act says what it
-  did (archived, labelled, made a filter, drafted), in which mailbox, why, and whether it can
-  still be undone. While the lab has the keeper only say what it would do, an act says "Would
-  have: …" and "dry run".
-- **Decision log**: what was decided about the mail. Each send answered (Send or Not now) and
-  each filter answered, with how it ended ("sent", "done", "refused").
+The local rendering tests supply sample data for two companies. **Inbox** shows
+replies and filters that need a decision. **Action history** shows what the
+mail keeper did, and **Decision log** shows what was decided. Each row shows its
+company. The company filter reports missing data for a company separately from
+an empty mailbox.
 
-Above the lists, one line gives each mailbox's last pass: when, how many mails it saw and how
-many it acted on.
+The *chain* under a row follows the mail to its ticket, ghost session, pull
+request, and result. Steps open the corresponding page when a link is supplied.
 
-**The chain.** Under every item is its *chain*: the mail, then the work it led to, in order
-(`board/web/components/Chain.tsx`). That is the ticket it was filed as (a link to the
-company's tracker), the ghost's session on it (a link to the ticket's page on the board), its
-pull request (a link to GitHub), and how it ended (merged, live, closed). A mail that led to no
-work yet shows "Mail" alone and says "no work from it yet". A send's mail step opens its thread
-in Gmail.
-
-**Who sees it.** The mailboxes are the owners'. `GET /api/overview` gives the mail to the lab's
-owner only. A member's browser gets `{"state": "owners"}` and none of it, and the tab says the
-mailboxes are the owner's. Nothing on the tab sends: a send is answered in BRODEC or with
-`bromigos mail send`. There is never an address, a subject or a word of a mail on it: the
-store holds none.
-
-**Where it comes from.** The follower reads `GET /v1/svc/mail?companies=…` with the rest. For
-each company it has the fields of an owner's `GET /v1/t/{company}/mail`, the answer
-`bromigos mail triage` reads ([ghosts.md](ghosts.md#mail)): `mailboxes`, `acts`, `proposals`,
-`asks` and `corrected_7d`. Each act, proposal and ask may also carry `chain`, a list of steps:
-
-| Step | Fields |
-|---|---|
-| `ticket` | `ref` (a tracker reference, `EX-31`), `title`, `url` (https only), `at` |
-| `session` | `session_id` or `short_id` (`GS-77`), `title`, `open` (the session's route in its own company), `at` |
-| `pull` | `repo` (`owner/name`), `number`, `title`, `url` (GitHub only), `at` |
-| `result` | `state`: `open`, `started`, `merged`, `live`, `closed`, `dropped` or `failed`, and `at` |
-
-`bromigos_homelab.overview.clean_mail` keeps only those fields, each checked against its shape:
-ids (`a…`, `p…`, `k…`), the keeper's own words for what it did, a Gmail link only when it is
-`https://mail.google.com/…`. A step of another kind is left out. A store without the route
-answers 404: `/api/overview` then has no `mail` and the tab says no company's mail has reached
-the board yet. The page's own example is `board/web/tests/contract/overview-mail.json`, made by
-`board/web/scripts/make-mail-contract.py` from `homelab/tests/fixtures/shift/mail.json`.
-`homelab/tests/test_overview_mail.py`, `board/tests/test_overview_mail_api.py` and
-`board/web/tests/mail.spec.ts` test it.
+For contributors, the test data is in `board/web/tests/mail-preview.json`.
+The fixture build supplies it separately from the overview API document.
+Run `npm test -- mail.spec.ts` from `board/web` after preparing the fixture
+build to check the tab, lists, chain links, and unavailable states.
 
 ## The station
 

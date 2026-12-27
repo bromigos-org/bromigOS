@@ -965,11 +965,11 @@ export interface OverviewDoc {
   /** The work in motion, every company on one line each (bromigos_homelab.flowline); null from an older follower. */
   flow_line: FlowLine | null;
   merge_line: MergeRepo[];
-  /** Every company's mailboxes (the Mail tab): "absent" from stores without the route, "owners" for a member. */
+  /** Mail preview data supplied only in the fixture build. */
   mail: OvMail;
 }
 
-// ---------------------------------------------------------------- the mailboxes (GET /api/overview's mail)
+// ---------------------------------------------------------------- the Mail view
 /** One step of the work a mail led to, in order: a ticket, the session on it, its pull request, how it ended. */
 export type OvChainStep =
   | { kind: "ticket"; ref: string; title: string; url: string | null; at: string | null }
@@ -1014,7 +1014,7 @@ export interface OvMailCompany {
 }
 
 export interface OvMail {
-  state: "ok" | "absent" | "owners";
+  state: "ok" | "absent";
   companies: OvMailCompany[];
 }
 
