@@ -43,6 +43,7 @@ shows *unreachable*, and nothing crashes.
 | `bromigos lab nas shares [--apply] [--homelab PATH]` | Make the NAS shares the lab declares (the lab repository's `helm/nas-volumes/values.yaml`, `shares:`) and the NAS doesn't have yet: the lab repository's own playbook `ansible/playbooks/maintenance/nas-shares.yml`, with your own Vault login (it reads the NAS's admin login from Vault). It runs the playbook's `--check` first, which names the shares it would make; with `--apply` it makes each one with its snapshot schedule, exports it over NFS to the cluster's nodes, and checks again. It never changes or removes a share that exists. Without `--apply` it changes nothing. |
 | `bromigos lab power-key [--apply] [--homelab PATH]` | Put the network controller's key where the gateway's own recovery job reads it, so that job can switch a frozen or dead machine's outlet off and on: the lab repository's own playbook `ansible/playbooks/maintenance/power-recovery-key.yml`, with your own Vault login. The key goes from Vault to the gateway, readable by root only, and is never shown. It checks first; with `--apply` it writes the key and checks again. Run it again when the controller's key was changed. Without `--apply` it changes nothing. |
 | `bromigos lab rollback APP [--to N \| --all [--sync ID \| --before TIME] \| --resume] [--apply] [--deployment NAME] [--kubeconfig PATH]` | The last resort when an app's newest version is broken and its repair can't come through the lab repository. Argo CD leaves that one app alone, and an earlier version of it runs again. It uses your own cluster login, and no git. `--all` puts every part of the app back at once (your own Git server's app too, while it is down). `--resume` hands the app back to Argo CD. Without `--apply` it lists the versions the cluster still has and says what it would do ([below](#an-apps-earlier-version-by-hand)). |
+| `bromigos lab argo-source [github [--copy URL] \| back] [--apply] [--kubeconfig PATH]` | Where Argo CD reads your lab repository from. `github` is the way back while your own Git server can't be used: every app reads GitHub's copy at the commit it last ran, with the root app held, so nothing in the lab changes. It uses your own cluster login and fetches nothing from your own Git server. `back` undoes it. Without `--apply` it says what it would do ([below](#argo-cd-without-your-own-git-server)). |
 | `bromigos lab worker [status\|on\|off\|toggle] [--drain] [--node NAME] [--kubeconfig PATH] [--json]` | Whether this computer takes the lab's work. `on` lets the lab's cluster send work to it, `off` stops new work (`--drain` also moves what runs there now), `toggle` flips it and `status` reads it. It uses your own cluster login, and reads each change back from the cluster ([below](#this-computer-as-a-worker)). |
 | `bromigos lab recovery-key [--second] [--replace] [--homelab PATH]` | Make the key that opens the lab's encrypted backups on the day the lab and its Vault are gone. The key is made in memory and shown once, on a screen that leaves nothing in the terminal's history. It's never written to a disk or a log. You type its last characters back from where you saved it, and only then does the command print the public key, which goes into the lab repository (`helm/k3s-datastore-backup/files/recipients.txt`; with `--homelab`, the command writes it into your checkout). It stops when there is a key already; `--replace` asks twice. `--second` makes another key that opens the same backups, so one lost key isn't every backup lost. In a terminal that an AI session or a recorder started, it warns and asks first. |
 | `bromigos lab vault apply TAG [--apply] [--homelab PATH]` | Apply one part of the lab's Vault policies and roles: the lab repository's own playbook `ansible/playbooks/services/vault.yml --tags TAG`, with your own Vault login. TAG must be one of that playbook's tags. It runs the playbook's `--check` first; with `--apply` it runs the playbook, then the check again. Without `--apply` it changes nothing ([below](#the-labs-vault-policies)). |
@@ -1550,6 +1551,35 @@ then stays too.
 
 The kubeconfig is `--kubeconfig PATH`, else `$BROMIGOS_LAB_KUBECONFIG`, else
 `ansible/kubeconfig.yml` in your checkout of the lab repository, else kubectl's own.
+
+## Argo CD without your own Git server
+
+When Argo CD reads your lab repository from your own Git server, and that server can't be used,
+no app gets updates, and a repair can't reach the lab through it. Two commands get you through,
+with your own cluster login and nothing fetched from that server:
+
+```bash
+bromigos lab rollback forgejo-bromigos --all --apply   # the server itself broken: its earlier version runs again
+bromigos lab argo-source                               # each app's source, and the commit it last ran
+bromigos lab argo-source github                        # what the way back would change
+bromigos lab argo-source github --apply                # every app reads GitHub's copy instead
+bromigos lab argo-source back --apply                  # your own Git server is there again
+```
+
+`argo-source github --apply` first tells Argo CD to leave the root app alone (the app that makes
+the other apps), so it can't put the old sources back, also not once your server answers again.
+The root app's own source stays. Then each app that reads from your own Git server reads GitHub's
+copy of the same repository, pinned to the commit it last ran, so nothing in the lab changes and
+nothing is pruned. Each app keeps a note of its old source (`bromigos.org/source-was`). An app is
+named and left as it is when the copy doesn't have its commit yet, or when its Argo CD project
+doesn't list the copy among its sources. Whether the copy has a commit is asked of the copy
+itself with git and your own sign-in to it. With the copy somewhere else than GitHub, say where:
+`--copy https://git.example.org` (the same owner and repository name there).
+
+While on GitHub's copy, apps stay at that commit, and an app that breaks meanwhile goes back with
+`bromigos lab rollback`. `argo-source back --apply` puts
+every noted source back and hands the root app back to Argo CD, which then brings every app to
+what your own Git server says.
 
 ## This computer as a worker
 

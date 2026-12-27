@@ -331,6 +331,13 @@ class EveryPart(unittest.TestCase):
         self.assertEqual(ask_all(Forge(), "forge", "--all", "--sync", "8")[0], R.BAD)
         self.assertEqual(ask_all(Forge(), "forge", "--all", "--sync", "3")[0], R.BAD)
 
+    def test_a_sync_counts_from_when_it_began(self):
+        forge = Forge()
+        forge.app["status"]["history"][-1].update(deployStartedAt="2026-12-30T00:00:00Z", deployedAt="2026-12-30T00:00:09Z")
+        code, said = ask_all(forge, "forge", "--all")
+        self.assertIn("Deployment forgejo: forgejo:11.0.1 -> version 1, forgejo:11.0.0", said)
+        self.assertIn("(2026-12-30T00:00:00Z)", said)
+
     def test_no_sync_on_record_asks_for_a_time(self):
         code, said = ask_all(Forge(history=False), "forge", "--all")
         self.assertEqual(code, R.MISSING)

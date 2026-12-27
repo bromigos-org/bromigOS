@@ -276,11 +276,16 @@ def _created(thing):
     return (thing.get("metadata") or {}).get("creationTimestamp") or ""
 
 
+def _started(record):
+    """When a sync began: what it made is newer. (deployedAt is when it ended, after its new versions were made.)"""
+    return record.get("deployStartedAt") or record.get("deployedAt")
+
+
 def cutoff(app, opts):
     """The time the parts go back to: what ran just before it. --before; else the sync after --sync; else Argo CD's newest sync."""
     if opts["before"]:
         return opts["before"], f"what ran before {opts['before']}"
-    history = sorted((h for h in (app.get("status") or {}).get("history") or [] if isinstance(h, dict) and h.get("deployedAt")),
+    history = sorted((h for h in (app.get("status") or {}).get("history") or [] if isinstance(h, dict) and _started(h)),
                      key=lambda h: int(h.get("id") or 0))
     if not history:
         raise Stop("Argo CD has no sync of this app on record: say when with --before")
@@ -290,8 +295,8 @@ def cutoff(app, opts):
             raise Stop(f"Argo CD has no sync {opts['sync']} of this app on record (it has {', '.join(str(h.get('id')) for h in history)})", BAD)
         if not later:
             raise Stop(f"sync {opts['sync']} is the newest: that is how the app is today", BAD)
-        return later[0]["deployedAt"], f"how it was after sync {opts['sync']}"
-    return history[-1]["deployedAt"], f"what ran before Argo CD's newest sync ({history[-1]['deployedAt']})"
+        return _started(later[0]), f"how it was after sync {opts['sync']}"
+    return _started(history[-1]), f"what ran before Argo CD's newest sync ({_started(history[-1])})"
 
 
 def parts(cluster, app):
