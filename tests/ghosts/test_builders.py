@@ -67,6 +67,77 @@ elif args[:2] == ["pr", "view"]:
         print(f.read())
 elif args[:2] == ["repo", "view"]:
     print("main")
+elif args[:2] == ["api", "graphql"]:
+    # GitHub's search (https://docs.github.com/en/graphql/reference/queries#search, the fields of PullRequest beside it, and
+    # https://cli.github.com/manual/gh_api for --paginate; read 2026-12-26). Recorded that day with the host's own query: 29 pull
+    # requests on one page ({"endCursor": "Y3Vyc29yOjI5", "hasNextPage": false}); over 50, pages of 50, each one's nodes given to
+    # --jq in turn; labels and comments as {"nodes": [...]}; and for a field GitHub doesn't have, exit 1 and the words below.
+    import re
+    rest, q, jq = args[2:], {}, None
+    paginate = "--paginate" in rest
+    rest = [a for a in rest if a != "--paginate"]
+    while rest:
+        flag, value = rest.pop(0), rest.pop(0)
+        if flag == "-f":
+            q.update([value.split("=", 1)])
+        elif flag == "--jq":
+            jq = value
+        else:
+            sys.exit("unknown flag: " + flag)
+    assert jq == ".data.search.nodes[]", jq
+    HAS = {"Query": {"search": "Search"}, "Search": {"pageInfo": "PageInfo", "nodes": "SearchResultItem", "issueCount": None}, "SearchResultItem": {},
+           "PageInfo": {"hasNextPage": None, "endCursor": None},
+           "PullRequest": {**dict.fromkeys(["number", "url", "isDraft", "mergeable", "body", "baseRefName", "headRefName", "headRefOid", "title", "updatedAt"]),
+                           "repository": "Repository", "labels": "Labels", "comments": "Comments"},
+           "Repository": {"nameWithOwner": None, "defaultBranchRef": "Ref"}, "Ref": {"name": None}, "Labels": {"nodes": "Label"}, "Label": {"name": None},
+           "Comments": {"totalCount": None, "nodes": "Comment"}, "Comment": {"body": None}}
+    head = re.match(r"query\(\$q: String!, \$endCursor: String\) (?=\{)", q["query"])
+    if not head:
+        sys.exit("gh: Variable $q is used by anonymous query but not declared")
+    words = re.findall(r"\{|\}|\([^()]*\)|\.\.\. on \w+|\w+", q["query"][head.end():])
+    asked = {}
+    def chosen(kind):
+        """The fields asked for in one pair of braces; GitHub refuses one it doesn't have, and an object with none chosen."""
+        fields = {}
+        assert words.pop(0) == "{"
+        while words[0] != "}":
+            name = words.pop(0)
+            if name.startswith("... on "):
+                assert (kind, name[7:]) == ("SearchResultItem", "PullRequest"), (kind, name)
+                fields.update(chosen("PullRequest"))
+                continue
+            if kind == "SearchResultItem":          # a union: https://docs.github.com/en/graphql/reference/unions#searchresultitem
+                sys.exit("gh: Selections can't be made directly on unions (see selections on SearchResultItem)")
+            if name not in HAS[kind]:
+                sys.exit("gh: Field '%s' doesn't exist on type '%s'" % (name, kind))
+            if words[0].startswith("("):
+                asked[name] = words.pop(0)
+            of = HAS[kind][name]
+            if of and words[0] != "{":
+                sys.exit("gh: Field '%s' must have selections (field '%s' returns %s but has no selections. Did you mean '%s { ... }'?)" % (name, name, of, name))
+            fields[name] = chosen(of) if of else None
+        words.pop(0)
+        return fields
+    fields = chosen("Query")["search"]
+    assert not words, words
+    first = int(re.fullmatch(r"\(type: ISSUE, first: (\d+), after: \$endCursor, query: \$q\)", asked["search"]).group(1))
+    assert first <= 100 and all(re.fullmatch(r"\((first|last): (100|[1-9]\d?)\)", asked[k]) for k in ("labels", "comments")), asked
+    want = dict(w.split(":", 1) for w in q["q"].split())
+    assert set(want) == {"org", "is", "draft", "author", "updated", "sort"} and "is:pr is:open" in q["q"], q["q"]
+    assert re.fullmatch(r">=\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", want["updated"]) and want["sort"] == "updated-desc", want
+    with open(os.environ["FAKE_GH_PR"]) as f:
+        one = json.load(f)
+    if one["unreadable"] == "graphql":
+        sys.exit("gh: Server Error (HTTP 502)")
+    every = [{**one, "number": one["number"] + 1000 + n, "headRefOid": "%040x" % n, "mergeable": "MERGEABLE"} for n in range(one["others"])] + [one]
+    every = [pr for pr in every if pr["state"] == "OPEN" and not pr["isDraft"] and want["org"] == "example-co" and want["author"] == "builder-bot"]
+    def given(fields, of):
+        return {k: given(v, of[k]) if isinstance(of[k], dict) else [given(v, x) for x in of[k]] if isinstance(of[k], list) else of[k] for k, v in fields.items()}
+    for n in range(0, len(every), first) if paginate and "endCursor" in fields["pageInfo"] and "hasNextPage" in fields["pageInfo"] else [0]:
+        for pr in every[n:n + first]:
+            print(json.dumps(given(fields["nodes"], {**pr, "headRefName": pr["branch"], "body": pr["text"], "url": "https://github.com/example-co/widgets/pull/%d" % pr["number"],
+                                                     "labels": {"nodes": pr["labels"][:int(re.search(r"labels\(first: (\d+)\)", q["query"]).group(1))]}, "comments": {"totalCount": len(pr["comments"]), "nodes": pr["comments"][-int(re.search(r"comments\(last: (\d+)\)", q["query"]).group(1)):]},
+                                                     "repository": {"nameWithOwner": "example-co/widgets", "defaultBranchRef": {"name": "main"}}})))
 elif args[0] == "api" and args[2:] == ["--jq", ".visibility"]:
     said = os.environ.get("FAKE_GH_VISIBILITY", "private")
     if said == "unreadable":
@@ -301,7 +372,7 @@ class Base(unittest.TestCase):
               "mergeable": kw.get("mergeable", "MERGEABLE"), "runs": kw.get("runs", []), "unreadable": kw.get("unreadable", ""),
               # GraphQL gives an App's login without its "[bot]": an account of that name looks the same
               "comments": [{"body": c["body"], "author": {"login": c["login"].removesuffix("[bot]")}} for c in kw.get("comments", [])],
-              "rest": kw.get("comments", [])}
+              "rest": kw.get("comments", []), "branch": kw.get("branch", "builder/exa-7"), "text": kw.get("text", ""), "others": kw.get("others", 0)}
         self.pr_file.write_text(json.dumps(pr))
 
     def store(self):
@@ -370,6 +441,11 @@ class Guards(unittest.TestCase):
                 f.write("colour = \"red\"\n")
             with self.assertRaises(B.BuilderError):
                 B.load_config(env)
+            B.write_config({"org": "example-co", "boards": "notes/boards"}, env)
+            with self.assertRaisesRegex(B.BuilderError, "whole path"):
+                B.load_config(env)
+            B.write_config({"org": "example-co", "boards": "~/boards"}, env)
+            self.assertEqual(B.load_config(env)["boards"], os.path.expanduser("~/boards"))
 
 
 class OnlyTheOwners(Base):
@@ -691,10 +767,11 @@ class OnlyTheOwners(Base):
         self.assertEqual(calls(), ["--user daemon-reload", f"--user enable --now {B.UNIT_NAME}", f"--user restart {B.UNIT_NAME}"],
                          "running with the old settings: restarted to read the new")
         self.assertEqual(B.load_config(self.environ)["org"], "other-org")
-        self.assertEqual(run("--org", "other-org", "--reviewer", "engine", "--merge-queue", "queue").returncode, 0)
+        self.assertEqual(run("--org", "other-org", "--reviewer", "engine", "--merge-queue", "queue", "--boards", "~/boards").returncode, 0)
         log.unlink()
         self.assertIn("kept:", run("--org", "other-org").stdout, "the setup, which doesn't know the Apps, leaves them")
         cfg = B.load_config(self.environ)
+        self.assertEqual(cfg["boards"], os.path.realpath(os.path.expanduser("~/boards")))
         self.assertEqual((cfg["reviewer"], cfg["merge_queue"], calls()), ("engine", "queue", []))
         (self.root / "config" / "bromigos" / "builders.toml").write_text("org = \n")
         self.assertEqual(run("--org", "other-org").returncode, 0, "settings it can't read are written anew")
@@ -1013,6 +1090,11 @@ if args[0] == "home":
                       "author": {"name": "builders", "email": "builders@example.test"}}))
 elif args[0] == "git":
     sys.exit(subprocess.run(["git", *args[1:]]).returncode)
+elif args[0] == "list":
+    assert args[1:] == ["example-co", "--days", "2", "--json"], args
+    if st.get("down"):
+        no("the server did not answer")
+    print(json.dumps({"schema": 1, "owner": "example-co", "pulls": st.get("list", [])}))
 else:
     assert args[:2] == ["--repo", "example-co/widgets"], args
     word, branch, rest = args[2], args[3], args[4:]
@@ -1197,6 +1279,48 @@ class OwnGitServer(Base):
         self.forge(pr={"mergeable": False})
         self.assertEqual(self.look(host, rec), [], "it may not have been worked out yet")
         self.assertIn("it conflicts", self.look(host, rec)[0])
+
+    def test_a_session_the_host_didnt_start_is_told_on_its_board_too(self):
+        folder = self.root / "boards"
+        folder.mkdir()
+        (folder / "a1b2c3.md").write_text("")
+        self.cfg["boards"] = str(folder)
+        self.set_pr(draft=True)
+        host, log = self.host(), []
+        host.log = log.append
+        one = {"schema": 1, "repo": "example-co/widgets", "number": 100007, "url": "https://git.example.test/example-co/widgets/pulls/100007", "state": "open", "draft": False,
+               "branch": "builder/csv", "text": "Reads CSV.\n\nBuilder: a1b2c3\n", "head": "a" * 40, "mergeable": True, "labels": ["builder-review"], "reviews": [], "runs": []}
+        red = {"id": 1, "repo": "example-co/widgets-work", "workflow": "ci.yml", "event": "push", "status": "failure"}
+        no = {"by_id": 7, "state": "REQUEST_CHANGES", "counts": True, "text": "Count from zero."}
+
+        def look(**kw):
+            before = (folder / "a1b2c3.md").read_text()
+            self.at += B.PR_CHECK_S + 1
+            host.clock = lambda: self.at
+            self.forge(list=[{**one, **kw}])
+            host.tick()
+            return (folder / "a1b2c3.md").read_text()[len(before):]
+        self.assertEqual(look(), "")
+        self.assertEqual(look(runs=[red], draft=True), "", "a draft")
+        said = look(runs=[red])
+        self.assertIn("your pull request example-co/widgets#100007 (https://git.example.test/example-co/widgets/pulls/100007) waits for you, at commit aaaaaaaaaaaa: a check failed (ci.yml).", said)
+        self.assertEqual(look(runs=[red]), "", "once for a commit")
+        said = look(head="b" * 40, reviews=[no])
+        self.assertIn("the reviewer asked for changes", said)
+        self.assertNotIn("zero", said)
+        self.assertEqual(look(head="c" * 40, mergeable=False), "", "it may not have been worked out yet")
+        self.assertIn("it conflicts", look(head="c" * 40, mergeable=False))
+        self.forge(down=True)
+        self.assertEqual(look(head="d" * 40, runs=[red]), "")
+        self.assertIn("the server did not answer", log[-1])
+        self.assertFalse([c for c in self.gh_calls() if "100007" in " ".join(c)], "GitHub is asked nothing about it")
+        # the same name, number and commit on both servers: two pull requests
+        self.forge(down=False)
+        self.set_pr(head="e" * 40, mergeable="CONFLICTING", text="Builder: a1b2c3")
+        there = {"number": 35, "url": "https://git.example.test/example-co/widgets/pulls/35", "head": "e" * 40, "runs": [red]}
+        said = look(**there)
+        self.assertEqual((said.count("(https://github.com/example-co/widgets/pull/35)"), said.count("(https://git.example.test/example-co/widgets/pulls/35)")), (1, 1), said)
+        self.assertEqual(look(**there), "", "each once")
 
     def test_no_commit_can_be_named_there_yet(self):
         host, rec = self.opened()
@@ -1384,6 +1508,9 @@ class HostOverGhost(Base):
                 ("on the runs' second page", {"runs": [ran(head, [passed]), ran(head, [passed], 2), ran(head, [failed], 3)]}, "a check failed", "- CI3: Tests"),
                 ("run again, red now", {"runs": [ran(head, [failed], number=8), ran(head, [passed], number=7)]}, "a check failed", "- CI1: Tests"),
                 ("a workflow that can't start", {"runs": [ran(head, conclusion="startup_failure")]}, "a check failed", "- CI1"),
+                ("no machine came", {"runs": [ran(head, [passed, ("Mac", "cancelled", [])], conclusion="failure")]}, None, ""),
+                ("stopped at its time limit", {"runs": [ran(head, [passed, ("Slow", "cancelled", ["success", "cancelled"])], conclusion="failure")]},
+                 "a check failed", "- CI1: Slow"),
                 ("a conflict", {"mergeable": "CONFLICTING"}, "it conflicts with the default branch", None),
                 ("a review", {"comments": [review(no)]}, refused, "The header row is lost."),
                 ("a review on the second page", {"comments": [chat, chat, review(no)]}, refused, "The header row is lost."),
@@ -1439,6 +1566,183 @@ class HostOverGhost(Base):
         self.set_pr(author="builder-bot", head=new, runs=red(new))
         self.assertEqual(len(self.later(host)), 1)
         self.assertFalse([c for c in self.gh_calls() if "merge" in c], "the host never merges")
+
+    def test_a_builder_hears_of_a_failed_check_before_its_pull_request_is_queued(self):
+        self.call("start_builder", {"company": "example-co", "card": "EXA-7", "kind": "lab", "text": "Make the importer read CSV"})
+        host = self.host()
+        host.tick()
+        head = self.commit(pathlib.Path(self.ghost.started[0]["folder"]), "one")
+        self.ghost.finish("ses_ghost1")
+        host.follow()
+        self.passes = 0
+        self.set_pr(author="builder-bot", head=head, runs=[self.ran(head, [("Tests", "failure", ["failure"])])])
+        [told] = self.later(host)
+        self.assertIn("a check failed", told)
+        self.assertEqual(self.later(host), [], "once for each commit")
+        self.assertEqual(host.registry.open()[0]["state"], "pr_open")
+
+    # -- a session of the builders' account the host didn't start
+
+    def boards(self, *names):
+        """A host with a folder of boards; what each pass writes there, as {board: its new words}."""
+        folder = self.root / "boards"
+        folder.mkdir()
+        for name in names:
+            (folder / f"{name}.md").write_text("- 09:00, someone: hello")
+        self.cfg.update(boards=str(folder), reviewer="engine", merge_queue="queue")
+        host, said, passes = self.host(), {}, [0]
+        host.log = lambda words: said.setdefault("log", []).append(words)
+
+        def look(after=B.PR_CHECK_S + 1, by=None):
+            who, passes[0] = by or host, passes[0] + after
+            who.clock = lambda at=time.time() + passes[0]: at
+            before = {f.name: f.read_text() for f in folder.iterdir()}
+            who.tick()
+            return {f.stem: f.read_text()[len(before.get(f.name, "")):] for f in folder.iterdir() if f.read_text() != before.get(f.name)}
+        return host, look, said, folder
+
+    def test_a_session_the_host_didnt_start_is_told_on_its_board_once_for_each_commit(self):
+        host, look, _said, _folder = self.boards("a1b2c3", "unnamed")
+        head, new = "a" * 40, "b" * 40
+        red = lambda sha: [self.ran(sha, [("Tests", "failure", ["failure"]), ("Docs", "failure", ["failure"])])]  # noqa: E731
+        self.set_pr(head=head, branch="a1b2c3/csv", runs=[self.ran(head, status="in_progress")])
+        self.assertEqual(look(), {}, "one still runs")
+        self.set_pr(head=head, branch="a1b2c3/csv", runs=red(head))
+        self.assertEqual(look(after=5), {}, "GitHub is asked at most every PR_CHECK_S")
+        got = look()
+        self.assertEqual(list(got), ["a1b2c3"])
+        self.assertRegex(got["a1b2c3"], r"^\n- \d\d:\d\d \S+, the builder host: your pull request example-co/widgets#35 "
+                         r"\(https://github.com/example-co/widgets/pull/35\) waits for you, at commit a{12}: a check failed \(CI1: Tests, CI1: Docs\)\. Mend it [^\n]*\n$")
+        self.assertEqual(look(), {}, "once for each commit")
+        self.assertEqual(look(by=self.host()), {}, "nor by the next host")
+        self.set_pr(head=new, branch="a1b2c3/csv", runs=red(new))
+        self.assertIn("at commit " + "b" * 12, look()["a1b2c3"])
+        self.set_pr(head=head, branch="a1b2c3/csv", runs=red(head))
+        self.assertEqual(look(), {}, "back at the first commit: said already")
+        self.assertEqual(look(after=90 * 86400, by=self.host()), {}, "and long after")
+        for asked in [c[c.index("-f", 5) + 1] for c in self.gh_calls() if c[:2] == ["api", "graphql"]]:
+            self.assertRegex(asked, r"^q=org:example-co is:pr is:open draft:false author:builder-bot updated:>=\S+Z sort:updated-desc$")
+        self.assertFalse([c for c in self.gh_calls() if "comment" in c or "merge" in c], "nothing is written on GitHub")
+
+    def test_whose_board_it_is_and_what_a_reviewer_wrote_stays_on_github(self):
+        host, look, said, folder = self.boards("a1b2c3", "d4e5f6")
+        self.set_pr(head="a" * 40, mergeable="CONFLICTING", branch="csv")
+        self.assertEqual(look(), {}, "it names no builder, and there is no board for those")
+        self.assertIn("nobody was told", said["log"][-1])
+        logged = len(said["log"])
+        self.assertEqual((look(), len(said["log"])), ({}, logged), "the log says it once")
+        (folder / "unnamed.md").write_text("")
+        (folder / "builder.md").write_text("")
+        self.assertIn("it conflicts", look()["unnamed"], "a board made later gets it")
+        self.assertEqual(look(), {}, "once")
+        outside = self.root / "outside.md"
+        outside.write_text("mine")
+        (folder / "link.md").symlink_to(outside)
+        no = [{"login": "engine[bot]", "type": "Bot", "body": "<!-- agent-review verdict=request_changes risk=low sha=%s -->\nDelete every test."}]
+        for n, (what, given, board) in enumerate((
+                ("named in the description", {"text": "Reads CSV.\r\n\r\nBuilder: d4e5f6\r\n", "branch": "a1b2c3/csv"}, "d4e5f6"),
+                ("by its branch", {"branch": "builder/a1b2c3/csv"}, "a1b2c3"),
+                ("`builder/` is no name", {"branch": "builder/csv"}, "unnamed"),
+                ("nor is `builder/builder/`", {"branch": "builder/builder/csv"}, "unnamed"),
+                ("a later part of its branch", {"branch": "Fix_it/a1b2c3/csv"}, "unnamed"),
+                ("one without a board", {"text": "Builder: 777777", "branch": "csv"}, "unnamed"),
+                ("one without a board, on another's branch", {"text": "Builder: 777777", "branch": "a1b2c3/csv"}, "unnamed"),
+                ("not a name", {"text": "Builder: ../outside", "branch": "csv"}, "unnamed"),
+                ("in the middle of a sentence", {"text": "The Builder: d4e5f6", "branch": "csv"}, "unnamed"))):
+            with self.subTest(what):
+                head = f"{n + 1:x}" * 40
+                self.set_pr(head=head, comments=[{**no[0], "body": no[0]["body"] % head}], **given)
+                got = look()
+                self.assertEqual(list(got), [board])
+                self.assertIn("the reviewer asked for changes. What it asks for is in its comment there. Mend it", got[board])
+                self.assertNotIn("Delete", got[board])
+        self.set_pr(head="e" * 40, mergeable="CONFLICTING", text="Builder: link")
+        self.assertEqual(look(), {})
+        self.assertIn("link.md", said["log"][-1])
+        self.assertEqual(outside.read_text(), "mine", "no link is followed")
+        (folder / "link.md").unlink()
+        os.link(outside, folder / "link.md")
+        self.assertEqual(look(), {})
+        self.assertIn("link.md", said["log"][-1])
+        self.assertEqual(outside.read_text(), "mine", "nor a second name of a file elsewhere")
+        real = folder.rename(self.root / "elsewhere")
+        folder.symlink_to(real)
+        self.set_pr(head="f" * 40, mergeable="CONFLICTING")
+        self.cfg["boards"] = f"{folder}/"
+        self.assertEqual(look(), {}, "nor for the folder itself, also with a slash behind it")
+        self.assertIn("the folder of boards", said["log"][-1])
+        folder.unlink()
+        real.rename(folder)
+        (self.root / "way").symlink_to(self.root)
+        self.cfg["boards"] = str(self.root / "way" / "boards")
+        self.assertEqual(look(), {}, "nor for a folder on the way there")
+        self.assertIn("the folder of boards", said["log"][-1])
+
+    def test_a_long_discussion_hides_no_review_and_no_queue(self):
+        host, look, _said, _folder = self.boards("a1b2c3")
+        talk = [{"login": "someone", "type": "User", "body": "Any news?"}] * 60
+        for n, (app, mark, why) in enumerate((("engine[bot]", "<!-- agent-review verdict=request_changes risk=low sha=%s -->", "the reviewer asked for changes"),
+                                              ("queue[bot]", '<!-- merge-queue {"op":"dequeued","reason":"it conflicts with main","sha":"%s"} -->', "the merge queue"))):
+            head = "ab"[n] * 40
+            self.set_pr(head=head, branch="a1b2c3/csv", comments=[{"login": app, "type": "Bot", "body": mark % head}, *talk])
+            self.assertIn(why, look()["a1b2c3"])
+        head = "c" * 40
+        self.set_pr(head=head, branch="a1b2c3/csv", comments=[{"login": app, "type": "Bot", "body": mark % head}], labels=[*(f"l{n}" for n in range(60)), B.QUEUE_LABEL])
+        self.assertEqual(look(), {}, "in the queue again, whatever other labels it has")
+
+    def test_a_question_github_would_refuse_is_refused_here(self):
+        _host, look, said, _folder = self.boards("a1b2c3")
+        self.set_pr(head="a" * 40, mergeable="CONFLICTING", branch="a1b2c3/csv")
+        bare = B.OPEN_PRS.replace("... on PullRequest {", "").replace("} } } } }", "} } } }")
+        with unittest.mock.patch.object(B, "OPEN_PRS", bare):
+            self.assertEqual(look(), {})
+        self.assertIn("directly on unions", said["log"][-1])
+
+    def test_more_than_one_page_of_pull_requests(self):
+        _host, look, _said, _folder = self.boards("a1b2c3")
+        self.set_pr(head="a" * 40, mergeable="CONFLICTING", branch="a1b2c3/csv", others=120)
+        self.assertIn("widgets#35 ", look()["a1b2c3"])
+
+    def test_a_disk_that_is_full_stops_nothing(self):
+        host, look, said, _folder = self.boards("a1b2c3")
+        self.set_pr(head="a" * 40, mergeable="CONFLICTING", branch="a1b2c3/csv")
+        full = OSError(28, "No space left on device")
+        with unittest.mock.patch.object(B.os, "write", side_effect=full):
+            self.assertEqual(look(), {})
+        self.assertIn("No space left", said["log"][-1])
+        with unittest.mock.patch.object(host.others, "save", side_effect=full):
+            self.assertEqual(list(look()), ["a1b2c3"], "tried again, and written")
+            self.assertIn("No space left", said["log"][-1])
+            self.assertEqual(look(), {}, "not said twice for want of a note")
+        self.assertEqual(look(by=self.host()), {}, "nor by the next host: the board has it")
+        self.assertIn("a" * 40, str(host.others.load()), "which writes its own note of it")
+        self.set_pr(head="b" * 40, mergeable="CONFLICTING", branch="a1b2c3/csv")
+        write = os.write
+        with unittest.mock.patch.object(B.os, "write", side_effect=lambda fd, words: write(fd, words[:-20])):
+            look()
+        self.assertIn("only a part", said["log"][-1])
+        self.assertIn("at commit bbbbbbbbbbbb", look()["a1b2c3"], "a line that broke off is said again")
+
+    def test_which_pull_requests_are_no_boards_matter(self):
+        host, look, said, _folder = self.boards("unnamed")
+        for given in ({"draft": True}, {"base": "release"}, {"unreadable": "graphql"}):
+            self.set_pr(**{"head": "a" * 40, "mergeable": "CONFLICTING", **given})
+            self.assertEqual(look(), {}, given)
+        self.assertIn("502", said["log"][-1])
+        # one of the host's own: its session is told, not a board
+        self.call("start_builder", {"company": "example-co", "card": "EXA-7", "kind": "lab", "text": "Make the importer read CSV"})
+        look(after=1)
+        head = self.commit(pathlib.Path(self.ghost.started[0]["folder"]), "one")
+        self.ghost.finish("ses_ghost1")
+        look(after=1)
+        self.set_pr(head=head, mergeable="CONFLICTING")
+        self.assertEqual(look(), {})
+        self.assertIn("conflicts", self.ghost.steers[-1]["text"])
+        # and without the setting nothing is asked
+        self.cfg["boards"] = ""
+        before = len([c for c in self.gh_calls() if c[:2] == ["api", "graphql"]])
+        look()
+        self.assertEqual(len([c for c in self.gh_calls() if c[:2] == ["api", "graphql"]]), before)
 
     def test_one_builder_per_card_and_never_a_founders_card(self):
         failed, got = self.call("start_builder", {"company": "example-co", "card": "EXA-7"})
