@@ -17,12 +17,27 @@ GITHUB = "https://github.com/bromigos-org/homelab"
 SHA, SHA2, NEW = "a" * 40, "b" * 40, "c" * 40
 
 
-def app(name, source=None, sources=None, revision=SHA, revisions=None, owns_apps=False):
+def app(name, source=None, sources=None, revision=SHA, revisions=None, owns_apps=False, synced=True):
     spec = {"sources": sources} if sources is not None else {"source": source}
     sync = {"revisions": revisions} if revisions is not None else {"revision": revision}
+    if synced:                                       # Argo CD compared it with these very sources: Synced
+        sync.update(status="Synced", comparedTo=copy.deepcopy({"sources": sources} if sources is not None else {"source": source}))
     resources = [{"kind": "Application", "name": "x"}] if owns_apps else [{"kind": "Deployment", "name": name}]
     return {"metadata": {"name": name, "namespace": "argocd"}, "spec": spec,
             "status": {"sync": sync, "resources": resources}}
+
+
+def web(down=False):
+    """An app of the live shape: a chart vendored into the lab repository, its values from the same repository."""
+    present = [{"repoURL": FORGE, "path": "vendor/charts/web", "targetRevision": "HEAD", "helm": {"valueFiles": ["$values/helm/web/values.yaml"]}},
+               {"repoURL": FORGE, "targetRevision": "HEAD", "ref": "values"}]
+    before = [{"repoURL": "https://charts.example.org", "chart": "web", "targetRevision": "1.17.0", "helm": {"valueFiles": ["$values/helm/web/values.yaml"]}},
+              {"repoURL": FORGE, "targetRevision": "HEAD", "ref": "values"}]
+    made = app("web", sources=present, revisions=[NEW, NEW])
+    made["status"]["history"] = [{"id": 28, "revisions": ["1.17.0", SHA], "sources": before, "source": {"repoURL": ""}}]
+    if down:                                         # your own Git server down: Argo CD can't compare
+        made["status"]["sync"] = {"status": "Unknown"}
+    return made
 
 
 class Cluster:
@@ -73,7 +88,7 @@ def lab(**kwargs):
         app("already", {"repoURL": GITHUB, "path": "helm/already", "targetRevision": "HEAD"}), **kwargs)
 
 
-def ask(cluster, *argv, has=lambda url, sha: True):
+def ask(cluster, *argv, has=lambda url, sha, paths=(): True):
     out, was, quiet = io.StringIO(), S.to_copy.__defaults__, S.labrollback.QUIET
     S.to_copy.__defaults__, S.labrollback.QUIET = (has,), 0          # the stand-in queues nothing behind a hold
     try:
@@ -90,8 +105,8 @@ class ArgoSource(unittest.TestCase):
         code, said = ask(cluster)
         self.assertEqual(code, S.OK, said)
         self.assertEqual(cluster.patches, [])
-        self.assertIn(f"queue: {FORGE} at HEAD, ran {SHA2[:12]}; Unknown", said)
-        self.assertIn(f"already: {GITHUB} at HEAD", said)
+        self.assertIn(f"queue: {FORGE}, ran {SHA2[:12]} (Argo CD's comparison of it, Synced); Synced", said)
+        self.assertIn(f"already: {GITHUB}, ran", said)
         self.assertIn("the root app is homelab-apps", said)
 
     def test_github_without_apply_says_what_it_would_do(self):
@@ -99,7 +114,7 @@ class ArgoSource(unittest.TestCase):
         code, said = ask(cluster, "github")
         self.assertEqual(code, S.OK, said)
         self.assertEqual(cluster.patches, [])
-        self.assertIn(f"queue: {FORGE} -> {GITHUB} at {SHA2[:12]}", said)
+        self.assertIn(f"queue: 1 source(s) {FORGE} -> {GITHUB} at {SHA2[:12]} (Argo CD's comparison of it, Synced)", said)
         self.assertIn("hold the root app homelab-apps first, then move 2 app(s)", said)
         self.assertIn("run it again with --apply", said)
 
@@ -135,7 +150,7 @@ class ArgoSource(unittest.TestCase):
         cluster = lab()
         cluster.named("queue")["operation"] = {"sync": {"revision": "master"}}
         code, said = ask(cluster, "github")
-        self.assertIn("queue: " + FORGE + " -> " + GITHUB + " at " + SHA2[:12] + " (the commit it last ran); a sync Argo CD has queued", said)
+        self.assertIn("queue: 1 source(s) " + FORGE + " -> " + GITHUB + " at " + SHA2[:12] + " (Argo CD's comparison of it, Synced); a sync Argo CD has queued", said)
         code, said = ask(cluster, "github", "--apply")
         self.assertEqual(code, S.OK, said)
         queue = cluster.named("queue")
@@ -182,16 +197,18 @@ class ArgoSource(unittest.TestCase):
         self.assertEqual(code, S.OK, said)
         self.assertIs(cluster.named("homelab-apps")["spec"]["syncPolicy"]["automated"]["enabled"], True)
 
-    def test_back_fails_for_a_root_app_without_automatic_sync(self):
+    def test_a_root_app_that_never_had_automatic_sync_says_so_and_does_not_fail(self):
         cluster = lab()
         del cluster.named("homelab-apps")["spec"]["syncPolicy"]
-        wait, S.labrollback.RELEASE_WAIT = S.labrollback.RELEASE_WAIT, 0
-        try:
-            code, said = ask(cluster, "back", "--apply")
-        finally:
-            S.labrollback.RELEASE_WAIT = wait
-        self.assertEqual(code, S.FAILED, said)
-        self.assertIn("its automatic sync is still off", said)
+        code, said = ask(cluster)
+        self.assertEqual(code, S.OK, said)
+        self.assertIn("it has no automatic sync, so what you land reaches the lab when you sync it", said)
+        ask(cluster, "github", "--apply")
+        self.assertNotIn("syncPolicy", cluster.named("homelab-apps")["spec"], "nothing to switch off")
+        code, said = ask(cluster, "back", "--apply")
+        self.assertEqual(code, S.OK, said)
+        self.assertIn("which has no automatic sync", said)
+        self.assertNotIn("syncPolicy", cluster.named("homelab-apps")["spec"], "and none switched on")
 
     def test_nothing_else_of_an_app_changes(self):
         cluster = lab()
@@ -204,14 +221,14 @@ class ArgoSource(unittest.TestCase):
 
     def test_another_copy(self):
         cluster, asked = lab(), []
-        code, said = ask(cluster, "github", "--copy", "https://git.example.org/", "--apply", has=lambda url, sha: asked.append(url) or True)
+        code, said = ask(cluster, "github", "--copy", "https://git.example.org/", "--apply", has=lambda url, sha, paths: asked.append(url) or True)
         self.assertEqual(code, S.OK, said)
         self.assertEqual(cluster.named("queue")["spec"]["source"]["repoURL"], FORGE, "the project doesn't allow that copy")
         self.assertIn("its Argo CD project doesn't allow https://git.example.org/bromigos-org/homelab", said)
         self.assertEqual(asked, [])
         cluster = lab()
         cluster.projects[0]["spec"]["sourceRepos"].append("https://git.example.org/*")
-        code, said = ask(cluster, "github", "--copy", "https://git.example.org", "--apply", has=lambda url, sha: asked.append(url) or True)
+        code, said = ask(cluster, "github", "--copy", "https://git.example.org", "--apply", has=lambda url, sha, paths: asked.append(url) or True)
         self.assertEqual(cluster.named("queue")["spec"]["source"]["repoURL"], "https://git.example.org/bromigos-org/homelab")
         self.assertEqual(set(asked), {"https://git.example.org/bromigos-org/homelab"})
 
@@ -224,11 +241,11 @@ class ArgoSource(unittest.TestCase):
 
     def test_an_app_whose_commit_the_copy_lacks_stays_and_is_named(self):
         cluster = lab()
-        code, said = ask(cluster, "github", "--apply", has=lambda url, sha: sha != SHA2)
+        code, said = ask(cluster, "github", "--apply", has=lambda url, sha, paths: sha != SHA2)
         self.assertEqual(code, S.OK)
         self.assertIn(f"queue: the copy doesn't have {SHA2[:12]} yet; it stays as it is", said)
         self.assertEqual(cluster.named("queue")["spec"]["source"]["repoURL"], FORGE)
-        code, said = ask(lab(), "github", has=lambda url, sha: None)
+        code, said = ask(lab(), "github", has=lambda url, sha, paths: None)
         self.assertIn("couldn't be asked", said)
         self.assertIn("nothing to move", said)
 
@@ -263,14 +280,87 @@ class ArgoSource(unittest.TestCase):
         self.assertEqual(cluster.patches, [])
 
     def test_the_commit_it_ran_comes_from_argo_cds_history_when_the_server_is_down(self):
-        down = app("queue", {"repoURL": FORGE, "path": "helm/queue"}, revision="")
-        down["status"]["history"] = [{"id": 3, "revision": SHA}, {"id": 4, "revision": SHA2}]
-        self.assertEqual(S.ran(down, None), SHA2)
-        multi = app("m", sources=[{}, {}], revisions=[])
-        multi["status"]["history"] = [{"id": 1, "revisions": ["1.2.2", SHA]}]
-        self.assertEqual(S.ran(multi, 1), SHA)
-        self.assertEqual(S.ran(multi, 0), "")
-        self.assertEqual(S.ran(app("n", {}, revision=""), None), "")
+        down = app("queue", {"repoURL": FORGE, "path": "helm/queue"}, revision="", synced=False)
+        down["status"]["sync"]["status"] = "Unknown"
+        down["status"]["history"] = [{"id": 3, "revision": SHA, "source": {"repoURL": FORGE, "path": "helm/queue"}},
+                                     {"id": 4, "revision": SHA2, "source": {"repoURL": FORGE, "path": "helm/queue"}}]
+        self.assertEqual(S.ran(down, [None])[0], SHA2)
+        self.assertEqual(S.ran(app("n", {}, revision="", synced=False), [None])[0], "")
+
+    # ---- one commit per app (Argo CD refuses two commits of one repository in an app)
+
+    def test_the_live_shape_a_chart_newly_vendored_one_commit_from_the_comparison(self):
+        """The chart moved from a chart repository into the lab repository (vendor/charts/web) and the app,
+        rendering the same, never synced since: its newest history names the old sources and an older commit,
+        its sync status the new sources, one commit for both. The history must not win: at its commit
+        vendor/charts/web isn't there."""
+        cluster, asked = lab(), []
+        cluster.apps.append(web())
+        code, said = ask(cluster, "github", "--apply", has=lambda url, sha, paths: asked.append((sha, paths)) or True)
+        self.assertEqual(code, S.OK, said)
+        moved = cluster.named("web")["spec"]["sources"]
+        self.assertEqual([(x["repoURL"], x["targetRevision"]) for x in moved], [(GITHUB, NEW), (GITHUB, NEW)])
+        self.assertIn((NEW, ("helm/web/values.yaml", "vendor/charts/web")), asked)
+        self.assertIn(f"web: 2 source(s) {FORGE} -> {GITHUB} at {NEW[:12]} (Argo CD's comparison of it, Synced)", said)
+
+    def test_the_live_shape_with_the_server_down_takes_the_root_apps_commit(self):
+        cluster = lab()
+        cluster.apps.append(web(down=True))
+        root = cluster.named("homelab-apps")
+        root["status"]["sync"] = {"status": "Unknown"}
+        root["status"]["history"] = [{"id": 9, "revision": NEW, "source": copy.deepcopy(root["spec"]["source"])}]
+        code, said = ask(cluster, "github")
+        self.assertIn(f"web: 2 source(s) {FORGE} -> {GITHUB} at {NEW[:12]} (the commit the root app last ran", said)
+
+    def test_two_commits_inside_one_history_record_do_not_count(self):
+        multi = web()
+        multi["status"]["history"].append({"id": 30, "revisions": [SHA, SHA2], "sources": copy.deepcopy(multi["spec"]["sources"])})
+        self.assertEqual(S.ran(multi, [0, 1]), (NEW, "Argo CD's comparison of it, Synced"))
+        multi["status"]["history"][-1]["revisions"] = [SHA2, SHA2]
+        self.assertEqual(S.ran(multi, [0, 1])[0], SHA2, "one commit for both: that record counts, and it is what last ran")
+
+    def test_no_record_with_one_commit_and_the_server_down_leaves_it_and_writes_nothing(self):
+        cluster = lab()
+        cluster.apps.append(web(down=True))
+        cluster.named("homelab-apps")["status"]["sync"] = {"status": "Unknown"}
+        code, said = ask(cluster, "github", "--apply")
+        self.assertIn("web: Argo CD names no one commit for all of its sources together; it stays as it is", said)
+        self.assertEqual([p for p in cluster.patches if p[1] == "web"], [])
+
+    def test_a_path_the_app_names_missing_at_the_commit_leaves_it(self):
+        cluster = lab()
+        cluster.apps.append(web())
+        code, said = ask(cluster, "github", "--apply", has=lambda url, sha, paths: [p for p in paths if p.startswith("vendor/")] or True)
+        self.assertIn(f"web: at {NEW[:12]} the copy lacks vendor/charts/web; it stays as it is", said)
+        self.assertEqual([p for p in cluster.patches if p[1] == "web"], [])
+
+    def test_outofsync_or_a_failed_sync_is_named_not_guessed(self):
+        for change, words in (({"sync": {"status": "OutOfSync"}}, "Argo CD sees it OutOfSync"),
+                              ({"operationState": {"phase": "Failed", "message": "one or more objects failed"}}, "its last sync failed")):
+            with self.subTest(words=words):
+                cluster = lab()
+                cluster.named("queue")["status"].update(change)
+                code, said = ask(cluster, "github", "--apply")
+                self.assertIn(f"queue: {words}", said)
+                self.assertEqual(cluster.named("queue")["spec"]["source"]["repoURL"], FORGE)
+        cluster = lab()
+        cluster.named("queue")["status"]["operationState"] = {"phase": "Failed", "message": S.labrollback.STOPPED}
+        ask(cluster, "github", "--apply")
+        self.assertEqual(cluster.named("queue")["spec"]["source"]["repoURL"], GITHUB, "a sync the hold stopped is no failed sync")
+
+    def test_an_app_that_would_read_one_repository_at_two_commits_is_refused(self):
+        cluster = lab()
+        both = app("both", sources=[{"repoURL": FORGE, "path": "helm/both", "targetRevision": "HEAD"},
+                                    {"repoURL": GITHUB, "targetRevision": "HEAD", "ref": "values"}], revisions=[SHA, SHA])
+        cluster.apps.append(both)
+        code, said = ask(cluster, "github", "--apply")
+        self.assertIn("both: it would read one repository at two commits, which Argo CD refuses; it stays as it is", said)
+        self.assertEqual([p for p in cluster.patches if p[1] == "both"], [])
+
+    def test_the_paths_an_app_names(self):
+        self.assertEqual(S.named_paths(web(), [0, 1]), ["helm/web/values.yaml", "vendor/charts/web"])
+        own = app("o", {"repoURL": FORGE, "path": "helm/o/", "helm": {"valueFiles": ["values.yaml", "../shared/x.yaml", "https://x.org/v.yaml"]}})
+        self.assertEqual(S.named_paths(own, [None]), ["helm/o", "helm/o/values.yaml", "helm/shared/x.yaml"])
 
     def test_a_note_that_cannot_be_read_changes_nothing(self):
         cluster = lab()
@@ -315,3 +405,11 @@ class AskTheCopy(unittest.TestCase):
             sh("git", "config", "uploadpack.allowAnySHA1InWant", "true")
             self.assertTrue(S.has_commit(f"file://{tmp}", sha))
             self.assertFalse(S.has_commit(f"file://{tmp}", "d" * 40))
+            os.makedirs(os.path.join(tmp, "vendor/charts/web"))
+            with open(os.path.join(tmp, "vendor/charts/web/Chart.yaml"), "w") as f:
+                f.write("name: web\n")
+            sh("git", "add", "-A")
+            sh("git", "-c", "user.name=t", "-c", "user.email=t@x.invalid", "commit", "-q", "-m", "vendored")
+            sha = sh("git", "rev-parse", "HEAD")
+            self.assertTrue(S.has_commit(f"file://{tmp}", sha, ("vendor/charts/web", "vendor/charts/web/Chart.yaml")))
+            self.assertEqual(S.has_commit(f"file://{tmp}", sha, ("vendor/charts/web", "helm/web/values.yaml")), ["helm/web/values.yaml"])

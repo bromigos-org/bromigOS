@@ -1579,19 +1579,39 @@ bromigos lab argo-source back --apply                  # your own Git server is 
 back, also not once your server answers again.
 A sync of the root app that Argo CD had queued or is running is stopped too, and so is each moved
 app's own (it may name your own Git server or a branch, not the commit the app is pinned to);
-the moved apps themselves aren't held. The root app's own source stays. Then each app that reads from your own Git server reads GitHub's
-copy of the same repository, pinned to the commit it last ran, so nothing in the lab changes and
-nothing is pruned. Each app keeps a note of its old source (`bromigos.org/source-was`). An app is
-named and left as it is when the copy doesn't have its commit yet, or when its Argo CD project
-doesn't list the copy among its sources. Whether the copy has a commit is asked of the copy
-itself with git and your own sign-in to it. With the copy somewhere else than GitHub, say where:
-`--copy https://git.example.org` (the same owner and repository name there).
+the moved apps themselves aren't held. The root app's own source stays. Then each app that reads
+from your own Git server reads GitHub's copy of the same repository, pinned to the commit it last
+ran, so nothing in the lab changes and nothing is pruned. Each app keeps a note of its old source
+(`bromigos.org/source-was`).
+
+**One commit per app.** An app may read the lab repository more than once, a vendored chart and
+its values for example, and Argo CD refuses an app that reads one repository at two commits. So
+every moved source of an app gets the same commit, taken from the first of these that names one
+commit for all of them, and only from a record whose own sources are the app's present ones (an
+older record may speak of a chart that has moved since, and the commit it names may not have the
+app's present paths):
+
+1. Argo CD's newest sync of the app: what last ran.
+2. Its comparison, when it says Synced: an app whose sources changed without changing what it
+   renders isn't synced again, so its newest sync may be older than its sources.
+3. The commit the root app last ran: it put the app's present sources there. With your own Git
+   server down, Argo CD's comparison may name no commit at all.
+
+The copy must have that commit and every path the app names there (its chart's folder, its values
+files), asked of the copy itself with git and your own sign-in to it. An app is named and left as
+it is, with nothing written, when Argo CD sees it OutOfSync or its last sync failed (no commit it
+ran is sure to be the right one then), when no record names one commit for all its sources, when
+the copy lacks the commit or a path, when it would still read one repository at two commits, or
+when its Argo CD project doesn't list the copy among its sources. With the copy somewhere else
+than GitHub, say where: `--copy https://git.example.org` (the same owner and repository name
+there).
 
 While on GitHub's copy, apps stay at that commit, and an app that breaks meanwhile goes back with
 `bromigos lab rollback`. `argo-source back --apply` puts
 every noted source back and hands the root app back to Argo CD, its automatic sync as it was.
 It says done only once the root app is looked after again: not held, its automatic sync on, and
-compared by Argo CD since. Otherwise it ends with exit status 1 after three minutes and says what
+compared by Argo CD since. A root app that never had automatic sync is said to have none, and
+isn't given one. Otherwise it ends with exit status 1 after three minutes and says what
 is missing: a root app without automatic sync takes nothing you land, though Argo CD may still
 show it Synced. Until then `bromigos lab argo-source` alone says so first and ends with exit
 status 1 too. Argo CD then brings every app to
