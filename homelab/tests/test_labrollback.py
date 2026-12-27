@@ -301,7 +301,7 @@ class EveryPart(unittest.TestCase):
         self.assertIn("Deployment forgejo: forgejo:11.0.1 -> version 1, forgejo:11.0.0", said)
         self.assertIn("StatefulSet runner: runner:6.1 -> version 1, runner:6.0", said)
         self.assertIn("forgejo-postgres: a database (postgres:17.2); its program is never put back", said)
-        self.assertIn("before Argo CD's newest sync (2026-12-30T00:00:00Z)", said)
+        self.assertIn("before Argo CD first synced its newest commit (2026-12-30T00:00:00Z, sync 8)", said)
         self.assertIn("run it again with --apply", said)
 
     def test_with_apply_argo_leaves_it_alone_and_every_part_but_the_database_goes_back(self):
@@ -334,6 +334,31 @@ class EveryPart(unittest.TestCase):
         code, said = ask_all(Forge(), "forge", "--all", "--before", "2026-12-01T00:00:00Z")
         self.assertIn("no version from before then; it stays as it is", said)
 
+    def test_syncs_of_a_commit_already_in_place_do_not_count(self):
+        forge = Forge()
+        forge.app["status"]["history"] += [{"id": 9, "deployedAt": "2026-12-31T00:00:00Z", "revision": "b"},
+                                           {"id": 10, "deployedAt": "2026-12-31T01:00:00Z", "revision": "b"}]
+        code, said = ask_all(forge, "forge", "--all")
+        self.assertIn("first synced its newest commit (2026-12-30T00:00:00Z, sync 8)", said)
+        self.assertIn("Deployment forgejo: forgejo:11.0.1 -> version 1", said)
+        self.assertEqual(ask_all(forge, "forge", "--all", "--sync", "9")[0], R.BAD)
+        self.assertIn("how it was after sync 7", ask_all(forge, "forge", "--all", "--sync", "7")[1])
+
+    def test_sync_zero_is_a_sync(self):
+        forge = Forge()
+        forge.app["status"]["history"][0]["id"] = 0
+        code, said = ask_all(forge, "forge", "--all", "--sync", "0")
+        self.assertEqual(code, R.OK, said)
+        self.assertIn("how it was after sync 0", said)
+
+    def test_only_one_commit_on_record_asks_for_a_time(self):
+        forge = Forge()
+        for h in forge.app["status"]["history"]:
+            h["revision"] = "b"
+        code, said = ask_all(forge, "forge", "--all")
+        self.assertEqual(code, R.MISSING)
+        self.assertIn("--before", said)
+
     def test_the_newest_sync_or_an_unknown_one_is_refused(self):
         self.assertEqual(ask_all(Forge(), "forge", "--all", "--sync", "8")[0], R.BAD)
         self.assertEqual(ask_all(Forge(), "forge", "--all", "--sync", "3")[0], R.BAD)
@@ -343,7 +368,7 @@ class EveryPart(unittest.TestCase):
         forge.app["status"]["history"][-1].update(deployStartedAt="2026-12-30T00:00:00Z", deployedAt="2026-12-30T00:00:09Z")
         code, said = ask_all(forge, "forge", "--all")
         self.assertIn("Deployment forgejo: forgejo:11.0.1 -> version 1, forgejo:11.0.0", said)
-        self.assertIn("(2026-12-30T00:00:00Z)", said)
+        self.assertIn("(2026-12-30T00:00:00Z, sync 8)", said)
 
     def test_a_sync_argo_cd_queued_or_runs_is_stopped_before_anything_changes(self):
         forge = Forge()

@@ -30,7 +30,8 @@ lost. Without the annotation only the program goes back, and the settings stay t
   --to N              this version (the numbers are in the list; else the newest one with another
                       program or other settings than today's)
   --all               every Deployment and StatefulSet of the app at once, each to the version that
-                      ran before Argo CD's newest sync of it: the way back for an app made of several
+                      ran before Argo CD first synced the newest commit (syncs of a commit already in
+                      place, such as self-heals, don't count): the way back for an app made of several
                       parts, your own Git server among them. It reads only the cluster, so it works with
                       that server down. A database's program is never put back (its data may already be
                       newer than the older version can read): it is named and left as it is
@@ -319,22 +320,36 @@ def _started(record):
     return record.get("deployStartedAt") or record.get("deployedAt")
 
 
+def _commit(record):
+    """The commit (or, for several sources, the commits) a sync put in place."""
+    return tuple(record.get("revisions") or []) or record.get("revision") or ""
+
+
 def cutoff(app, opts):
-    """The time the parts go back to: what ran just before it. --before; else the sync after --sync; else Argo CD's newest sync."""
+    """The time the parts go back to: what ran just before it. --before; else when a commit other than sync
+    --sync's came first; else when Argo CD first synced the newest commit. Syncs of a commit that was in place
+    already (a self-heal, a sync by hand) change nothing, so they don't count."""
     if opts["before"]:
         return opts["before"], f"what ran before {opts['before']}"
     history = sorted((h for h in (app.get("status") or {}).get("history") or [] if isinstance(h, dict) and _started(h)),
                      key=lambda h: int(h.get("id") or 0))
     if not history:
         raise Stop("Argo CD has no sync of this app on record: say when with --before")
-    if opts["sync"]:
-        later = [h for h in history if int(h.get("id") or 0) > opts["sync"]]
-        if not any(int(h.get("id") or 0) == opts["sync"] for h in history):
+    if opts["sync"] is not None:
+        at = next((n for n, h in enumerate(history) if int(h.get("id") or 0) == opts["sync"]), None)
+        if at is None:
             raise Stop(f"Argo CD has no sync {opts['sync']} of this app on record (it has {', '.join(str(h.get('id')) for h in history)})", BAD)
-        if not later:
-            raise Stop(f"sync {opts['sync']} is the newest: that is how the app is today", BAD)
-        return _started(later[0]), f"how it was after sync {opts['sync']}"
-    return _started(history[-1]), f"what ran before Argo CD's newest sync ({_started(history[-1])})"
+        later = next((h for h in history[at + 1:] if _commit(h) != _commit(history[at])), None)
+        if later is None:
+            raise Stop(f"sync {opts['sync']}'s commit is the one in place today: say another sync, or when with --before", BAD)
+        return _started(later), f"how it was after sync {opts['sync']}"
+    first = len(history) - 1
+    while first > 0 and _commit(history[first - 1]) == _commit(history[-1]):
+        first -= 1
+    if first == 0:
+        raise Stop("Argo CD has synced no other commit of this app on record: say when with --before")
+    return _started(history[first]), (f"what ran before Argo CD first synced its newest commit ({_started(history[first])}, sync "
+                                      f"{history[first].get('id')})")
 
 
 def parts(cluster, app):
@@ -462,13 +477,15 @@ def resume(cluster, opts):
 
 
 def options(argv):
-    opts, args = {"app": "", "to": 0, "resume": False, "apply": False, "deployment": "", "kubeconfig": "", "all": False, "sync": 0, "before": ""}, list(argv)
+    opts, args = {"app": "", "to": 0, "resume": False, "apply": False, "deployment": "", "kubeconfig": "", "all": False, "sync": None, "before": ""}, list(argv)
     while args:
         a = args.pop(0)
         if a in ("--apply", "--resume", "--all"):
             opts[a[2:]] = True
-        elif a in ("--to", "--sync") and args and re.fullmatch(r"[1-9][0-9]{0,8}", args[0]):
-            opts[a[2:]] = int(args.pop(0))
+        elif a == "--to" and args and re.fullmatch(r"[1-9][0-9]{0,8}", args[0]):
+            opts["to"] = int(args.pop(0))
+        elif a == "--sync" and args and re.fullmatch(r"[0-9]{1,9}", args[0]):
+            opts["sync"] = int(args.pop(0))
         elif a == "--before" and args and _TIME.fullmatch(args[0]):
             opts["before"] = args.pop(0)
         elif a in ("--deployment", "--kubeconfig") and args:
@@ -479,7 +496,8 @@ def options(argv):
             raise Stop(f"unknown option {a[:40]}: {USAGE}", BAD)
     if not opts["app"] or (opts["resume"] and (opts["to"] or opts["all"])) or (opts["deployment"] and not _NAME.fullmatch(opts["deployment"])):
         raise Stop(USAGE, BAD)
-    if (opts["sync"] or opts["before"]) and not opts["all"] or (opts["sync"] and opts["before"]) or (opts["all"] and (opts["to"] or opts["deployment"])):
+    given = opts["sync"] is not None
+    if (given or opts["before"]) and not opts["all"] or (given and opts["before"]) or (opts["all"] and (opts["to"] or opts["deployment"])):
         raise Stop(USAGE, BAD)
     return opts
 

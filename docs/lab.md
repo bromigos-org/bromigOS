@@ -1534,8 +1534,9 @@ lists every app that Argo CD leaves alone. Database changes that a newer version
 undone.
 
 **An app of several parts, your own Git server among them.** `--all` puts every Deployment and
-StatefulSet of the app back at once, each to the version that ran before Argo CD's newest sync
-of it. When Argo CD reads the lab repository from your own Git server and that server is the
+StatefulSet of the app back at once, each to the version that ran before Argo CD first synced the
+app's newest commit. Later syncs of a commit already in place, such as Argo CD's self-heals,
+change nothing, so they don't count. When Argo CD reads the lab repository from your own Git server and that server is the
 broken app, nothing can be fetched from it: `--all` reads only the cluster (Argo CD's record of
 its syncs, the ReplicaSets and the StatefulSets' revisions), so it works with the server down.
 

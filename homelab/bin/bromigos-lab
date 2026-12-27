@@ -165,7 +165,7 @@
                                     repair can't come through the lab repository: Argo CD leaves the
                                     app alone, its earlier version runs again, with your own cluster
                                     login and no git; --all puts every part of the app back at once
-                                    to what ran before Argo CD's newest sync (your own Git server's
+                                    to what ran before its newest commit came (your own Git server's
                                     app too, with it down; a database's program stays); --resume
                                     hands it back (without --apply: the versions there are and what
                                     it would do, changing nothing)

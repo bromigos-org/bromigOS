@@ -11,8 +11,8 @@ selfHeal, a root app that makes the others): `forgejo-bromigos` (a Deployment, a
 database Deployment) and `tiny` (one Deployment). Each passes two syncs, then the own server is stopped
 and the commands are run as you would run them, through bromigos-lab. Each check is one line; it exits 1
 at any surprise. Every password is made here and dies with it. Some 10 minutes; needs Docker, helm,
-kubectl, git, PyYAML and 5 GB of memory. The shape of the throwaway cluster follows a9329b's argo_proof.py
-in the lab repository (helm/forgejo/tests), on its own network so both can run.
+kubectl, git, PyYAML and 5 GB of memory. The throwaway cluster has the shape of the lab repository's own
+proof of Argo CD's move (helm/forgejo/tests/argo_proof.py), on its own network so both can run.
 """
 import argparse
 import base64
@@ -34,7 +34,7 @@ ap.add_argument("--keep", action="store_true")
 a = ap.parse_args()
 HERE = Path(__file__).resolve().parent
 LAB = HERE.parent / "bin" / "bromigos-lab"
-P = NET = os.environ.get("PROOF_NAME", "p-a37420-way")
+P = NET = os.environ.get("PROOF_NAME", "argo-wayback")
 SUB = os.environ.get("PROOF_SUBNET", "192.168.218")
 K3S, FORGE, COPY = f"{SUB}.2", f"{SUB}.3", f"{SUB}.4"
 OWN, GH = f"http://{FORGE}:3000/bromigos-org/homelab.git", f"http://{COPY}:3000"
@@ -260,10 +260,11 @@ def main():
     sh("docker", "stop", "-t", "1", f"{P}-forge")
     refresh("homelab-apps", "forgejo-bromigos", "tiny")
     time.sleep(15)
-    # Argo CD retries a sync it began, also on an app it was told to leave alone: one of each app's is under way.
+    # Argo CD retries a sync it began, also on an app it was told to leave alone: one of each app's is under way, of
+    # master, which it can't resolve while the server is down (a commit's manifests it may still have cached).
     for n in ("forgejo-bromigos", "homelab-apps"):
         kube("-n", "argocd", "patch", "application", n, "--type=merge", "-p", json.dumps({"operation": {
-            "initiatedBy": {"username": "proof"}, "sync": {"revision": second, "prune": True}, "retry": {"limit": 5, "backoff": {"duration": "20s", "factor": 1}}}}))
+            "initiatedBy": {"username": "proof"}, "sync": {"revision": "master", "prune": True}, "retry": {"limit": 5, "backoff": {"duration": "20s", "factor": 1}}}}))
     time.sleep(10)
     code, said = lab("rollback", "forgejo-bromigos", "--all")
     expect("rollback --all, dry: it could be done", code, 0)
