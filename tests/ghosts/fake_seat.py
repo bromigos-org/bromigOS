@@ -357,6 +357,9 @@ class StoreHandler(BaseHTTPRequestHandler):
                 op, key = body.get("op"), body.get("key")
                 if body.get("schema") != 1 or op not in ("start", "steer", "stop", "queue_pr") or not key:
                     return self.send_json(400, {"schema": 1, "error": {"code": "bad_request", "message": "bad request"}})
+                # As the store's `check_ask` (agents sessions/builders.py): a commit is `queue_pr`'s alone, and only a full one.
+                if "sha" in body and (op != "queue_pr" or not isinstance(body["sha"], str) or not re.fullmatch(r"[0-9a-f]{40}", body["sha"])):
+                    return self.send_json(400, {"schema": 1, "error": {"code": "bad_request", "message": "bad request"}})
                 if st.ask_who.get("asked_by", "") is None:
                     return self.send_json(403, {"schema": 1, "error": {"code": "asker_not_named", "message": "VECTOR's seat must say who asked"},
                                                 "say": "VECTOR didn't say who asked for this, so nothing was done. The owner can ask for it directly, signed in."})

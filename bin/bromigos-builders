@@ -35,6 +35,7 @@ the seat signs in as `bromigos mcp` does (lib/bromigos_seat.py), never with your
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -80,6 +81,13 @@ def company_of(given, cfg):
     if cfg.get("companies"):
         return cfg["companies"][0]
     raise SystemExit("bromigos builders: which company? Give --company before the command, or name it in builders.toml")
+
+
+def full_commit(text):
+    """`--sha`'s value. An empty one (a commit lookup that failed in the shell) is refused: never a queue ask that names no commit."""
+    if not re.fullmatch(r"[0-9a-f]{40}", text):
+        raise argparse.ArgumentTypeError(f"needs the full commit, 40 characters; {'it is empty' if not text else 'this is not one'}: nothing was queued")
+    return text
 
 
 def show(failed, answer):
@@ -185,7 +193,7 @@ def main(argv):
     qp = sub.add_parser("queue-pr")
     qp.add_argument("pr")
     qp.add_argument("--builder")
-    qp.add_argument("--sha", help="the full commit you read: it merges at that one only")
+    qp.add_argument("--sha", type=full_commit, help="the full commit you read: it merges at that one only")
     ins = sub.add_parser("install")
     ins.add_argument("--company", dest="companies", action="append", required=True)
     ins.add_argument("--owner-sub", required=True)
@@ -252,7 +260,7 @@ def main(argv):
         return show(*tool.call("stop_builder", {"company": company, "builder": args.builder, **({"why": args.why} if args.why else {})}))
     if args.action == "queue-pr":
         return show(*tool.call("queue_pr", {"company": company, "pr": args.pr, **({"builder": args.builder} if args.builder else {}),
-                                               **({"sha": args.sha} if args.sha else {})}))
+                                               **({"sha": args.sha} if args.sha is not None else {})}))
     return 2
 
 

@@ -1918,11 +1918,15 @@ class Tools:
         return {"company": slug, "builder_id": builder, "status": got.get("status") or "queued", "ask_id": got.get("ask_id"),
                 "say": got.get("say"), "key": body["key"]}
 
-    def t_queue_pr(self, company, pr, builder=None, sha=None, key=None, evidence=None, owner_proof=_ABSENT):
-        body = {"key": self._ask_key("queue_pr", [_slug(company), pr, *([sha] if sha else [])], key, owner_proof), "op": "queue_pr", "pr": pr}
+    def t_queue_pr(self, company, pr, builder=None, sha=_ABSENT, key=None, evidence=None, owner_proof=_ABSENT):
+        named = [] if sha is _ABSENT else [sha]
+        if named and not (isinstance(sha, str) and re.fullmatch(r"[0-9a-f]{40}", sha)):
+            # An empty one is a lookup that failed: never an ask that names no commit, which would merge whichever is approved.
+            raise Refused("sha: the full commit you read, 40 characters; nothing was queued. Leave it out only when you name no commit")
+        body = {"key": self._ask_key("queue_pr", [_slug(company), pr, *named], key, owner_proof), "op": "queue_pr", "pr": pr}
         if builder:
             body["builder"] = builder
-        if sha:
+        if named:
             body["sha"] = sha
         slug, got = self._builder_ask(company, "queueing the pull request", body, evidence, owner_proof)
         return {"company": slug, "pr": pr, "status": got.get("status") or "queued", "ask_id": got.get("ask_id"),
