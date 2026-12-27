@@ -24,7 +24,7 @@ import { api } from "@/lib/api/client";
 import type { OverviewDoc, OvCalItem, OvCompany, OvCrew, OvDone, OvNeed, OvNow, OvProject, OvSchedule } from "@/lib/api/types";
 import { useLab } from "@/lib/lab";
 import { ago as agoMs, when } from "@/lib/time";
-import { routeHash, type Route } from "@/lib/routes";
+import { href, routeHash, type Route } from "@/lib/routes";
 import { Room, same, wordCut } from "./Room";
 import { Connections } from "./Connections";
 import { Mail } from "./Mail";
@@ -894,7 +894,7 @@ export function Overview({ route }: { route: Route }) {
         <h2 className="gx-title">{only.size === 1 ? `${cos.get([...only][0])?.name ?? [...only][0]}` : only.size ? "Some companies" : "All companies"}</h2>
         <nav className="sh-tabs ov-tabs" aria-label="Command Center, Calendar, Crew, Accounts, Mail, Station, Flow">
           {TABS.map((t) => (
-            <a key={t.id} className={`sh-tab${tab === t.id ? " on" : ""}`} href={t.id ? `#room/${t.id}` : "#room"} title={t.hint} aria-current={tab === t.id ? "page" : undefined}>{t.label}</a>
+            <a key={t.id} className={`sh-tab${tab === t.id ? " on" : ""}`} href={href("room", t.id)} title={t.hint} aria-current={tab === t.id ? "page" : undefined}>{t.label}</a>
           ))}
         </nav>
         <span className="gx-pills" role="group" aria-label="Narrow to companies">

@@ -120,6 +120,7 @@ export interface Route {
 }
 
 const NAME = /^[a-z0-9][a-z0-9._-]{0,62}$/i;
+const ROOM_TABS = ["calendar", "crew", "connections", "mail", "station", "flow"];
 const tabIds = (p: Place) => (TABS[p] ?? []).map((t) => t.id);
 
 export function parse(hash: string): Route {
@@ -174,7 +175,7 @@ export function parse(hash: string): Route {
     case "cameras":
       return r("cameras");
     case "room": // every company at once (#room, #room/calendar, #room/crew, #room/connections, #room/mail, #room/station), or #room/<company>, its room
-      if (a === "calendar" || a === "crew" || a === "connections" || a === "mail" || a === "station" || a === "flow") return r("room", a);
+      if (ROOM_TABS.includes(a)) return r("room", a);
       return COMPANY.test(a) ? { ...r("room", "", a), hash: `c/${a}` } : r("room");
     default:
       return r("home");
@@ -201,7 +202,7 @@ export function routeHash(route: string): string | null {
 /** The hash for a place and tab, as the rail and the tabs link it. */
 export function href(place: Place, tab = "", id: string | null = null): string {
   if (place === "home") return "#home";
-  if (place === "room") return id ? `#c/${id}` : "#room";
+  if (place === "room") return id ? `#c/${id}` : ROOM_TABS.includes(tab) ? `#room/${tab}` : "#room";
   if (place === "machine") return `#m/${id}${tab ? `/${tab}` : ""}`;
   if (place === "app") return `#app/${id}`;
   return `#${place}${tab ? `/${tab}` : ""}`;
