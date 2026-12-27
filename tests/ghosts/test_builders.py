@@ -1618,6 +1618,7 @@ class HostOverGhost(Base):
         logged = len(said["log"])
         self.assertEqual((look(), len(said["log"])), ({}, logged), "the log says it once")
         (folder / "unnamed.md").write_text("")
+        (folder / "builder.md").write_text("")
         self.assertIn("it conflicts", look()["unnamed"], "a board made later gets it")
         self.assertEqual(look(), {}, "once")
         outside = self.root / "outside.md"
@@ -1627,6 +1628,9 @@ class HostOverGhost(Base):
         for n, (what, given, board) in enumerate((
                 ("named in the description", {"text": "Reads CSV.\r\n\r\nBuilder: d4e5f6\r\n", "branch": "a1b2c3/csv"}, "d4e5f6"),
                 ("by its branch", {"branch": "builder/a1b2c3/csv"}, "a1b2c3"),
+                ("`builder/` is no name", {"branch": "builder/csv"}, "unnamed"),
+                ("nor is `builder/builder/`", {"branch": "builder/builder/csv"}, "unnamed"),
+                ("a later part of its branch", {"branch": "Fix_it/a1b2c3/csv"}, "unnamed"),
                 ("one without a board", {"text": "Builder: 777777", "branch": "csv"}, "unnamed"),
                 ("one without a board, on another's branch", {"text": "Builder: 777777", "branch": "a1b2c3/csv"}, "unnamed"),
                 ("not a name", {"text": "Builder: ../outside", "branch": "csv"}, "unnamed"),
@@ -1638,10 +1642,16 @@ class HostOverGhost(Base):
                 self.assertEqual(list(got), [board])
                 self.assertIn("the reviewer asked for changes. What it asks for is in its comment there. Mend it", got[board])
                 self.assertNotIn("Delete", got[board])
-        self.set_pr(head="9" * 40, mergeable="CONFLICTING", text="Builder: link")
+        self.set_pr(head="e" * 40, mergeable="CONFLICTING", text="Builder: link")
         self.assertEqual(look(), {})
         self.assertIn("link.md", said["log"][-1])
         self.assertEqual(outside.read_text(), "mine", "no link is followed")
+        real = folder.rename(self.root / "elsewhere")
+        folder.symlink_to(real)
+        self.set_pr(head="f" * 40, mergeable="CONFLICTING")
+        self.cfg["boards"] = f"{folder}/"
+        self.assertEqual(look(), {}, "nor for the folder itself")
+        self.assertIn("the folder of boards", said["log"][-1])
 
     def test_more_than_one_page_of_pull_requests(self):
         _host, look, _said, _folder = self.boards("a1b2c3")
@@ -1659,6 +1669,14 @@ class HostOverGhost(Base):
             self.assertEqual(list(look()), ["a1b2c3"], "tried again, and written")
             self.assertIn("No space left", said["log"][-1])
             self.assertEqual(look(), {}, "not said twice for want of a note")
+        self.assertEqual(look(by=self.host()), {}, "nor by the next host: the board has it")
+        self.assertIn("a" * 40, str(host.others.load()), "which writes its own note of it")
+        self.set_pr(head="b" * 40, mergeable="CONFLICTING", branch="a1b2c3/csv")
+        write = os.write
+        with unittest.mock.patch.object(B.os, "write", side_effect=lambda fd, words: write(fd, words[:-20])):
+            look()
+        self.assertIn("only a part", said["log"][-1])
+        self.assertIn("at commit bbbbbbbbbbbb", look()["a1b2c3"], "a line that broke off is said again")
 
     def test_which_pull_requests_are_no_boards_matter(self):
         host, look, said, _folder = self.boards("unnamed")
