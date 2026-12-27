@@ -199,3 +199,153 @@ class Rollback(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def sts_template(image):
+    return {"metadata": {"labels": {"app": "runner"}}, "spec": {"containers": [{"name": "runner", "image": image}]}}
+
+
+class Forge:
+    """The app `forge` (your own Git server): a Deployment `forgejo` (versions 1-2), a StatefulSet `runner`
+    (revisions 1-2), a Deployment `forgejo-postgres` (versions 1-2) and Argo CD's syncs 7 and 8 (the newest at Dec 30)."""
+
+    def __init__(self, history=True, starts=True):
+        self.log, self.starts = [], starts
+        self.app = {"metadata": {"name": "forge", "namespace": "argocd"}, "status": {"resources": [
+            {"kind": "Deployment", "name": "forgejo", "namespace": "ns"}, {"kind": "StatefulSet", "name": "runner", "namespace": "ns"},
+            {"kind": "Deployment", "name": "forgejo-postgres", "namespace": "ns"}, {"kind": "Service", "name": "forgejo", "namespace": "ns"}],
+            "history": [{"id": 7, "deployedAt": "2026-12-20T00:00:00Z", "revision": "a"}, {"id": 8, "deployedAt": "2026-12-30T00:00:00Z", "revision": "b"}]
+            if history else []}}
+        self.deployments = {
+            "forgejo": self.deployment("forgejo", "u1", template("forgejo:11.0.1")),
+            "forgejo-postgres": self.deployment("forgejo-postgres", "u3", template("postgres:17.2"))}
+        self.sets = [Cluster.replica_set(1, template("forgejo:11.0.0")), Cluster.replica_set(2, template("forgejo:11.0.1"))]
+        self.sets[0]["metadata"]["creationTimestamp"], self.sets[1]["metadata"]["creationTimestamp"] = "2026-12-10T00:00:00Z", "2026-12-30T00:00:05Z"
+        pg = [Cluster.replica_set(1, template("postgres:16.6")), Cluster.replica_set(2, template("postgres:17.2"))]
+        for r, t in zip(pg, ("2026-12-10T00:00:00Z", "2026-12-30T00:00:05Z")):
+            r["metadata"]["creationTimestamp"], r["metadata"]["ownerReferences"] = t, [{"uid": "u3"}]
+        self.sets += pg
+        self.sts = {"metadata": {"name": "runner", "namespace": "ns", "uid": "u2", "generation": 1}, "spec": {"replicas": 2, "template": sts_template("runner:6.1")},
+                    "status": {"observedGeneration": 1, "currentRevision": "runner-r2", "updateRevision": "runner-r2", "readyReplicas": 2, "updatedReplicas": 2}}
+        self.revisions = [
+            {"metadata": {"name": f"runner-r{n}", "creationTimestamp": t, "ownerReferences": [{"uid": "u2"}]}, "revision": n,
+             "data": {"spec": {"template": {**sts_template(image), "$patch": "replace"}}}}
+            for n, image, t in ((1, "runner:6.0", "2026-12-10T00:00:00Z"), (2, "runner:6.1", "2026-12-30T00:00:05Z"))]
+        self.config = {"data": {"list": "x"}}
+
+    @staticmethod
+    def deployment(name, uid, version):
+        return {"metadata": {"name": name, "namespace": "ns", "uid": uid, "generation": 1, "annotations": {R.REVISION: "2"}},
+                "spec": {"replicas": 1, "template": copy.deepcopy(version)},
+                "status": {"observedGeneration": 1, "replicas": 1, "updatedReplicas": 1, "readyReplicas": 1}}
+
+    def get(self, kind, *args):
+        self.log.append(("get", kind) + args[:1])
+        return copy.deepcopy({"applications.argoproj.io": {"items": [self.app]}, "deployment": self.deployments.get(args[0] if args else "", {}),
+                              "replicasets": {"items": self.sets}, "statefulset": self.sts, "controllerrevisions": {"items": self.revisions},
+                              "configmap": self.config}[kind])
+
+    def patch(self, kind, name, namespace, operations):
+        self.log.append(("patch", kind, name, namespace))
+        target = {"applications.argoproj.io": self.app, "configmap": self.config, "statefulset": self.sts}.get(kind) or self.deployments[name]
+        for op in operations:
+            *path, last = [p.replace("~1", "/").replace("~0", "~") for p in op["path"].split("/")[1:]]
+            at = target
+            for part in path:
+                at = at[part]
+            if op["op"] == "test":
+                assert at[last] == op["value"]
+            elif op["op"] == "remove":
+                del at[last]
+            else:
+                at[last] = copy.deepcopy(op["value"])
+        if kind in ("deployment", "statefulset"):
+            target["metadata"]["generation"] += 1
+            target["status"]["observedGeneration"] = target["metadata"]["generation"]
+            if kind == "statefulset":
+                target["status"]["currentRevision"] = target["status"]["updateRevision"] = "runner-r1"
+            if not self.starts:
+                target["status"]["readyReplicas"] = 0
+
+    @property
+    def patches(self):
+        return [entry[1:] for entry in self.log if entry[0] == "patch"]
+
+
+def ask_all(cluster, *argv):
+    out, err, clock = io.StringIO(), io.StringIO(), iter(range(0, 10**6, 60))
+    was, R.back_all.__defaults__ = R.back_all.__defaults__, (lambda: next(clock), lambda s: None)
+    try:
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = R.main(list(argv), cluster=cluster)
+    finally:
+        R.back_all.__defaults__ = was
+    return code, out.getvalue() + err.getvalue()
+
+
+class EveryPart(unittest.TestCase):
+    """`--all`: your own Git server's app back with it down: only the cluster is read, nothing is fetched."""
+
+    def test_without_apply_it_says_what_it_would_put_back_and_changes_nothing(self):
+        forge = Forge()
+        code, said = ask_all(forge, "forge", "--all")
+        self.assertEqual(code, R.OK, said)
+        self.assertEqual(forge.patches, [])
+        self.assertIn("Deployment forgejo: forgejo:11.0.1 -> version 1, forgejo:11.0.0", said)
+        self.assertIn("StatefulSet runner: runner:6.1 -> version 1, runner:6.0", said)
+        self.assertIn("forgejo-postgres: a database (postgres:17.2); its program is never put back", said)
+        self.assertIn("before Argo CD's newest sync (2026-12-30T00:00:00Z)", said)
+        self.assertIn("run it again with --apply", said)
+
+    def test_with_apply_argo_leaves_it_alone_and_every_part_but_the_database_goes_back(self):
+        forge = Forge()
+        code, said = ask_all(forge, "forge", "--all", "--apply")
+        self.assertEqual(code, R.OK, said)
+        self.assertEqual(forge.patches[0][:2], ("applications.argoproj.io", "forge"))
+        self.assertEqual(forge.app["metadata"]["annotations"][R.SKIP], "true")
+        self.assertEqual(R._images(forge.deployments["forgejo"]["spec"]["template"]), ["forgejo:11.0.0"])
+        self.assertEqual(R._images(forge.sts["spec"]["template"]), ["runner:6.0"])
+        self.assertNotIn("$patch", forge.sts["spec"]["template"])
+        self.assertEqual(R._images(forge.deployments["forgejo-postgres"]["spec"]["template"]), ["postgres:17.2"], "a database stays")
+        self.assertNotIn(("deployment", "forgejo-postgres", "ns"), forge.patches)
+        self.assertIn("done: 2 part(s) run their earlier version", said)
+        self.assertIn("bromigos lab rollback forge --resume --apply", said)
+
+    def test_it_reads_only_the_cluster(self):
+        forge = Forge()
+        ask_all(forge, "forge", "--all", "--apply")
+        self.assertTrue({entry[1] for entry in forge.log} <= {"applications.argoproj.io", "deployment", "replicasets", "statefulset",
+                                                              "controllerrevisions", "configmap"})
+
+    def test_back_to_how_it_was_after_an_earlier_sync_or_before_a_time(self):
+        code, said = ask_all(Forge(), "forge", "--all", "--sync", "7")
+        self.assertEqual(code, R.OK, said)
+        self.assertIn("how it was after sync 7", said)
+        code, said = ask_all(Forge(), "forge", "--all", "--before", "2026-12-25T00:00:00Z")
+        self.assertIn("what ran before 2026-12-25T00:00:00Z", said)
+        self.assertIn("-> version 1", said)
+        code, said = ask_all(Forge(), "forge", "--all", "--before", "2026-12-01T00:00:00Z")
+        self.assertIn("no version from before then; it stays as it is", said)
+
+    def test_the_newest_sync_or_an_unknown_one_is_refused(self):
+        self.assertEqual(ask_all(Forge(), "forge", "--all", "--sync", "8")[0], R.BAD)
+        self.assertEqual(ask_all(Forge(), "forge", "--all", "--sync", "3")[0], R.BAD)
+
+    def test_no_sync_on_record_asks_for_a_time(self):
+        code, said = ask_all(Forge(history=False), "forge", "--all")
+        self.assertEqual(code, R.MISSING)
+        self.assertIn("--before", said)
+
+    def test_a_part_that_does_not_start_is_said_and_argo_stays_off(self):
+        forge = Forge(starts=False)
+        code, said = ask_all(forge, "forge", "--all", "--apply")
+        self.assertEqual(code, R.FAILED)
+        self.assertIn("not done", said)
+        self.assertEqual(forge.app["metadata"]["annotations"][R.SKIP], "true")
+
+    def test_options_that_do_not_go_together_are_refused(self):
+        for argv in (("forge", "--sync", "7"), ("forge", "--before", "2026-12-25T00:00:00Z"), ("forge", "--all", "--to", "2"),
+                     ("forge", "--all", "--resume"), ("forge", "--all", "--sync", "7", "--before", "2026-12-25T00:00:00Z"),
+                     ("forge", "--all", "--before", "yesterday")):
+            with self.subTest(argv=argv):
+                self.assertEqual(ask_all(Forge(), *argv)[0], R.BAD)

@@ -42,7 +42,7 @@ shows *unreachable*, and nothing crashes.
 | `bromigos lab egress-ca COMPANY [--recertify] [--apply] [--homelab PATH]` | Make a company's lane egress CA and proxy token in Vault (`secret/homelab/arc/egress/COMPANY`), or recertify it with new names. It uses the lab repository's own `scripts/egress-ca.sh` and your own Vault login. It never shows a key, a token or a certificate's body. Without `--apply` it changes nothing: it says what it would write ([below](#a-companys-egress-ca)). |
 | `bromigos lab nas shares [--apply] [--homelab PATH]` | Make the NAS shares the lab declares (the lab repository's `helm/nas-volumes/values.yaml`, `shares:`) and the NAS doesn't have yet: the lab repository's own playbook `ansible/playbooks/maintenance/nas-shares.yml`, with your own Vault login (it reads the NAS's admin login from Vault). It runs the playbook's `--check` first, which names the shares it would make; with `--apply` it makes each one with its snapshot schedule, exports it over NFS to the cluster's nodes, and checks again. It never changes or removes a share that exists. Without `--apply` it changes nothing. |
 | `bromigos lab power-key [--apply] [--homelab PATH]` | Put the network controller's key where the gateway's own recovery job reads it, so that job can switch a frozen or dead machine's outlet off and on: the lab repository's own playbook `ansible/playbooks/maintenance/power-recovery-key.yml`, with your own Vault login. The key goes from Vault to the gateway, readable by root only, and is never shown. It checks first; with `--apply` it writes the key and checks again. Run it again when the controller's key was changed. Without `--apply` it changes nothing. |
-| `bromigos lab rollback APP [--to N \| --resume] [--apply] [--deployment NAME] [--kubeconfig PATH]` | The last resort when an app's newest version is broken and its repair can't come through the lab repository. Argo CD leaves that one app alone, and an earlier version of it runs again. It uses your own cluster login, and no git. `--resume` hands the app back to Argo CD. Without `--apply` it lists the versions the cluster still has and says what it would do ([below](#an-apps-earlier-version-by-hand)). |
+| `bromigos lab rollback APP [--to N \| --all [--sync ID \| --before TIME] \| --resume] [--apply] [--deployment NAME] [--kubeconfig PATH]` | The last resort when an app's newest version is broken and its repair can't come through the lab repository. Argo CD leaves that one app alone, and an earlier version of it runs again. It uses your own cluster login, and no git. `--all` puts every part of the app back at once (your own Git server's app too, while it is down). `--resume` hands the app back to Argo CD. Without `--apply` it lists the versions the cluster still has and says what it would do ([below](#an-apps-earlier-version-by-hand)). |
 | `bromigos lab worker [status\|on\|off\|toggle] [--drain] [--node NAME] [--kubeconfig PATH] [--json]` | Whether this computer takes the lab's work. `on` lets the lab's cluster send work to it, `off` stops new work (`--drain` also moves what runs there now), `toggle` flips it and `status` reads it. It uses your own cluster login, and reads each change back from the cluster ([below](#this-computer-as-a-worker)). |
 | `bromigos lab recovery-key [--second] [--replace] [--homelab PATH]` | Make the key that opens the lab's encrypted backups on the day the lab and its Vault are gone. The key is made in memory and shown once, on a screen that leaves nothing in the terminal's history. It's never written to a disk or a log. You type its last characters back from where you saved it, and only then does the command print the public key, which goes into the lab repository (`helm/k3s-datastore-backup/files/recipients.txt`; with `--homelab`, the command writes it into your checkout). It stops when there is a key already; `--replace` asks twice. `--second` makes another key that opens the same backups, so one lost key isn't every backup lost. In a terminal that an AI session or a recorder started, it warns and asks first. |
 | `bromigos lab vault apply TAG [--apply] [--homelab PATH]` | Apply one part of the lab's Vault policies and roles: the lab repository's own playbook `ansible/playbooks/services/vault.yml --tags TAG`, with your own Vault login. TAG must be one of that playbook's tags. It runs the playbook's `--check` first; with `--apply` it runs the playbook, then the check again. Without `--apply` it changes nothing ([below](#the-labs-vault-policies)). |
@@ -1529,6 +1529,24 @@ the earlier one carries, the command names it and changes nothing. Never put a s
 **Hand it back.** Until `--resume --apply`, no update reaches the app. `bromigos lab doctor`
 lists every app that Argo CD leaves alone. Database changes that a newer version made aren't
 undone.
+
+**An app of several parts, your own Git server among them.** `--all` puts every Deployment and
+StatefulSet of the app back at once, each to the version that ran before Argo CD's newest sync
+of it. When Argo CD reads the lab repository from your own Git server and that server is the
+broken app, nothing can be fetched from it: `--all` reads only the cluster (Argo CD's record of
+its syncs, the ReplicaSets and the StatefulSets' revisions), so it works with the server down.
+
+```bash
+bromigos lab rollback forgejo-bromigos --all             # what it would put back, part by part
+bromigos lab rollback forgejo-bromigos --all --apply     # every part runs its earlier version
+bromigos lab rollback forgejo-bromigos --all --sync 41 --apply   # back to how it was after sync 41
+```
+
+`--sync ID` goes back to how the app was after an earlier sync (the ids are in Argo CD's history
+of the app); `--before TIME` (UTC, `2026-12-31T08:00:00Z`) to what ran just before then. A
+database's program is never put back, since its data may already be newer than the older
+version can read: the list names it and leaves it as it is. A part with no version from before
+then stays too.
 
 The kubeconfig is `--kubeconfig PATH`, else `$BROMIGOS_LAB_KUBECONFIG`, else
 `ansible/kubeconfig.yml` in your checkout of the lab repository, else kubectl's own.

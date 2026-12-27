@@ -22,11 +22,19 @@ key that neither today's version nor the earlier one carries is refused, since t
 lost. Without the annotation only the program goes back, and the settings stay today's.
 
     bromigos lab rollback APP [--to N] [--apply] [--deployment NAME] [--kubeconfig PATH]
+    bromigos lab rollback APP --all [--sync ID | --before TIME] [--apply] [--kubeconfig PATH]
     bromigos lab rollback APP --resume [--apply] [--kubeconfig PATH]
 
   APP                 the Argo CD application's name
   --to N              this version (the numbers are in the list; else the newest one with another
                       program or other settings than today's)
+  --all               every Deployment and StatefulSet of the app at once, each to the version that
+                      ran before Argo CD's newest sync of it: the way back for an app made of several
+                      parts, your own Git server among them. It reads only the cluster, so it works with
+                      that server down. A database's program is never put back (its data may already be
+                      newer than the older version can read): it is named and left as it is
+  --sync ID           with --all: back to how the app was after this sync (the ids are in the list)
+  --before TIME       with --all: back to what ran just before this time (UTC, 2026-12-31T08:00:00Z)
   --resume            hand the app back to Argo CD
   --apply             do it (else only what it would do, changing nothing)
   --deployment NAME   which one, for an app with several
@@ -49,13 +57,17 @@ import time
 from . import labvault, managedrepos
 
 HOME = os.path.expanduser("~")
-USAGE = "bromigos lab rollback APP [--to N | --resume] [--apply] [--deployment NAME] [--kubeconfig PATH]"
+USAGE = ("bromigos lab rollback APP [--to N | --all [--sync ID | --before TIME] | --resume] [--apply] [--deployment NAME] "
+         "[--kubeconfig PATH]")
 OK, FAILED, BAD, MISSING = labvault.OK, labvault.FAILED, labvault.BAD, labvault.MISSING
 Stop = labvault.Stop
 SKIP = "argocd.argoproj.io/skip-reconcile"
 SINCE = "bromigos.org/held-since"
 CONFIG = "bromigos.org/config"
 REVISION = "deployment.kubernetes.io/revision"
+# A program whose data lives on its disk: an older version may not read what a newer one wrote.
+DATABASE = re.compile(r"(^|/)(postgres|postgresql|pgvector|timescaledb|mysql|mariadb|redis|valkey|mongo|etcd)[^/]*$", re.I)
+_TIME = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
 WAIT = 300
 _NAME = re.compile(r"^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$")
 
@@ -258,6 +270,139 @@ def back(cluster, opts, clock=time.monotonic, sleep=time.sleep):
     return FAILED
 
 
+# ------------------------------------------------------------------ every part of an app (--all)
+
+def _created(thing):
+    return (thing.get("metadata") or {}).get("creationTimestamp") or ""
+
+
+def cutoff(app, opts):
+    """The time the parts go back to: what ran just before it. --before; else the sync after --sync; else Argo CD's newest sync."""
+    if opts["before"]:
+        return opts["before"], f"what ran before {opts['before']}"
+    history = sorted((h for h in (app.get("status") or {}).get("history") or [] if isinstance(h, dict) and h.get("deployedAt")),
+                     key=lambda h: int(h.get("id") or 0))
+    if not history:
+        raise Stop("Argo CD has no sync of this app on record: say when with --before")
+    if opts["sync"]:
+        later = [h for h in history if int(h.get("id") or 0) > opts["sync"]]
+        if not any(int(h.get("id") or 0) == opts["sync"] for h in history):
+            raise Stop(f"Argo CD has no sync {opts['sync']} of this app on record (it has {', '.join(str(h.get('id')) for h in history)})", BAD)
+        if not later:
+            raise Stop(f"sync {opts['sync']} is the newest: that is how the app is today", BAD)
+        return later[0]["deployedAt"], f"how it was after sync {opts['sync']}"
+    return history[-1]["deployedAt"], f"what ran before Argo CD's newest sync ({history[-1]['deployedAt']})"
+
+
+def parts(cluster, app):
+    """[(kind, namespace, name)] of the app's Deployments and StatefulSets, as Argo CD lists them."""
+    return [(r["kind"], r.get("namespace") or "", r["name"]) for r in (app.get("status") or {}).get("resources") or []
+            if r.get("kind") in ("Deployment", "StatefulSet") and r.get("name")]
+
+
+def versions(cluster, kind, namespace, name):
+    """(the object, today's number, [(number, template, first ran)] newest first) of one part."""
+    thing = cluster.get(kind.lower(), name, "-n", namespace)
+    uid = thing["metadata"]["uid"]
+    if kind == "Deployment":
+        owned = [r for r in cluster.get("replicasets", "-n", namespace).get("items", [])
+                 if any(o.get("uid") == uid for o in r["metadata"].get("ownerReferences") or [])]
+        found = [(_number(r), template_of(r), _created(r)) for r in owned]
+        today = _number(thing)
+    else:
+        owned = [r for r in cluster.get("controllerrevisions", "-n", namespace).get("items", [])
+                 if any(o.get("uid") == uid for o in r["metadata"].get("ownerReferences") or [])]
+        found = []
+        for r in owned:
+            template = json.loads(json.dumps(((r.get("data") or {}).get("spec") or {}).get("template") or {}))
+            template.pop("$patch", None)
+            ((template.get("metadata") or {}).get("labels") or {}).pop("controller-revision-hash", None)
+            found.append((int(r.get("revision") or 0), template, _created(r)))
+        current = (thing.get("status") or {}).get("updateRevision") or (thing.get("status") or {}).get("currentRevision")
+        today = next((int(r.get("revision") or 0) for r in owned if r["metadata"]["name"] == current), 0)
+    return thing, today, sorted(found, key=lambda v: v[0], reverse=True)
+
+
+def at(found, when):
+    """The version that ran at `when`: the newest one first run before it."""
+    return next((v for v in found if v[2] and v[2] < when), None)
+
+
+def ready(cluster, kind, thing, template):
+    """'' once the part runs `template` everywhere, else what it waits for."""
+    namespace, name = thing["metadata"]["namespace"], thing["metadata"]["name"]
+    if kind == "Deployment":
+        return runs(cluster, thing, template)
+    now = cluster.get("statefulset", name, "-n", namespace)
+    status, want = now.get("status") or {}, int(now["spec"].get("replicas", 1))
+    if _images(now["spec"]["template"]) != _images(template):
+        return "something changed it again"
+    if int(status.get("observedGeneration") or 0) < int(now["metadata"].get("generation") or 0):
+        return "the cluster hasn't taken it up yet"
+    if want and status.get("currentRevision") != status.get("updateRevision"):
+        return f"{status.get('updatedReplicas') or 0} of {want} on the older version"
+    if int(status.get("readyReplicas") or 0) < want:
+        return f"{status.get('readyReplicas') or 0} of {want} ready"
+    return ""
+
+
+def back_all(cluster, opts, clock=time.monotonic, sleep=time.sleep):
+    app = application(cluster, opts["app"])
+    when, words = cutoff(app, opts)
+    say(f"{opts['app']}: every part back to {words}" + (" (Argo CD leaves it alone already)" if held(app) else ""))
+    plan, kept = [], []
+    for kind, namespace, name in parts(cluster, app):
+        thing, today, found = versions(cluster, kind, namespace, name)
+        chosen = at(found, when)
+        now = _images(thing["spec"]["template"])
+        if chosen is None:
+            kept.append(f"{kind} {name}: the cluster has no version from before then; it stays as it is")
+        elif chosen[0] == today or _images(chosen[1]) == now and not differs(chosen[1], thing["spec"]["template"]):
+            kept.append(f"{kind} {name}: unchanged since then ({', '.join(map(short, now))})")
+        elif any(DATABASE.search(i.split("@", 1)[0].split(":", 1)[0]) for i in now + _images(chosen[1])):
+            kept.append(f"{kind} {name}: a database ({', '.join(map(short, now))}); its program is never put back, since its data may already be "
+                        f"newer than {', '.join(map(short, _images(chosen[1])))} can read")
+        else:
+            plan.append((kind, namespace, name, thing, chosen))
+    for line in kept:
+        print(f"   {line}")
+    for kind, namespace, name, thing, chosen in plan:
+        print(f"   {kind} {name}: {', '.join(map(short, _images(thing['spec']['template'])))} -> version {chosen[0]}, "
+              f"{', '.join(map(short, _images(chosen[1])))} (first ran {chosen[2]})")
+    if not plan:
+        say("nothing to put back: no part ran another program or other settings then")
+        return OK
+    for kind, namespace, name, thing, chosen in plan:
+        config = settings(chosen[1])
+        gone = lost(cluster, namespace, config or {}, thing["spec"]["template"])
+        if gone:
+            raise Stop(f"{kind} {name}: that version doesn't carry all of its settings: {', '.join(gone[:10])} would be deleted. Nothing was changed",
+                       FAILED)
+    if not opts["apply"]:
+        say("nothing was changed: run it again with --apply")
+        return OK
+    if not held(app):
+        annotate(cluster, app, [{"op": "add", "path": _path(SKIP), "value": "true"},
+                                {"op": "add", "path": _path(SINCE), "value": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}])
+    say("Argo CD leaves the app alone now")
+    for kind, namespace, name, thing, chosen in plan:
+        for each, data in (settings(chosen[1]) or {}).items():
+            cluster.patch("configmap", each, namespace, [{"op": "add", "path": "/data", "value": data}])
+        cluster.patch(kind.lower(), name, namespace, [{"op": "test", "path": "/metadata/uid", "value": thing["metadata"]["uid"]},
+                                                      {"op": "replace", "path": "/spec/template", "value": chosen[1]}])
+    end, waiting = clock() + WAIT, {}
+    while clock() < end:
+        waiting = {name: why for kind, namespace, name, thing, chosen in plan if (why := ready(cluster, kind, thing, chosen[1]))}
+        if not waiting:
+            say(f"done: {len(plan)} part(s) run their earlier version. No update reaches {opts['app']} until you hand it back, once the repair "
+                f"is in the repository: bromigos lab rollback {opts['app']} --resume --apply")
+            return OK
+        sleep(3)
+    say(f"not done: after {WAIT // 60} minutes, " + "; ".join(f"{n}: {w}" for n, w in waiting.items())
+        + ". Argo CD still leaves the app alone: hand it back with --resume --apply, or go back further with --sync")
+    return FAILED
+
+
 def resume(cluster, opts):
     app = application(cluster, opts["app"])
     if not held(app):
@@ -274,20 +419,24 @@ def resume(cluster, opts):
 
 
 def options(argv):
-    opts, args = {"app": "", "to": 0, "resume": False, "apply": False, "deployment": "", "kubeconfig": ""}, list(argv)
+    opts, args = {"app": "", "to": 0, "resume": False, "apply": False, "deployment": "", "kubeconfig": "", "all": False, "sync": 0, "before": ""}, list(argv)
     while args:
         a = args.pop(0)
-        if a in ("--apply", "--resume"):
+        if a in ("--apply", "--resume", "--all"):
             opts[a[2:]] = True
-        elif a == "--to" and args and re.fullmatch(r"[1-9][0-9]{0,8}", args[0]):
-            opts["to"] = int(args.pop(0))
+        elif a in ("--to", "--sync") and args and re.fullmatch(r"[1-9][0-9]{0,8}", args[0]):
+            opts[a[2:]] = int(args.pop(0))
+        elif a == "--before" and args and _TIME.fullmatch(args[0]):
+            opts["before"] = args.pop(0)
         elif a in ("--deployment", "--kubeconfig") and args:
             opts[a[2:]] = args.pop(0)
         elif not a.startswith("-") and not opts["app"] and _NAME.fullmatch(a):
             opts["app"] = a
         else:
             raise Stop(f"unknown option {a[:40]}: {USAGE}", BAD)
-    if not opts["app"] or (opts["resume"] and opts["to"]) or (opts["deployment"] and not _NAME.fullmatch(opts["deployment"])):
+    if not opts["app"] or (opts["resume"] and (opts["to"] or opts["all"])) or (opts["deployment"] and not _NAME.fullmatch(opts["deployment"])):
+        raise Stop(USAGE, BAD)
+    if (opts["sync"] or opts["before"]) and not opts["all"] or (opts["sync"] and opts["before"]) or (opts["all"] and (opts["to"] or opts["deployment"])):
         raise Stop(USAGE, BAD)
     return opts
 
@@ -304,7 +453,7 @@ def main(argv, cluster=None, which=shutil.which, environ=None, home=HOME):
             path = kubeconfig(opts["kubeconfig"], os.environ if environ is None else environ, home)
             say(f"with your own login to the cluster ({path or 'kubectl' + chr(39) + 's own kubeconfig'})")
             cluster = Cluster(path)
-        return (resume if opts["resume"] else back)(cluster, opts)
+        return (resume if opts["resume"] else back_all if opts["all"] else back)(cluster, opts)
     except Stop as stop:
         print(f"bromigos lab rollback: {stop.words}", file=sys.stderr)
         return stop.code
