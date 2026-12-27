@@ -54,14 +54,14 @@
   "sources": "3c3f25ec9b6c6dc8a695f19af342bf3a7f486d5f67e65824201402af86e7beef"
  },
  "clip-desktop-tour": {
-  "by": "locked by hand",
-  "commit": "1a6167287b1d707fdbb5fef88b5991f8f61b4ea6",
+  "by": "media run",
+  "commit": "7664f755af0a594ab620f641d1a8e18abb87b5c1",
   "files": 7,
-  "made": "2026-12-19T01:05:02Z",
+  "made": "2026-12-27T20:16Z",
   "outs": {
-   "docs/images/desktop-tour.webp": "1e7c43c493c0da297c6746d7c03f5b59468314a3"
+   "docs/images/desktop-tour.webp": "d1954127b53854422f71bd8ccce50120026040e2"
   },
-  "sources": "8a27f51b060e24ab9d08055e4a078c5dadf969e55e760e85228d26bbf20609de"
+  "sources": "f5cd5fd4f65266f395abe5e8575770e03b9930df23aa21e6fc971da5517d174f"
  },
  "customize-widgets": {
   "by": "media run",
