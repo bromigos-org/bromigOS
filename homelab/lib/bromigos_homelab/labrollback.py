@@ -5,9 +5,12 @@ there. It needs the cluster and your own login to it, and nothing else: no git, 
 Argo CD keeps an app as the repository says, so a version put back by hand is undone within
 minutes. In order, with --apply:
 
-  1. Argo CD is told to leave this one app alone (its own `skip-reconcile` annotation), and it is
-     noted on the app since when. A sync Argo CD had already queued, is retrying or running goes on
-     in spite of that annotation, so it is stopped, and this waits until it has ended;
+  1. Argo CD is told to leave this one app alone (its own `skip-reconcile` annotation, noted on the
+     app since when), and the app's automatic sync is switched off (`automated.enabled: false`;
+     the old value is noted on the app and comes back with --resume). Argo CD reads that annotation
+     only when it queues work, so work it queued before, a sync, its retries or a refresh, would
+     still sync the app without the switch. A sync under way is stopped, and this waits until it
+     has ended;
   2. the earlier version's settings go back into their ConfigMaps, when that version carries them
      (below), then its pod template into the Deployment;
   3. it waits until the app runs that version again and nothing else of the app does.
@@ -65,12 +68,15 @@ OK, FAILED, BAD, MISSING = labvault.OK, labvault.FAILED, labvault.BAD, labvault.
 Stop = labvault.Stop
 SKIP = "argocd.argoproj.io/skip-reconcile"
 SINCE = "bromigos.org/held-since"
+AUTO = "bromigos.org/held-auto-sync"         # the app's automated.enabled before the hold: unset, true
+QUIET = 10
 CONFIG = "bromigos.org/config"
 REVISION = "deployment.kubernetes.io/revision"
 # A program whose data lives on its disk: an older version may not read what a newer one wrote.
 DATABASE = re.compile(r"(^|/)(postgres|postgresql|pgvector|timescaledb|mysql|mariadb|redis|valkey|mongo|etcd)[^/]*$", re.I)
 _TIME = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
 WAIT = 300
+STEADY = 20
 _NAME = re.compile(r"^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$")
 
 
@@ -201,39 +207,94 @@ def held(app):
 
 def busy(app):
     """What Argo CD has under way for the app that a hold doesn't stop, or '': Argo CD runs an operation it
-    queued (a sync, or its retries) also on an app it was told to leave alone."""
-    phase = ((app.get("status") or {}).get("operationState") or {}).get("phase")
+    queued (a sync, and its retries) also on an app it was told to leave alone (controller/appcontroller.go:
+    only the refresh path asks for skip-reconcile)."""
+    state = (app.get("status") or {}).get("operationState") or {}
     if app.get("operation"):
         return "a sync Argo CD has queued or is retrying"
-    if phase in ("Running", "Terminating"):
+    if state.get("phase") in ("Running", "Terminating") and not state.get("finishedAt"):
         return "a sync Argo CD is running"
     return ""
 
 
-def hold(cluster, app, clock=time.monotonic, sleep=time.sleep, words=say):
-    """Argo CD leaves the app alone, and nothing it had under way goes on: its queued sync is taken away, a
-    running one is ended, and this waits until it has. Raises Stop when it doesn't end in time (the app stays held)."""
+def holding(app):
+    """The JSON patch that holds an app: Argo CD leaves it alone (skip-reconcile), and its automatic sync is off.
+    skip-reconcile alone leaks: Argo CD checks it only when it queues a refresh, so one queued before the hold
+    still compares and syncs (processAppRefreshQueueItem, autoSync); with automated.enabled false autoSync
+    returns at once. The old value is noted on the app, for release()."""
+    operations, notes = [], _notes(app)
+    if "annotations" not in app["metadata"]:
+        operations.append({"op": "add", "path": "/metadata/annotations", "value": {}})
     if not held(app):
-        annotate(cluster, app, [{"op": "add", "path": _path(SKIP), "value": "true"},
-                                {"op": "add", "path": _path(SINCE), "value": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}])
+        operations += [{"op": "add", "path": _path(SKIP), "value": "true"},
+                       {"op": "add", "path": _path(SINCE), "value": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}]
+    automated = ((app.get("spec") or {}).get("syncPolicy") or {}).get("automated")
+    if isinstance(automated, dict) and automated.get("enabled", True) is not False:
+        operations += [{"op": "add", "path": _path(AUTO), "value": "true" if "enabled" in automated else "unset"},
+                       {"op": "add", "path": "/spec/syncPolicy/automated/enabled", "value": False}]
+    return operations
+
+
+def release(app):
+    """The JSON patch that hands a held app back: its automatic sync as it was, then the notes off."""
+    notes, operations = _notes(app), []
+    was = notes.get(AUTO)
+    if was == "unset":
+        operations.append({"op": "remove", "path": "/spec/syncPolicy/automated/enabled"})
+    elif was == "true":
+        operations.append({"op": "replace", "path": "/spec/syncPolicy/automated/enabled", "value": True})
+    return operations + [{"op": "remove", "path": _path(key)} for key in (SKIP, SINCE, AUTO) if key in notes]
+
+
+def hold(cluster, app, clock=time.monotonic, sleep=time.sleep, words=say):
+    """Hold the app (holding) in one patch, then nothing Argo CD had under way goes on (stop). Raises Stop when
+    that doesn't end in time; the app stays held."""
+    operations = holding(app)
+    if operations:
+        cluster.patch("applications.argoproj.io", app["metadata"]["name"], app["metadata"]["namespace"], operations)
+    return stop(cluster, app, clock, sleep, words)
+
+
+def stop(cluster, app, clock=time.monotonic, sleep=time.sleep, words=say):
+    """Nothing Argo CD had under way for the app goes on. Its queued operation is taken away: Argo CD runs an
+    operation, and each retry of it, only while the app still has one. An attempt already running is let finish
+    (until Argo CD notes its end, or its record stays the same for STEADY seconds). A record still saying
+    Running then is noted as ended. Returns the app as it is then; raises Stop when it doesn't end in time."""
     name, namespace = app["metadata"]["name"], app["metadata"]["namespace"]
-    end = clock() + WAIT
-    while True:
+    end, seen, since = clock() + WAIT, None, clock()
+    calm = clock()
+    for _ in range(10**6):
         now = cluster.get("applications.argoproj.io", name, "-n", namespace)
-        why = busy(now)
-        if not why:
-            return now
-        if clock() >= end:
-            raise Stop(f"{name}: {why} didn't end within {WAIT // 60} minutes; Argo CD leaves it alone, nothing else was changed", FAILED)
-        operations = []
+        state = (now.get("status") or {}).get("operationState") or {}
         if now.get("operation"):
-            operations.append({"op": "remove", "path": "/operation"})
-        if ((now.get("status") or {}).get("operationState") or {}).get("phase") == "Running":
-            operations.append({"op": "replace", "path": "/status/operationState/phase", "value": "Terminating"})
-        if operations:
-            words(f"{name}: {why}: it is stopped")
-            cluster.patch("applications.argoproj.io", name, namespace, operations)
+            words(f"{name}: {busy(now)}: it is stopped")
+            cluster.patch("applications.argoproj.io", name, namespace, [{"op": "remove", "path": "/operation"}])
+            seen, since = None, clock()
+            calm = clock()
+            continue
+        if state.get("phase") not in ("Running", "Terminating"):
+            if clock() - calm >= QUIET:                        # a refresh Argo CD began before the hold may still queue one
+                return now
+            sleep(3)
+            continue
+        calm = clock()
+        if json.dumps(state, sort_keys=True) != seen:
+            seen, since = json.dumps(state, sort_keys=True), clock()
+        if state.get("finishedAt") or clock() - since >= STEADY:
+            try:                                               # the test fails when Argo CD wrote it meanwhile: look again
+                cluster.patch("applications.argoproj.io", name, namespace, [
+                    {"op": "test", "path": "/status/operationState/phase", "value": state["phase"]},
+                    {"op": "replace", "path": "/status/operationState/phase", "value": "Failed"},
+                    {"op": "add", "path": "/status/operationState/message", "value": "Stopped: Argo CD was told to leave the app alone (bromigos lab)"},
+                    {"op": "add", "path": "/status/operationState/finishedAt", "value": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}])
+                continue
+            except Stop:
+                pass
+        if clock() >= end:
+            break
         sleep(3)
+    raise Stop(f"{name}: a sync Argo CD has under way didn't end within {WAIT // 60} minutes" + ("; Argo CD leaves it alone" if held(app) else "")
+               + ", nothing else was changed", FAILED)
 
 
 # ------------------------------------------------------------------ doing it
@@ -292,7 +353,7 @@ def back(cluster, opts, clock=time.monotonic, sleep=time.sleep):
         say("nothing was changed: run it again with --apply")
         return OK
     hold(cluster, app, clock, sleep)
-    say("Argo CD leaves the app alone now")
+    say("Argo CD leaves the app alone now, its automatic sync off")
     for each, data in (config or {}).items():
         cluster.patch("configmap", each, namespace, [{"op": "add", "path": "/data", "value": data}])
     cluster.patch("deployment", name, namespace, [{"op": "test", "path": "/metadata/uid", "value": deployment["metadata"]["uid"]},
@@ -442,7 +503,7 @@ def back_all(cluster, opts, clock=time.monotonic, sleep=time.sleep):
         say("nothing was changed: run it again with --apply")
         return OK
     hold(cluster, app, clock, sleep)
-    say("Argo CD leaves the app alone now")
+    say("Argo CD leaves the app alone now, its automatic sync off")
     for kind, namespace, name, thing, chosen in plan:
         for each, data in (settings(chosen[1]) or {}).items():
             cluster.patch("configmap", each, namespace, [{"op": "add", "path": "/data", "value": data}])
@@ -471,8 +532,8 @@ def resume(cluster, opts):
     if not opts["apply"]:
         say("nothing was changed: run it again with --apply")
         return OK
-    annotate(cluster, app, [{"op": "remove", "path": _path(key)} for key in (SKIP, SINCE) if key in _notes(app)])
-    say("done: Argo CD looks after it again (it takes up to a few minutes to act)")
+    cluster.patch("applications.argoproj.io", app["metadata"]["name"], app["metadata"]["namespace"], release(app))
+    say("done: Argo CD looks after it again, its automatic sync as it was (it takes up to a few minutes to act)")
     return OK
 
 

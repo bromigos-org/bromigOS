@@ -274,6 +274,7 @@ def main():
     code, said = lab("rollback", "forgejo-bromigos", "--all", "--apply")
     expect("rollback --all --apply, with the server down: done", code, 0)
     expect("the sync Argo CD retried is gone", "operation" in get("forgejo-bromigos"), False)
+    expect("its automatic sync is off", get("forgejo-bromigos")["spec"]["syncPolicy"]["automated"].get("enabled"), False)
     expect("the server's Deployment runs its earlier version", until("the old pods gone", running("forgejo-bromigos", "deployment", "forgejo", "alpine:3.22"), 90), True)
     expect("its StatefulSet too", until("the old pod gone", running("forgejo-bromigos", "statefulset", "runner", "alpine:3.22"), 90), True)
     why("after rollback --all --apply")
@@ -315,6 +316,8 @@ def main():
     refresh("forgejo-bromigos")
     until("Argo CD brings the forge to what the repository says", lambda: running("forgejo-bromigos", "deployment", "forgejo", "python:3.13-alpine")()
           and running("forgejo-bromigos", "statefulset", "runner", "httpd:2.4-alpine")(), 300)
+    for n in ("homelab-apps", "forgejo-bromigos", "tiny"):
+        expect(f"in the end, {n}'s automatic sync is as it was", get(n)["spec"]["syncPolicy"]["automated"], {"prune": True, "selfHeal": True})
     expect("in the end, nothing was pruned or made anew", {k: (began[k], v) for k, v in objects().items() if began.get(k) != v}, {})
     print("BAD" if bad else "PROOF OK", bad, flush=True)
 

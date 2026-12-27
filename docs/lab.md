@@ -1571,8 +1571,9 @@ bromigos lab argo-source back --apply                  # your own Git server is 
 
 `argo-source github --apply` first tells Argo CD to leave the root app alone (the app that makes
 the other apps), so it can't put the old sources back, also not once your server answers again.
-A sync of the root app that Argo CD had queued or is running is stopped too. The root app's own
-source stays. Then each app that reads from your own Git server reads GitHub's
+A sync of the root app that Argo CD had queued or is running is stopped too, and so is each moved
+app's own (it may name your own Git server or a branch, not the commit the app is pinned to);
+the moved apps themselves aren't held. The root app's own source stays. Then each app that reads from your own Git server reads GitHub's
 copy of the same repository, pinned to the commit it last ran, so nothing in the lab changes and
 nothing is pruned. Each app keeps a note of its old source (`bromigos.org/source-was`). An app is
 named and left as it is when the copy doesn't have its commit yet, or when its Argo CD project

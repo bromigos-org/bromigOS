@@ -10,11 +10,14 @@ it and to the copy, and nothing from your own Git server.
   github     the way back: every app that reads your lab repository from your own Git server reads
              the copy instead, at the very commit it last ran, so nothing in the lab changes. In
              order, with --apply:
-               1. Argo CD is told to leave the root app alone (the one that makes the other apps),
+               1. the root app (the one that makes the other apps) is held as `bromigos lab
+                  rollback` holds an app: Argo CD leaves it alone and its automatic sync is off,
                   so it can't put the old sources back, also not once your server answers again;
                   a sync of it Argo CD had queued or is running is stopped;
-               2. each app's source is noted on the app (bromigos.org/source-was), then set to the
-                  copy of the same repository at that commit.
+               2. each app's queued or running sync is stopped too (it may name your own Git server
+                  or a branch, not the commit the app is pinned to), then
+                  its source is noted on the app (bromigos.org/source-was) and set to the copy of
+                  the same repository at that commit.
              An app whose commit the copy doesn't have yet, or whose Argo CD project doesn't allow
              the copy, is named and left as it is. The root app's own source stays.
   back       your own Git server is there again: every app noted in step 2 gets its source back as
@@ -217,7 +220,8 @@ def to_copy(cluster, opts, asks=has_commit):
         print(f"   {line}")
     for app, changes in plan:
         for index, source, url, sha in changes:
-            print(f"   {app['metadata']['name']}: {source['repoURL']} -> {url} at {sha[:12]} (the commit it last ran)")
+            print(f"   {app['metadata']['name']}: {source['repoURL']} -> {url} at {sha[:12]} (the commit it last ran)"
+                  + (f"; {labrollback.busy(app)}: it would be stopped" if labrollback.busy(app) else ""))
     if not plan:
         say("nothing to move: no app reads your lab repository from your own Git server, or the copy can't take them")
         return OK
@@ -229,6 +233,8 @@ def to_copy(cluster, opts, asks=has_commit):
     labrollback.hold(cluster, top, words=say)
     say(f"Argo CD leaves the root app {top['metadata']['name']} alone now")
     for app, changes in plan:
+        if labrollback.busy(app):
+            app = {**labrollback.stop(cluster, app, words=say), "metadata": app["metadata"]}
         was = {str(index): {"repoURL": source["repoURL"], "targetRevision": source.get("targetRevision", "")} for index, source, _, _ in changes}
         operations = [{"op": "add", "path": _path(WAS), "value": json.dumps(was, sort_keys=True)}]
         for index, source, url, sha in changes:
@@ -274,7 +280,7 @@ def back(cluster, opts):
         operations.append({"op": "remove", "path": _path(WAS)})
         annotate(cluster, app, operations)
     if hand_back:
-        annotate(cluster, top, [{"op": "remove", "path": _path(key)} for key in (SKIP, SINCE) if key in _notes(top)])
+        cluster.patch("applications.argoproj.io", top["metadata"]["name"], top["metadata"]["namespace"], labrollback.release(top))
     say(f"done: {len(noted)} app(s) read your own Git server again" + (", and Argo CD looks after the root app again" if hand_back else ""))
     return OK
 

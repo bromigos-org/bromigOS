@@ -68,13 +68,13 @@ def lab():
 
 
 def ask(cluster, *argv, has=lambda url, sha: True):
-    out, was = io.StringIO(), S.to_copy.__defaults__
-    S.to_copy.__defaults__ = (has,)
+    out, was, quiet = io.StringIO(), S.to_copy.__defaults__, S.labrollback.QUIET
+    S.to_copy.__defaults__, S.labrollback.QUIET = (has,), 0          # the stand-in queues nothing behind a hold
     try:
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
             code = S.main(list(argv), cluster=cluster)
     finally:
-        S.to_copy.__defaults__ = was
+        S.to_copy.__defaults__, S.labrollback.QUIET = was, quiet
     return code, out.getvalue()
 
 
@@ -124,6 +124,28 @@ class ArgoSource(unittest.TestCase):
         self.assertEqual(code, S.OK, said)
         self.assertNotIn("operation", cluster.named("homelab-apps"))
         self.assertEqual(cluster.patches[1], ("applications.argoproj.io", "homelab-apps"), "stopped before any app moves")
+
+    def test_an_apps_own_queued_sync_is_stopped_before_it_moves_and_it_is_not_held(self):
+        cluster = lab()
+        cluster.named("queue")["operation"] = {"sync": {"revision": "master"}}
+        code, said = ask(cluster, "github")
+        self.assertIn("queue: " + FORGE + " -> " + GITHUB + " at " + SHA2[:12] + " (the commit it last ran); a sync Argo CD has queued", said)
+        code, said = ask(cluster, "github", "--apply")
+        self.assertEqual(code, S.OK, said)
+        queue = cluster.named("queue")
+        self.assertNotIn("operation", queue)
+        self.assertNotIn(S.SKIP, queue["metadata"]["annotations"])
+        self.assertEqual(queue["spec"]["source"]["repoURL"], GITHUB)
+        mine = [p for p in cluster.patches if p[1] == "queue"]
+        self.assertEqual(len(mine), 2, "the stop, then the move")
+
+    def test_the_root_app_is_held_with_its_automatic_sync_off_and_back_puts_it_back(self):
+        cluster = lab()
+        cluster.named("homelab-apps")["spec"]["syncPolicy"] = {"automated": {"prune": True, "selfHeal": True}}
+        ask(cluster, "github", "--apply")
+        self.assertIs(cluster.named("homelab-apps")["spec"]["syncPolicy"]["automated"]["enabled"], False)
+        ask(cluster, "back", "--apply")
+        self.assertEqual(cluster.named("homelab-apps")["spec"]["syncPolicy"], {"automated": {"prune": True, "selfHeal": True}})
 
     def test_nothing_else_of_an_app_changes(self):
         cluster = lab()

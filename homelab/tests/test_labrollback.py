@@ -245,8 +245,11 @@ class Forge:
         self.log.append(("get", kind) + args[:1])
         if kind == "applications.argoproj.io" and args and args[0] != "-A":
             self.ticks += 1
-            if self.ticks >= self.ends_after:                       # Argo CD ends the sync it was told to stop
-                self.app.get("status", {}).get("operationState", {}).update(phase="Failed")
+            state = self.app.get("status", {}).get("operationState")
+            if state is not None and self.ticks >= self.ends_after:     # the attempt under way ends
+                state.update(phase="Failed", finishedAt="2026-12-31T00:00:00Z")
+            elif state is not None and self.ends_after > 10**6:         # one that keeps going: its record changes
+                state["message"] = f"syncing, step {self.ticks}"
             return copy.deepcopy(self.app)
         return copy.deepcopy({"applications.argoproj.io": {"items": [self.app]}, "deployment": self.deployments.get(args[0] if args else "", {}),
                               "replicasets": {"items": self.sets}, "statefulset": self.sts, "controllerrevisions": {"items": self.revisions},
@@ -280,7 +283,7 @@ class Forge:
 
 
 def ask_all(cluster, *argv):
-    out, err, clock = io.StringIO(), io.StringIO(), iter(range(0, 10**6, 60))
+    out, err, clock = io.StringIO(), io.StringIO(), iter(range(0, 10**7))           # a second a look
     was, R.back_all.__defaults__ = R.back_all.__defaults__, (lambda: next(clock), lambda s: None)
     try:
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
@@ -393,6 +396,45 @@ class EveryPart(unittest.TestCase):
         self.assertEqual(forge.app["metadata"]["annotations"][R.SKIP], "true")
         self.assertFalse([p for p in forge.patches if p[0] in ("deployment", "statefulset")])
         self.assertIn("didn't end within", said)
+
+    def test_a_retry_waiting_for_its_time_is_noted_as_ended(self):
+        forge = Forge(ends_after=10**6)
+        forge.app["status"]["operationState"] = {"phase": "Running", "finishedAt": "2026-12-30T00:01:00Z", "retryCount": 2}
+        code, said = ask_all(forge, "forge", "--all", "--apply")
+        self.assertEqual(code, R.OK, said)
+        self.assertEqual(forge.app["status"]["operationState"]["phase"], "Failed")
+        self.assertIn("leave the app alone", forge.app["status"]["operationState"]["message"])
+
+    def test_a_running_record_nobody_writes_any_more_is_noted_as_ended(self):
+        forge = Forge(ends_after=10**6)
+        forge.app["status"]["operationState"] = {"phase": "Running"}
+        code, said = ask_all(forge, "forge", "--all", "--apply")
+        self.assertEqual(code, R.OK, said)
+        self.assertEqual(forge.app["status"]["operationState"]["phase"], "Failed")
+
+    def test_the_hold_switches_automatic_sync_off_and_resume_puts_it_back(self):
+        for policy, after in (({"prune": True, "selfHeal": True}, {"prune": True, "selfHeal": True}),
+                              ({"prune": True, "enabled": True}, {"prune": True, "enabled": True})):
+            with self.subTest(policy=policy):
+                forge = Forge()
+                forge.app["spec"] = {"syncPolicy": {"automated": dict(policy)}}
+                code, said = ask_all(forge, "forge", "--all", "--apply")
+                self.assertEqual(code, R.OK, said)
+                self.assertIs(forge.app["spec"]["syncPolicy"]["automated"]["enabled"], False)
+                hold = next(p for p in forge.patches if p[0] == "applications.argoproj.io")
+                self.assertEqual(forge.patches.index(hold), 0, "skip-reconcile and the switch in one patch, before anything")
+                code, said = ask_all(forge, "forge", "--resume", "--apply")
+                self.assertEqual(code, R.OK, said)
+                self.assertEqual(forge.app["spec"]["syncPolicy"]["automated"], after)
+                self.assertEqual(forge.app["metadata"]["annotations"], {})
+
+    def test_an_app_without_automatic_sync_keeps_it_off(self):
+        forge = Forge()
+        forge.app["spec"] = {"syncPolicy": {"automated": {"enabled": False}}}
+        ask_all(forge, "forge", "--all", "--apply")
+        self.assertNotIn(R.AUTO, forge.app["metadata"]["annotations"])
+        ask_all(forge, "forge", "--resume", "--apply")
+        self.assertEqual(forge.app["spec"]["syncPolicy"]["automated"], {"enabled": False})
 
     def test_no_sync_on_record_asks_for_a_time(self):
         code, said = ask_all(Forge(history=False), "forge", "--all")
