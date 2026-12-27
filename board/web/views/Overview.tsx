@@ -5,6 +5,7 @@
 //   #room/calendar  the week: every company's scheduled jobs, the runs that happened and deadlines
 //   #room/crew      each company's ghosts: role, owned jobs, this week's work, success rate, cost tier
 //   #room/connections  what each company has connected for its agents, and how each stands
+//   #room/mail         every company's mailboxes: the inbox, the action history and the decision log (views/Mail.tsx)
 // Each item wears its company's chip (the store's `color`, an index into --co-0..7). The company
 // chips narrow the view and never gate it. Like the room's, a card's choice is sent as the owner
 // when the board may act (lib/act.ts), and otherwise gives the words to tell VECTOR. A store older than
@@ -26,6 +27,7 @@ import { ago as agoMs, when } from "@/lib/time";
 import { routeHash, type Route } from "@/lib/routes";
 import { Room, same, wordCut } from "./Room";
 import { Connections } from "./Connections";
+import { Mail } from "./Mail";
 import { Station } from "@/components/Station";
 import { Flow } from "@/components/Flow";
 
@@ -863,6 +865,7 @@ const TABS = [
   { id: "calendar", label: "Calendar", hint: "Calendar: every company's week, its scheduled jobs, the runs that happened and deadlines" },
   { id: "crew", label: "Crew", hint: "Crew: each company's ghosts, their role, owned jobs, this week's work, success rate and cost tier" },
   { id: "connections", label: "Accounts", hint: "Accounts: what each company's agents are connected to (Google, the tracker, GitHub, the model accounts, its own tools, budgets), and what isn't connected yet" },
+  { id: "mail", label: "Mail", hint: "Mail: every company's mailboxes at once, what needs you there, what the mail keeper did, what was decided, and the work each mail led to" },
   { id: "station", label: "Station", hint: "Station: every company's ghosts at their work, drawn live on a deck per company, and today played back" },
   { id: "flow", label: "Flow", hint: "Flow: every piece of work moving down its company's line, from picked up to live, with its GitHub Actions jobs running, the week's bursts and the runner queue" },
 ];
@@ -889,7 +892,7 @@ export function Overview({ route }: { route: Route }) {
     <section className="page room gx ov" aria-label="Shift">
       <header className="gx-head" title="Every company at once: what each company's ghosts are doing, read from its session store by the lab's follower (docs/shift.md)">
         <h2 className="gx-title">{only.size === 1 ? `${cos.get([...only][0])?.name ?? [...only][0]}` : only.size ? "Some companies" : "All companies"}</h2>
-        <nav className="sh-tabs ov-tabs" aria-label="Command Center, Calendar, Crew, Accounts, Station, Flow">
+        <nav className="sh-tabs ov-tabs" aria-label="Command Center, Calendar, Crew, Accounts, Mail, Station, Flow">
           {TABS.map((t) => (
             <a key={t.id} className={`sh-tab${tab === t.id ? " on" : ""}`} href={t.id ? `#room/${t.id}` : "#room"} title={t.hint} aria-current={tab === t.id ? "page" : undefined}>{t.label}</a>
           ))}
@@ -949,6 +952,7 @@ export function Overview({ route }: { route: Route }) {
       {ok && tab === "crew" && <Crew view={view} cos={cos} />}
       {ok && tab === "connections" && <Connections rows={view.connections} cos={cos} now={now} canAct={ok.can_act} actWhy={ok.act_why}
         actCompanies={ok.act_companies} />}
+      {ok && tab === "mail" && <Mail mail={ok.mail} cos={cos} only={only} now={now} />}
       {ok && tab === "station" && <Station only={only} cos={cos} />}
       {ok && tab === "flow" && <Flow fl={ok.flow_line} repos={ok.merge_line} cos={cos} only={only} now={Date.now()} />}
     </section>
