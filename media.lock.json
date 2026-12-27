@@ -522,13 +522,13 @@
  },
  "manual-lab-console": {
   "by": "media run",
-  "commit": "c767f7e4c19e1dc20c5466dedb672409d8cf5e29",
+  "commit": "fed638aa9f1661e9de03115071b57bb9c65b5adb",
   "files": 6,
-  "made": "2026-11-30T06:18Z",
+  "made": "2026-12-27T20:02Z",
   "outs": {
-   "manual/src/images/lab-console.webp": "9d1e93e33400c2ed314470a6d88f391d365e606d"
+   "manual/src/images/lab-console.webp": "0c56875107ee4d0c95a875f7fbdd529806491ff0"
   },
-  "sources": "65c7bbc8516ef429203ed47e2cb896330a3d0b39bc04c523b5e977873b56b403"
+  "sources": "cca292a2f6e55b726c1ae407952d41befd6dd2af1d3f1f553466275633486dae"
  },
  "manual-lab-job-cancel": {
   "by": "history",
@@ -542,53 +542,53 @@
  },
  "media-channel-membership": {
   "by": "media run",
-  "commit": "c767f7e4c19e1dc20c5466dedb672409d8cf5e29",
+  "commit": "fed638aa9f1661e9de03115071b57bb9c65b5adb",
   "files": 3,
-  "made": "2026-11-30T06:18Z",
+  "made": "2026-12-27T20:10Z",
   "outs": {
-   "manual/src/images/media-channel-membership.webp": "592c90136645e98210f4afcbadea78fc0d1635fc"
+   "manual/src/images/media-channel-membership.webp": "404b90600aa8dd4c31562dbfd3d9465d7581ef72"
   },
-  "sources": "63f16e267d63abb42ebc20fd5e054462695d882f18acc3905382f94808eeb165"
+  "sources": "30b0364c48ed67030fba35f13a1f7c7a585dd3c393a82a28a312051d973d93c2"
  },
  "media-channel-picker": {
   "by": "media run",
-  "commit": "c767f7e4c19e1dc20c5466dedb672409d8cf5e29",
+  "commit": "fed638aa9f1661e9de03115071b57bb9c65b5adb",
   "files": 3,
-  "made": "2026-11-30T06:18Z",
+  "made": "2026-12-27T20:10Z",
   "outs": {
-   "manual/src/images/media-channel-picker.webp": "343ccd213be9ccbfad1c3ad9463a29225c1e13a9"
+   "manual/src/images/media-channel-picker.webp": "6ae0561c2c026c8b93ad63e4a6311a1f4c1063b5"
   },
-  "sources": "63f16e267d63abb42ebc20fd5e054462695d882f18acc3905382f94808eeb165"
+  "sources": "30b0364c48ed67030fba35f13a1f7c7a585dd3c393a82a28a312051d973d93c2"
  },
  "media-delete": {
   "by": "media run",
-  "commit": "c767f7e4c19e1dc20c5466dedb672409d8cf5e29",
+  "commit": "fed638aa9f1661e9de03115071b57bb9c65b5adb",
   "files": 3,
-  "made": "2026-11-30T06:18Z",
+  "made": "2026-12-27T20:10Z",
   "outs": {
-   "manual/src/images/media-delete.webp": "5606a9f1f63e0e4016e021c716c86f7762ae23ed"
+   "manual/src/images/media-delete.webp": "fcee39da2f4be9954349b3b449271878cba99f1c"
   },
-  "sources": "63f16e267d63abb42ebc20fd5e054462695d882f18acc3905382f94808eeb165"
+  "sources": "30b0364c48ed67030fba35f13a1f7c7a585dd3c393a82a28a312051d973d93c2"
  },
  "media-library": {
   "by": "media run",
-  "commit": "c767f7e4c19e1dc20c5466dedb672409d8cf5e29",
+  "commit": "fed638aa9f1661e9de03115071b57bb9c65b5adb",
   "files": 3,
-  "made": "2026-11-30T06:18Z",
+  "made": "2026-12-27T20:10Z",
   "outs": {
-   "manual/src/images/media-library.webp": "d80918a9cd9df016e47918a3f0eda93470bc8c3c"
+   "manual/src/images/media-library.webp": "26c9d44ba6304b4bd015f05bf8a3bac66d27bacf"
   },
-  "sources": "63f16e267d63abb42ebc20fd5e054462695d882f18acc3905382f94808eeb165"
+  "sources": "30b0364c48ed67030fba35f13a1f7c7a585dd3c393a82a28a312051d973d93c2"
  },
  "media-search": {
   "by": "media run",
-  "commit": "c767f7e4c19e1dc20c5466dedb672409d8cf5e29",
+  "commit": "fed638aa9f1661e9de03115071b57bb9c65b5adb",
   "files": 3,
-  "made": "2026-11-30T06:18Z",
+  "made": "2026-12-27T20:10Z",
   "outs": {
-   "manual/src/images/media-search.webp": "5797b27918c6fda1aa7b1f914d0ab2ef4c092b4f"
+   "manual/src/images/media-search.webp": "f242ad426f882f740537c1e6339c171d73429b34"
   },
-  "sources": "63f16e267d63abb42ebc20fd5e054462695d882f18acc3905382f94808eeb165"
+  "sources": "30b0364c48ed67030fba35f13a1f7c7a585dd3c393a82a28a312051d973d93c2"
  },
  "menu": {
   "by": "media run",
