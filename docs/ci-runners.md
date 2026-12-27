@@ -51,8 +51,8 @@ workflows, because a test fails when it doesn't.
 | `asset-library-tests.yml:37` | `unit` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
 | `assets.yml:31` | `blocked` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
 | `assets.yml:42` | `lab-only` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
-| `board-image.yml:54` | `test` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
-| `board-image.yml:76` | `publish` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
+| `board-image.yml:55` | `test` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
+| `board-image.yml:77` | `publish` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
 | `board-tests.yml:79` | `unit` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
 | `board-tests.yml:104` | `integration` | the paid runner `CI_RUNNER` names, else `ubuntu-24.04` | when private | unavailable |
 | `board-web.yml:55` | `web` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
@@ -102,8 +102,8 @@ workflows, because a test fails when it doesn't.
 | `live-tests.yml:34` | `unit` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
 | `main-watch.yml:28` | `watch` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
 | `manual.yml:45` | `manual` | `ubuntu-24.04` (`CI_RUNNER_PACKAGES`, `CI_RUNNER` only when private) | when private | unavailable |
-| `mcp-image.yml:45` | `test` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
-| `mcp-image.yml:73` | `publish` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
+| `mcp-image.yml:46` | `test` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
+| `mcp-image.yml:74` | `publish` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
 | `mcp-standalone.yml:50` | `linux` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
 | `mcp-standalone.yml:69` | `build` | `macos-latest` | no: fixed in the workflow | unavailable |
 | `mcp-standalone.yml:96` | `install` | `macos-latest`, `macos-15` | no: fixed in the workflow | unavailable |
@@ -168,6 +168,17 @@ CI" says the file isn't current.
   Once there are machines, the server's Actions variable `LAB_MACHINES` is set to `true`.
   Each then gets an empty machine that is thrown away after it, on the commit that lands and
   not on a branch you are still working on.
+  Every other check asks for such a machine then too: our server gives a repository's
+  machines nothing while an ordinary runner could take its jobs.
+- **What a check without a container finds** is Debian with Node 22, git, curl and Python 3,
+  not GitHub's Ubuntu. `.forgejo/machine/brings.sh` installs sudo, jq, zstd, python3-venv and
+  shellcheck where they are missing, and what `BRINGS` in `tools/ci/forge_checks.py` lists
+  for that check.
+- **Nothing there needs GitHub.** Arch's image comes from Docker Hub, where it is the same one.
+  A pinned file from a GitHub release (shellcheck, the Geist fonts) is fetched with
+  `tools/ci/fetch-pinned.sh`: on a machine it asks the lab's own store first, by the file's
+  SHA-256, and says so when it had to go to GitHub. A new version goes into that store first.
+  What is left: a package whose source is at GitHub fetches it when its recipe changes.
 - **A lost machine is no failure.** On a commit that lands, each check writes `reached-end`
   on it twice: as it begins and as it ends. A check that failed and never reached its end has
   lost its machine, and the queue tests the change again. A check that ran to its end and

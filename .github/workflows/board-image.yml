@@ -37,6 +37,7 @@ on:
       - "lib/bromigos_ghostwords.py"
       - ".github/workflows/board-image.yml"
       - ".github/scripts/shellcheck.sh"
+      - "tools/ci/fetch-pinned.sh"
   workflow_dispatch:
 
 # One at a time: a newer build waits for the one before it.

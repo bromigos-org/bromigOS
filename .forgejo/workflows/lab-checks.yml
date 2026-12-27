@@ -33,7 +33,7 @@ jobs:
   which:
     # tested by what always runs: [".github/workflows/**", ".github/scripts/**", "docs/images/**", "media.toml", "media.lock.json", "tools/media/**", "tools/screenshots/**", "tools/ci/forge_checks.py", "tools/ci/test_forge_checks.py", "tools/ci/tests_run.py", "tools/ci/test_tests_run.py", "tools/ci/tests-not-in-ci.txt"]
     name: Which checks this needs
-    runs-on: lab-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-amd64' }}
     timeout-minutes: 5
     outputs:
       activity-tests: ${{ steps.which.outputs.activity-tests }}
@@ -163,9 +163,9 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.activity-tests) }}
-    runs-on: lab-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-amd64' }}
     container:
-      image: ghcr.io/archlinux/archlinux:base
+      image: docker.io/archlinux/archlinux:base
     timeout-minutes: 30
     defaults:
       run:
@@ -224,9 +224,9 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.alerts-tests) }}
-    runs-on: lab-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-amd64' }}
     container:
-      image: ghcr.io/archlinux/archlinux:base
+      image: docker.io/archlinux/archlinux:base
     timeout-minutes: 30
     defaults:
       run:
@@ -286,9 +286,9 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.asset-library-tests) }}
-    runs-on: lab-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-amd64' }}
     container:
-      image: ghcr.io/archlinux/archlinux:base
+      image: docker.io/archlinux/archlinux:base
     timeout-minutes: 20
     defaults:
       run:
@@ -341,7 +341,7 @@ jobs:
       run: eval "$SAY_MARK"
 
   board-image-test:
-    # for: ["board/container/**", "board/lib/**", "board/caddy/**", "board/bromigos-board.tmpfiles", "board/bromigos-board.sysusers", "lib/bromigos_labjobs.py", "lib/bromigos_activity.py", "bin/bromigos-activity", "homelab/lib/bromigos_homelab/fleet.py", "lib/bromigos_ghostwords.py", ".github/scripts/shellcheck.sh"]
+    # for: ["board/container/**", "board/lib/**", "board/caddy/**", "board/bromigos-board.tmpfiles", "board/bromigos-board.sysusers", "lib/bromigos_labjobs.py", "lib/bromigos_activity.py", "bin/bromigos-activity", "homelab/lib/bromigos_homelab/fleet.py", "lib/bromigos_ghostwords.py", ".github/scripts/shellcheck.sh", "tools/ci/fetch-pinned.sh"]
     name: The board in a container
     needs: which
     strategy:
@@ -385,6 +385,11 @@ jobs:
           exit 1
         fi
         git log -1 --format="%H %s"
+    - name: Arch's image, from Docker Hub
+      working-directory: /
+      run: |
+        docker pull -q docker.io/archlinux/archlinux:base
+        docker tag docker.io/archlinux/archlinux:base ghcr.io/archlinux/archlinux:base
     - name: shellcheck
       run: .github/scripts/shellcheck.sh board/container/bromigos-board-container board/container/test.sh
       working-directory: /lab/src
@@ -411,9 +416,9 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.board-tests-unit) }}
-    runs-on: lab-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-amd64' }}
     container:
-      image: ghcr.io/archlinux/archlinux:base
+      image: docker.io/archlinux/archlinux:base
     timeout-minutes: 30
     defaults:
       run:
@@ -560,7 +565,7 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.board-web-web) }}
-    runs-on: lab-ubuntu-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-ubuntu-amd64' }}
     timeout-minutes: 90
     env:
       NEXT_TELEMETRY_DISABLED: '1'
@@ -581,11 +586,6 @@ jobs:
         STATE: pending
         JOB: Build and test the page (lab)
       run: eval "$SAY_MARK"
-    - name: What GitHub's machines bring
-      working-directory: ${{ github.workspace }}
-      shell: bash
-      run: |
-        sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends unzip >/dev/null
     - name: Check out
       working-directory: ${{ github.workspace }}
       env:
@@ -607,6 +607,11 @@ jobs:
           exit 1
         fi
         git log -1 --format="%H %s"
+    - name: What GitHub's machines bring
+      working-directory: ${{ github.workspace }}
+      shell: bash
+      run: |
+        bash .forgejo/machine/brings.sh unzip
     - name: the Ghost UI tokens are current (tools/board/ghost-tokens.py)
       working-directory: .
       run: python3 tools/board/ghost-tokens.py --check
@@ -658,7 +663,7 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.board-web-shapes) }}
-    runs-on: lab-ubuntu-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-ubuntu-amd64' }}
     timeout-minutes: 20
     env:
       NEXT_TELEMETRY_DISABLED: '1'
@@ -678,11 +683,6 @@ jobs:
         STATE: pending
         JOB: The service's shapes are the ones the page's tests hold (lab)
       run: eval "$SAY_MARK"
-    - name: What GitHub's machines bring
-      working-directory: ${{ github.workspace }}
-      shell: bash
-      run: |
-        sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends python3-pip >/dev/null
     - name: Check out
       working-directory: ${{ github.workspace }}
       env:
@@ -704,6 +704,11 @@ jobs:
           exit 1
         fi
         git log -1 --format="%H %s"
+    - name: What GitHub's machines bring
+      working-directory: ${{ github.workspace }}
+      shell: bash
+      run: |
+        bash .forgejo/machine/brings.sh python3-pip
     - name: An ordinary user, as at GitHub
       shell: bash
       run: |
@@ -742,7 +747,7 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.brodec-faces-tests) }}
-    runs-on: lab-ubuntu-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-ubuntu-amd64' }}
     timeout-minutes: 10
     env:
       PIP_BREAK_SYSTEM_PACKAGES: '1'
@@ -780,6 +785,11 @@ jobs:
           exit 1
         fi
         git log -1 --format="%H %s"
+    - name: What GitHub's machines bring
+      working-directory: ${{ github.workspace }}
+      shell: bash
+      run: |
+        bash .forgejo/machine/brings.sh
     - run: shellcheck -S warning packaging/ci/brodec-faces.sh packaging/ci/test-brodec-faces.sh
       name: shellcheck -S warning packaging/ci/brodec-faces.sh packaging/ci/test-b
     - run: packaging/ci/test-brodec-faces.sh
@@ -801,7 +811,7 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.brodec-lab-chart-tests) }}
-    runs-on: lab-ubuntu-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-ubuntu-amd64' }}
     timeout-minutes: 20
     env:
       HELM_VERSION: v3.19.0
@@ -819,11 +829,6 @@ jobs:
         STATE: pending
         JOB: Chart tests (lab)
       run: eval "$SAY_MARK"
-    - name: What GitHub's machines bring
-      working-directory: ${{ github.workspace }}
-      shell: bash
-      run: |
-        sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends python3-pip >/dev/null
     - name: Check out
       working-directory: ${{ github.workspace }}
       env:
@@ -845,6 +850,11 @@ jobs:
           exit 1
         fi
         git log -1 --format="%H %s"
+    - name: What GitHub's machines bring
+      working-directory: ${{ github.workspace }}
+      shell: bash
+      run: |
+        bash .forgejo/machine/brings.sh python3-pip
     - name: Helm
       run: |
         curl -fsSLo /tmp/helm.tar.gz "https://get.helm.sh/helm-$HELM_VERSION-linux-amd64.tar.gz"
@@ -871,9 +881,9 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.browser-tests) }}
-    runs-on: lab-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-amd64' }}
     container:
-      image: ghcr.io/archlinux/archlinux:base
+      image: docker.io/archlinux/archlinux:base
     timeout-minutes: 20
     defaults:
       run:
@@ -932,9 +942,9 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.core-python-tests-core-python-tests) }}
-    runs-on: lab-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-amd64' }}
     container:
-      image: ghcr.io/archlinux/archlinux:base
+      image: docker.io/archlinux/archlinux:base
     timeout-minutes: 20
     defaults:
       run:
@@ -1006,9 +1016,9 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.core-python-tests-qr-codes-in-every-theme) }}
-    runs-on: lab-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-amd64' }}
     container:
-      image: ghcr.io/archlinux/archlinux:base
+      image: docker.io/archlinux/archlinux:base
     timeout-minutes: 20
     defaults:
       run:
@@ -1080,9 +1090,9 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.core-python-tests-secure-boot) }}
-    runs-on: lab-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-amd64' }}
     container:
-      image: ghcr.io/archlinux/archlinux:base
+      image: docker.io/archlinux/archlinux:base
     timeout-minutes: 20
     defaults:
       run:
@@ -1154,9 +1164,9 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.core-tests) }}
-    runs-on: lab-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-amd64' }}
     container:
-      image: ghcr.io/archlinux/archlinux:base-devel
+      image: docker.io/archlinux/archlinux:base-devel
     timeout-minutes: 90
     defaults:
       run:
@@ -1228,9 +1238,9 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.desktop-tests) }}
-    runs-on: lab-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-amd64' }}
     container:
-      image: ghcr.io/archlinux/archlinux:base
+      image: docker.io/archlinux/archlinux:base
     timeout-minutes: 40
     defaults:
       run:
@@ -1298,7 +1308,7 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.diagrams) }}
-    runs-on: lab-ubuntu-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-ubuntu-amd64' }}
     timeout-minutes: 30
     env:
       PIP_BREAK_SYSTEM_PACKAGES: '1'
@@ -1315,11 +1325,6 @@ jobs:
         STATE: pending
         JOB: The diagrams render (lab)
       run: eval "$SAY_MARK"
-    - name: What GitHub's machines bring
-      working-directory: ${{ github.workspace }}
-      shell: bash
-      run: |
-        sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends libnss3 libnspr4 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libdbus-1-3 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libasound2 libpango-1.0-0 libcairo2 fonts-liberation >/dev/null
     - name: Check out
       working-directory: ${{ github.workspace }}
       env:
@@ -1341,6 +1346,11 @@ jobs:
           exit 1
         fi
         git log -1 --format="%H %s"
+    - name: What GitHub's machines bring
+      working-directory: ${{ github.workspace }}
+      shell: bash
+      run: |
+        bash .forgejo/machine/brings.sh libnss3 libnspr4 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libdbus-1-3 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libasound2 libpango-1.0-0 libcairo2 fonts-liberation
     - name: Render every diagram
       run: docs/diagrams/render.sh "$RUNNER_TEMP/diagrams"
     - name: Say that it reached its end
@@ -1360,9 +1370,9 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.docs-commands) }}
-    runs-on: lab-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-amd64' }}
     container:
-      image: ghcr.io/archlinux/archlinux:base-devel
+      image: docker.io/archlinux/archlinux:base-devel
     timeout-minutes: 60
     defaults:
       run:
@@ -1433,9 +1443,9 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.docs-docs) }}
-    runs-on: lab-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-amd64' }}
     container:
-      image: ghcr.io/archlinux/archlinux:base
+      image: docker.io/archlinux/archlinux:base
     timeout-minutes: 30
     defaults:
       run:
@@ -1492,7 +1502,7 @@ jobs:
 
   every-test-runs:
     name: Every test runs in CI
-    runs-on: lab-ubuntu-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-ubuntu-amd64' }}
     timeout-minutes: 10
     env:
       PIP_BREAK_SYSTEM_PACKAGES: '1'
@@ -1509,11 +1519,6 @@ jobs:
         STATE: pending
         JOB: Every test runs in CI
       run: eval "$SAY_MARK"
-    - name: What GitHub's machines bring
-      working-directory: ${{ github.workspace }}
-      shell: bash
-      run: |
-        sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends python3-yaml jq >/dev/null
     - name: Check out
       working-directory: ${{ github.workspace }}
       env:
@@ -1535,6 +1540,11 @@ jobs:
           exit 1
         fi
         git log -1 --format="%H %s"
+    - name: What GitHub's machines bring
+      working-directory: ${{ github.workspace }}
+      shell: bash
+      run: |
+        bash .forgejo/machine/brings.sh python3-yaml
     - name: tools
       run: python3 -c 'import yaml' 2>/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq python3-yaml; }
     - name: the check's own tests
@@ -1566,9 +1576,9 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.ghost-setup-tests-unit) }}
-    runs-on: lab-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-amd64' }}
     container:
-      image: ghcr.io/archlinux/archlinux:base
+      image: docker.io/archlinux/archlinux:base
     timeout-minutes: 20
     defaults:
       run:
@@ -1627,9 +1637,9 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.ghost-setup-tests-package) }}
-    runs-on: lab-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-amd64' }}
     container:
-      image: ghcr.io/archlinux/archlinux:base-devel
+      image: docker.io/archlinux/archlinux:base-devel
     timeout-minutes: 40
     defaults:
       run:
@@ -1692,9 +1702,9 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.ghosts-tests-unit) }}
-    runs-on: lab-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-amd64' }}
     container:
-      image: ghcr.io/archlinux/archlinux:base
+      image: docker.io/archlinux/archlinux:base
     timeout-minutes: 20
     defaults:
       run:
@@ -1935,9 +1945,9 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.homelab-tests-unit) }}
-    runs-on: lab-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-amd64' }}
     container:
-      image: ghcr.io/archlinux/archlinux:base
+      image: docker.io/archlinux/archlinux:base
     timeout-minutes: 60
     defaults:
       run:
@@ -2165,7 +2175,7 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.image-pulls-lint) }}
-    runs-on: lab-ubuntu-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-ubuntu-amd64' }}
     timeout-minutes: 10
     env:
       PIP_BREAK_SYSTEM_PACKAGES: '1'
@@ -2203,6 +2213,11 @@ jobs:
           exit 1
         fi
         git log -1 --format="%H %s"
+    - name: What GitHub's machines bring
+      working-directory: ${{ github.workspace }}
+      shell: bash
+      run: |
+        bash .forgejo/machine/brings.sh
     - run: python3 tools/ci/tmpguard.py --no-skips discover -s .github/scripts -p 'test_image_pulls.py' -v
       name: python3 tools/ci/tmpguard.py --no-skips discover -s .github/scripts -p
     - run: python3 .github/scripts/image_pulls.py lint
@@ -2224,9 +2239,9 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.install-smoke) }}
-    runs-on: lab-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-amd64' }}
     container:
-      image: ghcr.io/archlinux/archlinux:base
+      image: docker.io/archlinux/archlinux:base
     timeout-minutes: 30
     defaults:
       run:
@@ -2319,9 +2334,9 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.iso-check) }}
-    runs-on: lab-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-amd64' }}
     container:
-      image: ghcr.io/archlinux/archlinux:base
+      image: docker.io/archlinux/archlinux:base
     timeout-minutes: 40
     defaults:
       run:
@@ -2520,7 +2535,7 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.jetson-build) }}
-    runs-on: lab-ubuntu-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-ubuntu-amd64' }}
     timeout-minutes: 30
     env:
       PIP_BREAK_SYSTEM_PACKAGES: '1'
@@ -2560,6 +2575,11 @@ jobs:
           exit 1
         fi
         git log -1 --format="%H %s"
+    - name: What GitHub's machines bring
+      working-directory: ${{ github.workspace }}
+      shell: bash
+      run: |
+        bash .forgejo/machine/brings.sh
     - name: Platform and workload tests
       run: python3 -B tools/ci/tmpguard.py --no-skips discover -s server/tests -p test_jetson.py -v
     - name: Build package and checksums
@@ -2593,7 +2613,7 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.koji-pins) }}
-    runs-on: lab-ubuntu-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-ubuntu-amd64' }}
     timeout-minutes: 20
     env:
       PIP_BREAK_SYSTEM_PACKAGES: '1'
@@ -2631,6 +2651,11 @@ jobs:
           exit 1
         fi
         git log -1 --format="%H %s"
+    - name: What GitHub's machines bring
+      working-directory: ${{ github.workspace }}
+      shell: bash
+      run: |
+        bash .forgejo/machine/brings.sh
     - name: The check's own tests
       run: python3 tools/ci/tmpguard.py --no-skips -v tools/ci/test_check_koji_pins.py
     - name: Every Koji pin released and reachable
@@ -2652,9 +2677,9 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.launcher) }}
-    runs-on: lab-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-amd64' }}
     container:
-      image: ghcr.io/archlinux/archlinux:base
+      image: docker.io/archlinux/archlinux:base
     timeout-minutes: 30
     defaults:
       run:
@@ -2710,9 +2735,9 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.live-tests) }}
-    runs-on: lab-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-amd64' }}
     container:
-      image: ghcr.io/archlinux/archlinux:base
+      image: docker.io/archlinux/archlinux:base
     timeout-minutes: 40
     defaults:
       run:
@@ -2771,9 +2796,9 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.manual) }}
-    runs-on: lab-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-amd64' }}
     container:
-      image: ghcr.io/archlinux/archlinux:base-devel
+      image: docker.io/archlinux/archlinux:base-devel
     timeout-minutes: 30
     defaults:
       run:
@@ -2869,6 +2894,11 @@ jobs:
           exit 1
         fi
         git log -1 --format="%H %s"
+    - name: Arch's image, from Docker Hub
+      working-directory: /
+      run: |
+        docker pull -q docker.io/archlinux/archlinux:base
+        docker tag docker.io/archlinux/archlinux:base ghcr.io/archlinux/archlinux:base
     - name: shellcheck
       run: .github/scripts/shellcheck.sh packaging/containers/bromigos-mcp/test.sh packaging/containers/bromigos-mcp/same-commit.sh
       working-directory: /lab/src
@@ -2903,7 +2933,7 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.mcp-standalone-linux) }}
-    runs-on: lab-ubuntu-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-ubuntu-amd64' }}
     timeout-minutes: 30
     env:
       UV_VERSION: 0.12.0
@@ -2921,11 +2951,6 @@ jobs:
         STATE: pending
         JOB: The delegation and the plain program (lab)
       run: eval "$SAY_MARK"
-    - name: What GitHub's machines bring
-      working-directory: ${{ github.workspace }}
-      shell: bash
-      run: |
-        sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends pipx >/dev/null
     - name: Check out
       working-directory: ${{ github.workspace }}
       env:
@@ -2947,6 +2972,11 @@ jobs:
           exit 1
         fi
         git log -1 --format="%H %s"
+    - name: What GitHub's machines bring
+      working-directory: ${{ github.workspace }}
+      shell: bash
+      run: |
+        bash .forgejo/machine/brings.sh pipx
     - run: pipx install "uv==$UV_VERSION"
       name: pipx install "uv==$UV_VERSION"
     - name: shellcheck
@@ -2972,7 +3002,7 @@ jobs:
 
   media:
     name: Media list is whole
-    runs-on: lab-ubuntu-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-ubuntu-amd64' }}
     timeout-minutes: 20
     env:
       PIP_BREAK_SYSTEM_PACKAGES: '1'
@@ -2989,11 +3019,6 @@ jobs:
         STATE: pending
         JOB: Media list is whole
       run: eval "$SAY_MARK"
-    - name: What GitHub's machines bring
-      working-directory: ${{ github.workspace }}
-      shell: bash
-      run: |
-        sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends python3-yaml python3-pil >/dev/null
     - name: Check out
       working-directory: ${{ github.workspace }}
       env:
@@ -3015,6 +3040,11 @@ jobs:
           exit 1
         fi
         git log -1 --format="%H %s"
+    - name: What GitHub's machines bring
+      working-directory: ${{ github.workspace }}
+      shell: bash
+      run: |
+        bash .forgejo/machine/brings.sh python3-yaml python3-pil
     - name: tests
       run: python3 tools/ci/tmpguard.py --no-skips discover -s tools/media -p 'test_*.py'
     - name: check
@@ -3038,9 +3068,9 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.package-builds-bromigos-board-web) }}
-    runs-on: lab-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-amd64' }}
     container:
-      image: ghcr.io/archlinux/archlinux:base-devel
+      image: docker.io/archlinux/archlinux:base-devel
     timeout-minutes: 60
     defaults:
       run:
@@ -3122,9 +3152,9 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.package-checks-bromigos-widgets) }}
-    runs-on: lab-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-amd64' }}
     container:
-      image: ghcr.io/archlinux/archlinux:base
+      image: docker.io/archlinux/archlinux:base
     timeout-minutes: 40
     defaults:
       run:
@@ -3201,9 +3231,9 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.package-checks-bromigos-server) }}
-    runs-on: lab-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-amd64' }}
     container:
-      image: ghcr.io/archlinux/archlinux:base
+      image: docker.io/archlinux/archlinux:base
     timeout-minutes: 40
     defaults:
       run:
@@ -3280,9 +3310,9 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.package-checks-bromigos-lab-catalog) }}
-    runs-on: lab-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-amd64' }}
     container:
-      image: ghcr.io/archlinux/archlinux:base
+      image: docker.io/archlinux/archlinux:base
     timeout-minutes: 40
     defaults:
       run:
@@ -3359,9 +3389,9 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.package-checks-bromigos-mascot-art) }}
-    runs-on: lab-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-amd64' }}
     container:
-      image: ghcr.io/archlinux/archlinux:base
+      image: docker.io/archlinux/archlinux:base
     timeout-minutes: 40
     defaults:
       run:
@@ -3438,9 +3468,9 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.package-checks-bromigos-apps-terminal) }}
-    runs-on: lab-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-amd64' }}
     container:
-      image: ghcr.io/archlinux/archlinux:base
+      image: docker.io/archlinux/archlinux:base
     timeout-minutes: 40
     defaults:
       run:
@@ -3517,9 +3547,9 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.package-checks-bromigos-boot) }}
-    runs-on: lab-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-amd64' }}
     container:
-      image: ghcr.io/archlinux/archlinux:base
+      image: docker.io/archlinux/archlinux:base
     timeout-minutes: 40
     defaults:
       run:
@@ -3596,9 +3626,9 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.package-checks-bromigos-settings) }}
-    runs-on: lab-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-amd64' }}
     container:
-      image: ghcr.io/archlinux/archlinux:base
+      image: docker.io/archlinux/archlinux:base
     timeout-minutes: 40
     defaults:
       run:
@@ -3675,9 +3705,9 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.package-imports-bromigos-core) }}
-    runs-on: lab-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-amd64' }}
     container:
-      image: ghcr.io/archlinux/archlinux:base
+      image: docker.io/archlinux/archlinux:base
     timeout-minutes: 10
     defaults:
       run:
@@ -3735,9 +3765,9 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.packages-build) }}
-    runs-on: lab-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-amd64' }}
     container:
-      image: ghcr.io/archlinux/archlinux:base-devel
+      image: docker.io/archlinux/archlinux:base-devel
     timeout-minutes: 180
     defaults:
       run:
@@ -3851,7 +3881,7 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.pkgver) }}
-    runs-on: lab-ubuntu-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-ubuntu-amd64' }}
     timeout-minutes: 20
     env:
       PIP_BREAK_SYSTEM_PACKAGES: '1'
@@ -3889,6 +3919,11 @@ jobs:
           exit 1
         fi
         git log -1 --format="%H %s"
+    - name: What GitHub's machines bring
+      working-directory: ${{ github.workspace }}
+      shell: bash
+      run: |
+        bash .forgejo/machine/brings.sh
     - name: Every pkgver() cuts its hash to 8 characters
       run: python3 tools/ci/tmpguard.py --no-skips -v tools/ci/test_pkgver_width.py
     - name: Say that it reached its end
@@ -3908,9 +3943,9 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.release-tools) }}
-    runs-on: lab-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-amd64' }}
     container:
-      image: ghcr.io/archlinux/archlinux:base
+      image: docker.io/archlinux/archlinux:base
     timeout-minutes: 20
     defaults:
       run:
@@ -3984,7 +4019,7 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.rerun-stopped-test) }}
-    runs-on: lab-ubuntu-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-ubuntu-amd64' }}
     timeout-minutes: 10
     env:
       PIP_BREAK_SYSTEM_PACKAGES: '1'
@@ -4022,6 +4057,11 @@ jobs:
           exit 1
         fi
         git log -1 --format="%H %s"
+    - name: What GitHub's machines bring
+      working-directory: ${{ github.workspace }}
+      shell: bash
+      run: |
+        bash .forgejo/machine/brings.sh
     - run: python3 tools/ci/tmpguard.py --no-skips discover -s .github/scripts -p 'test_rerun_stopped.py' -v
       name: python3 tools/ci/tmpguard.py --no-skips discover -s .github/scripts -p
     - name: Say that it reached its end
@@ -4041,9 +4081,9 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.traces-tests) }}
-    runs-on: lab-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-amd64' }}
     container:
-      image: ghcr.io/archlinux/archlinux:base
+      image: docker.io/archlinux/archlinux:base
     timeout-minutes: 20
     defaults:
       run:
@@ -4102,9 +4142,9 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.x11-session) }}
-    runs-on: lab-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-amd64' }}
     container:
-      image: ghcr.io/archlinux/archlinux:base
+      image: docker.io/archlinux/archlinux:base
     timeout-minutes: 20
     defaults:
       run:
