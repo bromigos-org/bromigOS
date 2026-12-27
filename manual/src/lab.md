@@ -1289,6 +1289,11 @@ repair it through your lab's repository, `bromigos lab rollback APP` lists the e
 your cluster still has. With `--apply` it runs the last different one again, and Argo CD leaves
 the app alone meanwhile. No update reaches the app until you hand it back with
 `--resume --apply`, so do that once the repair is in the repository. The lab doctor reminds you.
+For an app made of several parts, such as your own Git server, `--all` puts every part back at
+once to what ran before its newest commit came, reading only the cluster, so it works while that
+server is down. A database's program always stays as it is. While your own Git server can't be
+used, `bromigos lab argo-source github --apply` has every app read GitHub's copy at the commit it
+last ran, and `bromigos lab argo-source back --apply` returns them once the server is there again.
 [docs/lab.md](https://github.com/bromigos-org/bromigOS/blob/main/docs/lab.md#an-apps-earlier-version-by-hand)
 
 **Your computer as a lab worker.** When your workstation is a node of your lab's cluster, the
