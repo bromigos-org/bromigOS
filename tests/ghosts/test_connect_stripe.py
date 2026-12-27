@@ -5,14 +5,29 @@ receiver (the stand-in store, fake_command.py). The key is never printed.
     PYTHONPATH=lib python3 -m unittest discover -s tests/ghosts -p test_connect_stripe.py
 
 The stand-in for Stripe (StripeStandIn) serves only GET /v1/balance and refuses what Stripe
-refuses, after Stripe's documentation (read 2026-12-27): https://docs.stripe.com/api/authentication
-(Bearer or Basic auth with the secret key), https://docs.stripe.com/api/balance/balance_retrieve
-(the balance object, `"livemode": false` in a sandbox), https://docs.stripe.com/api/errors (401 no
-valid key, 403 a key without the permission) and https://docs.stripe.com/keys (an unknown key is an
-invalid_request_error). Its answer to a request with no key is NO_KEY, recorded from
-https://api.stripe.com/v1/balance on 2026-12-27 (GET with no Authorization header: 401, the
-`www-authenticate: Basic realm="Stripe"` header and this body). Its answer to another route is
-mirrored from the same error shape, not recorded.
+refuses. Each answer, and where it comes from (Stripe's API as of version 2026-12-16, the version
+its balance page names; pages read 2026-12-27):
+
+  * an unknown route, with or without a key: 404, body NO_ROUTE. Recorded from
+    https://api.stripe.com/v1/no_such_route on 2026-12-27 (GET, no Authorization header): Stripe
+    checks the route before the key.
+  * GET /v1/balance with no key: 401, the `www-authenticate: Basic realm="Stripe"` header and body
+    NO_KEY. Recorded from https://api.stripe.com/v1/balance on 2026-12-27 (GET, no Authorization).
+  * a key Stripe doesn't know: 401, an invalid_request_error. https://docs.stripe.com/keys ("If a
+    request doesn't include a valid key, Stripe returns an invalid request error") and
+    https://docs.stripe.com/api/errors (401: "No valid API key provided").
+  * a restricted key without the balance permission: 403, an invalid_request_error.
+    https://docs.stripe.com/api/errors (403: "The API key doesn't have permissions to perform the
+    request"; the error types listed there, of which invalid_request_error fits) and
+    https://docs.stripe.com/error-handling?lang=python, "Permission errors" (a restricted key used
+    for what it has no access to).
+  * another method on /v1/balance: 404 in NO_ROUTE's shape. Not recorded (this machine may only
+    GET Stripe); https://docs.stripe.com/api/balance/balance_retrieve documents GET alone.
+  * a known key: 200 and the balance object of
+    https://docs.stripe.com/api/balance/balance_retrieve. `livemode` is false, as for every
+    sandbox key; `live_balance` makes it answer true, as Stripe's live mode does, for the check
+    that refuses a balance that isn't in test mode. Bearer and Basic auth are both taken, as
+    https://docs.stripe.com/api/authentication says.
 
 The keys are made up and put together at run time, so no key-shaped text sits in this file.
 """
@@ -40,6 +55,9 @@ NO_KEY = {"error": {"message": "You did not provide an API key. You need to prov
                                "Bearer auth (e.g. 'Authorization: Bearer YOUR_SECRET_KEY'). See https://stripe.com/docs/api#authentication "
                                "for details, or we can help at https://support.stripe.com/.",
                     "type": "invalid_request_error"}}
+NO_ROUTE = {"error": {"message": "Unrecognized request URL (GET: /v1/no_such_route). Please see https://stripe.com/docs or we can "
+                                 "help at https://support.stripe.com/.",
+                      "type": "invalid_request_error"}}
 BALANCE = {"object": "balance", "available": [{"amount": 0, "currency": "usd", "source_types": {"card": 0}}],
            "connect_reserved": [{"amount": 0, "currency": "usd"}], "livemode": False,
            "pending": [{"amount": 0, "currency": "usd", "source_types": {"card": 0}}]}
@@ -52,6 +70,7 @@ class StripeStandIn:
         self.keys = {TEST_KEY: "full", RESTRICTED_KEY: "full", RESTRICTED_NO_BALANCE: "no_balance"}
         self.seen = []           # (method, path, the key it was sent, or None)
         self.not_balance = False  # answer 200 with a page that isn't Stripe's (a captive portal)
+        self.live_balance = False  # answer the balance with "livemode": true, as Stripe's live mode does
         stand_in = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -83,15 +102,16 @@ class StripeStandIn:
                 key = self.key()
                 path = self.path.split("?", 1)[0]
                 stand_in.seen.append((self.command, path, key))
-                if key is None:
+                if self.command != "GET" or path != "/v1/balance":
+                    self.answer(404, {"error": {"message": NO_ROUTE["error"]["message"].replace("GET: /v1/no_such_route",
+                                                                                                f"{self.command}: {path}"),
+                                                "type": "invalid_request_error"}})
+                elif key is None:
                     self.answer(401, NO_KEY, [("www-authenticate", 'Basic realm="Stripe"')])
                 elif key not in stand_in.keys:
                     masked = key[:8] + "*" * 4 + key[-4:] if len(key) > 12 else "****"
                     self.answer(401, {"error": {"message": f"Invalid API Key provided: {masked}", "type": "invalid_request_error"}},
                                 [("www-authenticate", 'Basic realm="Stripe"')])
-                elif self.command != "GET" or path != "/v1/balance":
-                    self.answer(404, {"error": {"message": f"Unrecognized request URL ({self.command}: {path}).",
-                                                "type": "invalid_request_error"}})
                 elif stand_in.keys[key] == "no_balance":
                     self.answer(403, {"error": {"message": "The provided key does not have the required permissions for this endpoint.",
                                                 "type": "invalid_request_error"}})
@@ -103,7 +123,7 @@ class StripeStandIn:
                     self.end_headers()
                     self.wfile.write(raw)
                 else:
-                    self.answer(200, BALANCE)
+                    self.answer(200, dict(BALANCE, livemode=stand_in.live_balance))
 
             do_GET = do_POST = do_DELETE = handle_any
 
@@ -151,6 +171,15 @@ class StandIn(Base):
         status, doc = self.get("/v1/balance", "Bearer " + UNKNOWN_KEY)
         self.assertEqual((status, doc["error"]["type"]), (401, "invalid_request_error"))
         self.assertNotIn(UNKNOWN_KEY, json.dumps(doc))
+
+    def test_stand_in_refuses_an_unknown_route_like_stripe_with_or_without_a_key(self):
+        self.assertEqual(self.get("/v1/no_such_route"), (404, NO_ROUTE))
+        self.assertEqual(self.get("/v1/no_such_route", "Bearer " + UNKNOWN_KEY), (404, NO_ROUTE))
+
+    def test_stand_in_answers_a_live_balance_only_when_asked(self):
+        self.assertIs(self.get("/v1/balance", "Bearer " + TEST_KEY)[1]["livemode"], False)
+        self.stripe.live_balance = True
+        self.assertIs(self.get("/v1/balance", "Bearer " + TEST_KEY)[1]["livemode"], True)
 
     def test_stand_in_serves_only_the_balance_read(self):
         self.assertEqual(self.get("/v1/charges", "Bearer " + TEST_KEY)[0], 404)
@@ -252,10 +281,13 @@ class ConnectStripe(Base):
         self.assertFalse(self.store.command.tools)
 
     def test_a_balance_in_live_mode_is_not_stored(self):
-        live = dict(BALANCE, livemode=True)
-        with mock.patch.object(SK.json, "loads", lambda _raw: live):
-            ok, why = SK.accepts(TEST_KEY, base=self.stripe.url)
-        self.assertEqual((ok, why), (False, "Stripe says this key is not in test mode"))
+        self.stripe.live_balance = True
+        code, out, err = self.run_connect("stripe", "--company", "example-co", stdin=Pipe(TEST_KEY + "\n"))
+        self.assertEqual(code, G.DENIED, out)
+        self.assertIn("Stripe says this key is not in test mode. Nothing was stored", err)
+        self.assertEqual(self.stripe.seen, [("GET", "/v1/balance", TEST_KEY)])
+        self.assertEqual(self.lab_heard(), [])
+        self.assertFalse(self.store.command.tools)
 
     def test_stripe_unreachable_is_not_stored(self):
         self.stripe.close()
