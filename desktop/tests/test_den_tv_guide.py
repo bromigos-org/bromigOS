@@ -110,6 +110,7 @@ class GuideRender(unittest.TestCase):
                             "--page", "den-tv", "--size", size, *extra], env=dict(self.env, **(env or {})),
                            capture_output=True, text=True, timeout=120)
         self.assertEqual(r.returncode, 0, r.stderr[-3000:])
+        self.assertTrue(os.path.exists(out), f"no picture: {r.stdout[-500:]}{r.stderr[-2500:]}")
         if self.shots:
             os.makedirs(self.shots, exist_ok=True)
             shutil.copy(out, os.path.join(self.shots, f"den-tv-{name}.png"))

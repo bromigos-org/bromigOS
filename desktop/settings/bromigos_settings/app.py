@@ -502,6 +502,25 @@ class App(Adw.Application):
                 x._bromigos_advanced.set_active(True)
 
     def _snap(self):
+        """The picture, right after a frame is drawn: between two, a window that is still
+        moving has nothing to copy (a busy computer missed its picture that way)."""
+        clock = self.win.get_frame_clock()
+        ids = []
+
+        def take(*_a):
+            clock.disconnect(ids[0])
+            GLib.source_remove(ids[1])
+            self._take()
+
+        def late():
+            clock.disconnect(ids[0])
+            self._take()
+            return False
+        ids += [clock.connect("after-paint", take), GLib.timeout_add_seconds(20, late)]
+        self.win.queue_draw()
+        return False
+
+    def _take(self):
         win = self.win
         out = self.render["out"]
         if self.render.get("audit"):
@@ -518,7 +537,6 @@ class App(Adw.Application):
                 ok = tex.save_to_png(out)
             print(f"{'rendered' if ok else 'FAILED'} {out} ({w}x{h})", file=sys.stderr if self.render.get("audit") else sys.stdout)
         self.quit()
-        return False
 
 
 def _walk(w):
