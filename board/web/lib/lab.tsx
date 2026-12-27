@@ -17,7 +17,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { api, byNewest } from "./api/client";
+import { api, byNewest, type Api } from "./api/client";
 import { ApiError } from "./api/errors";
 import type { AccountFlow, AccountPoll, ActionAnswer, ActivityEvent, Board, Door, JobRecord, LabStatus, Session , JobBody, JobVerb } from "./api/types";
 import { parse, type Route } from "./routes";
@@ -61,8 +61,7 @@ export interface Lab {
   refresh(): void;
   /** The server's clock, in ms: every "ago" on the page is measured against it. */
   now(): number;
-  /** Add, restart or remove an app, when the server lets the page (board.actions). */
-  act(verb: "add" | "restart" | "remove", app: string, more?: { delete_data: true; code: string }): Promise<ActionAnswer>;
+  act: Api["act"];
   /** Answer, stop or start again a job, when the server lets the page (board.actions "job.*"). */
   jobAct(verb: JobVerb, job: string, body: JobBody): Promise<ActionAnswer>;
   drawer: "activity" | "depth" | null;

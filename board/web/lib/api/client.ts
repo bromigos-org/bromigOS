@@ -37,9 +37,8 @@ export interface Api {
   /** Opens the activity stream, and reopens it whenever it ends, until close(). `up` says
    *  whether it is connected; `ended` is called each time a connection is refused or lost. */
   activity(on: (ev: ActivityEvent) => void, up: (connected: boolean) => void, ended: () => void): Stream;
-  /** Add, restart or remove an app (the service's actions). Removing keeps the app's data,
-   *  unless `more` asks to delete it: that takes a fresh one-time code, which root checks. */
-  act(verb: "add" | "restart" | "remove", app: string, more?: { delete_data: true; code: string }): Promise<ActionAnswer>;
+  /** Cycling a plug and deleting app data both require a fresh code, checked by root. */
+  act(verb: "add" | "restart" | "remove" | "power-cycle", app: string, more?: { delete_data?: true; code: string }): Promise<ActionAnswer>;
   /** A job's own action (the service's POST /api/activity/<id>/<verb>): answer its question
    *  (a choice that can't be undone also carries a fresh code), stop it, or start it again. */
   jobAct(verb: JobVerb, job: string, body: JobBody): Promise<ActionAnswer>;
