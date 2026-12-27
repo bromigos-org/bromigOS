@@ -1,4 +1,4 @@
-"""Actions from the board's page (docs/board.md, "Actions"): a fixed verb on a catalogue app, run
+"""Actions from the board's page (docs/board.md, "Actions"): a fixed verb on an app or plug, run
 as root by a helper of root's own, never as free text.
 
 The API runs as the board's user and has no rights on systemd or anywhere else. Two folders
@@ -36,7 +36,9 @@ records), checks that the job is in a state that allows it, and runs
 
 with the id and the choice it checked, and nothing else from the request.
 
-Deleting an app's data needs a code from `sudo bromigos server board code`, typed again for it.
+Cycling power needs an explicit power-cycle:NAME permission and a local unit for that plug.
+The helper starts the catalogue's fixed command as an activity job. Like deleting an app's
+data, this needs a code from `sudo bromigos server board code`, typed again for it.
 Root notes each code it makes in a folder only root can read (/var/lib/bromigos-board-root/codes),
 besides the board's own record. The helper takes a code for a deletion only when both records are
 there, and removes both: the board's user can't make such a code, and a code that signed a
@@ -87,6 +89,8 @@ JOB_ID = re.compile(r"[0-9]{8}-[0-9]{4}-[a-z0-9][a-z0-9.-]{0,80}-[0-9a-f]{4}\Z"
                     r"|feed-[a-z0-9][a-z0-9._-]{0,63}\Z")
 ANSWER_ID = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}\Z")       # a question's id, and a choice's
 DEFAULT_ACTIONS = (*VERBS, DELETE_DATA, *JOB_VERBS.values())
+POWER = "power-cycle"
+POWER_TITLE = "Cycling power to {name}"
 ENDED = ("succeeded", "failed", "rolled-back", "cancelled", "interrupted")       # the activity records' final states
 RETRY_FROM = ("failed", "rolled-back", "cancelled", "interrupted")
 REQUEST_MAX_AGE_MS = 60_000
@@ -98,13 +102,14 @@ LINGER_S = 3.0                          # the helper waits this long for more re
 RUN_MAX_S = 300.0                       # and ends anyway after this long: the path unit starts it again if need be
 # Every refusal's words, fixed: nothing a request said is ever quoted in an answer
 REFUSALS = {
-    "unknown-verb": "The board can't do that: it can restart, add and remove apps, and answer, stop or start "
-                    "again a job.",
+    "unknown-verb": "The board can't do that: it can restart, add and remove apps, cycle a configured plug, "
+                    "and answer, stop or start again a job.",
     "unknown-app": "That isn't an app in the catalogue.",
     "bad-request": "The request isn't one the board makes.",
     "no-request": "There's no such request (it was used already, or never made).",
     "too-old": "The request is too old: ask again from the page.",
     "not-allowed": "This server doesn't let the board do that ([board] actions in /etc/bromigos/server.toml).",
+    "power-needs-code": "Cycling power needs a fresh code from sudo bromigos server board code at the server.",
     "needs-code": "Deleting an app's data needs a fresh code: run sudo bromigos server board code at the server, "
                   "and type it here. A code that signed a browser in doesn't count.",
     "job-failed": "The job didn't start. The server's log says why: journalctl -u bromigos-board-act.service",
@@ -133,7 +138,7 @@ class Refused(Exception):
 def check_shape(verb, app, delete_data=False, code=None):
     """What both sides check first: a verb on the list, an app id that is a plain word, and
     deleting data only with remove and a code."""
-    if not isinstance(verb, str) or verb not in VERBS:
+    if not isinstance(verb, str) or (verb not in VERBS and verb != POWER):
         raise Refused("unknown-verb")
     if not isinstance(app, str) or not APP_ID.match(app):
         raise Refused("unknown-app")
@@ -141,8 +146,8 @@ def check_shape(verb, app, delete_data=False, code=None):
         raise Refused("bad-request")
     if delete_data and verb != "remove":
         raise Refused("unknown-verb")
-    if delete_data and not (isinstance(code, str) and 0 < len(code) <= 32):
-        raise Refused("needs-code")
+    if (delete_data or verb == POWER) and not (isinstance(code, str) and 0 < len(code) <= 32):
+        raise Refused("power-needs-code" if verb == POWER else "needs-code")
 
 
 def check_job_shape(verb, job, question=None, choice=None, code=None):
@@ -177,6 +182,12 @@ def _old(dfd, name, seconds):
 
 
 # ---------------------------------------------------------------- the API's side
+def ask_page(doc, session):
+    if doc.get("verb") == POWER and set(doc) != {"verb", "app", "code"}:
+        raise Refused("bad-request")
+    return ask(doc.get("verb"), doc.get("app"), session, delete_data=doc.get("delete_data", False), code=doc.get("code"))
+
+
 def ask(verb, app, session, now=None, delete_data=False, code=None):
     """Write the request, whole, into the board's own folder; its id. bromigos-board-act.path
     sees it there. Nothing is started from here: the API has no right to start anything."""
@@ -185,7 +196,7 @@ def ask(verb, app, session, now=None, delete_data=False, code=None):
     rid = secrets.token_hex(8)
     doc = {"schema": SCHEMA, "id": rid, "verb": verb, "app": app, "at": now, "session": session.get("id"),
            "browser": session.get("browser"), "delete_data": bool(delete_data)}
-    if delete_data:
+    if delete_data or verb == POWER:
         doc["code"] = code           # root checks it and uses it up; the request lives a few seconds
     dfd = paths.open_folder(paths.at(REQUESTS))
     try:
@@ -360,9 +371,23 @@ def read_request(dfd, rid):
     return doc
 
 
+def plug_command(plug):
+    """Only a commissioned instance, never a template, a link or a writable unit."""
+    from bromigos_homelab import provcatalog
+    try:
+        argv = provcatalog.power_cycle(plug)
+        if not argv:
+            return None
+        unit = os.lstat(paths.at("/etc/systemd/system/" + argv[-1]))
+    except (OSError, ValueError):
+        return None
+    if stat.S_ISREG(unit.st_mode) and unit.st_uid == os.geteuid() and not unit.st_mode & 0o022:
+        return argv
+    return None
+
+
 def allowed_verbs():
-    """Root's [board] actions: the verbs the page may use on this server (all of them when left
-    out; [] turns actions off)."""
+    """Root's [board] actions. A power action is always opt-in, by plug name."""
     import tomllib
     try:
         with open(paths.at(paths.SERVER_TOML), "rb") as f:
@@ -370,14 +395,18 @@ def allowed_verbs():
     except (OSError, ValueError):
         b = {}
     v = b.get("actions", list(DEFAULT_ACTIONS)) if isinstance(b, dict) else list(DEFAULT_ACTIONS)
-    return [x for x in v if x in DEFAULT_ACTIONS] if isinstance(v, list) else []
+    if not isinstance(v, list):
+        return []
+    return [word for word in v if isinstance(word, str) and (word in DEFAULT_ACTIONS or word.startswith(POWER + ":"))]
 
 
 def offered():
     """What the page may ask for on this server, for the board's document (`actions`): root's
     [board] actions, and nothing while actions aren't set up (no requests folder). Root reads
     this as it gathers the readings; the page shows a control only for what is listed."""
-    return allowed_verbs() if os.path.isdir(paths.at(REQUESTS)) else []
+    if not os.path.isdir(paths.at(REQUESTS)):
+        return []
+    return [word for word in allowed_verbs() if word in DEFAULT_ACTIONS or plug_command(word.split(":", 1)[1])]
 
 
 def catalogue():
@@ -388,11 +417,21 @@ def catalogue():
 def command(verb, app, name, browser, delete_data=False):
     """The job's argv, built here from checked words only. On a server every command is its
     whole path (paths.tool)."""
-    kind, title = VERBS[verb]
-    title = DELETE_TITLE if delete_data else title
+    if verb == POWER:
+        kind, title, subject, lock = "power.cycle", POWER_TITLE, "plug", "power"
+        argv = plug_command(app)
+        if not argv:
+            raise Refused("not-allowed")
+    else:
+        kind, title = VERBS[verb]
+        subject, lock = "app", "apps"
+        argv = [paths.tool("bromigos"), "lab", "apps", verb, app]
+        if delete_data:
+            title = DELETE_TITLE
+            argv += ["--delete-data", "--yes"]
     return [paths.tool("bromigos-activity"), "run", "--kind", kind, "--title", title.format(name=name),
-            "--subject", f"app:{app}:{name}", "--lock", "apps", "--via", "board", "--device", browser_words(browser),
-            "--detach", "--json", "--", paths.tool("bromigos"), "lab", "apps", verb, app] + (["--delete-data", "--yes"] if delete_data else [])
+            "--subject", f"{subject}:{app}:{name}", "--lock", lock, "--via", "board", "--device", browser_words(browser),
+            "--detach", "--json", "--", *argv]
 
 
 def job_record(job):
@@ -490,15 +529,20 @@ def decide(doc, now, run, cat, log):
     if not isinstance(doc.get("at"), int) or isinstance(doc.get("at"), bool) or not 0 <= now - doc["at"] <= REQUEST_MAX_AGE_MS:
         raise Refused("too-old")
     allowed = allowed_verbs()
-    if verb not in allowed or (delete_data and DELETE_DATA not in allowed):
+    action = f"{POWER}:{app}" if verb == POWER else verb
+    if action not in allowed or (delete_data and DELETE_DATA not in allowed):
         raise Refused("not-allowed")
-    cat = catalogue() if cat is None else cat
-    if app not in cat:
-        raise Refused("unknown-app")
-    if delete_data and not use_delete_code(doc.get("code"), now):
-        raise Refused("needs-code")
-    name = cat[app].get("job") or cat[app].get("name") or app
+    if verb == POWER:
+        name, title = app, POWER_TITLE
+    else:
+        cat = catalogue() if cat is None else cat
+        if app not in cat:
+            raise Refused("unknown-app")
+        name = cat[app].get("job") or cat[app].get("name") or app
+        title = DELETE_TITLE if delete_data else VERBS[verb][1]
     argv = command(verb, app, name, doc.get("browser"), delete_data)
+    if (delete_data or verb == POWER) and not use_delete_code(doc.get("code"), now):
+        raise Refused("power-needs-code" if verb == POWER else "needs-code")
     run = run or (lambda a: subprocess.run(a, capture_output=True, text=True, timeout=120, stdin=subprocess.DEVNULL))
     try:
         r = run(argv)
@@ -512,9 +556,8 @@ def decide(doc, now, run, cat, log):
         job = json.loads(r.stdout).get("id")
     except (ValueError, AttributeError):
         job = None
-    # the app's name here is the catalogue's own, root's: not the request's
     return {"schema": SCHEMA, "ok": True, "job": job if isinstance(job, str) else None,
-            "words": (DELETE_TITLE if delete_data else VERBS[verb][1]).format(name=name) + "."}
+            "words": title.format(name=name) + "."}
 
 
 def answer(rid, out):

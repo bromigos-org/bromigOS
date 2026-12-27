@@ -23,8 +23,8 @@ client: it serves the page's files and passes /api here.
                               with their rows, the accounts, the schedules and whether the report
                               is stale (signed in; the lab follower's fleet.json, never the network)
   GET    /api/lab/media/NAME  a preview, thumbnail or output the lab follower keeps (signed in)
-  POST   /api/actions         {verb, app[, delete_data, code]}: restart, add or remove an app, as a
-                              job (signed in; deleting its data needs a fresh console code too)
+  POST   /api/actions         {verb, app[, delete_data, code]}: app or smart plug job (owner;
+                              deleting data and cycling power need a fresh console code too)
   POST   /api/activity/{job}/answer   {question, choice}: answer what a job asks (signed in)
   POST   /api/activity/{job}/cancel   {}: stop a job that says stopping is safe (signed in)
   POST   /api/activity/{job}/retry    {}: start again a job that ended badly and may be (signed in)
@@ -907,7 +907,7 @@ def media_owners():
 
 
 async def post_actions(request):
-    """A fixed verb on a catalogue app (actions.py). The API only writes the request down, in its
+    """A fixed verb on a catalogue app or plug (actions.py). The API only writes the request down, in its
     own folder: root's helper finds it there, checks it again, starts the job and leaves its
     answer in root's folder, which the API reads back."""
     rec = session_of(request)
@@ -922,17 +922,17 @@ async def post_actions(request):
         return bad
     st = request.app.state
     src = source_of(request)
-    deleting = bool(doc.get("delete_data"))
+    needs_code = bool(doc.get("delete_data")) or doc.get("verb") == actions.POWER
 
     async def ask_and_wait():
-        rid = await run_in_threadpool(actions.ask, doc.get("verb"), doc.get("app"), rec, None,
-                                      doc.get("delete_data", False), doc.get("code"))
+        rid = await run_in_threadpool(actions.ask_page, doc, rec)
         if st.after_ask:
             await run_in_threadpool(st.after_ask, rid)      # (the tests' stand-in for the helper's unit)
         return rid, await run_in_threadpool(actions.wait, rid, st.action_wait_s)
     try:
-        if deleting:                            # its code is a try, as at sign-in
-            got, refused = await try_code(st, src, ask_and_wait, lambda r: bool(r[1]) and r[1].get("code") == "needs-code")
+        if needs_code:
+            got, refused = await try_code(st, src, ask_and_wait,
+                                          lambda r: bool(r[1]) and r[1].get("code") in ("needs-code", "power-needs-code"))
             if refused:
                 return refused
             rid, out = got

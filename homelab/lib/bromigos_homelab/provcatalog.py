@@ -125,6 +125,17 @@ def by_id(path=None):
     return {it["id"]: it for it in load(path)}
 
 
+def power_cycle(plug, path=None):
+    """The one plug command the board knows. An older or different catalogue offers none."""
+    commands = _doc(path).get("commands")
+    argv = commands.get("hard-power-cycle") if isinstance(commands, dict) else None
+    if argv != ["/usr/bin/systemctl", "start", "bromigos-hard-power-cycle@{plug}.service"]:
+        return None
+    if not isinstance(plug, str) or not re.fullmatch(r"[a-z][a-z0-9-]{0,63}", plug):
+        return None
+    return [word.format(plug=plug) for word in argv]
+
+
 def alternatives(need):
     return [x for x in need.split("|") if x]
 

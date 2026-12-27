@@ -80,6 +80,9 @@
 # moves them is planned there). Items installed as packages update with the system.
 format = 2
 
+[commands]
+hard-power-cycle = ["/usr/bin/systemctl", "start", "bromigos-hard-power-cycle@{plug}.service"]
+
 [[group]]
 id = "lab-core"
 name = "Lab core"
