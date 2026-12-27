@@ -7,6 +7,7 @@ import json
 import os
 import subprocess
 import tempfile
+import time
 import unittest
 
 from bromigos_homelab import labargosource as S
@@ -25,14 +26,17 @@ def app(name, source=None, sources=None, revision=SHA, revisions=None, owns_apps
 
 
 class Cluster:
-    def __init__(self, *apps, repos=("https://github.com/bromigos-org/*", FORGE, "https://prometheus-community.github.io/helm-charts")):
-        self.apps, self.log = [copy.deepcopy(a) for a in apps], []
+    def __init__(self, *apps, repos=("https://github.com/bromigos-org/*", FORGE, "https://prometheus-community.github.io/helm-charts"), compares=True):
+        self.apps, self.log, self.compares = [copy.deepcopy(a) for a in apps], [], compares
         self.projects = [{"metadata": {"name": "default"}, "spec": {"sourceRepos": list(repos)}}]
 
     def get(self, kind, *args):
         self.log.append(("get", kind))
         if kind.startswith("applications") and args and args[0] != "-A":
-            return copy.deepcopy(self.named(args[0]))
+            found = self.named(args[0])
+            if self.compares and not S.labrollback.held(found):            # Argo CD compares an app it looks after
+                found["status"]["reconciledAt"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+            return copy.deepcopy(found)
         return copy.deepcopy({"items": self.apps if kind.startswith("applications") else self.projects})
 
     def patch(self, kind, name, namespace, operations):
@@ -58,13 +62,15 @@ class Cluster:
         return [e[1:] for e in self.log if e[0] == "patch"]
 
 
-def lab():
+def lab(**kwargs):
+    root = app("homelab-apps", {"repoURL": FORGE, "path": "argocd/apps", "targetRevision": "HEAD"}, owns_apps=True)
+    root["spec"]["syncPolicy"] = {"automated": {"prune": True, "selfHeal": True}}
     return Cluster(
-        app("homelab-apps", {"repoURL": FORGE, "path": "argocd/apps", "targetRevision": "HEAD"}, owns_apps=True),
+        root,
         app("queue", {"repoURL": FORGE, "path": "helm/queue", "targetRevision": "HEAD"}, revision=SHA2),
         app("monitoring", sources=[{"repoURL": "https://prometheus-community.github.io/helm-charts", "chart": "kps", "targetRevision": "1.2.2"},
                                    {"repoURL": FORGE, "targetRevision": "HEAD", "ref": "values"}], revisions=["1.2.2", SHA]),
-        app("already", {"repoURL": GITHUB, "path": "helm/already", "targetRevision": "HEAD"}))
+        app("already", {"repoURL": GITHUB, "path": "helm/already", "targetRevision": "HEAD"}), **kwargs)
 
 
 def ask(cluster, *argv, has=lambda url, sha: True):
@@ -141,11 +147,51 @@ class ArgoSource(unittest.TestCase):
 
     def test_the_root_app_is_held_with_its_automatic_sync_off_and_back_puts_it_back(self):
         cluster = lab()
-        cluster.named("homelab-apps")["spec"]["syncPolicy"] = {"automated": {"prune": True, "selfHeal": True}}
         ask(cluster, "github", "--apply")
         self.assertIs(cluster.named("homelab-apps")["spec"]["syncPolicy"]["automated"]["enabled"], False)
         ask(cluster, "back", "--apply")
         self.assertEqual(cluster.named("homelab-apps")["spec"]["syncPolicy"], {"automated": {"prune": True, "selfHeal": True}})
+
+    def test_while_the_root_app_is_held_the_list_says_so_first_and_fails(self):
+        cluster = lab()
+        ask(cluster, "github", "--apply")
+        code, said = ask(cluster)
+        self.assertEqual(code, S.FAILED)
+        self.assertTrue(said.startswith("bromigos lab argo-source: the root app homelab-apps is not looked after: "
+                                        "Argo CD is still told to leave it alone; its automatic sync is still off"), said)
+        self.assertIn("bromigos lab argo-source back --apply", said.splitlines()[0])
+        ask(cluster, "back", "--apply")
+        self.assertEqual(ask(cluster)[0], S.OK)
+
+    def test_back_fails_in_plain_words_when_argo_cd_does_not_compare_the_root_app_again(self):
+        cluster = lab(compares=False)
+        ask(cluster, "github", "--apply")
+        wait, S.labrollback.RELEASE_WAIT = S.labrollback.RELEASE_WAIT, 0
+        try:
+            code, said = ask(cluster, "back", "--apply")
+        finally:
+            S.labrollback.RELEASE_WAIT = wait
+        self.assertEqual(code, S.FAILED, said)
+        self.assertIn("isn't back to normal: Argo CD hasn't compared it with the repository since", said)
+        self.assertIn("nothing you land reaches the lab", said)
+
+    def test_back_switches_on_an_automatic_sync_left_off_by_hand(self):
+        cluster = lab()
+        cluster.named("homelab-apps")["spec"]["syncPolicy"]["automated"]["enabled"] = False
+        code, said = ask(cluster, "back", "--apply")
+        self.assertEqual(code, S.OK, said)
+        self.assertIs(cluster.named("homelab-apps")["spec"]["syncPolicy"]["automated"]["enabled"], True)
+
+    def test_back_fails_for_a_root_app_without_automatic_sync(self):
+        cluster = lab()
+        del cluster.named("homelab-apps")["spec"]["syncPolicy"]
+        wait, S.labrollback.RELEASE_WAIT = S.labrollback.RELEASE_WAIT, 0
+        try:
+            code, said = ask(cluster, "back", "--apply")
+        finally:
+            S.labrollback.RELEASE_WAIT = wait
+        self.assertEqual(code, S.FAILED, said)
+        self.assertIn("its automatic sync is still off", said)
 
     def test_nothing_else_of_an_app_changes(self):
         cluster = lab()
@@ -197,6 +243,7 @@ class ArgoSource(unittest.TestCase):
         self.assertEqual(code, S.OK, said)
         for start, now in zip(lab().apps, cluster.apps):
             self.assertIn(now["metadata"].pop("annotations", None), (None, {}))
+            now["status"].pop("reconciledAt", None)                         # Argo CD compared it again: that is all
             self.assertEqual(now, start)
         self.assertIn("Argo CD looks after the root app again", said)
 

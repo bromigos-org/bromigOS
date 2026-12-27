@@ -6,7 +6,8 @@ it and to the copy, and nothing from your own Git server.
     bromigos lab argo-source github [--copy URL] [--apply] [--kubeconfig PATH]
     bromigos lab argo-source back [--apply] [--kubeconfig PATH]
 
-  (alone)    each app's source, the commit it last ran, and how Argo CD sees it
+  (alone)    each app's source, the commit it last ran, and how Argo CD sees it; first, and with exit
+             status 1, when the root app is held or its automatic sync is off
   github     the way back: every app that reads your lab repository from your own Git server reads
              the copy instead, at the very commit it last ran, so nothing in the lab changes. In
              order, with --apply:
@@ -21,7 +22,10 @@ it and to the copy, and nothing from your own Git server.
              An app whose commit the copy doesn't have yet, or whose Argo CD project doesn't allow
              the copy, is named and left as it is. The root app's own source stays.
   back       your own Git server is there again: every app noted in step 2 gets its source back as
-             it was, then the root app is handed back to Argo CD
+             it was, then the root app is handed back to Argo CD. Done only once the root app is
+             looked after again: not held, its automatic sync on, and compared by Argo CD since
+             (exit status 1 when that isn't so within three minutes; nothing you land reaches the lab
+             until it is, though Argo CD may show it Synced)
   --copy URL where the copy lives (else https://github.com): the same owner and repository name there
   --apply    do it (else only what it would do, changing nothing)
   --kubeconfig PATH   the lab's kubeconfig (else $BROMIGOS_LAB_KUBECONFIG; else the one in your
@@ -172,6 +176,10 @@ def seen(app):
 def status(cluster, opts):
     apps = listing(cluster)
     top = root(apps)
+    stuck = labrollback.normal(top, True) if top is not None else []
+    if stuck:
+        say(f"the root app {top['metadata']['name']} is not looked after: {'; '.join(stuck)}. Nothing you land reaches the lab until it is: "
+            f"bromigos lab argo-source back --apply")
     for app in apps:
         for index, source in sources(app):
             if is_git(source):
@@ -179,7 +187,7 @@ def status(cluster, opts):
                       f"{(ran(app, index) or 'unknown')[:12]}; {seen(app)}" + ("  (on the way back)" if WAS in _notes(app) else ""))
     if top is not None:
         say(f"the root app is {top['metadata']['name']}" + (" (Argo CD leaves it alone)" if labrollback.held(top) else ""))
-    return OK
+    return FAILED if stuck else OK
 
 
 def to_copy(cluster, opts, asks=has_commit):
@@ -262,7 +270,7 @@ def back(cluster, opts):
         noted.append((app, was))
         for key, source in sorted(was.items()):
             print(f"   {app['metadata']['name']}: back to {source['repoURL']} at {source.get('targetRevision') or 'HEAD'}")
-    hand_back = top is not None and labrollback.held(top)
+    hand_back = top is not None and bool(labrollback.normal(top, True) or labrollback.AUTO in _notes(top))
     if hand_back:
         say(f"then the root app {top['metadata']['name']} is handed back to Argo CD")
     if not noted and not hand_back:
@@ -279,9 +287,21 @@ def back(cluster, opts):
             operations.append({"op": "add", "path": _source_path(index) + "/targetRevision", "value": source.get("targetRevision") or "HEAD"})
         operations.append({"op": "remove", "path": _path(WAS)})
         annotate(cluster, app, operations)
-    if hand_back:
-        cluster.patch("applications.argoproj.io", top["metadata"]["name"], top["metadata"]["namespace"], labrollback.release(top))
-    say(f"done: {len(noted)} app(s) read your own Git server again" + (", and Argo CD looks after the root app again" if hand_back else ""))
+    if top is not None:
+        since = labrollback._now()
+        if hand_back:
+            operations = labrollback.release(top)
+            automated = ((top.get("spec") or {}).get("syncPolicy") or {}).get("automated")
+            if labrollback.AUTO not in _notes(top) and isinstance(automated, dict) and automated.get("enabled") is False:
+                operations.append({"op": "replace", "path": "/spec/syncPolicy/automated/enabled", "value": True})   # switched off by hand
+            cluster.patch("applications.argoproj.io", top["metadata"]["name"], top["metadata"]["namespace"], operations)
+        missing = labrollback.handed_back(cluster, top, since, True)
+        if missing:
+            say(f"not done: after {labrollback.RELEASE_WAIT // 60} minutes the root app {top['metadata']['name']} isn't back to normal: {missing}. "
+                f"Until it is, nothing you land reaches the lab, though Argo CD may show it Synced. Run this again, or look at it in Argo CD")
+            return FAILED
+    say(f"done: {len(noted)} app(s) read your own Git server again"
+        + (f", and Argo CD looks after the root app again, its automatic sync on, and has compared it" if top is not None else ""))
     return OK
 
 

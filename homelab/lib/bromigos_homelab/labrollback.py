@@ -40,7 +40,8 @@ lost. Without the annotation only the program goes back, and the settings stay t
                       newer than the older version can read): it is named and left as it is
   --sync ID           with --all: back to how the app was after this sync (the ids are in the list)
   --before TIME       with --all: back to what ran just before this time (UTC, 2026-12-31T08:00:00Z)
-  --resume            hand the app back to Argo CD
+  --resume            hand the app back to Argo CD, its automatic sync as it was; done once Argo CD has
+                      compared it again (exit status 1 when that isn't so within three minutes)
   --apply             do it (else only what it would do, changing nothing)
   --deployment NAME   which one, for an app with several
   --kubeconfig PATH   the lab's kubeconfig (else $BROMIGOS_LAB_KUBECONFIG; else the one in your
@@ -70,6 +71,7 @@ SKIP = "argocd.argoproj.io/skip-reconcile"
 SINCE = "bromigos.org/held-since"
 AUTO = "bromigos.org/held-auto-sync"         # the app's automated.enabled before the hold: unset, true
 QUIET = 10
+RELEASE_WAIT = 180
 CONFIG = "bromigos.org/config"
 REVISION = "deployment.kubernetes.io/revision"
 # A program whose data lives on its disk: an older version may not read what a newer one wrote.
@@ -244,6 +246,34 @@ def release(app):
     elif was == "true":
         operations.append({"op": "replace", "path": "/spec/syncPolicy/automated/enabled", "value": True})
     return operations + [{"op": "remove", "path": _path(key)} for key in (SKIP, SINCE, AUTO) if key in notes]
+
+
+def normal(app, auto):
+    """What still keeps a handed-back app from normal, in plain words ([] when nothing): told to be left alone,
+    its automatic sync off (when `auto`), or not compared by Argo CD since."""
+    automated = ((app.get("spec") or {}).get("syncPolicy") or {}).get("automated")
+    off = not isinstance(automated, dict) or automated.get("enabled") is False
+    return ((["Argo CD is still told to leave it alone"] if held(app) else [])
+            + (["its automatic sync is still off"] if auto and off else []))
+
+
+def handed_back(cluster, app, since, auto, clock=time.monotonic, sleep=time.sleep):
+    """'' once Argo CD looks after the app again: not held, its automatic sync on (when `auto`), and compared
+    since `since` (status.reconciledAt); else what is missing after RELEASE_WAIT seconds. A release is a step
+    that is checked: an app left without automatic sync takes no later change, and Argo CD still shows it Synced."""
+    name, namespace = app["metadata"]["name"], app["metadata"]["namespace"]
+    end = clock() + RELEASE_WAIT
+    while True:
+        now = cluster.get("applications.argoproj.io", name, "-n", namespace)
+        missing = normal(now, auto) + ([] if ((now.get("status") or {}).get("reconciledAt") or "") >= since
+                                       else ["Argo CD hasn't compared it with the repository since"])
+        if not missing or clock() >= end:
+            return "; ".join(missing)
+        sleep(3)
+
+
+def _now():
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
 
 def hold(cluster, app, clock=time.monotonic, sleep=time.sleep, words=say):
@@ -532,8 +562,14 @@ def resume(cluster, opts):
     if not opts["apply"]:
         say("nothing was changed: run it again with --apply")
         return OK
+    since, auto = _now(), _notes(app).get(AUTO) in ("unset", "true")
     cluster.patch("applications.argoproj.io", app["metadata"]["name"], app["metadata"]["namespace"], release(app))
-    say("done: Argo CD looks after it again, its automatic sync as it was (it takes up to a few minutes to act)")
+    missing = handed_back(cluster, app, since, auto)
+    if missing:
+        say(f"not done: after {RELEASE_WAIT // 60} minutes {opts['app']} isn't back to normal: {missing}. Until it is, no update reaches it. "
+            f"Run this again, or look at it in Argo CD")
+        return FAILED
+    say("done: Argo CD looks after it again, its automatic sync as it was, and has compared it with the repository")
     return OK
 
 

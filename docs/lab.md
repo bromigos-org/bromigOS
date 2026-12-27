@@ -1532,7 +1532,9 @@ its pod template: `bromigos.org/config`, holding
 command puts the ConfigMap back whole. If a key would be lost that neither today's version nor
 the earlier one carries, the command names it and changes nothing. Never put a secret there.
 
-**Hand it back.** Until `--resume --apply`, no update reaches the app. `bromigos lab doctor`
+**Hand it back.** Until `--resume --apply`, no update reaches the app. `--resume --apply` says
+done only once Argo CD has compared the app again with its automatic sync as it was; else it ends
+with exit status 1 after three minutes. `bromigos lab doctor`
 lists every app that Argo CD leaves alone. Database changes that a newer version made aren't
 undone.
 
@@ -1587,8 +1589,12 @@ itself with git and your own sign-in to it. With the copy somewhere else than Gi
 
 While on GitHub's copy, apps stay at that commit, and an app that breaks meanwhile goes back with
 `bromigos lab rollback`. `argo-source back --apply` puts
-every noted source back and hands the root app back to Argo CD, its automatic sync as it was,
-which then brings every app to
+every noted source back and hands the root app back to Argo CD, its automatic sync as it was.
+It says done only once the root app is looked after again: not held, its automatic sync on, and
+compared by Argo CD since. Otherwise it ends with exit status 1 after three minutes and says what
+is missing: a root app without automatic sync takes nothing you land, though Argo CD may still
+show it Synced. Until then `bromigos lab argo-source` alone says so first and ends with exit
+status 1 too. Argo CD then brings every app to
 what your own Git server says.
 
 ## This computer as a worker

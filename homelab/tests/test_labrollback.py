@@ -47,6 +47,8 @@ class Cluster:
         self.log.append(("get", kind))
         other = {"metadata": {"annotations": {R.REVISION: "99"}, "ownerReferences": [{"uid": "u2"}]}, "spec": {"template": template("other:1")}}
         if kind == "applications.argoproj.io" and args and args[0] != "-A":
+            if not R.held(self.app):                                          # Argo CD compares an app it looks after
+                self.app.setdefault("status", {})["reconciledAt"] = "9999-12-31T00:00:00Z"
             return copy.deepcopy(self.app)
         return copy.deepcopy({"applications.argoproj.io": {"items": [self.app]}, "deployment": self.deployment, "replicasets": {"items": [*self.sets, other]},
                               "configmap": self.config}[kind])
@@ -211,8 +213,8 @@ class Forge:
     """The app `forge` (your own Git server): a Deployment `forgejo` (versions 1-2), a StatefulSet `runner`
     (revisions 1-2), a Deployment `forgejo-postgres` (versions 1-2) and Argo CD's syncs 7 and 8 (the newest at Dec 30)."""
 
-    def __init__(self, history=True, starts=True, ends_after=2):
-        self.log, self.starts, self.ticks, self.ends_after = [], starts, 0, ends_after
+    def __init__(self, history=True, starts=True, ends_after=2, compares=True):
+        self.log, self.starts, self.ticks, self.ends_after, self.compares = [], starts, 0, ends_after, compares
         self.app = {"metadata": {"name": "forge", "namespace": "argocd"}, "status": {"resources": [
             {"kind": "Deployment", "name": "forgejo", "namespace": "ns"}, {"kind": "StatefulSet", "name": "runner", "namespace": "ns"},
             {"kind": "Deployment", "name": "forgejo-postgres", "namespace": "ns"}, {"kind": "Service", "name": "forgejo", "namespace": "ns"}],
@@ -250,6 +252,8 @@ class Forge:
                 state.update(phase="Failed", finishedAt="2026-12-31T00:00:00Z")
             elif state is not None and self.ends_after > 10**6:         # one that keeps going: its record changes
                 state["message"] = f"syncing, step {self.ticks}"
+            if self.compares and not R.held(self.app):
+                self.app["status"]["reconciledAt"] = "9999-12-31T00:00:00Z"
             return copy.deepcopy(self.app)
         return copy.deepcopy({"applications.argoproj.io": {"items": [self.app]}, "deployment": self.deployments.get(args[0] if args else "", {}),
                               "replicasets": {"items": self.sets}, "statefulset": self.sts, "controllerrevisions": {"items": self.revisions},
@@ -435,6 +439,21 @@ class EveryPart(unittest.TestCase):
         self.assertNotIn(R.AUTO, forge.app["metadata"]["annotations"])
         ask_all(forge, "forge", "--resume", "--apply")
         self.assertEqual(forge.app["spec"]["syncPolicy"]["automated"], {"enabled": False})
+
+    def test_resume_is_done_only_once_argo_cd_looks_after_it_again(self):
+        forge = Forge(compares=False)
+        forge.app["spec"] = {"syncPolicy": {"automated": {"prune": True}}}
+        ask_all(forge, "forge", "--all", "--apply")
+        wait, R.RELEASE_WAIT = R.RELEASE_WAIT, 0
+        try:
+            code, said = ask_all(forge, "forge", "--resume", "--apply")
+        finally:
+            R.RELEASE_WAIT = wait
+        self.assertEqual(code, R.FAILED, said)
+        self.assertIn("isn't back to normal: Argo CD hasn't compared it with the repository since", said)
+        forge.compares = True
+        code, said = ask_all(forge, "forge", "--resume", "--apply")
+        self.assertIn("nothing to do", said, "the notes are off already: it was handed back")
 
     def test_no_sync_on_record_asks_for_a_time(self):
         code, said = ask_all(Forge(history=False), "forge", "--all")

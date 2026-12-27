@@ -294,6 +294,9 @@ def main():
     until("tiny reads the copy", synced(None, "tiny", repo=f"{GH}/bromigos-org/homelab"), 180)
     expect("at the commit it ran", get("tiny")["spec"]["source"]["targetRevision"], get("tiny")["status"]["sync"]["revision"])
     expect("the root app is held", get("homelab-apps")["metadata"]["annotations"].get("argocd.argoproj.io/skip-reconcile"), "true")
+    code, said = lab("argo-source")
+    expect("the list, while the root app is held: exit 1", code, 1)
+    expect("and it says so first", said.splitlines()[1].startswith("bromigos lab argo-source: the root app homelab-apps is not looked after"), True)
 
     # 3. Your own Git server answers again: nothing goes back by itself while you haven't said so.
     sh("docker", "start", f"{P}-forge")
@@ -308,7 +311,8 @@ def main():
 
     # 4. Back: the sources, the root app, then the forge.
     code, said = lab("argo-source", "back", "--apply")
-    expect("argo-source back --apply: done", code, 0)
+    expect("argo-source back --apply: done, once the root app is looked after and compared again", code, 0)
+    expect("the list then: exit 0", lab("argo-source")[0], 0)
     refresh("homelab-apps", "tiny")
     until("every app reads your own Git server again, the root app too", synced(second, "homelab-apps", "tiny", repo=OWN), 300)
     code, said = lab("rollback", "forgejo-bromigos", "--resume", "--apply")
