@@ -1513,9 +1513,12 @@ bromigos lab rollback APP --resume --apply   # the repair is in the repository: 
 With `--apply` it does three things, in this order:
 
 1. It tells Argo CD to leave this one app alone (the annotation
-   `argocd.argoproj.io/skip-reconcile` on its Application). Argo CD still runs a sync it had
-   already queued, is retrying or running, in spite of that annotation, so such a sync is
-   stopped, and the command waits until it has ended before it changes anything else.
+   `argocd.argoproj.io/skip-reconcile` on its Application) and switches the app's automatic
+   sync off (`automated.enabled: false`; the old value is noted on the app and comes back with
+   `--resume`). Argo CD reads that annotation only when it queues work, so work it had queued
+   before, a sync, its retries or a refresh, would still sync the app without the switch. A
+   sync under way is stopped, and the command waits until it has ended before it changes
+   anything else.
 2. It puts the earlier version's settings and pod template back.
 3. It waits up to five minutes until that version runs.
 
@@ -1569,8 +1572,9 @@ bromigos lab argo-source github --apply                # every app reads GitHub'
 bromigos lab argo-source back --apply                  # your own Git server is there again
 ```
 
-`argo-source github --apply` first tells Argo CD to leave the root app alone (the app that makes
-the other apps), so it can't put the old sources back, also not once your server answers again.
+`argo-source github --apply` first holds the root app (the app that makes the other apps) the way
+`bromigos lab rollback` holds an app, with its automatic sync off, so it can't put the old sources
+back, also not once your server answers again.
 A sync of the root app that Argo CD had queued or is running is stopped too, and so is each moved
 app's own (it may name your own Git server or a branch, not the commit the app is pinned to);
 the moved apps themselves aren't held. The root app's own source stays. Then each app that reads from your own Git server reads GitHub's
@@ -1583,7 +1587,8 @@ itself with git and your own sign-in to it. With the copy somewhere else than Gi
 
 While on GitHub's copy, apps stay at that commit, and an app that breaks meanwhile goes back with
 `bromigos lab rollback`. `argo-source back --apply` puts
-every noted source back and hands the root app back to Argo CD, which then brings every app to
+every noted source back and hands the root app back to Argo CD, its automatic sync as it was,
+which then brings every app to
 what your own Git server says.
 
 ## This computer as a worker
