@@ -455,6 +455,19 @@ def brief(ask, rec, cfg):
 
 # ------------------------------------------------------------------ the registry
 
+def open_folder(path):
+    """A folder opened from the root on, one part after the other, so that no part of its path is a symbolic link."""
+    how = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+    at = os.open("/", how)
+    for part in filter(None, os.path.normpath(path).split("/")):
+        try:
+            into = os.open(part, how, dir_fd=at)
+        finally:
+            os.close(at)
+        at = into
+    return at
+
+
 class Registry:
     """This host's builders, by id: $XDG_STATE_HOME/bromigos/builders.json (0600)."""
 
@@ -1954,35 +1967,37 @@ class Host:
         if not self.cfg.get("boards") or self.clock() - self._others_at < PR_CHECK_S:
             return
         self._others_at = self.clock()
-        mine = {rec.get("pr") for rec in self.registry.open()}
-        told = self.others.load()               # {pull request: {commit: when}}, kept: a commit that comes back isn't said again
-        found = {}
+        # The two servers number their own: the same name and number may be another pull request on the other one.
+        key = lambda home, pr: f"{OWN}:{pr}" if home == OWN else pr  # noqa: E731
+        mine = {key(rec.get("home"), rec.get("pr")) for rec in self.registry.open()}
+        told = self.others.load()               # {`key`: {commit: when}}, kept: a commit that comes back isn't said again
+        found = []
         for where in (self.git, self.server):
             try:
-                found.update(where.open_prs(BOARD_DAYS))
+                found.extend(where.open_prs(BOARD_DAYS).items())
             except BuilderError as e:
                 self.log(f"the pull requests of sessions this host didn't start: {e}")
-        for pr, got in found.items():
+        for pr, got in found:
             if self._stopping():
                 return
-            head = got["headRefOid"]
-            if pr in mine or head in told.get(pr, {}) or (pr, head) in self._told_here:
+            head, this = got["headRefOid"], key(got.get("home"), pr)
+            if this in mine or head in told.get(this, {}) or (this, head) in self._told_here:
                 continue
-            rec = {"home": got.get("home"), "conflicts": self._conflicts.get(pr)}
+            rec = {"home": got.get("home"), "conflicts": self._conflicts.get(this)}
             try:
                 waits = self._waits_for_builder(pr, got, rec)
                 name = self._on_board(pr, got, *waits) if waits else None
             except BuilderError as e:
                 self.log(f"{pr}: whether it waits for its builder couldn't be told: {e}")
                 continue
-            self._conflicts[pr] = rec["conflicts"]
+            self._conflicts[this] = rec["conflicts"]
             if name:
                 self.log(f"{pr}: {waits[0]}; written on the board {name}")
-                self._told_here.add((pr, head))
-                told.setdefault(pr, {})[head] = now_iso(self.clock)
+                self._told_here.add((this, head))
+                told.setdefault(this, {})[head] = now_iso(self.clock)
                 self.others.save(told)
-            elif waits and self._no_board.get(pr) != head:
-                self._no_board[pr] = head       # said once; tried again at every pass, for a board made later
+            elif waits and self._no_board.get(this) != head:
+                self._no_board[this] = head     # said once; tried again at every pass, for a board made later
                 self.log(f"{pr}: {waits[0]}; no board for its builder, nobody was told")
 
     def _on_board(self, pr, got, why, found):
@@ -1995,9 +2010,9 @@ class Host:
         about = BOARD_FOR.format(pr=pr, url=got["url"], sha=got["headRefOid"][:12])
         said = f"\n- {time.strftime('%H:%M %Z', time.localtime(self.clock()))}{about}{why}{more}{BOARD_END}".encode()
         there = re.compile(re.escape(about.encode()) + rb"[^\n]*" + re.escape(BOARD_END.encode()))
-        folder = os.path.normpath(self.cfg["boards"])         # a slash at its end would follow a link
+        folder = self.cfg["boards"]
         try:
-            root = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+            root = open_folder(folder)
         except OSError as e:
             raise BuilderError(f"the folder of boards {folder}: {e.strerror}") from None
         try:

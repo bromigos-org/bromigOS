@@ -764,7 +764,7 @@ class OnlyTheOwners(Base):
         log.unlink()
         self.assertIn("kept:", run("--org", "other-org").stdout, "the setup, which doesn't know the Apps, leaves them")
         cfg = B.load_config(self.environ)
-        self.assertEqual(cfg["boards"], os.path.expanduser("~/boards"))
+        self.assertEqual(cfg["boards"], os.path.realpath(os.path.expanduser("~/boards")))
         self.assertEqual((cfg["reviewer"], cfg["merge_queue"], calls()), ("engine", "queue", []))
         (self.root / "config" / "bromigos" / "builders.toml").write_text("org = \n")
         self.assertEqual(run("--org", "other-org").returncode, 0, "settings it can't read are written anew")
@@ -1307,6 +1307,13 @@ class OwnGitServer(Base):
         self.assertEqual(look(head="d" * 40, runs=[red]), "")
         self.assertIn("the server did not answer", log[-1])
         self.assertFalse([c for c in self.gh_calls() if "100007" in " ".join(c)], "GitHub is asked nothing about it")
+        # the same name, number and commit on both servers: two pull requests
+        self.forge(down=False)
+        self.set_pr(head="e" * 40, mergeable="CONFLICTING", text="Builder: a1b2c3")
+        there = {"number": 35, "url": "https://git.example.test/example-co/widgets/pulls/35", "head": "e" * 40, "runs": [red]}
+        said = look(**there)
+        self.assertEqual((said.count("(https://github.com/example-co/widgets/pull/35)"), said.count("(https://git.example.test/example-co/widgets/pulls/35)")), (1, 1), said)
+        self.assertEqual(look(**there), "", "each once")
 
     def test_no_commit_can_be_named_there_yet(self):
         host, rec = self.opened()
@@ -1650,7 +1657,13 @@ class HostOverGhost(Base):
         folder.symlink_to(real)
         self.set_pr(head="f" * 40, mergeable="CONFLICTING")
         self.cfg["boards"] = f"{folder}/"
-        self.assertEqual(look(), {}, "nor for the folder itself")
+        self.assertEqual(look(), {}, "nor for the folder itself, also with a slash behind it")
+        self.assertIn("the folder of boards", said["log"][-1])
+        folder.unlink()
+        real.rename(folder)
+        (self.root / "way").symlink_to(self.root)
+        self.cfg["boards"] = str(self.root / "way" / "boards")
+        self.assertEqual(look(), {}, "nor for a folder on the way there")
         self.assertIn("the folder of boards", said["log"][-1])
 
     def test_more_than_one_page_of_pull_requests(self):

@@ -124,7 +124,8 @@ def install(args):
         kept = {}                       # unreadable settings: written anew below
     for key in ("reviewer", "merge_queue", "forge_tool", "boards"):
         values[key] = getattr(args, key) if getattr(args, key) is not None else kept.get(key)
-    values["boards"] = os.path.expanduser(values["boards"] or "")      # as it is read back: else the next install sees a change
+    # As it is read back, else the next install sees a change; and without links, which the host follows none of.
+    values["boards"] = os.path.realpath(os.path.expanduser(values["boards"])) if values["boards"] else ""
     given = {k: v for k, v in values.items() if v not in (None, "")}
     path = B.config_path()
     env_path = os.path.join(B.config_dir(), B.ENV_FILE)
