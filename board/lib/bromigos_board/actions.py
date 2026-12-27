@@ -183,7 +183,7 @@ def _old(dfd, name, seconds):
 
 # ---------------------------------------------------------------- the API's side
 def ask_page(doc, session):
-    if doc.get("verb") == POWER and set(doc) != {"verb", "app", "code"}:
+    if doc.get("verb") == POWER and set(doc) - {"code"} != {"verb", "app"}:
         raise Refused("bad-request")
     return ask(doc.get("verb"), doc.get("app"), session, delete_data=doc.get("delete_data", False), code=doc.get("code"))
 

@@ -1,4 +1,6 @@
 """Home's power action through the signed-in board API and the helper."""
+from unittest.mock import patch
+
 from test_actions import Base
 from test_power_cycle import catalogue_command, configure, executor
 from bromigos_board import auth, snapshot
@@ -9,6 +11,40 @@ class PowerAPI(Base):
         super().setUp()
         configure(self)
         self.fake_run = executor(self.ran)
+
+    def assert_power_prompt(self, answer, status):
+        self.assertEqual(answer.status_code, status)
+        error = answer.json()['error']
+        self.assertEqual(error['code'], 'power-needs-code')
+        self.assertIn('Cycling power needs a fresh code', error['words'])
+        self.assertIn('sudo bromigos server board code', error['words'])
+
+    def test_missing_or_malformed_code_asks_for_a_power_code_before_dispatch(self):
+        self.sign_in()
+        self.app.app.state.after_ask = self.fail
+        body = dict(verb='power-cycle', app='bench')
+        for fields in ({}, {'code': None}, {'code': ''}, {'code': 1}, {'code': []}, {'code': 'x' * 33}):
+            with self.subTest(fields=fields):
+                self.assert_power_prompt(self.post(dict(body, **fields)), 400)
+        for invalid in (dict(verb='power-cycle'), dict(body, command='other'), dict(body, delete_data=False)):
+            answer = self.post(invalid)
+            self.assertEqual((answer.status_code, answer.json()['error']['code']), (400, 'bad-request'))
+        self.assertEqual(self.left(), [])
+        self.assertEqual(self.waits, [])
+        self.assertEqual(self.ran, [])
+
+    def test_wrong_or_expired_code_prompts_again_and_only_a_fresh_code_runs(self):
+        self.sign_in()
+        body = dict(verb='power-cycle', app='bench')
+        self.assert_power_prompt(self.post(dict(body, code=auth.fresh_code())), 403)
+        code, expires = self.new_code()
+        with patch.dict('os.environ', BROMIGOS_BOARD_NOW_MS=str(expires)):
+            self.assert_power_prompt(self.post(dict(body, code=code)), 403)
+        self.assertEqual(len(self.waits), 2)
+        self.assertEqual(self.ran, [])
+        fresh, _ = self.new_code()
+        self.assertEqual(self.post(dict(body, code=fresh)).status_code, 202)
+        self.assertEqual(self.ran, [catalogue_command()])
 
     def test_owner_with_a_fresh_code(self):
         self.sign_in()
@@ -24,7 +60,7 @@ class PowerAPI(Base):
         answer = self.post(body)
         self.assertEqual(answer.status_code, 202, answer.text)
         self.assertEqual(answer.json()['words'], 'Cycling power to bench.')
-        self.assertEqual(self.post(body).status_code, 403)
+        self.assert_power_prompt(self.post(body), 403)
         self.assertTrue(self.waits)
         self.assertEqual(self.ran, [catalogue_command()])
 

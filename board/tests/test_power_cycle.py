@@ -83,8 +83,9 @@ class PowerCycle(Root):
 
     def test_root_rejects_a_missing_code_or_a_different_catalogue_command(self):
         body = dict(verb='power-cycle', app='bench', at=paths.now_ms(), browser='A browser')
-        with self.assertRaisesRegex(actions.Refused, 'fresh code'):
+        with self.assertRaisesRegex(actions.Refused, 'fresh code') as refusal:
             actions.decide(body, body['at'], executor(self.calls), None, self.fail)
+        self.assertEqual(refusal.exception.code, 'power-needs-code')
         catalogue = self.root / 'catalogue.toml'
         catalogue.write_text('[commands]\nhard-power-cycle = ["/usr/bin/false"]\n')
         with patch.dict('os.environ', BROMIGOS_PROVISION_CATALOGUE=str(catalogue)):
