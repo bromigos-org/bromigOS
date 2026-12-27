@@ -191,6 +191,7 @@ CARD_ANY = {"type": "string", "pattern": "^((plane|linear):)?[A-Za-z][A-Za-z0-9]
 BUILDER = {"type": "string", "pattern": "^bld_[0-9a-z]{26}$", "description": "A builder: bld_… (`builders` lists them)."}
 PULL = {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}#[1-9][0-9]{0,8}$",
         "description": "A pull request: org/repo#N."}
+COMMIT = {"type": "string", "pattern": "^[0-9a-f]{40}$", "description": "The full commit (40 characters) you read."}
 EVIDENCE_SAYS = ("When the owner asked for this in a message, pass `evidence`: the room and event of the owner's message "
                  "that asked for this, as the bridge gave them. Without it, or the signature the owner's own ghost adds to its "
                  "Lead's calls by itself (`owner_proof`, never yours to write), the store doesn't take the ask as the owner's own, "
@@ -528,8 +529,10 @@ WRITES = {
                  "into review and the merge queue: the host checks it is open, not a draft and into the default branch, then "
                  "labels it for the engine's review by another model family; once approved and green the lab's merge queue "
                  "merges it under its own App. No person's account merges it. In the lab repository the queue commit's checks "
-                 "are the chart and validate gate. " + EVIDENCE_SAYS,
-                 _obj(["company", "pr"], company=SLUG, pr=PULL, builder=BUILDER, key=KEY, evidence=EVIDENCE, owner_proof=OWNER_PROOF), SETTLES),
+                 "are the chart and validate gate. When you read the change yourself, name the commit you read (`sha`): it then "
+                 "merges at that commit only, and after a new push it waits until you have read and named the new one. A `sha` "
+                 "that isn't its head now is refused. " + EVIDENCE_SAYS,
+                 _obj(["company", "pr"], company=SLUG, pr=PULL, builder=BUILDER, sha=COMMIT, key=KEY, evidence=EVIDENCE, owner_proof=OWNER_PROOF), SETTLES),
     "run_job": ("Run a job now", "Run one of a company's scheduled jobs now, such as the shift doctor's checks (shift-doctor): "
                 "its next tick starts it on a model account with room. Long: it answers at once with a `task_id`, and the task "
                 "follows the run to its outcome (`task`, or the tasks extension's tasks/get). The store allows it to "
@@ -1915,10 +1918,16 @@ class Tools:
         return {"company": slug, "builder_id": builder, "status": got.get("status") or "queued", "ask_id": got.get("ask_id"),
                 "say": got.get("say"), "key": body["key"]}
 
-    def t_queue_pr(self, company, pr, builder=None, key=None, evidence=None, owner_proof=_ABSENT):
-        body = {"key": self._ask_key("queue_pr", [_slug(company), pr], key, owner_proof), "op": "queue_pr", "pr": pr}
+    def t_queue_pr(self, company, pr, builder=None, sha=_ABSENT, key=None, evidence=None, owner_proof=_ABSENT):
+        named = [] if sha is _ABSENT else [sha]
+        if named and not (isinstance(sha, str) and re.fullmatch(r"[0-9a-f]{40}", sha)):
+            # An empty one is a lookup that failed: never an ask that names no commit, which would merge whichever is approved.
+            raise Refused("sha: the full commit you read, 40 characters; nothing was queued. Leave it out only when you name no commit")
+        body = {"key": self._ask_key("queue_pr", [_slug(company), pr, *named], key, owner_proof), "op": "queue_pr", "pr": pr}
         if builder:
             body["builder"] = builder
+        if named:
+            body["sha"] = sha
         slug, got = self._builder_ask(company, "queueing the pull request", body, evidence, owner_proof)
         return {"company": slug, "pr": pr, "status": got.get("status") or "queued", "ask_id": got.get("ask_id"),
                 "builder_id": got.get("builder_id"), "say": got.get("say"), "key": body["key"]}

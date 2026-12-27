@@ -357,6 +357,9 @@ class StoreHandler(BaseHTTPRequestHandler):
                 op, key = body.get("op"), body.get("key")
                 if body.get("schema") != 1 or op not in ("start", "steer", "stop", "queue_pr") or not key:
                     return self.send_json(400, {"schema": 1, "error": {"code": "bad_request", "message": "bad request"}})
+                # As the store's `check_ask` (agents sessions/builders.py): a commit is `queue_pr`'s alone, and only a full one.
+                if "sha" in body and (op != "queue_pr" or not isinstance(body["sha"], str) or not re.fullmatch(r"[0-9a-f]{40}", body["sha"])):
+                    return self.send_json(400, {"schema": 1, "error": {"code": "bad_request", "message": "bad request"}})
                 if st.ask_who.get("asked_by", "") is None:
                     return self.send_json(403, {"schema": 1, "error": {"code": "asker_not_named", "message": "VECTOR's seat must say who asked"},
                                                 "say": "VECTOR didn't say who asked for this, so nothing was done. The owner can ask for it directly, signed in."})
@@ -389,7 +392,7 @@ class StoreHandler(BaseHTTPRequestHandler):
                         return self.send_json(409, {"schema": 1, "error": {"code": "ended", "message": "that builder has ended"}})
                     ask.update(builder_id=found["builder_id"], card=found["card"], text=body.get("text"), why=body.get("why"))
                 else:
-                    ask.update(pr=body.get("pr"), builder_id=body.get("builder"))
+                    ask.update(pr=body.get("pr"), builder_id=body.get("builder"), **({"sha": body["sha"]} if "sha" in body else {}))
                 st.asks.append(ask)
                 return self.send_json(202, {"schema": 1, "status": "queued", "ask_id": ask["ask_id"], "builder_id": ask.get("builder_id"),
                                             "op": op, "say": "Asked: the builder host takes it at its next pass.", "by": "vector"})

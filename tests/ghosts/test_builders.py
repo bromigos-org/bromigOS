@@ -19,6 +19,8 @@ import tempfile
 import threading
 import time
 import unittest
+import urllib.error
+import urllib.request
 
 HERE = pathlib.Path(__file__).resolve().parent
 REPO = HERE.parent.parent
@@ -1196,6 +1198,13 @@ class OwnGitServer(Base):
         self.assertEqual(self.look(host, rec), [], "it may not have been worked out yet")
         self.assertIn("it conflicts", self.look(host, rec)[0])
 
+    def test_no_commit_can_be_named_there_yet(self):
+        host, rec = self.opened()
+        state, said, _rec = self.queue(host, rec, by="vector", asked_by={"sub": OWNER}, sha="a" * 40)
+        self.assertEqual(state, "refused", said)
+        self.assertIn("can't be named yet", said)
+        self.assertNotIn("ready", [w.split()[0] for w in self.words()])
+
     def test_only_this_computers_own_builders_are_queued_there(self):
         host = self.host()
         state, said, _rec = host.carry("example-co", {**SYSTEM, "ask_id": "o3", "op": "queue_pr", "pr": "example-co/widgets#100009"})
@@ -1533,6 +1542,101 @@ class QueueChecks(Base):
         state, said, _ = self.queue(author="builder-bot")
         self.assertEqual(state, "done", said)
         self.assertEqual(json.loads(self.repo_labels.read_text()), own)
+
+    # A pull request sent in for one commit: the engine reads this very line (agents scripts/agentlib/builderprs.py
+    # `vector_pin`, tests/test_vector_pinned_builder_prs.py `WIRE`), so a change here is one there too.
+    PIN = "<!-- builder-queue by={by} sha={sha} -->"
+
+    def queue_at(self, sha, by="vector", **pr):
+        self.set_pr(**{"author": "builder-bot", **pr})
+        return self.host().carry("example-co", {**SYSTEM, "by": by, "asked_by": {"sub": OWNER}, "ask_id": "bda_q", "op": "queue_pr",
+                                                "pr": "example-co/widgets#35", "sha": sha, **({"via": by} if by == "ghost-owner" else {})})
+
+    def said(self):
+        return [c[c.index("--body") + 1] for c in self.gh_calls() if c[:2] == ["pr", "comment"]]
+
+    def test_a_named_commit_is_pinned_before_the_label(self):
+        for by in ("vector", "owner", "ghost-owner"):
+            before = len(self.gh_calls())
+            state, said, _ = self.queue_at("a" * 40, by=by)
+            self.assertEqual(state, "done", said)
+            self.assertIn("pinned at aaaaaaaaaaaa", said)
+            self.assertEqual(self.said()[-1].splitlines()[0], self.PIN.format(by=by, sha="a" * 40))
+            calls = self.gh_calls()[before:]
+            self.assertLess(next(n for n, c in enumerate(calls) if c[:2] == ["pr", "comment"]), calls.index(LABELLED))
+            self.assertEqual(len([c for c in calls if c[:2] == ["pr", "comment"]]), 1)
+
+    def test_the_next_commit_is_pinned_on_a_labelled_one(self):
+        state, said, _ = self.queue_at("b" * 40, head="b" * 40, labels=["builder-review"])
+        self.assertEqual(state, "done", said)
+        self.assertEqual([body.splitlines()[0] for body in self.said()], [self.PIN.format(by="vector", sha="b" * 40)])
+        self.assertNotIn(LABELLED, self.gh_calls())
+
+    def test_a_commit_that_is_not_the_head_or_not_theirs_to_name_queues_nothing(self):
+        for sha, more, words in (("b" * 40, {}, "read it again"), ("a" * 12, {}, "40 characters"), ("a" * 40, {"by": "lead"}, "VECTOR or the owner"),
+                                 ("a" * 40, {"draft": True}, "draft")):
+            state, said, _ = self.queue_at(sha, **more)
+            self.assertEqual(state, "refused", said)
+            self.assertIn(words, said)
+        self.assertEqual((self.said(), LABELLED in self.gh_calls()), ([], False))
+
+    def test_without_a_commit_it_is_queued_as_before(self):
+        state, said, _ = self.queue(author="builder-bot")
+        self.assertEqual(state, "done", said)
+        self.assertNotIn("pinned", said)
+        self.assertNotIn("builder-queue", self.said()[0])
+
+    def test_the_tool_hands_the_commit_on(self):
+        self.set_pr(author="builder-bot")
+        failed, got = self.call("queue_pr", {"company": "example-co", "pr": "example-co/widgets#35", "sha": "a" * 40})
+        self.assertFalse(failed, got)
+        self.host().tick()
+        self.assertEqual(self.said()[-1].splitlines()[0], self.PIN.format(by="vector", sha="a" * 40))
+
+    BAD = ("", " ", "a" * 12, "A" * 40, "a" * 41, "a" * 40 + "\n")
+
+    def test_a_commit_named_but_not_whole_asks_nothing(self):
+        """`--sha "$(git rev-parse ...)"` whose lookup failed is `--sha ""`: refused, never queued without a commit."""
+        conf = self.root / "config" / "bromigos"
+        conf.mkdir(parents=True, mode=0o700, exist_ok=True)
+        (conf / "ghosts.toml").write_text(f'url = "{self.url}"\n')
+        command = lambda *more: subprocess.run([sys.executable, str(REPO / "bin" / "bromigos-builders"), "--company", "example-co", "queue-pr",  # noqa: E731
+                                                "example-co/widgets#35", *more], capture_output=True, text=True, timeout=60,
+                                               env={**self.environ, "BROMIGOS_SEAT_TOKEN": "seat-token"})
+        for sha in self.BAD:
+            for given in (["--sha", sha], [f"--sha={sha}"]):
+                with self.subTest(given=given):
+                    got = command(*given)
+                    self.assertEqual(got.returncode, 2, got.stderr)
+                    self.assertIn("nothing was queued", got.stderr)
+        for sha in (*self.BAD, None, 7):
+            with self.subTest(tool=sha):
+                failed, got = self.call("queue_pr", {"company": "example-co", "pr": "example-co/widgets#35", "sha": sha})
+                self.assertTrue(failed)
+                self.assertIn("nothing was queued", got["error"])
+        self.assertEqual(self.st.asks, [])
+        got = command("--sha", "a" * 40)
+        self.assertEqual(got.returncode, 0, got.stderr)
+        got = command()
+        self.assertEqual(got.returncode, 0, got.stderr)
+        self.assertEqual([a.get("sha") for a in self.st.asks], ["a" * 40, None], "a commit named, then none named")
+
+    def test_the_stand_in_takes_no_commit_the_store_would_refuse(self):
+        def ask(**more):
+            request = urllib.request.Request(f"{self.url}/v1/t/example-co/builders", method="POST", headers={"Authorization": "Bearer seat-token",
+                                             "Content-Type": "application/json"}, data=json.dumps({"schema": 1, "key": f"try-{len(self.st.asks)}-aaaa", **more}).encode())
+            try:
+                with urllib.request.urlopen(request, timeout=10) as got:
+                    return got.status
+            except urllib.error.HTTPError as e:
+                e.close()
+                return e.code
+        for sha in (*self.BAD, None, 7, ["a" * 40]):
+            with self.subTest(sha=sha):
+                self.assertEqual(ask(op="queue_pr", pr="example-co/widgets#35", sha=sha), 400)
+        self.assertEqual(ask(op="start", card="EXA-7", sha="a" * 40), 400, "a commit is this ask's alone")
+        self.assertEqual(self.st.asks, [])
+        self.assertEqual(ask(op="queue_pr", pr="example-co/widgets#35", sha="a" * 40), 202)
 
     def test_a_label_github_did_not_put_on_is_never_said_to_be_queued(self):
         self.environ["FAKE_GH_DROPS_LABELS"] = "1"
