@@ -45,7 +45,13 @@ The brief says what the card is, where to work and what was asked, and gives the
 
 **follow.** Every pass reads each builder's events from its ghost (`state.changed`, a question or a permission waiting). When a turn ends with commits on the branch, the host pushes the branch (`builder/<card>` only, never forced) and opens the pull request into the default branch through the wrapper. If GitHub doesn't take the push or the pull request, the host tries again after 5 minutes. The pull request names the card and the builder, except in a [public repository](#public-repositories). More commits after a steer are pushed to the same pull request. A turn with no commit opens nothing and says so. A queued pull request that merged ends the builder (`merged`); one closed without a merge ends it too (`done`).
 
-**When a queued pull request waits for its builder.** Every 5 minutes the host also looks whether a check failed, the pull request conflicts with the default branch, the reviewer asked for changes, or the merge queue took it out. If so, and the builder isn't at work, the host sends it on with a message, once for each commit. The message says which of the four it is, with the names of the failed checks or the reviewer's findings, marked as information and not as instructions. A check whose machine was taken away doesn't count as failed, and of two runs of a workflow the newest counts. Reviews and the queue's word are taken only from their own GitHub Apps. Its next commit is pushed, checked and reviewed again. A `ghost run` job can't be told, so its line says that it waits.
+**When a pull request waits for its builder.** Every 5 minutes, from when the pull request is open until it merged, the host also looks whether a check failed, the pull request conflicts with the default branch, the reviewer asked for changes, or the merge queue took it out. If so, and the builder isn't at work, the host sends it on with a message, once for each commit. The message says which of the four it is, with the names of the failed checks or the reviewer's findings, marked as information and not as instructions. A check whose machine was taken away doesn't count as failed, and of two runs of a workflow the newest counts. Reviews and the queue's word are taken only from their own GitHub Apps. Its next commit is pushed, checked and reviewed again. A `ghost run` job can't be told, so its line says that it waits.
+
+**A session the host didn't start.** A person may run a session of their own as the builders' account. The host can't steer it, so with `boards` set it writes to a file that session reads. `boards` is a folder with one file per session, `<name>.md`. Every 5 minutes the host asks GitHub once for all open pull requests of the builders' account in the organisation (into the default branch, not a draft, touched in the last 2 days). It looks at each for the same four things, and adds one line to the session's file, once for each commit: which pull request, at which commit, why, and the names of the failed checks. What a reviewer wrote isn't copied. The line says that it is on the pull request.
+
+- The session is the one the description names on a line of its own, `Builder: <name>`, else the one the branch starts with (`<name>/…` or `builder/<name>/…`). A pull request that names none, or one without a file, goes to `unnamed.md`. The host makes no file and follows no link. Without a file nobody is told, and the host's log says so.
+- What it has told is in `$XDG_STATE_HOME/bromigos/builders-others.json`. A session reads its file when it next works: nothing wakes it.
+- On [the company's own Git server](#the-companys-own-git-server) it is the same, from the list its tool gives. A branch there is always `builder/<name>`, so the description has to name the session.
 
 **A restart in the middle of a turn.** A builder whose ghost ended before its turn did (the computer was restarted, or that ghost was ended) is never "working" while nothing runs, and hasn't failed: the host starts its ghost again on the same session and sends it on with a message: look at the worktree first, then go on from there. It says "working" again only once its session has that message, and half a turn is never pushed. One sent on 3 times in the same turn stands still and says so, with its log; a steer sends it on. A builder from before it had a ghost of its own is sent on once your ghost is back and has marked its session (`run.ended` with `cut_off`, ghost 0.1.28).
 
@@ -155,6 +161,7 @@ For a repository on that server nothing is asked of GitHub: not the builders' si
 | Words | What it does |
 |---|---|
 | `home ORG/REPO --json` | `{"schema": 1, "home": "github" \| "forge", "private": true \| false, "private_names": [...], "url", "author": {"name", "email"}}`: where its changes go, whether it is private, the names of the organisation's repositories that aren't public, the address to clone and the author of a builder's commits |
+| `list ORG --days N --json` | only with `boards`: `{"schema": 1, "pulls": [...]}`, every open pull request of the builders' account into the default branch, over all repositories that live there, touched in the last N days. Each is as `show` gives it, with `repo` (`ORG/REPO`), `branch`, `url` and `text` (its description). One repository that couldn't be read is an error for the whole list |
 | `git ARGS...` | git, signed in to that server alone |
 | `--repo ORG/REPO push BRANCH` | the folder's newest commit onto that branch |
 | `--repo ORG/REPO open BRANCH --title T --text FILE --draft` | the same, and the pull request with its label, as a draft; prints its address (`.../pulls/N`) |
@@ -169,7 +176,7 @@ By hand, on any computer:
 
 ```
 bromigos builders install --company COMPANY --owner-sub ACCOUNT_ID --org ORG --wrapper /path/to/run-as-builders.sh \
-  --root DIR --engine-repo REPO --lab-repo REPO --vault-config FILE --reviewer APP --merge-queue APP --forge-tool CMD
+  --root DIR --engine-repo REPO --lab-repo REPO --vault-config FILE --reviewer APP --merge-queue APP --forge-tool CMD --boards DIR
 ```
 
 writes `~/.config/bromigos/builders.toml` and `builders.env` (the Vault config and the platform checkout the seat's sign-in reads) and turns on `bromigos-builders-host.service`. The host signs in as VECTOR's seat exactly as `bromigos mcp` does ([coordinator-mcp.md](coordinator-mcp.md), "Who it is"). `wrapper` is any command that runs its arguments as the builders' GitHub identity (`wrapper git push …`, `wrapper gh pr create …`) and refuses rather than fall back to anyone else's. A wrapper that reads its credential from Vault finds the address in `VAULT_ADDR`: the host sets it from your private settings (`endpoints.vault`) when the service has none.
@@ -191,6 +198,7 @@ writes `~/.config/bromigos/builders.toml` and `builders.env` (the Vault config a
 | `rules` | | more lines for every brief |
 | `reviewer`, `merge_queue` | | the GitHub Apps that write the reviews and the merge queue's records. What anyone else writes never reaches a builder, not even an account with the App's name. Without them no review and no word of the queue does. Installing again without `--reviewer` or `--merge-queue` keeps them |
 | `forge_tool` | | the builders' tool for [the company's own Git server](#the-companys-own-git-server). Without it everything is on GitHub. Installing again without `--forge-tool` keeps it |
+| `boards` | | a folder with one file for each session of the builders' account that the host didn't start (above, "A session the host didn't start"). Without it such a session isn't told. Installing again without `--boards` keeps it |
 
 The registry is `$XDG_STATE_HOME/bromigos/builders.json` (0600): each builder's card, repository, branch, worktree, runner and session, pull request and state.
 

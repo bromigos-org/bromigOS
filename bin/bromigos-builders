@@ -20,7 +20,7 @@ to review and the merge queue. Nothing here merges.
                                         a builder's pull request into review and the merge queue
   bromigos builders install --company C --owner-sub ID --org ORG --wrapper CMD [--root DIR] [--engine-repo R] [--lab-repo R]
                                         [--vault-config FILE] [--max-running N] [--reviewer APP] [--merge-queue APP]
-                                        [--forge-tool CMD]
+                                        [--forge-tool CMD] [--boards DIR]
                                         write ~/.config/bromigos/builders.toml and turn the user service on
 
 --company and --owner-sub say whose builders these are: the companies this computer takes asks for, and the
@@ -122,8 +122,9 @@ def install(args):
         kept = B.load_config()
     except B.BuilderError:
         kept = {}                       # unreadable settings: written anew below
-    for key in ("reviewer", "merge_queue", "forge_tool"):
+    for key in ("reviewer", "merge_queue", "forge_tool", "boards"):
         values[key] = getattr(args, key) if getattr(args, key) is not None else kept.get(key)
+    values["boards"] = os.path.expanduser(values["boards"] or "")      # as it is read back: else the next install sees a change
     given = {k: v for k, v in values.items() if v not in (None, "")}
     path = B.config_path()
     env_path = os.path.join(B.config_dir(), B.ENV_FILE)
@@ -207,6 +208,7 @@ def main(argv):
     ins.add_argument("--reviewer")
     ins.add_argument("--merge-queue")
     ins.add_argument("--forge-tool")
+    ins.add_argument("--boards")
     ins.add_argument("--no-start", action="store_true")
     args = p.parse_args(argv)
     if args.action == "install":
