@@ -18,8 +18,8 @@ ghost.json), else your home folder. It counts when the session starts.
 
 `tell` never speaks for you. ghost shows such a message as NAME's, a program's, and starts no builder in your
 name because of it (ghost's docs/control-socket.md, "A program's message"). A ghost too old to know the
-difference gets no message. The first message in the session has to be yours; after that, when it isn't
-running, `tell` starts it without a window first.
+difference gets no message. When the session isn't running, `tell` starts it without a window first. Its message
+may be the first one in the session; with a ghost too old to begin with one, `tell` says so.
 """
 import json
 import os
@@ -98,6 +98,12 @@ def ctl(method, params=None):
     return answer if isinstance(answer, dict) else None
 
 
+def begun():
+    """Whether anything was said in the session, by the person or a program."""
+    state = os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state")
+    return os.path.exists(os.path.join(state, "ghost-shift", "sessions", f"{SESSION}.jsonl"))
+
+
 def send(who, text):
     """(sent, why not): why is None while ghost isn't ready for it yet."""
     hello = ctl("hello")
@@ -106,6 +112,9 @@ def send(who, text):
     if (hello.get("result") or {}).get("by") is not True:
         return False, ("the ghost that runs now can't tell a program's message from yours, so nothing was sent. "
                        "Update ghost, quit the running one, then `bromigos lead` opens the session again")
+    if (hello.get("result") or {}).get("first") is not True and not begun():
+        return False, ("the session has no conversation yet, and the ghost that runs now can't begin one with a program's message, so "
+                       "nothing was sent. Open it with `bromigos lead` and write the first message yourself, or update ghost and open it again")
     said = ctl("steer", {"session": SESSION, "kind": "message", "by": who, "text": text})
     if said and said.get("ok"):
         return True, None
@@ -119,9 +128,6 @@ def tell(who, text):
         raise Stop("there is no message")
     if len(text) > MOST:
         raise Stop(f"the message is {len(text)} letters long; {MOST} is the most. Put it in a file and send where it is")
-    state = os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state")
-    if not os.path.exists(os.path.join(state, "ghost-shift", "sessions", f"{SESSION}.jsonl")):
-        raise Stop("the session has no conversation yet. Open it with `bromigos lead` and write the first message yourself")
     sent, why = send(who, text)
     if not sent and why is None and not running():
         start(folder())

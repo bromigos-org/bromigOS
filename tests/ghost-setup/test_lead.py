@@ -32,7 +32,7 @@ if not os.path.exists(os.path.join(T, "up")): sys.exit("ghost: no ghost is runni
 n = os.path.join(T, "asked"); asked = int(open(n).read()) + 1 if os.path.exists(n) else 1
 with open(n, "w") as f: f.write(str(asked))
 if asked < 3: sys.exit("ghost: no ghost is running")
-if method == "hello": print(json.dumps({"ok": True, "result": {"ghost": "1", **({} if os.path.exists(os.path.join(T, "old")) else {"by": True})}})); sys.exit()
+if method == "hello": print(json.dumps({"ok": True, "result": {"ghost": "1", **({} if os.path.exists(os.path.join(T, "old")) else {"by": True, "first": True} if os.path.exists(os.path.join(T, "first")) else {"by": True})}})); sys.exit()
 refuse = os.path.join(T, "refuse")
 if os.path.exists(refuse): print(json.dumps({"ok": False, "error": json.load(open(refuse))})); sys.exit(1)
 print(json.dumps({"ok": True, "result": {"steer": "st_1"}}))
@@ -127,12 +127,21 @@ class Lead(unittest.TestCase):
         self.assertEqual((last["by"], last["text"]), ("another program", "two\nlines\n"), "never without a name")
         self.assertEqual(len(self.asked("tmux", "new-session")), 1)
 
-    def test_the_first_message_is_the_persons(self):
+    def test_the_first_message_can_be_a_programs(self):
+        os.remove(self.log)
+        self.mark("first")
+        r = self.run_lead("tell", "--from", "handoff", "read it")
+        self.assertEqual((r.returncode, r.stdout), (0, "Sent. Read it: bromigos lead\n"), r.stderr)
+        self.assertEqual(self.asked("ghost", "steer"), [["steer", {"session": "ses_lead", "kind": "message", "by": "handoff", "text": "read it"}]])
+        self.assertEqual(len(self.asked("tmux", "new-session")), 1, "opened for it, without a window")
+
+    def test_a_ghost_that_cant_begin_with_one_says_so(self):
         os.remove(self.log)
         r = self.run_lead("tell", "x")
         self.assertEqual(r.returncode, 1)
         self.assertIn("no conversation yet", r.stderr)
-        self.assertEqual(self.asked("tmux") + self.asked("ghost"), [])
+        self.assertIn("update ghost", r.stderr)
+        self.assertEqual(self.asked("ghost", "steer"), [])
 
     def test_a_ghost_that_would_take_it_for_yours_gets_nothing(self):
         self.mark("old")
