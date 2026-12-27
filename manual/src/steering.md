@@ -25,6 +25,25 @@ Peek. Your phone can answer questions too.
 
 Some of these are an owner's alone. See [Who can do what](#who-can-do-what).
 
+## The words
+
+The desktop's screens that send a ghost a message use the same five words, and no others,
+for what the message does:
+
+| Word | What it means | Where you find it |
+|---|---|---|
+| **Note** | Information for the session. It reaches the session between its turns, and it's never an instruction. A note can ask for a reply. | A session's **Talk to** box in BRODEC. The lab console's note box (<kbd>q</kbd>) and the session's **Note** line there. The Lab board's **Note or steer** box names it, and sends nothing yet |
+| **Steer** | A note with standing: the ghost must say what it changes, or why it can't. | The **Steer** tick under BRODEC's **Talk to** box. <kbd>s</kbd> in the lab console opens the place where the session is steered. **STEER (VECTOR)** on the Swarm deck asks VECTOR to send one |
+| **Queue** | The message waits for the session to finish its turn, then reaches it. Notes and steers are queued today. | <kbd>q</kbd> in the lab console |
+| **Interrupt** | The message cuts the session's turn short and reaches it at once. | Not offered yet: the session store doesn't take it |
+| **Stop** | The session's run ends now. | BRODEC's **Stop** button on the session. The line "Stop ends the run now" in a session's capabilities, in the lab console's Shift tab and in `bromigos ghosts show`, when the session can be stopped. You stop it where the session is steered |
+
+Ghosts don't wait in the background, so there's no word for speaking into a wait.
+
+For power users: the words live in `MESSAGE_WORDS` in
+`homelab/lib/bromigos_homelab/shift.py`. The session store takes the message kinds `note`,
+`ask` (a note that asks for a reply) and `steer`.
+
 ## Answer a question
 
 A ghost can ask you to decide something, such as which address an email goes out from. That's

@@ -79,10 +79,21 @@ LANE_TITLE = dict(LANES)
 _LANE_OF = {"needs_you": "needs_you", "needs you": "needs_you", "proposed": "needs_you", "working": "working",
             "waiting": "waiting", "queued": "waiting", "lead": "waiting", "done": "finished", "finished": "finished",
             "merged": "finished", "closed": "finished"}
+# The words for what a person does with a message to a session, on every surface (the manual's
+# steering.md, "The words"): one word per action, and no other word for these. Interject is not one:
+# ghosts have no background waits to speak into. The store takes note, ask and steer today
+# (an ask is a note that asks for a reply), so no surface offers Interrupt yet.
+MESSAGE_WORDS = (
+    ("note", "Note", "information for the session, read between its turns, never an instruction"),
+    ("steer", "Steer", "a note with standing: the ghost says what it changes, or why it can't"),
+    ("queue", "Queue", "it waits for the end of the session's turn, then reaches it"),
+    ("interrupt", "Interrupt", "it cuts the session's turn short and reaches it now"),
+    ("stop", "Stop", "the session's run ends now"))
+MESSAGE_WORD = {k: w for k, w, _ in MESSAGE_WORDS}
 # capabilities, in the order a session pane lists them, with a short label and an icon name
 CAPS = (("events", "Events", "list"), ("transcript", "Transcript", "comms"), ("diff", "Diff", "diff"),
         ("receipt", "Receipt", "check"), ("terminal", "Terminal", "term"), ("screen", "Screen", "screen"),
-        ("control", "Queue, steer, stop", "steer"), ("message", "Message", "note"))
+        ("control", "Queue, steer, stop", "steer"), ("message", MESSAGE_WORD["note"], "note"))
 # an older writer's name for a capability, read when the store's own name is absent
 CAP_FALLBACK = {"control": "steer"}
 # who moves next (the store's closed set, snapshot.next_actor), as a screen says it

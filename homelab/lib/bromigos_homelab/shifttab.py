@@ -286,8 +286,8 @@ class Note(Dialog):
             yield Static(_t("It reaches the session between its turns, if its mailbox takes notes. It's information "
                             "for it, never an instruction, and never answers a request.", "dim"), markup=False)
             yield Input(placeholder="what the session should know", id="note-text", max_length=2000)
-            yield Button("Send note", id="note-send", variant="primary")
-            yield Button("Send as an ask (asks for a reply)", id="note-ask")
+            yield Button(S.MESSAGE_WORD["note"], id="note-send", variant="primary")
+            yield Button(f"{S.MESSAGE_WORD['note']}, asking for a reply", id="note-ask")
             yield Button("Leave it", id="note-cancel")
             yield Static("Enter sends a note · Tab choose · Esc leaves it", classes="dialog-keys", markup=False)
 
@@ -439,8 +439,8 @@ class ShiftPane(Vertical):
         Binding("space", "peek", "Peek", tooltip="Open the session or question under the cursor beside the list"),
         Binding("enter", "attach", "Attach", key_display="↵",
                 tooltip="On a session: open its own place (a Herdr pane, BRODEC, GitHub). On a question: answer it"),
-        Binding("s", "steer", "Steer", tooltip="Open the place where this session is steered, as the store says"),
-        Binding("q", "note", "Queue", tooltip="Queue a note for the session, read between its turns: information, "
+        Binding("s", "steer", S.MESSAGE_WORD["steer"], tooltip="Open the place where this session is steered, as the store says"),
+        Binding("q", "note", S.MESSAGE_WORD["queue"], tooltip="Queue a note for the session, read between its turns: information, "
                                               "never an instruction"),
         Binding("a", "attach", "Answer", tooltip="On a question: answer it. On a session: open its own place"),
         Binding("m", "mailbox", "Mail", tooltip="Its mailbox: off, preview or on (a session registered here)"),
