@@ -72,6 +72,7 @@ SINCE = "bromigos.org/held-since"
 AUTO = "bromigos.org/held-auto-sync"         # the app's automated.enabled before the hold: unset, true
 QUIET = 10
 RELEASE_WAIT = 180
+STOPPED = "Stopped: Argo CD was told to leave the app alone (bromigos lab)"
 CONFIG = "bromigos.org/config"
 REVISION = "deployment.kubernetes.io/revision"
 # A program whose data lives on its disk: an older version may not read what a newer one wrote.
@@ -315,7 +316,7 @@ def stop(cluster, app, clock=time.monotonic, sleep=time.sleep, words=say):
                 cluster.patch("applications.argoproj.io", name, namespace, [
                     {"op": "test", "path": "/status/operationState/phase", "value": state["phase"]},
                     {"op": "replace", "path": "/status/operationState/phase", "value": "Failed"},
-                    {"op": "add", "path": "/status/operationState/message", "value": "Stopped: Argo CD was told to leave the app alone (bromigos lab)"},
+                    {"op": "add", "path": "/status/operationState/message", "value": STOPPED},
                     {"op": "add", "path": "/status/operationState/finishedAt", "value": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}])
                 continue
             except Stop:

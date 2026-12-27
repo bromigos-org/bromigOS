@@ -119,6 +119,27 @@ def app(name, path, repo=OWN):
                      "syncPolicy": {"automated": {"prune": True, "selfHeal": True}, "syncOptions": ["CreateNamespace=true"]}}}
 
 
+def twice(chart):
+    """An app that reads the lab repository twice, as a vendored chart's do: the chart at `chart`, its values from
+    the same repository through a `ref` source."""
+    made = app("multi", chart)
+    made["spec"]["sources"] = [{"repoURL": OWN, "path": chart, "targetRevision": "HEAD", "helm": {"valueFiles": ["$values/values/multi.yaml"]}},
+                               {"repoURL": OWN, "targetRevision": "HEAD", "ref": "values"}]
+    del made["spec"]["source"]
+    return made
+
+
+def moved_twice(rev):
+    """multi reads the copy, at one commit for both of its sources, and Argo CD sees it Synced and Healthy."""
+    def check():
+        x = get("multi")
+        s = x.get("status") or {}
+        at = {(y["repoURL"], y["targetRevision"]) for y in x["spec"]["sources"]}
+        return (at == {(f"{GH}/bromigos-org/homelab", rev)} and (s.get("sync") or {}).get("status") == "Synced"
+                and (s.get("health") or {}).get("status") == "Healthy" and not s.get("conditions"))
+    return check
+
+
 def workload(kind, name, image):
     spec = {"replicas": 1, "selector": {"matchLabels": {"app": name}},
             "template": {"metadata": {"labels": {"app": name}},
@@ -179,7 +200,7 @@ def running(ns, kind, name, image):
 def objects():
     """Every object of the apps' namespaces that could be pruned: {kind/ns/name: uid}."""
     out = {}
-    for ns in ("forgejo-bromigos", "tiny"):
+    for ns in ("forgejo-bromigos", "tiny", "multi"):
         for i in json.loads(kube("-n", ns, "get", "deploy,statefulset,service,configmap", "-o", "json"))["items"]:
             out[f"{i['kind']}/{ns}/{i['metadata']['name']}"] = i["metadata"]["uid"]
     return out
@@ -243,14 +264,30 @@ def main():
     write("apps/root.yaml", app("homelab-apps", "apps"))
     write("apps/forgejo-bromigos.yaml", app("forgejo-bromigos", "helm/forgejo"))
     write("apps/tiny.yaml", app("tiny", "helm/tiny"))
+    write("apps/multi.yaml", twice("charts/multi"))
+    write("charts/multi/Chart.yaml", "apiVersion: v2\nname: multi\nversion: 0.1.0\n")
+    multi = workload("Deployment", "web", "alpine:3.22")
+    multi["metadata"]["annotations"] = {"word": "WORD"}               # from the values the second source gives
+    write("charts/multi/templates/web.yaml", yaml.safe_dump(multi).replace("WORD", "{{ .Values.word }}"))
+    write("values/multi.yaml", "word: one\n")
     charts("alpine:3.22", "alpine:3.22", "postgres:16-alpine", "alpine:3.22")
     first = push("the start", FORGE, COPY)
     kube("apply", "-f", str(W / "apps/root.yaml"))
     until("every app runs from your own Git server", synced(first, "homelab-apps", "forgejo-bromigos", "tiny"), 600)
+    until("multi too", lambda: (get("multi").get("status") or {}).get("sync", {}).get("status") == "Synced", 300)
+    # The chart moves into vendor/, rendering the same: Argo CD compares multi Synced at the newer commit and never
+    # syncs it, so its newest history still names charts/multi, which the newer commit no longer has.
+    (W / "vendor/charts").mkdir(parents=True)
+    (W / "charts/multi").rename(W / "vendor/charts/multi")
+    write("apps/multi.yaml", twice("vendor/charts/multi"))
     charts("python:3.13-alpine", "httpd:2.4-alpine", "postgres:17-alpine", "alpine:3.22")
     second = push("a newer forge", FORGE, COPY)
     refresh("forgejo-bromigos")
     until("the newer forge runs", synced(second, "forgejo-bromigos"), 300)
+    refresh("homelab-apps")
+    until("multi compares Synced with its chart in vendor/", lambda: get("multi")["spec"]["sources"][0]["path"] == "vendor/charts/multi"
+          and get("multi")["status"]["sync"].get("status") == "Synced" and get("multi")["status"]["sync"].get("revision") in (second, None), 300)
+    expect("and its newest history still names the old place", [x.get("path") for x in get("multi")["status"]["history"][-1]["sources"]][0], "charts/multi")
     until("its pods too", lambda: running("forgejo-bromigos", "deployment", "forgejo", "python:3.13-alpine")()
           and running("forgejo-bromigos", "statefulset", "runner", "httpd:2.4-alpine")(), 240)
     began = objects()
@@ -293,6 +330,8 @@ def main():
     refresh("tiny")
     until("tiny reads the copy", synced(None, "tiny", repo=f"{GH}/bromigos-org/homelab"), 180)
     expect("at the commit it ran", get("tiny")["spec"]["source"]["targetRevision"], get("tiny")["status"]["sync"]["revision"])
+    refresh("multi")
+    until("multi, which reads the repository twice: one commit for both, the one with vendor/, Synced, no error", moved_twice(second), 180)
     expect("the root app is held", get("homelab-apps")["metadata"]["annotations"].get("argocd.argoproj.io/skip-reconcile"), "true")
     code, said = lab("argo-source")
     expect("the list, while the root app is held: exit 1", code, 1)
@@ -320,7 +359,8 @@ def main():
     refresh("forgejo-bromigos")
     until("Argo CD brings the forge to what the repository says", lambda: running("forgejo-bromigos", "deployment", "forgejo", "python:3.13-alpine")()
           and running("forgejo-bromigos", "statefulset", "runner", "httpd:2.4-alpine")(), 300)
-    for n in ("homelab-apps", "forgejo-bromigos", "tiny"):
+    until("in the end multi reads your own Git server again", lambda: {y["repoURL"] for y in get("multi")["spec"]["sources"]} == {OWN}, 120)
+    for n in ("homelab-apps", "forgejo-bromigos", "tiny", "multi"):
         expect(f"in the end, {n}'s automatic sync is as it was", get(n)["spec"]["syncPolicy"]["automated"], {"prune": True, "selfHeal": True})
     expect("in the end, nothing was pruned or made anew", {k: (began[k], v) for k, v in objects().items() if began.get(k) != v}, {})
     print("BAD" if bad else "PROOF OK", bad, flush=True)
