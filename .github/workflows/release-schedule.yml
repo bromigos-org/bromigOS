@@ -5,7 +5,7 @@
 #   and main is green: it starts release-prepare (version patch, kind rc), whose release PR
 #   lands through the merge line like any other, and release.yml tags and publishes it;
 # - stable on Friday mornings: release-promote on the newest candidate, once it has been out
-#   48 hours with no rollback, no red CI and no open issue labelled `release-blocker`.
+#   48 hours with no rollback, no red CI and no open issue labelled `release-blocker` (one may name its own end).
 #
 # Whether a run is due, and why not, is tools/release/schedule.py. A skip is quiet: the run
 # passes, its summary says why, and so does the release schedule issue (label
