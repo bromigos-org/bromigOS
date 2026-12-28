@@ -117,16 +117,16 @@ class NeverAcquired(unittest.TestCase):
 class Asks(unittest.TestCase):
     """main() on main's run whose Mac job no runner took."""
 
-    def asked(self, newest, runner="", log="", attempt=3):
+    def sent(self, newest=100, runner="", log="", attempt=3, others=()):
         sent = []
         mac = job(30, "Build it on a Mac", log, runner=runner, conclusion="cancelled", attempt=attempt)
 
         def call(method, path, body=None):
             sent.append((method, path))
             if "/jobs?" in path:
-                return {"jobs": [mac]}
+                return {"jobs": [mac, *others]}
             if "/annotations" in path:
-                return NeverAcquired.NOT_TAKEN
+                return [] if "/check-runs/39/" in path else NeverAcquired.NOT_TAKEN
             if "/workflows/7/runs?" in path:
                 self.assertIn("branch=main&event=push", path)
                 if newest is None:
@@ -144,7 +144,22 @@ class Asks(unittest.TestCase):
                  mock.patch.object(R, "call", call), mock.patch.object(R, "log_tail", lambda *_: log), \
                  contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(R.main(), 0)
-        return ("POST", "/repos/o/r/actions/jobs/30/rerun") in sent
+        return [path for method, path in sent if method == "POST"]
+
+    def asked(self, *args, **more):
+        return self.sent(*args, **more) == ["/repos/o/r/actions/jobs/30/rerun"]
+
+    def test_jobs_no_runner_took_go_again_together(self):
+        """2026-12-28: of two Mac jobs one was re-run; the other came along as cancelled, its annotation gone."""
+        second = job(31, "Install and use it (macos-latest)", "", runner="", conclusion="cancelled", attempt=3)
+        passed = job(32, "Linux", "", runner="GitHub Actions 5", conclusion="success", attempt=3)
+        skipped = job(33, "Publish", "", runner="", conclusion="skipped", attempt=3)
+        self.assertEqual(self.sent(others=[second, passed, skipped]), ["/repos/o/r/actions/runs/100/rerun-failed-jobs"])
+        # beside a job that ran and failed, or that a person cancelled, only the one without a runner
+        for red in (job(34, "Tests", TEST_FAILED, runner="GitHub Actions 6", attempt=3),
+                    {**second, "id": 39}, {**job(35, "Tests", "", runner="GitHub Actions 6", attempt=3), "conclusion": "timed_out"}):
+            self.assertEqual(self.sent(others=[red]), ["/repos/o/r/actions/jobs/30/rerun"], red["name"])
+        self.assertEqual(self.sent(attempt=R.UNACQUIRED_ATTEMPTS, others=[{**second, "run_attempt": R.UNACQUIRED_ATTEMPTS}]), [])
 
     def test_it_asks_again_while_the_run_is_the_newest(self):
         self.assertTrue(self.asked(newest=100))
