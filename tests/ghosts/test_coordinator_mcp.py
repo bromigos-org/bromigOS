@@ -5,15 +5,18 @@ Claude Code settings, and the program over stdio with the SDK's own client.
     PYTHONPATH=lib python -m unittest discover -s tests/ghosts -p test_coordinator_mcp.py
 """
 import asyncio
+import contextlib
 import importlib.machinery
 import importlib.util
 import json
 import os
 import pathlib
+import shutil
 import stat
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 import unittest.mock
@@ -73,7 +76,7 @@ class Base(unittest.TestCase):
         json.dumps(answer)          # every answer is JSON as it is
         if jsonschema and not failed:
             jsonschema.validate(answer, T.OUTPUTS[name])          # and what its outputSchema says
-            if name == "act" and "answer" in answer:
+            if name in ("read", "act") and "answer" in answer:
                 jsonschema.validate(answer["answer"], T.OUTPUTS[answer["tool"]])
         self.assertTrue(T.summary(name, failed, answer))
         return failed, answer
@@ -86,7 +89,7 @@ class ReadTools(Base):
     def test_every_tool_is_listed_with_its_schemas_and_hints(self):
         listed = BIN.tool_list("all")
         self.assertEqual([t["name"] for t in listed], list(T.TOOLS))
-        self.assertEqual([t["name"] for t in T.listed("entry")], ["flow", "search", "act"])
+        self.assertEqual([t["name"] for t in T.listed("entry")], ["flow", "search", "read", "act"])
         for t in listed:
             self.assertEqual(t["inputSchema"]["type"], "object", t["name"])
             self.assertFalse(t["inputSchema"]["additionalProperties"], t["name"])
@@ -270,7 +273,7 @@ class ReadTools(Base):
         self.assertEqual([t["name"] for t in got["tools"]], ["transcript"])
         _f, got = self.call("search", {"q": "importer", "kinds": ["tickets"]})
         self.assertEqual(got["items"], [{"kind": "ticket", "company": "example-co", "ref": "EXA-7", "title": "Ship the importer",
-                                         "state": "Todo", "use": {"tool": "tickets", "arguments": {"companies": ["example-co"], "q": "EXA-7"}}}])
+                                         "state": "Todo", "use": {"tool": "tickets", "arguments": {"companies": ["example-co"], "q": "EXA-7"}}, "with": "read"}])
         _f, got = self.call("search", {"q": "preview", "kinds": ["sessions", "pages"]})
         session = got["items"][0]
         self.assertEqual(session["use"], {"tool": "run", "arguments": {"company": "example-co", "ref": "GS-12"}})
@@ -597,6 +600,30 @@ class WriteTools(Base):
                 with self.assertRaises(jsonschema.ValidationError, msg=bad):
                     jsonschema.validate(dict(args, **bad), schema)
 
+    def test_a_yes_goes_with_the_filing_and_what_is_missing_is_said(self):
+        self.store_state.seat = True
+        args = {"company": "example-co", "title": "Show the whole week", "why": "People miss Sunday.", "done_when": "It shows seven days.",
+                "labels": ["repo:site"], "accept": True, "key": "file-2026-12-27/week"}
+        failed, got = self.call("file_ticket", args)
+        self.assertEqual((failed, got["result"], got["accepted"], got["missing"]), (False, "created", True, []), got)
+        self.assertIn("the next round", got["next"])
+        self.assertIs(self.posted("/seat/tracker")[-1]["accept"], True)
+        failed, got = self.call("file_ticket", dict(args, labels=[], key="file-2026-12-27/other"))
+        self.assertTrue(failed)
+        self.assertIn("nothing was filed", got["error"])
+        self.assertIn("`repo:` label", got["error"], "the filer can mend it on the spot")
+        failed, got = self.call("file_ticket", {k: v for k, v in dict(args, labels=[], key="file-2026-12-27/plain").items() if k != "accept"})
+        self.assertEqual((failed, "accepted" in got, len(got["missing"])), (False, False, 1), got)
+        self.assertNotIn("accept", self.posted("/seat/tracker")[-1], "never a yes nobody gave")
+
+    def test_a_store_from_before_files_it_without_the_yes_and_says_so(self):
+        self.store_state.seat, self.store_state.takes_accept = True, False
+        failed, got = self.call("file_ticket", {"company": "example-co", "title": "Show the whole week", "why": "People miss Sunday.",
+                                                "done_when": "It shows seven days.", "labels": ["repo:site"], "accept": True})
+        self.assertEqual((failed, got["result"], got["accepted"]), (False, "created", False), got)
+        self.assertIn("decide_proposal", got["not_accepted"])
+        self.assertEqual(["accept" in b for b in self.posted("/seat/tracker")][-2:], [True, False])
+
     def test_your_own_key_makes_a_retry_the_same_write(self):
         args = {"company": "example-co", "text": "Status?", "key": "coord-2026-12-09-1"}
         first = self.call("tell_lead", args)[1]
@@ -662,7 +689,7 @@ class RouteAsk(Base):
     """route_ask (lib/bromigos_route.py): where an owner's ask is worked, read against the company's flow, and the calls
     that file and start it. It changes nothing."""
     ASK = {"company": "example-co", "title": "Make the calendar show the whole week", "why": "People miss Sunday's events.",
-           "done_when": "The week view shows seven days.", "asked": "oh and the calendar should show the whole week", "repo": "brodec"}
+           "done_when": "The week view shows seven days.", "asked": "oh and the calendar should show the whole week", "asked_by": "owner", "repo": "brodec"}
 
     def test_product_work_goes_to_the_fleet_after_reading_its_flow(self):
         failed, got = self.call("act", {"tool": "route_ask", "arguments": self.ASK})
@@ -677,12 +704,17 @@ class RouteAsk(Base):
         # the steps are the file_ticket call as it is made: its arguments fit the tool
         self.assertEqual(T.fit("file_ticket", got["steps"][0]["arguments"]), got["steps"][0]["arguments"])
 
-    def test_a_full_fleet_sends_it_to_a_builder_here(self):
+    def test_a_full_fleet_keeps_it_and_a_stuck_one_sends_it_here(self):
         fleet = dict(F.STATS["fleet"], slots={"in_use": 6, "capacity": 6})
         with unittest.mock.patch.dict(F.STATS, {"fleet": fleet}):
             failed, got = self.call("route_ask", self.ASK)
         self.assertFalse(failed, got)
-        self.assertEqual((got["route"], got["reason"]), ("local", "the fleet is out of room: every work slot is in use (6 of 6)"))
+        self.assertEqual((got["route"], got["fleet"]["state"], [s["tool"] for s in got["steps"]]), ("fleet", "full", ["file_ticket"]))
+        self.assertIn("the ticket waits in line", got["notes"][0])
+        with unittest.mock.patch.object(T.R, "fleet_state", return_value=("stuck", "no ghost started work in two days while 9 cards wait")):
+            failed, got = self.call("route_ask", self.ASK)
+        self.assertFalse(failed, got)
+        self.assertEqual(got["route"], "local")
         self.assertEqual(got["say"], "Filed {ref} → builder here")
         self.assertEqual([s["tool"] for s in got["steps"]], ["file_ticket", "start_builder"])
         start = dict(got["steps"][1]["arguments"], card="EXA-41")
@@ -705,19 +737,32 @@ class RouteAsk(Base):
         self.assertIn("send it as me", got["reason"])
 
     def test_the_longest_ask_still_fits_a_persons_filing(self):
-        big = dict(self.ASK, title="t" * 120, why="w" * 1200, done_when="d" * 800, asked="a" * 600, repo="r" * 45)
+        big = dict(self.ASK, title="t" * 120, why="w" * 1200, done_when="d" * 800, asked="a" * 600, repo="r" * 45, asked_by="p" * 80)
         failed, got = self.call("route_ask", big)
         self.assertFalse(failed, got)
         filing = got["steps"][0]["arguments"]
         self.assertLessEqual(len(filing["title"]) + len(filing["why"]) + len(filing["done_when"]), 3800)
         self.assertLessEqual(len(filing["why"]), T.TOOLS["file_ticket"][2]["properties"]["why"]["maxLength"])
 
-    def test_the_engine_repository_is_a_builders(self):
+    def test_the_engine_repository_is_the_fleets_too(self):
         tools = self.tools()
         tools.environ = dict(tools.environ, BROMIGOS_ENGINE_REPOS="engine-repo")
-        failed, got = tools.call("route_ask", dict(self.ASK, repo="engine-repo"))
+        for needs in ([], ["engine"], ["lab"]):
+            failed, got = tools.call("route_ask", dict(self.ASK, repo="engine-repo", needs=needs))
+            self.assertFalse(failed, got)
+            self.assertEqual((got["route"], [s["tool"] for s in got["steps"]]), ("fleet", ["file_ticket"]), needs)
+            self.assertEqual(len(got["notes"]), len(needs), "a session with the old rules is told, not refused")
+
+    def test_the_ticket_says_who_passed_the_ask_on(self):
+        failed, got = self.call("route_ask", dict(self.ASK, asked_by="the Claude Code session on desk"))
         self.assertFalse(failed, got)
-        self.assertEqual((got["route"], got["kind"]), ("local", "engine"))
+        why = got["steps"][0]["arguments"]["why"]
+        self.assertIn("Passed on by the Claude Code session on desk on ", why)
+        self.assertNotIn("Asked by the owner", why)
+        failed, got = self.call("route_ask", {k: v for k, v in self.ASK.items() if k != "asked_by"})
+        self.assertFalse(failed, got)
+        self.assertNotIn("Asked by the owner", got["steps"][0]["arguments"]["why"], "nobody said the owner typed it")
+        self.assertIn("asked_by", got["notes"][0])
 
     def test_a_flow_that_cant_be_read_still_routes_to_the_fleet(self):
         self.store_state.down = True
@@ -890,7 +935,7 @@ class ReadsOnly(Base):
             self.assertTrue(t["annotations"]["readOnlyHint"], t["name"])
             self.assertFalse(t["annotations"]["destructiveHint"], t["name"])
         self.assertNotIn("act", [t["name"] for t in listed])
-        self.assertNotIn("`act`", next(t for t in listed if t["name"] == "search")["description"])
+        self.assertNotRegex(next(t for t in listed if t["name"] == "search")["description"], "`(read|act)`")
         for name in ("meetings", "meeting", "documents", "document", "transcript"):
             self.assertNotIn(name, T.READS, "a company's calls and Drive documents are not the brain's")
 
@@ -1247,13 +1292,84 @@ class OverStdio(Base):
                     bad = await s.call_tool("act", {"tool": "runs", "arguments": {"company": "BAD"}})
                     return names, res, used, hidden, bad
         names, res, used, hidden, bad = asyncio.run(asyncio.wait_for(talk(), 60))
-        self.assertEqual(names, ["flow", "search", "act"])
+        self.assertEqual(names, ["flow", "search", "read", "act"])
         self.assertEqual(res.structured_content["companies"]["example-co"]["days"][0]["merged"], 2)
         self.assertTrue(res.content[0].text.startswith("flow over 7 days: example-co: started 6"))
         self.assertEqual(used.structured_content["answer"]["runs"][0]["ref"], "GS-12")
         self.assertEqual(hidden.structured_content["runs"][0]["ref"], "GS-12", "a detailed tool is called by its own name too")
         self.assertTrue(bad.is_error)
         self.assertIn("refused", bad.content[0].text)
+
+    def _across_an_update(self, client, version, then):
+        """The real program from a copy of its files, with one of them replaced while it runs, as pacman does. `then(p, ask)`."""
+        copy = self.root / f"installed-{client}-{version}"
+        shutil.copytree(REPO / "lib", copy / "lib", ignore=shutil.ignore_patterns("__pycache__"))
+        (copy / "bin").mkdir()
+        shutil.copy(REPO / "bin" / "bromigos-mcp", copy / "bin" / "bromigos-mcp")
+        env = dict(self.env(), BROMIGOS_MCP_CHECK_S="0.3", PYTHONPATH=str(copy / "lib"))
+        p = subprocess.Popen([sys.executable, str(copy / "bin" / "bromigos-mcp")], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                             stderr=subprocess.DEVNULL, text=True, env=env)
+        meta = {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {},
+                "io.modelcontextprotocol/clientInfo": {"name": client, "version": version}}
+
+        def ask(n):
+            p.stdin.write(json.dumps({"jsonrpc": "2.0", "id": n, "method": "tools/call",
+                                      "params": {"name": "seat", "arguments": {}, "_meta": meta}}) + "\n")
+            p.stdin.flush()
+            m = json.loads(p.stdout.readline())
+            self.assertEqual(m.get("id"), n)
+            return m["result"]
+        try:
+            before = ask(1)
+            self.assertNotIn("server_note", before["structuredContent"])
+            time.sleep(1.2)
+            self.assertIsNone(p.poll(), "nothing changed: it stays")
+            route = copy / "lib" / "bromigos_route.py"
+            (copy / "new").write_text(route.read_text() + "\n# a newer version\n")
+            os.replace(copy / "new", route)
+            then(p, ask)
+        finally:
+            with contextlib.suppress(BrokenPipeError):
+                p.stdin.close()
+            p.wait(timeout=30)
+            p.stdout.close()
+
+    def test_under_ghost_a_server_from_before_an_update_ends_itself(self):
+        def then(p, _ask):
+            self.assertEqual(p.wait(timeout=20), 0, "ghost's engine starts the new one at its next call")
+        self._across_an_update("opencode", "2.4.5", then)
+
+    def test_elsewhere_it_stays_and_says_once_that_it_is_the_old_one(self):
+        def then(p, ask):
+            time.sleep(1.2)
+            self.assertIsNone(p.poll(), "a client that may not start it again keeps it")
+            told, after = ask(2), ask(3)
+            self.assertIn("from before an update", told["structuredContent"]["server_note"])
+            self.assertIn("from before an update", told["content"][-1]["text"])
+            self.assertEqual(told["structuredContent"]["sub"], "seat-uid-1", "beside the answer, not in its place")
+            self.assertNotIn("server_note", after["structuredContent"])
+        for client, version in (("claude-code", "2.1.0"), ("opencode", "2.4.3")):
+            with self.subTest(client=client, version=version):
+                self._across_an_update(client, version, then)
+
+    def test_a_followed_task_is_counted_and_files_being_replaced_are_not_newer_yet(self):
+        tools, gate = T.Tools(lambda: (None, None), environ={"XDG_STATE_HOME": str(self.root / "s")}), threading.Event()
+        tools.spawn(gate.wait)
+        self.assertEqual(tools.following, 1)
+        gate.set()
+        for _ in range(200):
+            if not tools.following:
+                break
+            time.sleep(0.02)
+        self.assertEqual(tools.following, 0)
+        f = self.root / "code.py"
+        f.write_text("a")
+        code = T.Code([str(f), None])
+        self.assertFalse(code.newer())
+        f.unlink()
+        self.assertFalse(code.newer(), "gone for a moment")
+        f.write_text("a newer one")
+        self.assertTrue(code.newer())
 
     def test_the_running_server_answers_once_the_store_is_back(self):
         """The real program, kept running across the outage, as Claude Code keeps it."""
@@ -1433,7 +1549,7 @@ class OverStdio(Base):
         self.assertEqual(got[2]["result"]["structuredContent"]["sub"], "seat-uid-1")
         self.assertEqual(got[2]["result"]["resultType"], "complete")
         tools = {t["name"]: t for t in got[3]["result"]["tools"]}
-        self.assertEqual(list(tools), ["flow", "search", "act"])
+        self.assertEqual(list(tools), ["flow", "search", "read", "act"])
         self.assertEqual(tools["flow"]["outputSchema"], T.OUTPUTS["flow"])
         self.assertTrue(tools["search"]["annotations"]["idempotentHint"])
         got = session({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {

@@ -44,6 +44,64 @@ class Quiet(unittest.TestCase):
         for noise in ("PLAY", "TASK [", "*****", "RECAP", "WARNING", "ok=", "Origin:", "^ column"):
             self.assertNotIn(noise, text)
 
+    def test_a_loop_says_every_failed_item_with_its_reason(self):
+        """2026-12-27: a loop's failed item was not recognised, so the reason was dropped and
+        eight lines of Ansible's recap and source excerpt were shown in its place."""
+        self.assertEqual(P.summarize(fixture("loop.out")), [
+            "Each key's plan: two: ['a'] -> ['a', 'b']",
+            "Each key's plan: 2 with no change",
+            "changed: Set each key's list (localhost, two)",
+            "changed: Set each key's list (localhost, three)",
+            "changed: Set each hidden one (localhost)",
+            "failed: Every one is right (two) on localhost: two: its value does not open it",
+            "failed: Every one is right (four) on localhost: four: its value does not open it",
+        ])
+
+    def test_a_failed_loop_shows_its_reason_and_none_of_ansibles_last_lines(self):
+        said = []
+        code = P.run(["ansible-playbook", "x.yml", "--check"], "/", say=said.append,
+                     runner=lambda argv, **kw: subprocess.CompletedProcess(argv, 2, fixture("loop.out")))
+        self.assertEqual(code, 2)
+        self.assertEqual(said, P.summarize(fixture("loop.out"), check=True))
+        self.assertEqual(said[-1], "failed: Every one is right (four) on localhost: four: its value does not open it")
+
+    def test_a_hidden_loops_failure_names_the_task_and_nothing_of_the_item(self):
+        self.assertEqual(P.summarize(fixture("loop-hidden.out")), ["failed: A hidden one on localhost"])
+
+    def test_items_that_did_not_fail_never_flood_the_screen(self):
+        for state, first in (("changed", "changed: Many (localhost, key-0)"), ("ok", "Many: key-0: made")):
+            with self.subTest(state=state):
+                out = "TASK [Many] ***\n" + "".join(
+                    f'{state}: [localhost] => (item=key-{n})' + (' => {\n    "msg": "key-%d: made"\n}\n' % n if state == "ok" else "\n") for n in range(40))
+                out += "".join(f'failed: [localhost] (item=bad-{n}) => {{"msg": "no {n}"}}\n' for n in range(12))
+                said = P.summarize(out + "TASK [Next] ***\nchanged: [localhost]\n")
+                self.assertEqual(said[0], first)
+                self.assertEqual(sum(s.startswith("failed: Many (bad-") for s in said), 12, "a failure is never left out")
+                self.assertEqual(said[-2:], ["Many: and 32 more", "changed: Next (localhost)"])
+                self.assertEqual(len(said), 8 + 12 + 2)
+
+    def test_items_without_a_change_are_counted_however_long_their_message(self):
+        """The gateway keys' lists are far longer than the line that is said of them."""
+        models = [f"a-model-with-a-long-name-{n}" for n in range(30)]
+        out = "TASK [What changes] ***\n" + "".join(
+            f'ok: [localhost] => (item=key-{n}) => {{\n    "msg": "key-{n}: {models} -> {models}{" (no change)" if n else ""}"\n}}\n' for n in range(20))
+        said = P.summarize(out)
+        self.assertEqual(len(said), 2)
+        self.assertTrue(said[0].startswith("What changes: key-0: ['a-model"))
+        self.assertLessEqual(len(said[0]), 420)
+        self.assertEqual(said[1], "What changes: 19 with no change")
+
+    def test_a_loop_of_assertions_that_hold_says_nothing(self):
+        out = "TASK [Right] ***\n" + "".join(f"ok: [localhost] => (item=key-{n})\n" for n in range(40))
+        self.assertEqual(P.summarize(out), [])
+
+    def test_a_delegated_and_an_unreachable_item(self):
+        out = ('TASK [T] ***\nfailed: [web-1 -> store-1(192.0.2.4)] (item=a) => {"msg": "no room"}\n'
+               'fatal: [web-1 -> store-1]: FAILED! => {"msg": "stopped"}\n'
+               'failed: [web-1] (item=b) => {\n    "msg": "over (two) => lines"\n}\n')
+        self.assertEqual(P.summarize(out), ["failed: T (a) on web-1: no room", "failed: T on web-1: stopped",
+                                            "failed: T (b) on web-1: over (two) => lines"])
+
     def test_unreachable(self):
         out = "TASK [Gathering Facts] ***\nfatal: [vault-1]: UNREACHABLE! => {\"changed\": false, \"msg\": \"ssh: no route\", \"unreachable\": true}\n"
         self.assertEqual(P.summarize(out), ["couldn't reach it: Gathering Facts on vault-1: ssh: no route"])

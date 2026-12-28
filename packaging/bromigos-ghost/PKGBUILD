@@ -14,13 +14,15 @@
 # ghost pins (_opencode, checked below), beside this in /usr/lib/ghost-shift: ghost runs that one
 # and fetches none into the home folder. Connecting to a gateway is per user too: `ghost setup`, or on a lab with
 # a key in Vault `bromigos ghost setup` (bromigos-core, bin/bromigos-ghost-setup).
+# Done for each user by itself: ghost's tools in Claude Code and Codex, at sign-in and after
+# an update (bromigos-ghost-tools.service and its hook).
 #
 # Moving the pin: a release tag's commit and its version in pkgver (pkgrel back to 1),
 # _opencode if ghost's contract/hosts.json has another, then `updpkgsums`.
 
 pkgname=bromigos-ghost
-_commit=5ec19f5ebb8ed5d3e2a6ea34497c95adc74b18c3   # v0.1.31 (2026-12-26)
-pkgver=0.1.31
+_commit=e112791046f0fe8aaa21543eaf03088727833989   # v0.1.35 (2026-12-28)
+pkgver=0.1.35
 pkgrel=2
 _opencode=2.4.5
 pkgdesc='ghost: a coding agent for your terminal that hands each job to the right model'
@@ -37,7 +39,7 @@ checkdepends=('git')
 provides=('ghost')
 options=('!debug' '!strip' '!emptydirs')
 source=("ghost-${_commit}.tar.gz::https://github.com/bromigos-org/ghost/archive/${_commit}.tar.gz")
-sha256sums=('2ccdaa35cfffc50da53c3693d66be75d6412ffef62378f44d3dfd32da51943d3')
+sha256sums=('3264ed05dd2d2a5203c58d5427b606b88912a72901bd484b294c2a000f1ee4a9')
 
 build() {
   cd "ghost-$_commit"
@@ -63,6 +65,11 @@ package() {
   tar -xzf "$srcdir"/bromigos-ghost-*.tgz -C "$lib" --strip-components=1 --no-same-owner
   chmod 0755 "$lib/bin/ghost.mjs"
   ln -s /usr/lib/ghost-shift/harness/bin/ghost.mjs "$pkgdir/usr/bin/ghost"
+  install -Dm0644 -t "$pkgdir/usr/lib/systemd/user/" "$startdir/bromigos-ghost-tools.service"
+  install -d "$pkgdir/usr/lib/systemd/user/default.target.wants"
+  ln -s ../bromigos-ghost-tools.service "$pkgdir/usr/lib/systemd/user/default.target.wants/bromigos-ghost-tools.service"
+  install -Dm0755 -t "$pkgdir/usr/lib/ghost-shift/" "$startdir/tools-hook"
+  install -Dm0644 -t "$pkgdir/usr/share/libalpm/hooks/" "$startdir/bromigos-ghost-tools.hook"
   install -Dm0644 -t "$pkgdir/usr/share/licenses/$pkgname/" \
     "$lib/LICENSE-MIT" "$lib/LICENSE-APACHE" "$lib/THIRD_PARTY_NOTICES.md"
 }

@@ -3,10 +3,10 @@
 
 Starts `ghost serve` from the installed packages, in a home and a runtime folder of its own, and
 looks at the program that answers on its socket as BRODEC's machine side does (brodec
-engine/crates/brodec-machine/src/ghost.rs and agent_panes.rs): run by this user, from a file under
-/usr/lib/ghost-shift that root owns and only root may write, with nothing preloaded into it, on a
-socket in a folder nobody else may open. It needs both packages installed, so CI runs it after
-installing them (ghost-setup-tests.yml); it isn't one of the unit tests.
+engine/crates/brodec-machine/src/ghost_line.rs): run by this user, on a socket in a folder nobody
+else may open, with the mark that only root's OpenCode gives (packaging/bromigos-ghost-opencode).
+It needs both packages installed, so CI runs it after installing them (ghost-setup-tests.yml); it
+isn't one of the unit tests.
 """
 import json
 import os
@@ -19,36 +19,39 @@ import sys
 import tempfile
 import time
 
-PLACE = "/usr/lib/ghost-shift/"
+PROGRAM = "/usr/lib/ghost-shift/opencode/bin/opencode"
 WAIT = 90
 
 
 def problems(path):
-    """What BRODEC would refuse about the socket at `path` and the program behind it."""
+    """What BRODEC would refuse about the socket at `path` and the program that answers on it."""
     mine, out = os.getuid(), []
     for what, kind, name in ((os.lstat(os.path.dirname(path)), stat.S_ISDIR, "folder"), (os.lstat(path), stat.S_ISSOCK, "socket")):
         if not kind(what.st_mode) or what.st_uid != mine or what.st_mode & 0o077:
             out.append(f"the {name} isn't this user's alone")
+    file = os.stat(PROGRAM)
+    if file.st_uid != 0 or file.st_mode & 0o022 or not file.st_mode & stat.S_ISGID or file.st_gid in (0, os.getgid(), *os.getgroups()):
+        out.append(f"{PROGRAM} has no mark: {stat.filemode(file.st_mode)} {file.st_uid}:{file.st_gid}")
     with socket.socket(socket.AF_UNIX) as s:
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_PASSCRED, 1)
+        s.settimeout(30)
         s.connect(path)
-        pid, uid, _ = struct.unpack("3i", s.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
-    try:
-        exe = os.readlink(f"/proc/{pid}/exe")
-    except PermissionError:
-        return out + [f"which program process {pid} runs can't be read: it closed its /proc entries to this user"]
-    print(f"behind the socket: {exe}")
-    if uid != mine:
-        out.append("another user runs it")
-    if not exe.startswith(PLACE):
-        out.append(f"{exe} isn't under {PLACE}")
-    for file in (f"/proc/{pid}/exe", os.path.dirname(exe)):
-        what = os.stat(file)
-        if what.st_uid != 0 or what.st_mode & 0o022:
-            out.append(f"{file} isn't root's alone to write")
-    with open(f"/proc/{pid}/environ", "rb") as f:
-        env = dict(kv.split("=", 1) for kv in f.read().decode(errors="replace").split("\0") if "=" in kv)
-    if env.get("LD_PRELOAD", "").strip() or env.get("LD_AUDIT", "").strip() or "-r" in (env.get("NODE_OPTIONS", "") + env.get("BUN_OPTIONS", "")):
-        out.append("something is preloaded into it")
+        opened, _, _ = struct.unpack("3i", s.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
+        s.sendall(b'{"id":1,"method":"hello","params":{}}\n')
+        _, notes, _, _ = s.recvmsg(1 << 16, socket.CMSG_SPACE(12))
+        pid, uid, _ = struct.unpack("3i", notes[0][2])
+    if (pid, uid) != (opened, mine):
+        out.append("another program answers than the one that opened the socket")
+    with open(f"/proc/{pid}/status") as f:
+        status = dict(line.rstrip("\n").split(":\t", 1) for line in f if ":\t" in line)
+    real, effective, saved, _ = (int(n) for n in status["Gid"].split())
+    print(f"behind the socket: process {pid}, groups {real} {effective} {saved}, the mark is {file.st_gid}")
+    if saved != file.st_gid:
+        out.append("it doesn't have the mark: it isn't root's OpenCode, or started where new privileges are off")
+    if effective != real:
+        out.append("it didn't take the person's own group back: what its jobs start has the mark too")
+    if len(status["NSpid"].split()) != 1:
+        out.append("it runs in a process space of its own")
     return out
 
 

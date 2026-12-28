@@ -1687,6 +1687,9 @@ jobs:
         test "$(readlink /usr/bin/ghost)" = /usr/lib/ghost-shift/harness/bin/ghost.mjs
         su builder -c "ghost --help" | grep -q "ghost setup --gateway"
         pacman -Qlq bromigos-ghost | grep -q /usr/share/licenses/bromigos-ghost/LICENSE-APACHE
+        # ghost's tools in Claude Code and Codex: on for every user, and its hook's script runs
+        test -f /usr/lib/systemd/user/default.target.wants/bromigos-ghost-tools.service
+        /usr/lib/ghost-shift/tools-hook
         # a real ghost with no gateway: the program behind its socket is one BRODEC trusts
         su builder -c "python '$GITHUB_WORKSPACE/tests/ghost-setup/ghost_program.py'"
     - name: Say that it reached its end
@@ -1723,7 +1726,7 @@ jobs:
         JOB: Ghosts client tests (lab)
       run: eval "$SAY_MARK"
     - name: tools
-      run: pacman -Syu --noconfirm --needed git python python-mcp >/dev/null
+      run: pacman -Syu --noconfirm --needed git python python-mcp nodejs >/dev/null
     - name: Check out
       working-directory: ${{ github.workspace }}
       env:

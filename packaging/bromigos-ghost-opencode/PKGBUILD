@@ -5,6 +5,12 @@
 # program behind ghost's socket is one root installed there; the copy ghost would fetch into your
 # home folder isn't (packaging/README.md, "bromigos-ghost-opencode").
 #
+# It has a mark: a group of its own (ghost-program), that has no members and owns nothing else, set on
+# the program (setgid). A process gets that group only by starting this very file, so BRODEC can tell
+# ghost from another program although ghost closes its process to all of them. ghost takes your own group
+# back at the start, so the programs its jobs run don't have it (ghost's docs/control-socket.md, "The
+# mark"); a ghost from before 0.1.36 doesn't, hence the conflict. 1Password's browser helper has the same.
+#
 # Its own package because it is 270 MB and moves seldom, while ghost releases most days.
 # It is upstream's own program, from the npm package ghost would fetch, unchanged; MIT.
 #
@@ -18,7 +24,9 @@ pkgdesc='OpenCode at the version ghost runs, for ghost alone'
 arch=('x86_64')
 url='https://github.com/anomalyco/opencode'
 license=('MIT')
-depends=('glibc')
+depends=('glibc' 'systemd')
+conflicts=('bromigos-ghost<0.1.36')
+install=$pkgname.install
 options=('!debug' '!strip')
 source=("opencode-${pkgver}.tgz::https://registry.npmjs.org/@opencode/cli-linux-x64/-/cli-linux-x64-${pkgver}.tgz"
         "LICENSE-${pkgver}::https://raw.githubusercontent.com/anomalyco/opencode/v${pkgver}/LICENSE")
@@ -29,9 +37,11 @@ check() {
   export HOME="$srcdir/home" XDG_DATA_HOME="$srcdir/home/data" XDG_CONFIG_HOME="$srcdir/home/config" XDG_STATE_HOME="$srcdir/home/state" XDG_CACHE_HOME="$srcdir/home/cache"
   mkdir -p "$HOME"
   [[ $(package/bin/opencode --version) == *"$pkgver"* ]]
+  bash "$startdir/no-code-from-outside.sh" "$PWD/package/bin/opencode"
 }
 
 package() {
   install -Dm0755 package/bin/opencode "$pkgdir/usr/lib/ghost-shift/opencode/bin/opencode"
+  install -Dm0644 /dev/stdin "$pkgdir/usr/lib/sysusers.d/$pkgname.conf" <<<'g ghost-program - -'
   install -Dm0644 "LICENSE-$pkgver" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
 }

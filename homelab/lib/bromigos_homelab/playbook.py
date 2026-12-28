@@ -5,6 +5,8 @@ a banner per task and a recap) is not shown. A run prints only:
   - each task that adds or changes something, by name ("would change" in a --check);
   - the messages a playbook prints on purpose (its debug tasks' msg);
   - any failure: the task, the host and Ansible's own message, or Ansible's error.
+A task that loops says the same for each of its items, with the item's label. Every failed item is
+said; of the others the first few, then how many more, and items "(no change)" are only counted.
 
 The run has ANSIBLE_NOCOWS=1 and no callbacks but the default one, so the lab's
 ansible.cfg (callbacks_enabled = profile_tasks, a YAML result format) changes nothing here.
@@ -32,7 +34,12 @@ QUIET_ENV = {
 }
 
 _TASK = re.compile(r"^TASK \[(.{1,300}?)\] \**\s*$")
-_RESULT = re.compile(r"^(ok|changed|fatal|failed): \[([^\]\s]{1,200})\](?:: (UNREACHABLE!|FAILED!))?(?: => (.*))?$")
+# One host's result, or one item's of a loop: "failed: [host] (item=LABEL) => {…}" and
+# "ok: [host] => (item=LABEL) => {…}". The host may be "host -> where it was delegated to".
+_RESULT = re.compile(r"^(ok|changed|fatal|failed): \[([^\]\s]{1,200})(?: -> [^\]\s]{1,200})?\](?:(?: =>)? \(item=(.*?)\))?"
+                     r"(?:: (UNREACHABLE!|FAILED!))?(?: => (.*))?$")
+_HIDDEN_ITEM = "(censored due to no_log"  # Ansible's label for an item of a no_log task
+ITEMS_SAID = 8  # of one task's items that didn't fail
 _PRINTABLE = re.compile(r"[^ -~]")
 
 
@@ -47,7 +54,7 @@ def _clean(text, limit=400):
 
 
 def _message(body):
-    """A result's own message (msg, else stderr's last line), from its JSON body."""
+    """A result's own message (msg, else stderr's last line), uncut, from its JSON body."""
     try:
         data = json.loads(body)
     except ValueError:
@@ -59,19 +66,27 @@ def _message(body):
         msg = "; ".join(str(m) for m in msg)
     if not msg and data.get("stderr"):
         msg = str(data["stderr"]).strip().splitlines()[-1] if str(data["stderr"]).strip() else ""
-    return _clean(msg) if msg else ""
+    return _clean(msg, None) if msg else ""
 
 
 def summarize(output, check=False):
     """The lines worth saying from a playbook's output (QUIET_ENV's format)."""
     lines, out, task, i = (output or "").splitlines(), [], "", 0
     changed_word = "would change" if check else "changed"
+    items = more = same = 0  # of this task's items: said, left out, "(no change)"
+
+    def rest():
+        if more:
+            out.append(f"{task or 'a task'}: and {more} more")
+        if same:
+            out.append(f"{task or 'a task'}: {same} with no change")
     while i < len(lines):
         line = lines[i]
         i += 1
         m = _TASK.match(line)
         if m:
-            task = _clean(m.group(1), 160)
+            rest()
+            task, items, more, same = _clean(m.group(1), 160), 0, 0, 0
             continue
         if line.startswith("ERROR!") or line.startswith("[ERROR]"):
             first = line.split(" ", 1)[-1] if line.startswith("[ERROR]") else line[len("ERROR!"):]
@@ -86,7 +101,8 @@ def summarize(output, check=False):
         m = _RESULT.match(line)
         if not m:
             continue
-        state, host, what, body = m.group(1), _clean(m.group(2), 100), m.group(3), m.group(4) or ""
+        state, host, item, what, body = m.group(1), _clean(m.group(2), 100), m.group(3), m.group(4), m.group(5) or ""
+        label = "" if item is None or item.startswith(_HIDDEN_ITEM) else _clean(item, 100)
         if body.strip() == "{":
             block = ["{"]
             while i < len(lines):
@@ -95,14 +111,28 @@ def summarize(output, check=False):
                 if lines[i - 1].startswith("}"):
                     break
             body = "\n".join(block)
-        msg = _message(body) if body else ""
+        whole = _message(body) if body else ""
+        msg = whole[:400]
         if state in ("fatal", "failed"):
             reason = "couldn't reach it" if what == "UNREACHABLE!" else "failed"
-            out.append(f"{reason}: {task or 'a task'} on {host}" + (f": {msg}" if msg else ""))
-        elif state == "changed":
-            out.append(f"{changed_word}: {task} ({host})" + (f": {msg}" if msg else ""))
+            out.append(f"{reason}: {task or 'a task'}" + (f" ({label})" if label else "") + f" on {host}" + (f": {msg}" if msg else ""))
+            continue
+        if state == "changed":
+            said = f"{changed_word}: {task} ({host}" + (f", {label})" if label else ")") + (f": {msg}" if msg else "")
         elif msg and msg != "All assertions passed" and body.lstrip().startswith("{") and '"msg"' in body:
-            out.append(f"{task}: {msg}" if task else msg)
+            said = f"{task}: {msg}" if task else msg
+        else:
+            continue
+        if item is not None:
+            if state == "ok" and whole.endswith("(no change)"):
+                same += 1
+                continue
+            items += 1
+            if items > ITEMS_SAID:
+                more += 1
+                continue
+        out.append(said)
+    rest()
     return out
 
 

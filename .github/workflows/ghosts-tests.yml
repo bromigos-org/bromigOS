@@ -109,7 +109,7 @@ jobs:
     steps:
       - name: tools
         # python-mcp: bromigos-ghosts-mcp, spoken to over stdio by the SDK's own client
-        run: pacman -Syu --noconfirm --needed git python python-mcp >/dev/null
+        run: pacman -Syu --noconfirm --needed git python python-mcp nodejs >/dev/null
       - uses: actions/checkout@v5
       - name: public hygiene (no lab host, private address, Vault path, account id or other company)
         run: python tools/ci/tmpguard.py --no-skips discover -s tests/ghosts -p test_hygiene.py -v

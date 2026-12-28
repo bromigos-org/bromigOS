@@ -178,7 +178,16 @@ Some packages need a closer look.
     `~/.local/share/ghost-shift/`; a copy from before stays unused.
   - It's what makes a ghost session show in BRODEC. The program behind ghost's control socket
     is OpenCode, and BRODEC answers only one that root installed under `/usr/lib/ghost-shift`.
-    `tests/ghost-setup/ghost_program.py` starts ghost from the installed packages and checks
+    ghost closes its process to the person's other programs, so BRODEC can't read which file it
+    runs. The package gives the file a mark instead: the system group `ghost-program`, without
+    members, and the file is setgid to it. ghost keeps that group as its saved group alone, and
+    the programs its jobs start don't get it.
+  - The mark tells ghost from a program that only answers like it. It doesn't hold off a hostile
+    program that already runs as the same person.
+  - Nobody may be put into `ghost-program`: a member could give itself the mark.
+  - `check()` runs `no-code-from-outside.sh`: it fails when a new OpenCode runs code that a
+    setting of the person's (`BUN_OPTIONS`, `NODE_OPTIONS`, `bunfig.toml`) names.
+  - `tests/ghost-setup/ghost_program.py` starts ghost from the installed packages and checks
     the same things about it.
   - About 130 MB to download and 270 MB installed. That's why it isn't inside
     `bromigos-ghost`, which moves with every ghost release; this moves only when ghost's pin does,

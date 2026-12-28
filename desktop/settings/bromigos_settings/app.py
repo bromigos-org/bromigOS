@@ -452,12 +452,15 @@ class Window(Adw.ApplicationWindow):
 
 
 class App(Adw.Application):
+    FRAME_SECONDS = 20      # how long --render waits for a frame to take the picture of
+
     def __init__(self, render=None):
         flags = Gio.ApplicationFlags.HANDLES_COMMAND_LINE
         if render:
             flags |= Gio.ApplicationFlags.NON_UNIQUE
         super().__init__(application_id=APP_ID, flags=flags)
         self.render = render            # dict(out, page, key, search, size, audit) or None
+        self.failed = False             # --render: no frame came, so there is no picture
         self.win = None
 
     def _window(self):
@@ -502,6 +505,27 @@ class App(Adw.Application):
                 x._bromigos_advanced.set_active(True)
 
     def _snap(self):
+        """The picture, right after a frame is drawn: between two, a window that is still
+        moving has nothing to copy (a busy computer missed its picture that way)."""
+        clock = self.win.get_frame_clock()
+        ids = []
+
+        def take(*_a):
+            clock.disconnect(ids[0])
+            GLib.source_remove(ids[1])
+            self._take()
+
+        def late():
+            clock.disconnect(ids[0])
+            print(f"FAILED {self.render['out']}: no frame drawn in {self.FRAME_SECONDS} s", file=sys.stderr if self.render.get("audit") else sys.stdout)
+            self.failed = True
+            self.quit()
+            return False
+        ids += [clock.connect("after-paint", take), GLib.timeout_add_seconds(self.FRAME_SECONDS, late)]
+        self.win.queue_draw()
+        return False
+
+    def _take(self):
         win = self.win
         out = self.render["out"]
         if self.render.get("audit"):
@@ -518,7 +542,6 @@ class App(Adw.Application):
                 ok = tex.save_to_png(out)
             print(f"{'rendered' if ok else 'FAILED'} {out} ({w}x{h})", file=sys.stderr if self.render.get("audit") else sys.stdout)
         self.quit()
-        return False
 
 
 def _walk(w):
@@ -591,4 +614,5 @@ def main(argv):
                   "search": opt("--search"), "size": (w, h), "advanced": "--advanced" in argv,
                   "audit": "--audit" in argv}
         argv = [argv[0]]
-    return App(render).run(argv)
+    app = App(render)
+    return app.run(argv) or int(app.failed)

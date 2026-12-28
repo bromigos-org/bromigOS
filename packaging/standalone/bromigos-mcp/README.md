@@ -9,7 +9,7 @@ export BROMIGOS_STORE_URL=https://sessions.example.org     # your company's sess
 ~/.local/bin/bromigos-mcp check --delegation               # who you are, and each company you can read
 ```
 
-An MCP client starts `~/.local/bin/bromigos-mcp serve --delegation` with `BROMIGOS_STORE_URL` in its environment. `flow` and `search` only read; `act` can write.
+An MCP client starts `~/.local/bin/bromigos-mcp serve --delegation` with `BROMIGOS_STORE_URL` in its environment. `flow`, `search` and `read` only read; `act` can write.
 
 | What | How |
 |---|---|

@@ -12,6 +12,10 @@ import sys
 import tempfile
 import unittest
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "lib"))
+
+import bromigos_ghost_coordinator as C  # noqa: E402
+
 SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "bin", "bromigos-lead")
 TMUX = """#!/usr/bin/env python3
 import json, os, sys
@@ -26,13 +30,18 @@ if args[0] == "show-options": print(os.environ.get("PREFIX", "C-b"))
 # It answers from the third call after its start on, as a ghost that is still loading does.
 GHOST = """#!/usr/bin/env python3
 import json, os, sys
-T = os.environ["STAND"]; method, params = sys.argv[2], json.loads(sys.argv[3])
+T = os.environ["STAND"]
+if sys.argv[1] == "--version": print("ghost " + os.environ.get("GHOST_IS", "0.1.32") + " (OpenCode 2.4.5 pinned)"); sys.exit()
+if sys.argv[1] == "pane":
+    with open(os.path.join(T, "log"), "a") as f: f.write(json.dumps(["ghost", *sys.argv[1:]]) + "\\n")
+    sys.exit()
+method, params = sys.argv[2], json.loads(sys.argv[3])
 with open(os.path.join(T, "log"), "a") as f: f.write(json.dumps(["ghost", method, params]) + "\\n")
 if not os.path.exists(os.path.join(T, "up")): sys.exit("ghost: no ghost is running")
 n = os.path.join(T, "asked"); asked = int(open(n).read()) + 1 if os.path.exists(n) else 1
 with open(n, "w") as f: f.write(str(asked))
 if asked < 3: sys.exit("ghost: no ghost is running")
-if method == "hello": print(json.dumps({"ok": True, "result": {"ghost": "1", **({} if os.path.exists(os.path.join(T, "old")) else {"by": True})}})); sys.exit()
+if method == "hello": print(json.dumps({"ok": True, "result": {"ghost": "1", **({} if os.path.exists(os.path.join(T, "old")) else {"by": True, "first": True, "sender": True} if os.path.exists(os.path.join(T, "first")) else {"by": True})}})); sys.exit()
 refuse = os.path.join(T, "refuse")
 if os.path.exists(refuse): print(json.dumps({"ok": False, "error": json.load(open(refuse))})); sys.exit(1)
 print(json.dumps({"ok": True, "result": {"steer": "st_1"}}))
@@ -100,6 +109,73 @@ class Lead(unittest.TestCase):
         self.assertEqual(self.run_lead(screen=True, TMUX="/tmp/x,1,0").returncode, 0)
         self.assertEqual(self.asked("tmux", "switch-client"), [["switch-client", "-t", "=lead"]], "inside tmux")
 
+    def test_in_herdr_ghost_shows_it_in_the_list_while_it_is_open_here(self):
+        pane = ["pane", "--session", "ses_lead", "--label", "VECTOR · Lead", "--", "tmux", "attach-session", "-t", "=lead"]
+        self.assertEqual(self.run_lead(screen=True, HERDR_ENV="1", GHOST_IS="0.1.33").returncode, 0)
+        self.assertEqual((self.asked("ghost", "pane"), self.asked("tmux", "attach-session")), ([pane], []))
+        # Without Herdr, inside tmux, and with a ghost that can't: as ever.
+        for env in ({"GHOST_IS": "0.1.33"}, {"HERDR_ENV": "1", "GHOST_IS": "0.1.33", "TMUX": "/tmp/x,1,0"}, {"HERDR_ENV": "1"}, {"HERDR_ENV": "1", "GHOST_IS": "unknown"}):
+            self.assertEqual(self.run_lead(screen=True, **env).returncode, 0)
+        self.assertEqual(len(self.asked("ghost", "pane")), 1)
+        self.assertEqual(len(self.asked("tmux", "attach-session")), 3)
+
+    def rules(self, text, **kept):
+        """The Lead's rules file as an earlier version left it, or as the person did. Answers what reads it and the kept settings."""
+        d = os.path.join(self.home, ".config/ghost-shift")
+        with open(os.path.join(d, "coordinator.json"), "w") as f:
+            json.dump({"folder": self.work, "company": "example-co", "seat": "vector", "wrapper": "/opt/push.sh", **kept}, f)
+        with open(os.path.join(d, "coordinator-rules.md"), "w") as f:
+            f.write(text)
+
+        def look():
+            with open(os.path.join(d, "coordinator-rules.md")) as r, open(os.path.join(d, "coordinator.json")) as k:
+                return r.read(), json.load(k)
+        return look
+
+    def before(self):
+        """What bromigos-core wrote before it kept a mark, with this test's folder."""
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "coordinator-rules-2026-12-27.md")) as f:
+            return f.read().replace("~/org", self.work)
+
+    def test_after_an_update_the_leads_rules_are_new_without_a_command(self):
+        look = self.rules(self.before())
+        r = self.run_lead(screen=True)
+        self.assertEqual((r.returncode, r.stderr), (0, ""), "nothing the person has to know")
+        text, kept = look()
+        self.assertIn("a full fleet is no reason", text)
+        self.assertNotIn("files no ghost may change", text)
+        self.assertIn("/opt/push.sh git commit", text)
+        self.assertIn(f"for example-co from {self.work}", text)
+        self.assertEqual((kept["company"], kept["seat"]), ("example-co", "vector"), "what the setup keeps stays")
+        # From now on the kept mark says the file is what this program wrote, whatever its rules were.
+        older = text.replace("## Builders", "## The builders")
+        mark = C.rules_mark(older, {"company": "example-co", "folder": self.work, "wrapper": "/opt/push.sh"})
+        look = self.rules(older, rules_mark=mark)
+        self.assertEqual(self.run_lead("tell", "hello").returncode, 0)
+        self.assertEqual(look()[0], text, "a script's message renews them too")
+
+    def test_rules_the_person_changed_stay_theirs_and_are_said_once(self):
+        mine = self.before() + "\nAlways answer in one line.\n"
+        look = self.rules(mine)
+        self.assertNotIn("changed", self.run_lead("tell", "hello").stderr, "a script's reader isn't the person")
+        first, second = self.run_lead(screen=True, BROMIGOS_LEAD_READ="0"), self.run_lead(screen=True, BROMIGOS_LEAD_READ="0")
+        self.assertEqual(look()[0], mine)
+        self.assertEqual(len(first.stderr.splitlines()), 1, first.stderr)
+        self.assertIn("You changed", first.stderr)
+        self.assertIn("bromigos ghost setup coordinator", first.stderr)
+        self.assertEqual(second.stderr, "")
+
+    def test_where_nothing_was_set_up_no_rules_appear_and_a_broken_file_never_keeps_it_shut(self):
+        d = os.path.join(self.home, ".config/ghost-shift")
+        self.assertEqual(self.run_lead(screen=True).stderr, "")
+        self.assertEqual(os.listdir(d), [])
+        with open(os.path.join(d, "coordinator.json"), "w") as f:
+            f.write("{")
+        r = self.run_lead(screen=True, BROMIGOS_LEAD_READ="0")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("couldn't be brought up to date", r.stderr)
+        self.assertEqual(len(self.asked("tmux", "attach-session")), 2)
+
     def test_its_folder(self):
         self.run_lead(screen=True)
         self.assertEqual(self.asked("tmux", "new-session")[0][6:8], ["ghost", self.home], "nothing set up: the home folder")
@@ -127,12 +203,31 @@ class Lead(unittest.TestCase):
         self.assertEqual((last["by"], last["text"]), ("another program", "two\nlines\n"), "never without a name")
         self.assertEqual(len(self.asked("tmux", "new-session")), 1)
 
-    def test_the_first_message_is_the_persons(self):
+    def test_the_first_message_can_be_a_programs(self):
+        os.remove(self.log)
+        self.mark("first")
+        r = self.run_lead("tell", "--from", "handoff", "read it")
+        self.assertEqual((r.returncode, r.stdout), (0, "Sent. Read it: bromigos lead\n"), r.stderr)
+        self.assertEqual(self.asked("ghost", "steer"), [["steer", {"session": "ses_lead", "kind": "message", "by": "handoff", "text": "read it"}]])
+        self.assertEqual(len(self.asked("tmux", "new-session")), 1, "opened for it, without a window")
+
+    def test_a_coding_session_is_named_as_one(self):
+        self.mark("first")
+        for args, env, want in (((), {"CLAUDECODE": "1"}, ("Claude Code", "session")), ((), {"CODEX_THREAD_ID": "t"}, ("Codex", "session")),
+                                (("--from", "Claude Code session"), {}, ("Claude Code session", "session")),
+                                (("--from", "night-script"), {"CLAUDECODE": "1"}, ("night-script", None))):
+            r = self.run_lead("tell", *args, "x", **env)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            last = self.asked("ghost", "steer")[-1][1]
+            self.assertEqual((last["by"], last.get("sender")), want)
+
+    def test_a_ghost_that_cant_begin_with_one_says_so(self):
         os.remove(self.log)
         r = self.run_lead("tell", "x")
         self.assertEqual(r.returncode, 1)
         self.assertIn("no conversation yet", r.stderr)
-        self.assertEqual(self.asked("tmux") + self.asked("ghost"), [])
+        self.assertIn("update ghost", r.stderr)
+        self.assertEqual(self.asked("ghost", "steer"), [])
 
     def test_a_ghost_that_would_take_it_for_yours_gets_nothing(self):
         self.mark("old")

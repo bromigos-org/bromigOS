@@ -14,7 +14,8 @@ file says.
 
 The entry set (what a client lists first; progressive discovery): `flow`, `search` (finds the
 detailed tools and the companies' tickets, sessions and pages, each with its handle and the tool
-and arguments that open it) and `act` (uses any detailed tool by name). Every detailed tool can
+and arguments that open it), `read` (uses a detailed tool that only reads, by name) and `act` (uses
+any of them). Every detailed tool can
 also be called by its own name. Handles are plain arguments: a row's `ref`, `page_id` or
 `session_id` is what the tool that opens it takes; nothing is remembered between calls.
 
@@ -230,6 +231,9 @@ OFFSET = {"type": "integer", "minimum": 1, "maximum": 1000000, "description": "T
 SEAT_READS = ("meetings", "meeting", "documents", "document", "files_report", "archive_plan", "ticket", "lab")
 LAB_READS = {"apps": "lab_apps", "pods": "lab_pods", "events": "lab_events", "log": "lab_log"}        # `lab`'s `what`, and the store's op
 SEAT_READ_TIMEOUT_S = 60
+# A builder's start: the store may first look a new card up, then read the ticket's description, up to 12 seconds each. The
+# usual 10 would say "it didn't answer" of a start that goes through.
+START_TIMEOUT_S = 40
 
 # What a page is made of, for a model that can't open the store's docs/pages.md. The store checks a page itself; this only
 # says the format, with an example it takes.
@@ -365,7 +369,7 @@ TOOLS = {
                  _obj(["company", "file_id"], company=SLUG, file_id={"type": "string", "pattern": "^[A-Za-z0-9_-]{10,200}$",
                                                                      "description": "A file's id, as `documents` lists it."},
                       offset=OFFSET), READ),
-    "builders": ("Builders", "A company's builder sessions (engine and lab work no ghost can do), newest change first: the card, "
+    "builders": ("Builders", "A company's builder sessions (work done on its builder host), newest change first: the card, "
                  "its kind and repository, its state (asked, starting, working, needs_you, idle, pr_open, queued, merged, stopped, "
                  "failed, done) in a line, the computer and the ghost session it runs in, its branch and pull request, who asked "
                  "for it, and its newest asks. `open: false` adds the ended ones; `card` narrows to one card.",
@@ -390,22 +394,26 @@ TOOLS = {
                      "it now: `move`, or `stay` and why. The job's own checks, asked of Drive; nothing is moved, and it answers while "
                      "the job is off (`archive_on`). Recorded with by: vector.", _obj(["company"], company=SLUG), READ),
     "route_ask": ("Route an owner's ask", "Where one of the owner's asks is worked, and why, before its ticket is filed: `fleet` "
-                  "(the lab's ghosts: product work in a repository the fleet may change; the default), `local` (a builder on this "
-                  "computer: it needs this computer, a desktop or GUI render, the owner's devices or this workstation's setup, "
-                  "secrets kept here, hardware, or engine or lab files no ghost may change; or the fleet is stuck or out of room) "
+                  "(the lab's ghosts: the default, for every repository; a full fleet is no reason against it, the ticket waits in line), "
+                  "`local` (a builder on this computer: it needs this computer, a desktop or GUI render, the owner's devices or this "
+                  "workstation's setup, secrets kept here, hardware, or a file no ghost can change yet; or the fleet is stuck) "
                   "or `owner` (money, legal matters, a secret only the owner holds, arming: nothing else). It reads the company's "
-                  "flow for the fleet's room and changes nothing. The answer has the `reason`, the line the ticket carries, the "
+                  "flow for the fleet's state and changes nothing. The answer has the `reason`, the line the ticket carries, the "
                   "one-line `say` for the owner, and `steps`: the `act` calls that file the ticket (file_ticket) and, for `local`, "
                   "start its builder (start_builder), ready to make in order; `{ref}` in a later step is the ref the first answered. "
-                  "Add to start_builder what its own description asks to show the ask is the owner's.",
+                  "Add to start_builder what its own description asks to show who asked.",
                   _obj(["company", "title", "why", "done_when", "asked"], company=SLUG,
                        title={"type": "string", "minLength": 3, "maxLength": 120, "description": "The ticket's plain title: the result a person would notice."},
                        why={"type": "string", "minLength": 3, "maxLength": 1200, "description": "Why it matters, in a few plain sentences."},
                        done_when={"type": "string", "minLength": 3, "maxLength": 800, "description": "One check someone can run or read."},
-                       asked={"type": "string", "minLength": 1, "maxLength": 600, "description": "The owner's own words for this ask, as he wrote them."},
+                       asked={"type": "string", "minLength": 1, "maxLength": 600, "description": "The words of this ask, as they were written."},
+                       asked_by={"type": "string", "minLength": 1, "maxLength": 80, "description": "Who wrote `asked`: `owner` only when the owner "
+                                 "typed these words to you; otherwise the program that passed it on, by name (the Claude Code session on desk, "
+                                 "Builder · Max). The ticket says it, and calls nobody else's words the owner's."},
                        repo={"type": "string", "pattern": "^[A-Za-z0-9._-]{1,45}$", "description": "The repository it changes, when known (widgets)."},
                        needs={"type": "array", "items": {"type": "string", "enum": list(R.NEEDS)}, "uniqueItems": True, "maxItems": len(R.NEEDS),
-                              "description": "What it needs: " + "; ".join(f"{k}: {v}" for k, v in {**R.OWNER_NEEDS, **R.LOCAL_NEEDS}.items()) + "."},
+                              "description": "What it needs: " + "; ".join(f"{k}: {v}" for k, v in {**R.OWNER_NEEDS, **R.LOCAL_NEEDS}.items()) + ". "
+                              "`guarded_file` only when such a file is the work itself: a ghost does the rest of a ticket and hands that part on."},
                        size={"type": "string", "enum": ["small", "medium", "large"]},
                        tracked=dict(CARD_ANY, description="The ticket the ask already has, when it is tracked: nothing new is filed.")), READ),
     "task": ("A long write's task", "Where a long write stands (a job run now: `run_job`), by the `task_id` it answered: "
@@ -471,13 +479,20 @@ WRITES = {
                         reason=REASON, key=KEY), SETTLES),
     "file_ticket": ("File a ticket", "File a decision-ready ticket in the company's tracker directly (not through the lead): "
                     "a plain title, why, what done looks like, its size. It lands as an ordinary item labelled agent-filed, "
-                    "never ready for a ghost: starting work stays the tick's. `project` names the tracker project when the "
-                    "company has more than one. Keyed: the same key again is the item it made (`present`).",
+                    "never ready for a ghost: starting work stays the tick's, once the company's lead said yes to it. `accept: true` "
+                    "gives that yes with the filing, as VECTOR's: use it for what the owner asked you for and a ghost should now "
+                    "do, never for your own idea or where a builder on a computer does the work. It needs one label "
+                    "`repo:<name>`. When something is missing, or the words are about what only the founders decide, nothing is "
+                    "filed and the refusal names each: mend it and send it again, or file it without `accept`. Without it, "
+                    "`missing` lists the same. `project` names the tracker project when the company has more than one. "
+                    "Keyed: the same key again is the item it made (`present`).",
                     _obj(["company", "title", "why", "done_when"], company=SLUG, title={"type": "string", "minLength": 3, "maxLength": 120},
                          why={"type": "string", "minLength": 3, "maxLength": 3000}, done_when={"type": "string", "minLength": 3, "maxLength": 1000},
                          size={"type": "string", "enum": ["small", "medium", "large"]},
                          project={"type": "string", "pattern": "^[A-Za-z0-9]{1,12}$"},
-                         labels={"type": "array", "items": LABEL, "maxItems": 5, "uniqueItems": True}, key=KEY), WRITE),
+                         labels={"type": "array", "items": LABEL, "maxItems": 5, "uniqueItems": True},
+                         accept={"type": "boolean", "description": "VECTOR's yes with the filing: a ghost takes it when a place is free."},
+                         key=KEY), WRITE),
     "answer_request": ("Answer a question", "Answer an open question on the system's behalf, by Q-n: only one the seat is "
                        "eligible for, never a reserved one (money, arming, funds, legal, secrets, sending as a person) and never "
                        "a founder question; those are refused here before anything is sent. A `note` takes 500 characters (300 in a "
@@ -508,8 +523,8 @@ WRITES = {
                      _obj(["company", "page_id", "body"], company=SLUG, page_id={"type": "string", "pattern": "^pg_[0-9a-z]{4,40}$"},
                           body={"type": "string", "minLength": 1, "maxLength": 2000}, widget={"type": "string", "maxLength": 60},
                           parent={"type": "integer", "minimum": 1}, key=KEY), WRITE),
-    "start_builder": ("Start a builder", "Start a builder session for a card on the builder lane: engine or lab work no ghost "
-                      "can do (`kind` engine or lab; lab work gets the lab's access). The company's builder host starts it in a "
+    "start_builder": ("Start a builder", "Start a builder session for a card on the builder lane: work that needs "
+                      "the builder host's computer (`kind` engine or lab; lab work gets the lab's access). The company's builder host starts it in a "
                       "worktree and an area of its own on that computer (own processes, a memory limit), as a ghost session, with the "
                       "builders' rules: it commits, the host pushes as the builders' own GitHub identity and opens the pull "
                       "request, nothing merges by hand. It shows on the card, in the sessions list, in BRODEC and in `flow`. "
@@ -544,8 +559,12 @@ AUDIT_FILE = os.path.join("bromigos", "mcp-audit.jsonl")
 
 
 # The entry set (progressive discovery): what a client lists first. `search` finds the rest and
-# `act` uses any of them by name; `bromigos mcp serve --tools all` lists every tool flat instead.
-ENTRY = ("flow", "search", "act")
+# `read` (those that only read) and `act` (all of them) use them by name; `bromigos mcp serve --tools all`
+# lists every tool flat instead.
+ENTRY = ("flow", "search", "read", "act")
+# A space that is one person's own and no company, by the name the store gives it. `read` opens it only for a session
+# of that space (BROMIGOS_MCP_COMPANY names the session's company): a helper of a company's session never sees it.
+PRIVATE = ("personal",)
 KINDS = ("tools", "tickets", "sessions", "pages")
 # The reads alone (`bromigos mcp serve --tools reads`): what VECTOR's brain in the lab is served
 # (docs/coordinator-mcp.md, "VECTOR's reads in the lab"). Listed flat, each callable by its name, and
@@ -570,6 +589,16 @@ PERSON_FILES = ("File a decision-ready ticket in the company's tracker: a plain 
                 "item's `ref` and `url`. Keyed: the same key again is the same ticket. " + MESSAGE_SAYS)
 
 
+# How `search` says to open what it finds, in the entry set (`listed` has other words where nothing goes through `read`).
+OPENS = ("ready for `read`. `with` says which of the two takes a tool: `read` when it only reads (`writes` is false), `act` when it "
+         "writes. An example: `read` with `tool`: \"runs\" and `arguments`: {\"company\": \"example-co\"}.")
+
+
+def only_reads(tool):
+    """Whether a detailed tool only reads: its own mark says so, true and nothing else. No mark, or an unknown tool: it writes."""
+    return tool in TOOLS and tool not in ENTRY and TOOLS[tool][3].get("readOnlyHint") is True
+
+
 def _entry_tools(left_out=()):
     detailed = [n for n in TOOLS if n not in ENTRY and n not in left_out]
     writes = any(not TOOLS[n][3]["readOnlyHint"] for n in detailed)
@@ -577,13 +606,21 @@ def _entry_tools(left_out=()):
     return {
         "search": ("Find anything", "Find this server's detailed tools and the companies' things by words: tools (name, what "
                    "each does, whether it writes), tickets (Plane, Linear), sessions (ghost runs, desk calls, jobs) and pages. "
-                   "Each thing found carries its handle and `use`: the tool and the arguments that open it, ready for `act`. "
-                   "With no words it lists every tool.",
-                   _obj(q={"type": "string", "maxLength": 80, "description": "Words; every one must match."}, companies=COMPANIES,
+                   "Each thing found carries its handle and `use`: the tool and the arguments that open it, " + OPENS +
+                   " With no words it lists every tool.",
+                   _obj(q={"type": "string", "maxLength": 80, "description": "Words; every one must match."},
+                        query={"type": "string", "maxLength": 80, "description": "The same as `q`."}, companies=COMPANIES,
                         kinds={"type": "array", "items": {"type": "string", "enum": list(KINDS)}, "uniqueItems": True,
                                "description": "What to look in (default: tools alone with no words, else all)."},
                         limit={"type": "integer", "minimum": 1, "maximum": 50, "description": "Most per kind and company (default 10)."}),
                    READ),
+        "read": ("Read with a tool", "Use one of this server's detailed tools that only read, by name: `tool` and its `arguments`, such "
+                 "as `tool`: \"runs\", `arguments`: {\"company\": \"example-co\"}. `search` lists them (`with`: `read`), and each thing it "
+                 "finds says which tool and arguments open it. The answer is that tool's own, under `answer`. With `describe: true` "
+                 "it gives the tool's schemas instead of using it. It never writes, starts, decides or tells: a tool that does is "
+                 "refused here.",
+                 _obj(["tool"], tool={"type": "string", "enum": [n for n in detailed if only_reads(n)]}, arguments={"type": "object"},
+                      describe={"type": "boolean"}), READ),
         "act": ("Use a tool", "Use one of this server's detailed tools by name (`search` lists them, and each thing it finds "
                 "says which tool and arguments open it): `tool` and its `arguments`. The answer is that tool's own, under "
                 "`answer`. With `describe: true` it gives the tool's schemas and hints instead of using it."
@@ -624,9 +661,10 @@ OUTPUTS = {
     "evaluation": _out(["generated_at", "by_company", "plans"], generated_at=_SN, by_company=_rows(company=_S, state=_S, reason=_S),
                        plans={"type": "array"}, windows=_O, say=_S),
     "search": _out(["q", "tools", "items", "unreadable"], q=_S,
-                   tools=_rows(name=_S, title=_S, summary=_S, writes=_B),
-                   items=_rows(kind=_S, company=_S, ref=_S, page_id=_S, title=_SN, state=_SN, use=_O),
+                   tools=_rows(name=_S, title=_S, summary=_S, writes=_B, **{"with": _S}),
+                   items=_rows(kind=_S, company=_S, ref=_S, page_id=_S, title=_SN, state=_SN, use=_O, **{"with": _S}),
                    unreadable=_rows(company=_S, kind=_S, error=_S)),
+    "read": _out(["tool"], tool=_S, answer=_O, definition=_O),
     "act": _out(["tool"], tool=_S, answer=_O, definition=_O),
     "runs": _out(["company", "runs", "more"], company=_S, runs=_rows(**_SESSION_ROW), more=_B),
     "run": _out(["company", "ref", "session_id", "attempts", "refs", "where"], company=_S, ref=_S, session_id=_S, work=_ON,
@@ -684,7 +722,8 @@ OUTPUTS = {
     "set_priority": _out(["company", "ref", "priority", "result", "by"], company=_S, ref=_S, priority=_S, tracker=_SN, project=_SN, result=_S, by=_S),
     "link_issue": _out(["company", "ref", "linked", "result", "by"], company=_S, ref=_S, linked=_S, tracker=_SN, project=_SN, result=_S, by=_S),
     "file_ticket": _out(["company", "result", "by"], company=_S, ref=_SN, url=_SN, title=_S, tracker=_SN, project=_SN, result=_S,
-                        direction_id=_SN, task_id=_S, owners_message=_B, by=_S),
+                        direction_id=_SN, task_id=_S, owners_message=_B, accepted=_B, not_accepted=_S,
+                        missing={"type": "array", "items": _S}, next=_S, by=_S),
     "answer_request": _out(["company", "ref", "status", "by"], company=_S, ref=_S, status=_S, resolution=_ON, by=_S),
     "note_session": _out(["company", "session_id", "status", "by"], company=_S, session_id=_S, status=_SN, message_id=_SN,
                          state=_SN, by=_S),
@@ -697,7 +736,7 @@ OUTPUTS = {
     "stop_builder": _out(["company", "builder_id", "status", "by"], company=_S, builder_id=_S, status=_S, ask_id=_SN, say=_SN, by=_S),
     "queue_pr": _out(["company", "pr", "status", "by"], company=_S, pr=_S, status=_S, ask_id=_SN, builder_id=_SN, say=_SN, by=_S),
     "run_job": _out(["company", "job", "by"], company=_S, job=_S, status=_SN, change_id=_SN, task_id=_S, key=_S, by=_S),
-    "route_ask": _out(["company", "route", "reason", "ticket_line", "say", "steps"], company=_S, route=_S, reason=_S, kind=_SN,
+    "route_ask": _out(["company", "route", "reason", "ticket_line", "say", "steps"], company=_S, route=_S, reason=_S,
                       fleet=_O, ticket_line=_S, say=_S, steps=_rows(tool=_S, arguments=_O), notes={"type": "array", "items": _S}),
     "task": _out(["task_id", "status", "tool", "created_at", "updated_at", "poll_interval_s"], task_id=_S,
                  status={"type": "string", "enum": ["working", "completed", "failed", "cancelled"]}, status_message=_SN, tool=_S,
@@ -753,8 +792,8 @@ def listed(catalogue="entry", person=False):
         out = [definition(n, person) for n in only]
         for d in out:
             if d["name"] == "search":
-                # nothing here goes through `act`: each thing found is opened by calling its `use.tool` by name
-                d["description"] = d["description"].replace("ready for `act`", "ready to call by its name")
+                # nothing here goes through `read` or `act`: each thing found is opened by calling its `use.tool` by name
+                d["description"] = d["description"].replace(OPENS, "ready to call by its name.")
         return out
     return [definition(n, person) for n in (ENTRY if catalogue == "entry" else PERSON_TOOLS if person else TOOLS)]
 
@@ -836,7 +875,7 @@ def fit(name, arguments):
 
 
 class Failed(Exception):
-    """A tool `act` used failed: its answer, as the tool gave it."""
+    """A tool `read` or `act` used failed: its answer, as the tool gave it."""
 
     def __init__(self, answer):
         super().__init__(answer.get("error"))
@@ -998,6 +1037,27 @@ def task_wire(rec):
             "pollInterval": rec.get("poll_interval_s", TASK_POLL_S) * 1000}
 
 
+class Code:
+    """The files this program was started from. `newer()` is True once an update put other ones in their place."""
+
+    def __init__(self, files):
+        self.files = sorted({f for f in files if f})
+        self.first = self.now()
+
+    def now(self):
+        def stamp(path):
+            try:
+                st = os.stat(path)
+            except OSError:
+                return None
+            return st.st_ino, st.st_size, st.st_mtime_ns
+        return [stamp(f) for f in self.files]
+
+    def newer(self):
+        now = self.now()
+        return None not in now and now != self.first        # a file that is gone: an update under way, or the package removed
+
+
 class Tools:
     """What the tools do, apart from MCP, so they can be tested without a transport."""
 
@@ -1014,10 +1074,20 @@ class Tools:
         self.environ = environ
         self.seat = seat
         self.sleep = sleep
-        self.spawn = spawn or (lambda work: threading.Thread(target=work, name="bromigos-mcp-task", daemon=True).start())
+        self.spawn = spawn or self._thread
+        self.following = 0                  # tasks followed in this process: a server with one doesn't end itself
         self.lock = threading.RLock()       # one store call at a time: a call, and a task following its run
         self.tasks = Tasks(os.path.join(self.state_dir(), TASKS_DIR), clock)
         self.caller = None
+
+    def _thread(self, work):
+        def run():
+            try:
+                work()
+            finally:
+                self.following -= 1
+        self.following += 1
+        threading.Thread(target=run, name="bromigos-mcp-task", daemon=True).start()
 
     def store(self):
         if self._store is None:
@@ -1091,7 +1161,7 @@ class Tools:
         if not step and optional:
             step = (f"To find what it won't take, try again without {' and '.join(optional)}"
                     + (" (or with less in it)" if len(optional) == 1 else ", then add them back one at a time") + ".")
-        step = step or "Check those against the tool's description (`act` with `describe: true`); whoever runs the store can look at its side."
+        step = step or "Check those against the tool's description (`read` or `act` with `describe: true`); whoever runs the store can look at its side."
         code = f" beyond the code `{answer['code']}`" if answer.get("code") and str(answer["code"]).replace("_", " ") not in G.NO_REASON else ""
         again = re.search(r"try again in [0-9][^.]{0,20} s\b", e.words or "")
         return {"error": f"the store refused {what} and gave no reason{code}{more}. It answered {status}: {means}"
@@ -1270,41 +1340,32 @@ class Tools:
                      "`unavailable` where its store doesn't keep builders yet, never a zero.",
         }
 
-    def _engine_repos(self):
-        """The repositories no ghost may change: builders.toml's `repos.engine` on this computer, and
-        BROMIGOS_ENGINE_REPOS (names, comma-separated)."""
-        names = [n.strip() for n in str(self.environ.get("BROMIGOS_ENGINE_REPOS") or "").split(",") if n.strip()]
-        try:
-            import bromigos_builders
-            engine = (bromigos_builders.load_config(self.environ).get("repos") or {}).get("engine")
-        except Exception:  # noqa: BLE001 - no builders here, or a file not safe to read: the names given are all there is
-            engine = None
-        return [*names, *([str(engine)] if engine else [])]
-
-    def t_route_ask(self, company, title, why, done_when, asked, repo=None, needs=None, size=None, tracked=None):
+    def t_route_ask(self, company, title, why, done_when, asked, asked_by=None, repo=None, needs=None, size=None, tracked=None):
         slug = _slug(company)
-        unknown = [str(n) for n in needs or () if n not in R.NEEDS]
+        unknown = [str(n) for n in needs or () if n not in (*R.NEEDS, *R.OLD_NEEDS)]
         if unknown:
             raise Refused(f"needs: no {G.clean(unknown[0], 30)!r} (it takes {', '.join(R.NEEDS)})")
         words = f"{title}\n{why}\n{done_when}\n{asked}"
-        engines = self._engine_repos()
         fleet = ("ok", "")
-        first = R.route(needs, words, repo, engines, fleet)
+        first = R.route(needs, words, repo, fleet)
         if first.route == "fleet":
-            # Only a fleet route depends on the fleet's room: the flow is read for it alone.
+            # Only a fleet route depends on the fleet's state: the flow is read for it alone.
             try:
                 fleet = R.fleet_state(self.t_flow([slug], 7), slug)
             except G.Problem as e:
                 fleet = ("unknown", f"the flow couldn't be read: {G.clean(e.words, 120)}")
-            first = R.route(needs, words, repo, engines, fleet)
+            first = R.route(needs, words, repo, fleet)
         date = time.strftime("%Y-%m-%d", time.localtime(self.clock()))
         # A person's delegation files through the lead, which picks the labels and answers a task, not a ref.
-        steps, line = R.plan(first, slug, title, why, done_when, asked, date, repo=repo, size=size, tracked=tracked, labels=not self.person)
+        steps, line = R.plan(first, slug, title, why, done_when, asked, date, repo=repo, size=size, tracked=tracked, labels=not self.person,
+                             asked_by=asked_by)
         if self.person and steps and steps[0]["tool"] == "file_ticket":
             first.notes.append("file_ticket answers a task_id: `task` with it gives the ticket's ref, for {ref} in the next step")
+        if not tracked and not str(asked_by or "").strip():
+            first.notes.append("say who wrote the ask (`asked_by`: owner, or the program that passed it on), so the ticket says it")
         ref = tracked or "{ref}"
         say = R.SAY[first.route].format(ref=ref) + ("" if first.route != "owner" else f": {first.reason}")
-        return {"company": slug, "route": first.route, "reason": first.reason, "kind": first.kind,
+        return {"company": slug, "route": first.route, "reason": first.reason,
                 "fleet": {"state": fleet[0], "words": fleet[1]}, "ticket_line": line, "say": say, "steps": steps, "notes": first.notes}
 
     def t_runs(self, company, ticket=None, ghost=None, model=None, lane=None, q=None, limit=20):
@@ -1677,7 +1738,7 @@ class Tools:
         return {"company": slug, "ref": item, "linked": linked, "tracker": got.get("tracker"), "project": got.get("project"),
                 "result": data.get("result") or "done", "key": body["key"]}
 
-    def t_file_ticket(self, company, title, why, done_when, size=None, project=None, labels=None, key=None, evidence=_ABSENT):
+    def t_file_ticket(self, company, title, why, done_when, size=None, project=None, labels=None, accept=False, key=None, evidence=_ABSENT):
         title = " ".join(str(title).split())
         if evidence is not _ABSENT and not self.person:
             raise Refused("evidence: only a person's own VECTOR names their message; leave it out")
@@ -1685,6 +1746,8 @@ class Tools:
         if self.person:
             if project or labels:
                 raise Refused("the company's lead picks the project and the labels: leave them out")
+            if accept:
+                raise Refused("accept is VECTOR's own yes, and this goes to the company's lead: leave it out")
             return self._file_through_lead(_slug(company), title, why.strip(), done_when.strip(), size, key, evidence)
         for label in labels or []:
             if RESERVED_LABEL.fullmatch(str(label).strip()):
@@ -1695,9 +1758,22 @@ class Tools:
             body["project"] = project.upper()
         if labels:
             body["labels"] = list(labels)
-        slug, got, data = self._seat_write(company, "filing the ticket", body)
+        said = {}
+        try:
+            slug, got, data = self._seat_write(company, "filing the ticket", {**body, **({"accept": True} if accept else {})})
+        except StoreRefused as e:
+            if not accept or e.problem.status != 400:
+                raise
+            # A store from before agents' "Accepted when it is filed" knows no `accept`: the ticket is filed all the same.
+            slug, got, data = self._seat_write(company, "filing the ticket", body)
+            said = {"accepted": False, "not_accepted": "this company's store takes no yes with a filing yet: decide_proposal gives it "
+                                                       "once the ticket is on the lead's list"}
+        said.update({k: got[k] for k in ("accepted", "not_accepted", "missing") if k in got})
+        if accept or got.get("missing"):
+            said["next"] = ("accepted: the next round checks it and gives it a place; `flow` says when a ghost has it" if said.get("accepted")
+                            else "the company's lead reads it before a ghost may take it")
         return {"company": slug, "ref": data.get("ref"), "url": data.get("url"), "title": title, "tracker": got.get("tracker"),
-                "project": got.get("project"), "result": data.get("result") or "done", "key": body["key"]}
+                "project": got.get("project"), "result": data.get("result") or "done", **said, "key": body["key"]}
 
     def _file_through_lead(self, slug, title, why, done_when, size, key, evidence=_ABSENT):
         """A person's ticket: the structured proposal, which the company's lead files by code (agents
@@ -1879,7 +1955,13 @@ class Tools:
                         "say": "this company's session store doesn't keep builders yet (it needs the store's builders routes)"}
             raise
         return {"company": slug, "builders": [self._builder_row(r) for r in doc.get("builders") or [] if isinstance(r, dict)],
-                "more": bool(doc.get("more"))}
+                "more": bool(doc.get("more")), **self._host_says(doc)}
+
+    @staticmethod
+    def _host_says(doc):
+        """Whether the builder host still asks for work, as the store says it (a store from before it says nothing)."""
+        host = doc.get("host")
+        return {"host": {k: host[k] for k in ("state", "last_asked_at", "silent_since", "say") if host.get(k)}} if isinstance(host, dict) else {}
 
     def _builder_ask(self, company, what, body, evidence=None, owner_proof=_ABSENT):
         """One ask of the company's builder host, through the store (POST /v1/t/{c}/builders): its refusal in its words.
@@ -1889,7 +1971,7 @@ class Tools:
         slug = _slug(company)
         headers = {**_evidence_header(evidence), **_owner_proof_header(owner_proof)}
         got = self._refusing(what, lambda: self.store().send("POST", f"/v1/t/{G.q(slug)}/builders", {"schema": 1, **body},
-                                                             headers=headers))
+                                                             headers=headers, **({"timeout": START_TIMEOUT_S} if body["op"] == "start" else {})))
         return slug, got
 
     def t_start_builder(self, company, card, kind=None, text=None, why=None, key=None, evidence=None, owner_proof=_ABSENT):
@@ -1902,7 +1984,8 @@ class Tools:
             body["why"] = " ".join(why.split())
         slug, got = self._builder_ask(company, "starting a builder", body, evidence, owner_proof)
         return {"company": slug, "card": card, "status": got.get("status") or "queued", "ask_id": got.get("ask_id"),
-                "builder_id": got.get("builder_id"), "say": got.get("say"), "key": body["key"]}
+                "builder_id": got.get("builder_id"), "say": got.get("say"), "key": body["key"],
+                **({"by_words": got["by_words"]} if isinstance(got.get("by_words"), str) else {})}
 
     def t_steer_builder(self, company, builder, text, key=None, evidence=None, owner_proof=_ABSENT):
         body = {"key": self._ask_key("steer_builder", [_slug(company), builder, text], key, owner_proof), "op": "steer", "builder": builder, "text": text}
@@ -1946,7 +2029,7 @@ class Tools:
                     out[slug] = {"state": "unreadable", "open": None, "reason": G.clean(e.words, 160)}
                 continue
             rows = [r for r in doc.get("builders") or [] if isinstance(r, dict)]
-            out[slug] = {"state": "ok", "count": len(rows), "more": bool(doc.get("more")),
+            out[slug] = {"state": "ok", "count": len(rows), "more": bool(doc.get("more")), **self._host_says(doc),
                          "open": [{k: r.get(k) for k in ("builder_id", "card", "state", "pr", "line") if r.get(k) is not None} for r in rows]}
         return out
 
@@ -2035,12 +2118,17 @@ class Tools:
 
     # ------------------------------------------------------------------ the entry set
 
-    def t_search(self, q="", companies=None, kinds=None, limit=10):
+    def t_search(self, q="", companies=None, kinds=None, limit=10, query=None):
+        q = q or query or ""
         words = q.lower().split()
         kinds = list(kinds) if kinds else (["tools"] if not words else list(KINDS))
         if any(k not in KINDS for k in kinds):
             raise Refused(f"kinds are {', '.join(KINDS)}")
         out = {"q": q, "tools": [], "items": [], "unreadable": []}
+
+        def through(tool):
+            """Which entry tool takes it; nothing where a named set is served, each tool by its own name."""
+            return {} if self.only is not None else {"with": "read" if only_reads(tool) else "act"}
 
         def hit(*texts):
             hay = " ".join(str(t or "") for t in texts).lower()
@@ -2050,7 +2138,7 @@ class Tools:
             for name, (title, desc, _schema, hints) in (PERSON_TOOLS if self.person else TOOLS).items():
                 if name not in ENTRY and (self.only is None or name in self.only) and hit(name, title, desc):
                     out["tools"].append({"name": name, "title": title, "summary": desc.split(". ")[0].rstrip(".") + ".",
-                                         "writes": not hints["readOnlyHint"]})
+                                         "writes": not hints["readOnlyHint"], **through(name)})
         data = [k for k in kinds if k != "tools"]
         if not data:
             return out
@@ -2066,7 +2154,7 @@ class Tools:
                         use = ({"tool": "run", "arguments": {"company": slug, "ref": f"{it.get('tracker')}:{ref}"}} if it.get("session")
                                else {"tool": "tickets", "arguments": {"companies": [slug], "q": ref}})
                         out["items"].append({"kind": "ticket", "company": slug, "ref": ref, "title": it.get("title"),
-                                             "state": it.get("state"), "use": use})
+                                             "state": it.get("state"), "use": use, **through(use["tool"])})
             except G.Problem as e:
                 out["unreadable"].append({"company": ",".join(slugs), "kind": "tickets", "error": e.words})
         for slug in slugs:
@@ -2078,17 +2166,50 @@ class Tools:
                         out["items"].append({"kind": "session", "company": slug, "ref": short.get("ref"), "title": short.get("title"),
                                              "state": short.get("lane"), "session_kind": short.get("kind"),
                                              "use": {"tool": "run" if short.get("kind") == "fleet_task" else "session",
-                                                     "arguments": {"company": slug, "ref": short.get("ref")}}})
+                                                     "arguments": {"company": slug, "ref": short.get("ref")}}, **through("session")})
                 except G.Problem as e:
                     out["unreadable"].append({"company": slug, "kind": "sessions", "error": e.words})
             if "pages" in data:
                 try:
                     for pg in self.t_pages(slug, q=q or None)["pages"][:limit]:
                         out["items"].append({"kind": "page", "company": slug, "page_id": pg.get("page_id"), "title": pg.get("title"),
-                                             "use": {"tool": "page", "arguments": {"company": slug, "page_id": pg.get("page_id")}}})
+                                             "use": {"tool": "page", "arguments": {"company": slug, "page_id": pg.get("page_id")}}, **through("page")})
                 except G.Problem as e:
                     out["unreadable"].append({"company": slug, "kind": "pages", "error": e.words})
         return out
+
+    def _shared(self, tool, arguments):
+        """A `read`'s arguments without anybody's private space (PRIVATE), but for a session of that space itself."""
+        closed = [c for c in PRIVATE if c != self.environ.get("BROMIGOS_MCP_COMPANY", "").strip()]
+        named = arguments.get("companies")
+        for company in [arguments.get("company"), *(named if isinstance(named, list) else [named])]:
+            if isinstance(company, str) and company.strip().lower() in closed:
+                raise Refused(f"{G.clean(company, 40)} is a person's private space: `read` opens it only in a session of that space")
+        if "companies" in TOOLS[tool][2]["properties"] and not named:
+            return {**arguments, "companies": [c for c in self._companies(None) if c not in closed]}, closed
+        return arguments, closed
+
+    def t_read(self, tool, arguments=None, describe=False):
+        """One detailed tool that only reads. What it does is asked of the tool itself at this call (`only_reads`), never of a list."""
+        if tool in ENTRY:
+            raise Refused(f"`{tool}` is called by its own name, not through `read`")
+        if not only_reads(tool) or (self.person and tool not in PERSON_TOOLS):
+            readable = ", ".join(n for n in TOOLS if only_reads(n) and not (self.person and n not in PERSON_TOOLS))
+            raise Refused((f"`{tool}` doesn't only read, so `read` never uses it: where you need it, say so in your answer" if tool in TOOLS
+                           else f"no detailed tool {G.clean(tool, 40)}") + f". `read` opens: {readable}")
+        if describe:
+            return {"tool": tool, "definition": definition(tool, self.person)}
+        given_, closed = self._shared(tool, arguments if isinstance(arguments, dict) else {})
+        if given_.get("companies") == []:
+            raise Refused("there is no company here `read` may open")
+        failed, answer = self.call(tool, given_)
+        if tool == "seat" and not failed:
+            answer = {**answer, "companies": [c for c in answer["companies"] if c["company"] not in closed]}
+        if tool == "task" and answer.get("company") in closed:
+            raise Refused("that task is a private space's")
+        if failed:
+            raise Failed({"tool": tool, **answer})
+        return {"tool": tool, "answer": answer}
 
     def t_act(self, tool, arguments=None, describe=False):
         if tool not in TOOLS or tool in ENTRY or (self.person and tool not in PERSON_TOOLS):
@@ -2129,11 +2250,11 @@ def summary(name, failed, answer):
         status = f" ({answer['status']})" if answer.get("status") else ""
         what = FAILURES.get(answer.get("failure"), "refused")
         return f"{name}: {what}{status}: {answer.get('error')}"
-    inner = answer.get("answer") if name == "act" and isinstance(answer.get("answer"), dict) else None
-    if name == "act":
+    inner = answer.get("answer") if name in ("read", "act") and isinstance(answer.get("answer"), dict) else None
+    if name in ("read", "act"):
         if inner is None:
-            return f"act: the definition of {answer.get('tool')} (schemas and hints) is in structuredContent.definition"
-        return "act → " + summary(answer.get("tool"), False, inner)
+            return f"{name}: the definition of {answer.get('tool')} (schemas and hints) is in structuredContent.definition"
+        return f"{name} → " + summary(answer.get("tool"), False, inner)
     if name == "flow":
         bits = []
         for slug, c in (answer.get("companies") or {}).items():
