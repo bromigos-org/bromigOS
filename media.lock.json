@@ -400,6 +400,16 @@
   },
   "sources": "f0c85cabda44bb6c180b9e783a22bdea849d4ea762caded9ff1c84157ea044f1"
  },
+ "lab-board-accounts": {
+  "by": "locked by hand",
+  "commit": "03217d7402c2da7e91c138f50a06957ba17e2ee4",
+  "files": 157,
+  "made": "2026-12-28T05:38:15Z",
+  "outs": {
+   "manual/src/images/lab-board-accounts.webp": null
+  },
+  "sources": "41b2eab933d51c7bf2d43024b7f0f62b1bc49cf62166a5dc8b0356c92bfe8542"
+ },
  "lab-board-activity": {
   "by": "media run",
   "commit": "0c2e7e44f951b456419130bfcd84b9885461dcc8",
