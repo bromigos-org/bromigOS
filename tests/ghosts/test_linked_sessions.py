@@ -140,16 +140,31 @@ def detail(row, parent=None, children=None):
     return d
 
 
+class OneAnswer:
+    """A store that answers only the one read `detail()` makes of `sid`: the session's own path
+    in this company, no query (the real route answers 400 for any query, sessions.py:11658-11659,
+    and 404 under another company, sessions.py:3305-3306). Anything else is refused."""
+    def __init__(self, sid, answer):
+        self.sid, self.answer = sid, answer
+
+    def get(self, path, params=None):
+        if path != f"/v1/t/{fake.COMPANY}/sessions/{self.sid}" or params:
+            raise G.Bad(f"not the detail read: {path} {params}")
+        return self.answer
+
+
 BAD_REQUEST = {"error": {"code": "bad_request", "message": "bad request"}}     # sessions.py:8634-8639, word for word
 
 
-def strict(handler):
+def strict(handler, store):
     """The fake's handler with the real detail route in front of it: 400 for an id that isn't the
     store's, or any query; 404 for a session it doesn't hold (the fake's own answer); and the
     session it holds as the real one sends it, flat, with only the real keys (500 otherwise, so a
     test whose answer the real store would never send fails). As in the real store, a store that
     is down (503) or a token it doesn't take (401) is answered first (sessions.py:12177-12193,
     before the route runs), so those go to the fake's own answers."""
+    store.quiet = set()                             # session ids the store answers 503 for
+
     class Strict(handler):
         def do_GET(self):  # noqa: N802
             st = self.store
@@ -159,6 +174,15 @@ def strict(handler):
             u = urllib.parse.urlsplit(self.path)
             parts = [urllib.parse.unquote(x) for x in u.path.split("/") if x]
             if len(parts) == 5 and parts[:2] == ["v1", "t"] and parts[3] == "sessions":
+                if parts[2] != fake.COMPANY:            # another company's: the fake's own 404, as
+                    return super().do_GET()             # Store.session finds no row in this tenant
+                if parts[4] in st.quiet:                # the store going quiet for this one read: the
+                    st.log(self.path, self.headers)     # fake's own 503 (fake.py, `st.down`)
+                    self.send_response(503)
+                    self.send_header("Retry-After", "30")
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
                 if not STORE_ID.fullmatch(parts[4]) or u.query:
                     st.log(self.path, self.headers)
                     return self.send_json(400, BAD_REQUEST)
@@ -175,7 +199,7 @@ def strict(handler):
 class Linked(Base):
     def setUp(self):
         super().setUp()
-        self.srv.RequestHandlerClass = strict(self.srv.RequestHandlerClass)
+        self.srv.RequestHandlerClass = strict(self.srv.RequestHandlerClass, self.store)
         self.store.sessions[GHOST] = detail(GHOST_ROW, children=[WHEEL])
         self.store.sessions[WHEEL] = detail(WHEEL_ROW, parent=GHOST)
         for sid in (GHOST, WHEEL, LATER):
@@ -236,10 +260,39 @@ class Linked(Base):
         flat = detail(GHOST_ROW, children=[WHEEL])
         nested = {"session": {k: v for k, v in flat.items() if k != "children"}, "children": [WHEEL]}
         for answer in (flat, nested):
-            class OneAnswer:
-                def get(self, path, params=None, answer=answer):
-                    return answer
-            self.assertEqual(G.detail(OneAnswer(), fake.COMPANY, GHOST)["children"], [WHEEL])
+            self.assertEqual(G.detail(OneAnswer(GHOST, answer), fake.COMPANY, GHOST)["children"], [WHEEL])
+
+    def test_a_child_the_store_didnt_send_is_said_in_words(self):
+        """The store goes quiet (503) on a child's read after the ghost's own page came: the page
+        still shows, the child is "a session the store didn't send", and no id is printed."""
+        self.store.quiet.add(WHEEL)
+        out = self.show(GHOST)
+        self.assertTrue(out.startswith("GS-20  Make the backup page"))
+        part = self.section(out)
+        self.assertIn("Went to     a session the store didn't send", part)
+        self.assertNotIn(WHEEL, part)
+        d = json.loads(self.show(GHOST, "--json"))
+        self.assertEqual(d["session"]["short_id"], "GS-20")
+        self.assertEqual(d["linked"]["children"], [{"unread": True}])
+        self.assertNotIn(WHEEL, json.dumps(d["linked"]))
+
+    def test_a_parent_the_store_didnt_send_is_said_in_words(self):
+        self.store.quiet.add(GHOST)
+        out = self.show(WHEEL)
+        self.assertTrue(out.startswith("GS-21  At the wheel of GS-20"))
+        self.assertIn("Came from   a session the store didn't send", self.section(out))
+        d = json.loads(self.show(WHEEL, "--json"))
+        self.assertEqual(d["linked"]["parent"], {"unread": True})
+        self.assertNotIn(GHOST, json.dumps(d["linked"]))
+
+    def test_the_one_answer_stub_refuses_any_other_read(self):
+        stub = OneAnswer(GHOST, detail(GHOST_ROW))
+        for path, params in ((f"/v1/t/{fake.COMPANY}/sessions/{WHEEL}", None),
+                             (f"/v1/t/{fake.COMPANY}/sessions/{GHOST}", {"limit": 1}),
+                             (f"/v1/t/other-co/sessions/{GHOST}", None)):
+            with self.assertRaises(G.Bad):
+                stub.get(path, params)
+        self.assertEqual(stub.get(f"/v1/t/{fake.COMPANY}/sessions/{GHOST}")["session_id"], GHOST)
 
     def test_a_child_you_cant_open_is_said_in_words(self):
         self.store.sessions[GHOST] = detail(GHOST_ROW, children=[GONE, WHEEL])
@@ -395,7 +448,7 @@ class StandIn(Base):
     """The test store refuses what the real detail route refuses (sources in the module's text)."""
     def setUp(self):
         super().setUp()
-        self.srv.RequestHandlerClass = strict(self.srv.RequestHandlerClass)
+        self.srv.RequestHandlerClass = strict(self.srv.RequestHandlerClass, self.store)
         self.store.sessions[GHOST] = detail(GHOST_ROW)
         self.store.events[GHOST] = []
         self.store.visible[GHOST] = 0
@@ -437,6 +490,16 @@ class StandIn(Base):
 
     def test_it_refuses_any_query(self):
         self.assertEqual(self.get(f"{GHOST}?limit=1")[0], 400)
+
+    def test_another_companys_session_is_404(self):
+        """Store.session reads by tenant and id (sessions.py:3305-3306), so a session it holds
+        is not found under another company's address."""
+        req = urllib.request.Request(f"{self.url}/v1/t/other-co/sessions/{GHOST}",
+                                     headers={"Authorization": "Bearer " + fake.TOKEN})
+        with self.assertRaises(urllib.error.HTTPError) as e:
+            urllib.request.urlopen(req, timeout=5)
+        self.assertEqual(e.exception.code, 404)
+        self.assertEqual(self.get(GHOST)[0], 200)
 
     def test_it_doesnt_find_what_it_doesnt_hold(self):
         self.assertEqual(self.get(GONE)[0], 404)
