@@ -1046,8 +1046,8 @@ You can name a session in several ways:
 
 It shows:
 
-- the session it came from, if any: the stretch you spent at a ghost's terminal after you
-  took its wheel links back to the ghost's session
+- the sessions it is linked to: the stretch you spent at a ghost's terminal after you took
+  its wheel links back to the ghost's session, and the ghost's session links to it
 - where the work lives: the issue, the pull request and every run, with their links
 - each attempt: a first try, then a fix if the checks failed
 - each review, and how many of the checks it covered
@@ -1066,8 +1066,8 @@ What you can do, and where
   Stop:        In GitHub: take the agent-ready label off to stop.
 ```
 
-The session it came from has its short name, its title, the command that opens it, and a
-link: click it to open that session in BRODEC.
+Each linked session has its short name, its title, the command that opens it, and a link:
+click it to open that session in BRODEC.
 On the session of your stretch at a ghost's wheel:
 
 ```text
@@ -1078,8 +1078,17 @@ Linked sessions
               bromigos-shift:/c/example-co/s/GS-20
 ```
 
-A session you can't open is said as "a session you can't open". The ghost's own page
-doesn't list the sessions that came from it.
+And on the ghost's session, the stretch at its wheel:
+
+```text
+Linked sessions
+  Went to     GS-21  At the wheel of GS-20
+              interactive session · closed
+              bromigos ghosts show GS-21
+              bromigos-shift:/c/example-co/s/GS-21
+```
+
+A session you can't open is said as "a session you can't open".
 
 Some things aren't kept for every kind of work. Work that ended before your lab had a
 session store has no transcript and no recording of its screen. The line says so, and

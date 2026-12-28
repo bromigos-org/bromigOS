@@ -106,10 +106,13 @@ LATER_ROW = dict(WHEEL_ROW, session_id=LATER, short_id="GS-22", address=f"{fake.
                  closed_at=None)
 
 
-def detail(row, parent=None):
-    """A detail answer with the keys the real one has (Store.session and the route's additions)."""
+def detail(row, parent=None, children=None):
+    """A detail answer with the keys the real one has (Store.session and the route's additions),
+    and `children` beside `parent_session_id` when the test names them (the ticket's words: the
+    store gives each session's parent and its children in the session detail)."""
+    more = {} if children is None else {"children": children}
     return {"schema": 1, "session": dict(row, parent_session_id=parent, capabilities={},
-                                         anchor=None, endpoint=None),
+                                         anchor=None, endpoint=None, **more),
             "work": {"work_id": None, "title": row["title"], "origin": "owner", "goal_quote": None,
                      "acceptance_ref": None, "origin_ref": None},
             "attempts": [], "provider_refs": [], "transcript": None, "pages": [],
@@ -150,7 +153,7 @@ class Linked(Base):
     def setUp(self):
         super().setUp()
         self.srv.RequestHandlerClass = strict(self.srv.RequestHandlerClass)
-        self.store.sessions[GHOST] = detail(GHOST_ROW)
+        self.store.sessions[GHOST] = detail(GHOST_ROW, children=[WHEEL])
         self.store.sessions[WHEEL] = detail(WHEEL_ROW, parent=GHOST)
         for sid in (GHOST, WHEEL, LATER):
             self.store.events[sid] = []
@@ -171,6 +174,64 @@ class Linked(Base):
         self.assertIn("fleet task", part)
         self.assertIn("Writing the change", part)
         self.assertIn("bromigos ghosts show GS-20", part)
+
+    def test_the_ghosts_session_links_to_the_wheels(self):
+        """The narrowed Done when: the ghost's session (whose detail names the wheel's in
+        `children`) links to the owner's wheel session, and that one links back to its parent."""
+        part = self.section(self.show(GHOST))
+        self.assertIn("Went to     GS-21  At the wheel of GS-20", part)
+        self.assertIn("interactive session · closed", part)
+        self.assertIn("bromigos ghosts show GS-21", part)
+        self.assertIn(f"bromigos-shift:/c/{fake.COMPANY}/s/GS-21", part)
+        self.assertNotIn("Came from", part)
+        back = self.section(self.show(WHEEL))
+        self.assertIn("Came from   GS-20", back)
+        self.assertIn(f"bromigos-shift:/c/{fake.COMPANY}/s/GS-20", back)
+        self.assertNotIn("Went to", back)
+
+    def test_every_child_is_listed_in_the_stores_order(self):
+        self.store.sessions[LATER] = detail(LATER_ROW, parent=GHOST)
+        self.store.sessions[GHOST] = detail(GHOST_ROW, children=[{"session_id": WHEEL}, {"session_id": LATER}])
+        part = self.section(self.show(GHOST))
+        self.assertLess(part.index("Went to     GS-21"), part.index("GS-22  Back at the wheel of GS-20"))
+        self.assertIn(" " * 14 + "GS-22  Back at the wheel", part)
+        d = json.loads(self.show(GHOST, "--json"))
+        self.assertEqual([c["short_id"] for c in d["linked"]["children"]], ["GS-21", "GS-22"])
+        self.assertEqual(d["linked"]["more"], 0)
+
+    def test_children_beside_the_session_are_read_too(self):
+        """`detail()` takes `children` from inside `session` or beside it, as it does `work`."""
+        answer = dict(detail(GHOST_ROW), children=[WHEEL])
+
+        class OneAnswer:
+            def get(self, path, params=None):
+                return answer
+        self.assertEqual(G.detail(OneAnswer(), fake.COMPANY, GHOST)["children"], [WHEEL])
+
+    def test_a_child_you_cant_open_is_said_in_words(self):
+        self.store.sessions[GHOST] = detail(GHOST_ROW, children=[GONE, WHEEL])
+        part = self.section(self.show(GHOST))
+        self.assertIn("Went to     a session you can't open", part)
+        self.assertIn(" " * 14 + "GS-21  At the wheel", part)
+        self.assertNotIn(GONE, part)
+
+    def test_odd_children_are_left_out(self):
+        self.store.sessions[GHOST] = detail(GHOST_ROW, children=[GHOST, "not-an-id", 7, None, {"x": 1}, WHEEL, WHEEL])
+        d = json.loads(self.show(GHOST, "--json"))
+        self.assertEqual([c["short_id"] for c in d["linked"]["children"]], ["GS-21"])
+
+    def test_at_most_ten_children_are_read(self):
+        kids = [f"ses_0kyd{i:02d}" + "0" * 20 for i in range(12)]
+        for i, k in enumerate(kids):
+            self.store.sessions[k] = detail(dict(WHEEL_ROW, session_id=k, short_id=f"GS-{100 + i}"), parent=GHOST)
+            self.store.events[k] = []
+            self.store.visible[k] = 0
+        self.store.sessions[GHOST] = detail(GHOST_ROW, children=kids)
+        self.store.requests.clear()
+        out = self.show(GHOST)
+        self.assertIn(" " * 14 + "and 2 more", self.section(out))
+        self.assertNotIn("GS-110", out)
+        self.assertEqual(sum(1 for p, _ in self.store.requests if any(p.split("?")[0].endswith(k) for k in kids)), 10)
 
     def test_the_link_opens_the_parents_page(self):
         cmd = re.search(r"bromigos ghosts show (GS-\d+)", self.section(self.show(WHEEL))).group(1)
@@ -217,10 +278,11 @@ class Linked(Base):
         self.assertIn("Came from   GS-21  At the wheel of GS-20", part)
         self.assertIn("interactive session · closed", part)
 
-    def test_no_parent_no_section(self):
+    def test_no_parent_no_children_no_section(self):
+        self.store.sessions[GHOST] = detail(GHOST_ROW)
         self.assertNotIn("Linked sessions", self.show(GHOST))
         d = json.loads(self.show(GHOST, "--json"))
-        self.assertEqual(d["linked"], {"parent": None})
+        self.assertEqual(d["linked"], {"parent": None, "children": [], "more": 0})
 
     def test_a_parent_you_cant_open_is_said_in_words(self):
         """A parent link to a session the detail route answers 404 for (gone, or another company's)."""
@@ -239,7 +301,7 @@ class Linked(Base):
         self.assertNotIn("ses_", part)
 
     def test_a_session_never_links_to_itself(self):
-        self.store.sessions[GHOST] = detail(GHOST_ROW, parent=GHOST)
+        self.store.sessions[GHOST] = detail(GHOST_ROW, parent=GHOST, children=[GHOST])
         self.assertNotIn("Linked sessions", self.show(GHOST))
 
     def test_escapes_in_the_parents_title_are_cleaned(self):
@@ -286,13 +348,13 @@ class Linked(Base):
         # and with the parent's read answered 404, nothing of it is left: the child's detail never had it
         del self.store.sessions[GHOST]
         out = self.show(WHEEL, "--json")
-        self.assertEqual(json.loads(out)["linked"], {"parent": {"hidden": True}})
+        self.assertEqual(json.loads(out)["linked"]["parent"], {"hidden": True})
         self.assertNotIn("backup", out)
 
     def test_json_hides_a_parent_you_cant_open(self):
         self.store.sessions[WHEEL] = detail(WHEEL_ROW, parent=GONE)
         d = json.loads(self.show(WHEEL, "--json"))
-        self.assertEqual(d["linked"], {"parent": {"hidden": True}})
+        self.assertEqual(d["linked"]["parent"], {"hidden": True})
         self.assertNotIn(GONE, json.dumps(d["linked"]))
 
 
