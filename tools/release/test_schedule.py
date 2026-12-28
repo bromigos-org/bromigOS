@@ -479,6 +479,108 @@ class WhatGitHubSays(unittest.TestCase):
         self.assertIsNone(schedule.promotable_by({**rc, "commit_red": ["x: packages failure"]}, THURSDAY))
 
 
+class BlockerEnds(unittest.TestCase):
+    """A blocker that names its end ("Holds until: ..."), so nobody has to close it that day."""
+    LINE = "Holds until: 2027-01-08 00:00 Pacific"
+    END = at("2027-01-08T08:00:00")
+    JAN_1, JAN_8 = at("2027-01-01T18:30:00"), at("2027-01-08T18:30:00")
+
+    def issue(self, body, number=929, who="COLLABORATOR"):
+        return {"number": number, "body": body, "author_association": who}
+
+    def held(self, body, when, **kw):
+        ended = []
+        from unittest import mock
+        with mock.patch.object(schedule, "gh_json", side_effect=lambda p, t=None: [self.issue(body, **kw)] if "/bromigOS/" in p else []):
+            return schedule.blockers("t", when, ended), ended
+
+    def test_it_holds_until_its_end_and_not_after(self):
+        body = f"This holds January 1.\r\n\r\n{self.LINE}\r\n\r\nNothing is wrong."
+        self.assertEqual(self.held(body, self.JAN_1), (["bromigos-org/bromigOS#929 (until Friday 8 January, 00:00 PST)"], []))
+        self.assertEqual(len(self.held(body, self.END - schedule.datetime.timedelta(seconds=1))[0]), 1)
+        self.assertEqual(self.held(body, self.END), ([], ["bromigos-org/bromigOS#929 held until Friday 8 January, 00:00 PST"]))
+        self.assertEqual(self.held(body, self.JAN_8)[0], [])
+        # summer time counts
+        self.assertEqual(schedule.holds_until(self.issue("Holds until: 2027-07-02 00:00 Pacific"))[0], at("2027-07-02T07:00:00"))
+
+    def test_without_the_line_it_holds_as_before(self):
+        for body in (None, "", "Broken updates.", "It holds until: 2020-01-01 00:00 Pacific"):
+            self.assertEqual(self.held(body, self.JAN_8), (["bromigos-org/bromigOS#929"], []), body)
+
+    def test_a_line_that_cannot_be_read_holds(self):
+        for line in ("Holds until: January 8", "Holds until: 2027-01-08", "Holds until: 2027-13-08 00:00 Pacific", "Holds until: 2020-01-01 00:00 UTC",
+                     "holds until 2020-01-01 00:00 Pacific", "**Holds until: 2020-01-01 00:00 Pacific**", "- Holds until:",
+                     "Holds until: 2020-01-01 00:00 Pacific\nHolds until: 2027-06-01 00:00 Pacific"):
+            found, ended = self.held(line, self.JAN_8)
+            self.assertEqual((len(found), ended), (1, []), line)
+            self.assertIn('"Holds until" line', found[0])
+            self.assertFalse(schedule.unreadable({"blockers": found}), "a blocker, not a failed read")
+        from unittest import mock
+        import zoneinfo
+        with mock.patch.object(zoneinfo, "ZoneInfo", side_effect=zoneinfo.ZoneInfoNotFoundError("none")):
+            self.assertEqual(schedule.holds_until(self.issue(self.LINE))[0], None, "no tz database: no end is guessed")
+
+    def test_only_someone_who_works_here_ends_a_hold(self):
+        for who in ("NONE", "CONTRIBUTOR", None):
+            self.assertEqual(len(self.held(self.LINE, self.JAN_8, who=who)[0]), 1, who)
+        for who in ("OWNER", "MEMBER"):
+            self.assertEqual(self.held(self.LINE, self.JAN_8, who=who)[0], [], who)
+
+    def test_the_week_before_counts_with_the_end(self):
+        """Without it Wednesday would cut a candidate too young for Friday, though the hold ends in time."""
+        from unittest import mock
+        def gh(path, token=None):
+            if "/issues" in path:
+                return [self.issue(self.LINE)] if "/bromigOS/" in path else []
+            return {"name": "bromigOS 0.1.10-rc5", "published_at": "2027-01-05T17:00:00Z", "draft": False}
+        for now, held in ((at("2027-01-06T15:00:00"), True), (at("2027-01-07T15:00:00"), True), (at("2026-12-30T15:00:00"), False)):
+            seen = []
+            with mock.patch.object(schedule, "gh_json", side_effect=gh), \
+                    mock.patch.object(schedule.release, "tags", side_effect=lambda d: ["v0.1.9", "v0.1.10-rc5"]), \
+                    mock.patch.object(schedule, "unreleased", return_value=("v0.1.10-rc5", ["x (#1)"])), mock.patch.object(schedule, "ci_red", return_value=""), \
+                    mock.patch.object(schedule, "open_release_prs", return_value=[]), mock.patch.object(schedule, "running_releases", return_value=[]), \
+                    mock.patch.object(schedule, "rollback", return_value=""), mock.patch.object(schedule, "commit_red", return_value=[]), \
+                    mock.patch.object(schedule, "iso_red", return_value=""), mock.patch.object(schedule.release, "git", return_value="a" * 40), \
+                    mock.patch.object(schedule, "next_version", return_value="0.1.10"), mock.patch.object(schedule, "emit", side_effect=lambda **kv: seen.append(kv)):
+                schedule.rc_cmd(schedule.argparse.Namespace(now=now.isoformat(), vector=None, event="schedule"))
+            self.assertEqual(seen[0]["due"], "0" if held else "1", (now, seen))
+
+    def test_the_stable_step_says_so_and_closes_it(self):
+        from unittest import mock
+        items = [self.issue(self.LINE), self.issue("Broken.", number=930), self.issue("Holds until: 2027-02-01 00:00 Pacific", number=931)]
+        ran = []
+        def run(cmd, **kw):
+            ran.append(cmd)
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+        with mock.patch.object(schedule, "gh_json", return_value=items), mock.patch.object(schedule.subprocess, "run", side_effect=run):
+            schedule.close_ended(self.JAN_8, dry=True)
+            self.assertEqual(ran, [], "a dry run closes nothing")
+            schedule.close_ended(self.JAN_1, dry=False)
+            self.assertEqual(ran, [], "before the end nothing is closed")
+            schedule.close_ended(self.JAN_8, dry=False)
+        self.assertEqual([c[:6] for c in ran], [["gh", "issue", "close", "929", "-R", schedule.REPO]])
+        self.assertIn("has passed (Friday 8 January, 00:00 PST)", ran[0][-1])
+        with mock.patch.object(schedule, "gh_json", side_effect=RuntimeError("GitHub x: gh exit 1")):
+            schedule.close_ended(self.JAN_8, dry=False)  # a warning, never a failed step
+
+    def test_the_decision_names_what_ended(self):
+        from unittest import mock
+        rc = {"tag": "v0.1.10-rc5", "stable": False, "published": at("2027-01-05T17:00:00"), "withdrawn": False, "rollback": "", "commit_red": []}
+        def gh(path, token=None):
+            if "/issues" in path:
+                return [self.issue(self.LINE)] if "/bromigOS/" in path else []
+            return {"name": "x", "published_at": "2027-01-05T17:00:00Z", "draft": False}
+        for now, due, word in ((self.JAN_8, "1", "no longer holding: bromigos-org/bromigOS#929 held until Friday 8 January, 00:00 PST"),
+                               (at("2027-01-07T20:00:00"), "0", "open release blockers: bromigos-org/bromigOS#929 (until Friday 8 January, 00:00 PST)")):
+            seen = []
+            with mock.patch.object(schedule, "candidate", return_value=dict(rc)), mock.patch.object(schedule, "gh_json", side_effect=gh), \
+                    mock.patch.object(schedule, "rollback", return_value=""), mock.patch.object(schedule, "ci_red", return_value=""), \
+                    mock.patch.object(schedule, "running_releases", return_value=[]), mock.patch.object(schedule, "emit", side_effect=lambda **kv: seen.append(kv)):
+                schedule.stable_cmd(schedule.argparse.Namespace(now=now.isoformat(), vector=None, event="workflow_dispatch"))
+            self.assertEqual(seen[0]["due"], due, seen)
+            self.assertIn(word, seen[0]["reason"])
+
+
 class Status(unittest.TestCase):
     def test_sections_are_replaced_one_at_a_time(self):
         body = schedule.status_body("", "rc", "**No candidate**, Monday: nothing merged.")

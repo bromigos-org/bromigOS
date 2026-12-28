@@ -63,7 +63,7 @@ Releases go out by themselves (`.github/workflows/release-schedule.yml`, decided
   - the newest ISO build that publishes (the weekly edge ISO, or one started by hand) on
     main succeeded: the stable ISO is built by the same job, so a red one means a stable
     release without its installer;
-  - no open issue in either repository is labelled `release-blocker`;
+  - no open issue in either repository is labelled `release-blocker` (one may name its own end, below);
   - no release workflow is running. release-promote, started by the schedule, checks all of
     this again just before it tags (its `recheck` input), so a blocker, a withdrawal or a
     rollback that comes while it waits still stops it.
@@ -87,6 +87,19 @@ decision is also added as a comment). The reasons read like "nothing has merged 
 last release", "the release PR #730 is still open", "main isn't green: …" or "v0.1.10-rc2
 has been out 30 hours; it needs 48". To hold the next stable release, open an issue
 labelled `release-blocker`; close it to let the next Friday promote.
+
+A blocker can end by itself. Put the end on a line of its own in the issue's text, in Pacific time:
+
+```
+Holds until: 2027-01-08 00:00 Pacific
+```
+
+From that moment it doesn't hold any more. The stable step says so in its decision and closes the
+issue (in VECTOR's repository it stays open, without holding). The Wednesday and Thursday
+runs already count with it: a blocker that ends before Friday's run doesn't stop the candidate from
+being held for it. The issue holds until it is closed, as without the line, when the line can't be
+read as one time, when there are two of them, or when the issue's author is neither a member of the
+organisation nor a collaborator (anyone can write an issue here, and edit their own later).
 
 Run it by hand from Actions, **release-schedule**, with **what** (`rc` or `stable`): a dry
 run by default, it decides the same way, starts release-prepare or release-promote as their
@@ -261,7 +274,7 @@ before it creates it.
   image pulls (2026-12-16) held every release, behind a day of green scheduled runs. A red
   scheduled run blocks nothing; its own watchers report it. image pulls also tries a
   rate-limited pull again after 30, 60 and 120 seconds, five minutes at most per run. Release waits for the merge
-  commit's own runs and checks again before tagging. While it waits, its log names each
+  commit's own runs, not for a scheduled one that began on it, and checks again before tagging. While it waits, its log names each
   run it waits on, how long that run has been going and its link. When it refuses, the
   run's summary says which workflow, job and step failed, the package being built, and
   the failing tests with their first assertion, so nobody has to open a log to know why.

@@ -54,8 +54,9 @@ RUNNER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*-[a-z0-9]{5}-runner-[a-z0-9]{5}$
 STOPPED = ("The runner has received a shutdown signal", "lost communication with the server")
 # GitHub's annotation on a job none of its hosted runners took: nothing of ours ran
 UNACQUIRED = "was not acquired by Runner of type hosted"
-# How often such a job is tried in all, about 15 minutes each: three hours
-UNACQUIRED_ATTEMPTS = 12
+# How often such a job is tried in all, about 15 minutes each: six hours. On 2026-12-28 the 17th
+# attempt was the first to pass, after more than three hours of asking (GitHub allows 50 re-runs)
+UNACQUIRED_ATTEMPTS = 24
 # The runner's own error line in a job's log (a test printing the words has no such prefix).
 LOG_LINE = re.compile(r"^(?:\S+Z )?##\[error\](.*(?:The runner has received a shutdown signal|lost communication with the server).*)$", re.M)
 LOG_TAIL = 64 * 1024
