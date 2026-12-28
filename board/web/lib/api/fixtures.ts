@@ -39,6 +39,7 @@ interface Fixture {
   lab?: unknown;
   shift?: unknown;
   overview?: unknown;
+  mailPreview?: unknown;
 }
 
 export function fixtureName(): string | null {
@@ -147,7 +148,8 @@ export function fixtureApi(name: string): Omit<Api, "shiftAct" | "shiftConnect" 
     async overview() {
       owner();
       // a fixture without one stands for a store older than the Command Center: the rooms are shown
-      return readOverview(answer((await load()).overview ?? { configured: false, available: false, companies: [], errors: {} }));
+      const fixture = await load();
+      return readOverview(answer(fixture.overview ?? { configured: false, available: false, companies: [], errors: {} }), fixture.mailPreview);
     },
     mediaUrl: (n) => `/fixtures/lab/${encodeURIComponent(n)}`,
     act: async (verb, app, more) => readAction({ ok: true, job: null, words: `${verb} ${app}${more?.delete_data ? " and delete its data" : ""}: a fixture starts nothing.` }),
