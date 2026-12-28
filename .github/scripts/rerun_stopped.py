@@ -30,8 +30,11 @@ candidate that morning). Not once a newer run of the workflow is there for the b
 one counts, and an older one asking again could push it out of the line. A job that a runner took and that failed is never re-run.
 One such job per call (GitHub reruns one part of a run at a time; its
 dependents, such as "CI ok", re-run with it); the next red end of the run
-brings the next. Never a job that failed for any other reason. One plain
-note on the pull request for each job re-run.
+brings the next. But when every red job of the run is one no runner took, all of them
+re-run together: GitHub carries the others into the new attempt as cancelled, without the
+annotation this reads, so they would never be asked for again (2026-12-28).
+Never a job that failed for any other reason. One plain note on the pull
+request for each re-run.
 
 Standard library only. Environment: GH_TOKEN (actions: write, pull-requests:
 write), GITHUB_API_URL, GITHUB_REPOSITORY, GITHUB_EVENT_PATH.
@@ -132,6 +135,12 @@ def pick(jobs: list, annotations_of, log_of) -> tuple[dict, str] | None:
     return None
 
 
+def none_ran(jobs: list, annotations_of) -> list:
+    """The run's red jobs when no runner took any of them, else []."""
+    red = [job for job in jobs if job.get("conclusion") not in ("success", "skipped", "neutral", None)]
+    return red if all(not (job.get("runner_name") or "").strip() and unacquired_line(job["id"], annotations_of) for job in red) else []
+
+
 def replaced(repo: str, run: dict) -> bool:
     """Whether the branch has a newer run of the same workflow and event. Unreadable: no."""
     query = urllib.parse.urlencode({"branch": run.get("head_branch") or "", "event": run.get("event") or "", "per_page": 1})
@@ -149,8 +158,10 @@ def main() -> int:
         return 0
     jobs = (_read(f"the jobs of run {run['id']}", lambda: call("GET", f"/repos/{repo}/actions/runs/{run['id']}/jobs?filter=latest&per_page=100"), {})
             or {}).get("jobs") or []
-    chosen = pick(jobs, lambda job_id: call("GET", f"/repos/{repo}/check-runs/{job_id}/annotations?per_page=50") or [],
-                  lambda job_id: log_tail(repo, job_id))
+    def annotations_of(job_id):
+        return call("GET", f"/repos/{repo}/check-runs/{job_id}/annotations?per_page=50") or []
+
+    chosen = pick(jobs, annotations_of, lambda job_id: log_tail(repo, job_id))
     if chosen is None:
         print(f"{run.get('name')} run {run['id']}: no job to re-run (none lost its runner or went without one, or each was tried often enough).")
         return 0
@@ -159,20 +170,23 @@ def main() -> int:
     if unacquired and replaced(repo, run):
         print(f"{run.get('name')} run {run['id']}: no runner took {job.get('name')}, but the branch has a newer run, which counts instead.")
         return 0
+    waiting = none_ran(jobs, annotations_of) if unacquired else []
+    names = ", ".join(str(j.get("name")) for j in waiting) if len(waiting) > 1 else str(job.get("name"))
     try:
-        call("POST", f"/repos/{repo}/actions/jobs/{job['id']}/rerun")
+        call("POST", f"/repos/{repo}/actions/runs/{run['id']}/rerun-failed-jobs" if len(waiting) > 1
+             else f"/repos/{repo}/actions/jobs/{job['id']}/rerun")
     except OSError as error:
         # the run is already re-running, or it went: a warning, never a red run
-        print(f"::warning::could not re-run {job.get('name')} ({job['id']}) of run {run['id']}: {error}")
+        print(f"::warning::could not re-run {names} of run {run['id']}: {error}")
         return 0
-    print(f"Re-ran {job.get('name')} ({job['id']}) of run {run['id']}: "
+    print(f"Re-ran {names} of run {run['id']}: "
           + (f"no runner took it: \"{line}\"." if unacquired else f"its runner {job.get('runner_name')} said \"{line}\"."))
     often = f"It is tried {UNACQUIRED_ATTEMPTS} times at most" if unacquired else "It is re-run once"
     why = ("GitHub had no runner of that kind free, so it never started" if unacquired
            else "a lab runner was taken for ghost work, so the job stopped")
     for pull in (run.get("pull_requests") or [])[:1]:
         _read(f"a note on pull request #{pull.get('number')}", lambda: call("POST", f"/repos/{repo}/issues/{int(pull['number'])}/comments",
-              {"body": f"Re-ran `{job.get('name')}`: {why}; the code did not fail it. {often}."}), None)
+              {"body": f"Re-ran `{names}`: {why}; the code did not fail it. {often}."}), None)
     return 0
 
 
