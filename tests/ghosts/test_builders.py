@@ -739,8 +739,67 @@ class OnlyTheOwners(Base):
         self.assertIn("only narrows", got.stderr)
         self.assertIn("RestartPreventExitStatus=2", B.unit_text("x"))
 
+    def seat_here(self):
+        """A stand-in seat that signs in with what its platform checkout and Vault configuration say, and only with both:
+        (the variables of the stand-ins, the two that builders.env has to bring)."""
+        server, auth = F.serve(F.SignInHandler, state=F.SignIn())
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        platform = self.root / "platform"
+        defs = platform / "identity" / "kratos" / "service-identities"
+        defs.mkdir(parents=True)
+        (defs / "vector.json").write_text(json.dumps({"key": "vector", "schema_id": "service", "traits": {"email": F.IDENTIFIER, "display_name": "VECTOR"},
+                                                      "metadata_public": {}, "password_in_vault": "test/seats/vector password"}))
+        bin_dir = self.root / "vaultbin"
+        bin_dir.mkdir()
+        (bin_dir / "vault").write_text(f"#!/bin/sh\n[ \"$VAULT_CONFIG_PATH\" = /etc/v.hcl ] && [ -z \"$VAULT_TOKEN\" ] && echo '{F.PASSWORD}' && exit 0\nexit 2\n")
+        (bin_dir / "vault").chmod(0o755)
+        return ({"PATH": f"{bin_dir}:{self.environ['PATH']}", "BROMIGOS_AUTH_URL": auth, "BROMIGOS_ACCOUNT_URL": auth},
+                {"BROMIGOS_PLATFORM_REPO": str(platform), "VAULT_CONFIG_PATH": "/etc/v.hcl"})
+
+    def test_install_keeps_what_the_seat_signs_in_with_and_says_when_it_cant(self):
+        """26 December 2026, 21:00 PT: run from a shell without BROMIGOS_PLATFORM_REPO it wrote a builders.env without it and said "is on";
+        for 18 hours the host read nothing it was asked."""
+        stand_ins, needs = self.seat_here()
+        bin_dir = self.root / "fakebin"
+        bin_dir.mkdir()
+        (bin_dir / "systemctl").write_text("#!/bin/sh\nexit 0\n")
+        (bin_dir / "systemctl").chmod(0o755)
+        plain = {k: v for k, v in self.environ.items() if not k.startswith(("BROMIGOS_", "VAULT_"))}
+        plain = {**plain, **stand_ins, "PATH": f"{bin_dir}:{stand_ins['PATH']}"}
+        conf = self.root / "config"
+        env_file = conf / "bromigos" / "builders.env"
+
+        def install(*more, **shell):
+            return subprocess.run([sys.executable, str(REPO / "bin" / "bromigos-builders"), "install", "--company", "example-co", "--owner-sub", OWNER, "--org",
+                                   "example-co", "--wrapper", "/bin/true", *more], capture_output=True, text=True, env={**plain, **shell}, timeout=60)
+        written = lambda: dict(row.split("=", 1) for row in env_file.read_text().splitlines())  # noqa: E731
+        # Nothing says where the platform is. A shell that has a sign-in of its own doesn't hide it.
+        for shell in ({}, {"BROMIGOS_SEAT_TOKEN": "the shell's own"}, {"VAULT_TOKEN": "the shell's own", "VAULT_CONFIG_PATH": "/etc/v.hcl"}):
+            got = install(**shell)
+            self.assertEqual(got.returncode, 1, (shell, got.stdout))
+            self.assertIn("on, but no builder can start, since the seat vector can't sign in: where is your checkout of the platform repository?", got.stderr)
+            self.assertNotIn("the shell's own", env_file.read_text())
+        got = install("--vault-config", needs["VAULT_CONFIG_PATH"], BROMIGOS_PLATFORM_REPO=needs["BROMIGOS_PLATFORM_REPO"])
+        self.assertEqual((got.returncode, written()), (0, needs), got.stderr)
+        # The run of 26 December: the same, from a shell without either.
+        got = install()
+        self.assertEqual((got.returncode, written()), (0, needs), got.stderr)
+        self.assertIn("kept:", got.stdout)
+        # The file is gone: from what the coordinator's set-up keeps.
+        env_file.unlink()
+        (conf / "bromigos" / "builders.toml").unlink()
+        (conf / "ghost-shift").mkdir()
+        (conf / "ghost-shift" / "coordinator.json").write_text(json.dumps({"platform": needs["BROMIGOS_PLATFORM_REPO"], "vault_config": needs["VAULT_CONFIG_PATH"]}))
+        got = install()
+        self.assertEqual((got.returncode, written()), (0, needs), got.stderr)
+        # A shell that names another checkout means it.
+        self.assertEqual(install(BROMIGOS_PLATFORM_REPO="/elsewhere").returncode, 1)
+        self.assertEqual(written()["BROMIGOS_PLATFORM_REPO"], "/elsewhere")
+
     def test_install_again_with_the_same_values_changes_nothing_and_new_ones_restart_the_host(self):
         """`bromigos ghost setup coordinator` runs it on every setup: the same values keep the running host as it is."""
+        stand_ins, needs = self.seat_here()
         bin_dir = self.root / "fakebin"
         bin_dir.mkdir()
         log, on = self.root / "systemctl.log", self.root / "unit-on"
@@ -748,9 +807,9 @@ class OnlyTheOwners(Base):
             "#!/bin/sh\nprintf '%s\\n' \"$*\" >> " + str(log) + "\n"
             "case \"$2\" in is-enabled|is-active) [ -e " + str(on) + " ] && exit 0; exit 3;; enable) touch " + str(on) + ";; esac\nexit 0\n")
         (bin_dir / "systemctl").chmod(0o755)
-        env = dict(self.environ, PATH=f"{bin_dir}:{self.environ['PATH']}")
+        env = {**self.environ, **stand_ins, **needs, "PATH": f"{bin_dir}:{stand_ins['PATH']}"}
         run = lambda *a: subprocess.run([sys.executable, str(REPO / "bin" / "bromigos-builders"), "install", "--company", "example-co",  # noqa: E731
-                                         "--owner-sub", OWNER, "--wrapper", "/bin/true", *a], capture_output=True, text=True, env=env, timeout=60)
+                                         "--owner-sub", OWNER, "--wrapper", "/bin/true", "--vault-config", "/etc/v.hcl", *a], capture_output=True, text=True, env=env, timeout=60)
         calls = lambda: [line for line in log.read_text().splitlines() if not line.startswith("--user is-")] if log.exists() else []  # noqa: E731
         first = run("--org", "example-co")
         self.assertEqual(first.returncode, 0, first.stderr)
@@ -2150,6 +2209,14 @@ class Tools(Base):
         self.assertFalse(failed, flow)
         block = flow["builders"]["example-co"]
         self.assertEqual((block["state"], block["count"], block["open"][0]["card"]), ("ok", 1, "EXA-7"))
+
+    def test_a_silent_host_is_said_in_the_listing_and_in_flow(self):
+        self.assertNotIn("host", self.call("builders", {"company": "example-co"})[1], "a store from before it")
+        host, get = {"state": "silent", "last_asked_at": None, "silent_since": "2026-12-26T21:00:00Z", "say": "It hasn't asked for an hour."}, T.Tools._get
+        asked = lambda tools, path, *a, **k: {**get(tools, path, *a, **k), **({"host": host} if path.endswith("/builders") else {})}  # noqa: E731
+        with unittest.mock.patch.object(T.Tools, "_get", asked):
+            for block in (self.call("builders", {"company": "example-co"})[1], self.call("flow", {"companies": ["example-co"]})[1]["builders"]["example-co"]):
+                self.assertEqual(block["host"], {k: v for k, v in host.items() if v})
 
     def test_an_older_store_is_said_in_words_never_a_zero(self):
         self.st.builders_served = False

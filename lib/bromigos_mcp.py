@@ -1879,7 +1879,13 @@ class Tools:
                         "say": "this company's session store doesn't keep builders yet (it needs the store's builders routes)"}
             raise
         return {"company": slug, "builders": [self._builder_row(r) for r in doc.get("builders") or [] if isinstance(r, dict)],
-                "more": bool(doc.get("more"))}
+                "more": bool(doc.get("more")), **self._host_says(doc)}
+
+    @staticmethod
+    def _host_says(doc):
+        """Whether the builder host still asks for work, as the store says it (a store from before it says nothing)."""
+        host = doc.get("host")
+        return {"host": {k: host[k] for k in ("state", "last_asked_at", "silent_since", "say") if host.get(k)}} if isinstance(host, dict) else {}
 
     def _builder_ask(self, company, what, body, evidence=None, owner_proof=_ABSENT):
         """One ask of the company's builder host, through the store (POST /v1/t/{c}/builders): its refusal in its words.
@@ -1946,7 +1952,7 @@ class Tools:
                     out[slug] = {"state": "unreadable", "open": None, "reason": G.clean(e.words, 160)}
                 continue
             rows = [r for r in doc.get("builders") or [] if isinstance(r, dict)]
-            out[slug] = {"state": "ok", "count": len(rows), "more": bool(doc.get("more")),
+            out[slug] = {"state": "ok", "count": len(rows), "more": bool(doc.get("more")), **self._host_says(doc),
                          "open": [{k: r.get(k) for k in ("builder_id", "card", "state", "pr", "line") if r.get(k) is not None} for r in rows]}
         return out
 
