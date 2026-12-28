@@ -1570,7 +1570,7 @@ jobs:
       run: eval "$SAY_MARK"
 
   ghost-setup-tests-unit:
-    # for: ["bin/bromigos-ghost-setup", "bin/bromigos-ghost-tickets-key", "bin/bromigos-lead", "lib/bromigos_private.py", "lib/bromigos_ghost_coordinator.py", "tests/ghost-setup/**", "packaging/bromigos-ghost/**"]
+    # for: ["bin/bromigos-ghost-setup", "bin/bromigos-ghost-tickets-key", "bin/bromigos-lead", "lib/bromigos_private.py", "lib/bromigos_ghost_coordinator.py", "tests/ghost-setup/**", "packaging/bromigos-ghost/**", "packaging/bromigos-ghost-opencode/**"]
     name: bromigos ghost setup against a stand-in Vault
     needs: which
     strategy:
@@ -1631,7 +1631,7 @@ jobs:
       run: eval "$SAY_MARK"
 
   ghost-setup-tests-package:
-    # for: ["bin/bromigos-ghost-setup", "bin/bromigos-ghost-tickets-key", "bin/bromigos-lead", "lib/bromigos_private.py", "lib/bromigos_ghost_coordinator.py", "tests/ghost-setup/**", "packaging/bromigos-ghost/**"]
+    # for: ["bin/bromigos-ghost-setup", "bin/bromigos-ghost-tickets-key", "bin/bromigos-lead", "lib/bromigos_private.py", "lib/bromigos_ghost_coordinator.py", "tests/ghost-setup/**", "packaging/bromigos-ghost/**", "packaging/bromigos-ghost-opencode/**"]
     name: The bromigos-ghost package builds, passes ghost's tests and runs
     needs: which
     strategy:
@@ -1654,7 +1654,7 @@ jobs:
         JOB: The bromigos-ghost package builds, passes ghost's tests and runs (lab)
       run: eval "$SAY_MARK"
     - name: tools
-      run: pacman -Syu --noconfirm --needed git nodejs npm libsecret >/dev/null
+      run: pacman -Syu --noconfirm --needed git nodejs npm libsecret python >/dev/null
     - name: Check out
       working-directory: ${{ github.workspace }}
       env:
@@ -1680,14 +1680,18 @@ jobs:
       run: |
         useradd -m builder
         chown -R builder "$GITHUB_WORKSPACE"
-        su builder -c "cd '$GITHUB_WORKSPACE/packaging/bromigos-ghost' && makepkg --noconfirm"
-        pacman -U --noconfirm "$GITHUB_WORKSPACE"/packaging/bromigos-ghost/bromigos-ghost-*.pkg.tar.zst
+        for p in bromigos-ghost-opencode bromigos-ghost; do
+          su builder -c "cd '$GITHUB_WORKSPACE/packaging/$p' && makepkg --noconfirm"
+          pacman -U --noconfirm "$GITHUB_WORKSPACE/packaging/$p"/*.pkg.tar.zst
+        done
         test "$(readlink /usr/bin/ghost)" = /usr/lib/ghost-shift/harness/bin/ghost.mjs
         su builder -c "ghost --help" | grep -q "ghost setup --gateway"
         pacman -Qlq bromigos-ghost | grep -q /usr/share/licenses/bromigos-ghost/LICENSE-APACHE
         # ghost's tools in Claude Code and Codex: on for every user, and its hook's script runs
         test -f /usr/lib/systemd/user/default.target.wants/bromigos-ghost-tools.service
         /usr/lib/ghost-shift/tools-hook
+        # a real ghost with no gateway: the program behind its socket is one BRODEC trusts
+        su builder -c "python '$GITHUB_WORKSPACE/tests/ghost-setup/ghost_program.py'"
     - name: Say that it reached its end
       if: always()
       working-directory: /

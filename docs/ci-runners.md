@@ -77,8 +77,8 @@ workflows, because a test fails when it doesn't.
 | `docs.yml:106` | `docs` | `ubuntu-24.04` (`CI_RUNNER_SMOKE`, `CI_RUNNER` only when private) | when private | unavailable |
 | `every-test-runs.yml:26` | `check` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
 | `ghost-package.yml:32` | `bump` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
-| `ghost-setup-tests.yml:46` | `unit` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
-| `ghost-setup-tests.yml:62` | `package` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
+| `ghost-setup-tests.yml:48` | `unit` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
+| `ghost-setup-tests.yml:64` | `package` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
 | `ghosts-tests.yml:106` | `unit` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
 | `ghosts-tests.yml:132` | `builder-scopes` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
 | `ghosts-tests.yml:160` | `site-browser` | `ubuntu-latest` | no: fixed in the workflow | unavailable |

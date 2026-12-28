@@ -622,6 +622,16 @@ class GhostPackage(unittest.TestCase):
         out = schedule.bump_pkgbuild(text, "9.9.9", "c" * 40, "d" * 64, "2027-01-01")
         for line in (f"_commit={'c' * 40}   # v9.9.9 (2027-01-01)", "pkgver=9.9.9", "pkgrel=1", f"sha256sums=('{'d' * 64}')"):
             self.assertIn(line + "\n", out)
+        self.assertIn("_opencode=8.8.8\n", schedule.bump_pkgbuild(text, "9.9.9", "c" * 40, "d" * 64, "2027-01-01", "8.8.8"))
+
+    def test_the_opencode_it_runs_moves_with_ghosts_pin(self):
+        with open(os.path.join(schedule.ROOT, "packaging/bromigos-ghost-opencode/PKGBUILD")) as f:
+            text = f.read()
+        with open(os.path.join(schedule.ROOT, "packaging/bromigos-ghost/PKGBUILD")) as f:
+            self.assertEqual(schedule.OPENCODE.search(f.read()).group(1), schedule.PKG_VER.search(text).group(1), "ghost's package asks for exactly this one")
+        out = schedule.bump_opencode(text, "8.8.8", "e" * 64, "f" * 64)
+        self.assertIn("pkgver=8.8.8\npkgrel=1\n", out)
+        self.assertIn(f"sha256sums=('{'e' * 64}'\n            '{'f' * 64}')\n", out)
 
 
 ENV = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.org", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.org"}

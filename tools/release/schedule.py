@@ -17,6 +17,7 @@ and to $GITHUB_OUTPUT when it is set. A skip is not a failure: the exit is 0 eit
 The network: GitHub, through gh with GH_TOKEN (VECTOR_GH_TOKEN for bromigos-org/vector).
 """
 import argparse
+import base64
 import datetime
 import json
 import os
@@ -805,21 +806,46 @@ def status_cmd(a):
 # ------------------------------------------------------------------ bromigos-ghost
 
 PKG_VER = re.compile(r"(?m)^pkgver=(\S+)$")
+OPENCODE = re.compile(r"(?m)^_opencode=(\S+)$")
 
 
-def bump_pkgbuild(text, version, commit, digest, date):
-    """The PKGBUILD moved to ghost `version` at `commit`: _commit, pkgver, pkgrel 1, sha256sums."""
+def bump_pkgbuild(text, version, commit, digest, date, opencode=None):
+    """The PKGBUILD moved to ghost `version` at `commit`: _commit, pkgver, pkgrel 1, sha256sums, and the OpenCode it pins."""
     text = re.sub(r"(?m)^_commit=\S+(\s+#.*)?$", f"_commit={commit}   # v{version} ({date})", text, count=1)
     text = PKG_VER.sub(f"pkgver={version}", text, count=1)
     text = re.sub(r"(?m)^pkgrel=\S+$", "pkgrel=1", text, count=1)
     text = re.sub(r"(?m)^sha256sums=\('[0-9a-f]{64}'\)$", f"sha256sums=('{digest}')", text, count=1)
+    if opencode:
+        text = OPENCODE.sub(f"_opencode={opencode}", text, count=1)
     return text
 
 
+def bump_opencode(text, version, program, licence):
+    """bromigos-ghost-opencode's PKGBUILD moved to OpenCode `version`: pkgver, pkgrel 1, its two checksums."""
+    text = PKG_VER.sub(f"pkgver={version}", text, count=1)
+    text = re.sub(r"(?m)^pkgrel=\S+$", "pkgrel=1", text, count=1)
+    return re.sub(r"(?m)^sha256sums=\('[0-9a-f]{64}'\n\s+'[0-9a-f]{64}'\)$",
+                  f"sha256sums=('{program}'\n            '{licence}')", text, count=1)
+
+
+def fetched(url):
+    with urllib.request.urlopen(url, timeout=300) as r:  # noqa: S310 (fixed https URLs)
+        return r.read()
+
+
 def archive_sha256(commit):
-    url = f"https://github.com/{GHOST}/archive/{commit}.tar.gz"
-    with urllib.request.urlopen(url, timeout=120) as r:  # noqa: S310 (a fixed https URL)
-        return hashlib.sha256(r.read()).hexdigest()
+    return hashlib.sha256(fetched(f"https://github.com/{GHOST}/archive/{commit}.tar.gz")).hexdigest()
+
+
+def opencode_sha256(version):
+    """The checksums of OpenCode's program, checked against npm's own, and of its licence."""
+    name = "@opencode/cli-linux-x64"
+    said = json.loads(fetched(f"https://registry.npmjs.org/{name}/{version}"))["dist"]["integrity"]
+    program = fetched(f"https://registry.npmjs.org/{name}/-/cli-linux-x64-{version}.tgz")
+    if said != "sha512-" + base64.b64encode(hashlib.sha512(program).digest()).decode():
+        die(f"{name} {version} isn't the file npm says it is: not moving")
+    licence = fetched(f"https://raw.githubusercontent.com/anomalyco/opencode/v{version}/LICENSE")
+    return hashlib.sha256(program).hexdigest(), hashlib.sha256(licence).hexdigest()
 
 
 def ghost_bump_cmd(a):
@@ -841,7 +867,17 @@ def ghost_bump_cmd(a):
     if first != second:
         die(f"the archive of {commit[:7]} gave two checksums ({first[:12]}, {second[:12]}): not moving")
     date = (utc(rel.get("published_at")) or datetime.datetime.now(datetime.timezone.utc)).date().isoformat()
-    new = bump_pkgbuild(text, version, commit, first, date)
+    # ghost runs one OpenCode, which its own package brings: it moves in the same pull request when ghost's pin does
+    pin = json.loads(fetched(f"https://raw.githubusercontent.com/{GHOST}/{commit}/contract/hosts.json"))["pin"]
+    if not re.fullmatch(r"\d+\.\d+\.\d+", pin):
+        die(f"ghost {tag} pins OpenCode {pin!r}, which isn't a version")
+    new = bump_pkgbuild(text, version, commit, first, date, pin)
+    if pin != OPENCODE.search(text).group(1):
+        with open(a.opencode) as f:
+            other = bump_opencode(f.read(), pin, *opencode_sha256(pin))
+        if not a.dry_run:
+            with open(a.opencode, "w") as f:
+                f.write(other)
     if not a.dry_run:
         with open(a.pkgbuild, "w") as f:
             f.write(new)
@@ -871,6 +907,7 @@ def main():
     s.add_argument("--dry-run", action="store_true")
     s = sub.add_parser("ghost-bump")
     s.add_argument("--pkgbuild", default=os.path.join(ROOT, "packaging/bromigos-ghost/PKGBUILD"))
+    s.add_argument("--opencode", default=os.path.join(ROOT, "packaging/bromigos-ghost-opencode/PKGBUILD"))
     s.add_argument("--dry-run", action="store_true")
     a = p.parse_args()
     {"rc": rc_cmd, "stable": stable_cmd, "status": status_cmd, "ghost-bump": ghost_bump_cmd}[a.cmd](a)
