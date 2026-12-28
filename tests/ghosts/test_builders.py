@@ -1838,8 +1838,9 @@ class HostOverGhost(Base):
         host.tick()
         bid = got["builder_id"]
         self.assertFalse(self.call("steer_builder", {"company": "example-co", "builder": bid, "text": "Also update the docs"})[0])
+        self.assertTrue(self.call("steer_builder", {"company": "example-co", "builder": bid, "text": "x", "by": "the owner"})[0], "nobody who asks says whose words they are")
         host.tick()
-        self.assertEqual(self.ghost.steers[0], {"session": "ses_ghost1", "kind": "message", "text": "Also update the docs"})
+        self.assertEqual(self.ghost.steers[0], {"session": "ses_ghost1", "kind": "message", "text": "Also update the docs", "by": "builder host"})
         failed, got = self.call("stop_builder", {"company": "example-co", "builder": bid, "why": "the card was closed"})
         self.assertFalse(failed, got)
         host.tick()
@@ -2104,7 +2105,8 @@ class OwnGhost(Base):
         state, said, rec2 = host.carry("example-co", {**SYSTEM, "ask_id": "a2", "op": "steer", "builder_id": rec["builder_id"], "text": "and the docs"})
         self.assertEqual(state, "done", said)
         self.assertNotEqual(rec2["pid"], rec["pid"])
-        self.assertEqual(self.ghost.steers[-1], {"session": "ses_ghost1", "kind": "message", "text": "and the docs"}, "the same session")
+        self.assertEqual(self.ghost.steers[-1], {"session": "ses_ghost1", "kind": "message", "text": "and the docs", "by": "builder host"}, "the same session, and never as the person's words")
+        self.assertEqual(self.ghost.started[0]["by"], "builder host")
         self.assertEqual(len(self.ghost.started), 1)
 
     def kill(self, proc):
@@ -2134,7 +2136,7 @@ class OwnGhost(Base):
         self.assertEqual((rec()["state"], rec()["line"]), ("working", "cut off by a restart, and sent on from where it was"))
         self.assertNotEqual(rec()["pid"], first["pid"])
         self.assertTrue(host.shell._alive(rec()), "a ghost of its own again")
-        self.assertEqual(self.ghost.steers, [{"session": "ses_ghost1", "kind": "message", "text": B.GO_ON}], "the same session, and only the one cut off")
+        self.assertEqual(self.ghost.steers, [{"session": "ses_ghost1", "kind": "message", "text": B.GO_ON, "by": "builder host"}], "the same session, and only the one cut off")
         self.assertEqual(host.registry.get(second["builder_id"])["state"], "idle", "a steer opens it again")
         self.cut("ses_ghost1")              # the ghost started again says it too
         host.follow()
@@ -2188,7 +2190,7 @@ class OwnGhost(Base):
         self.assertEqual(host.runner_of(shell).poll(shell), ("working", "working"))
         self.cut("ses_old")
         host.follow()
-        self.assertEqual((host.registry.get(old["builder_id"])["state"], self.ghost.steers), ("working", [{"session": "ses_old", "kind": "message", "text": B.GO_ON}]))
+        self.assertEqual((host.registry.get(old["builder_id"])["state"], self.ghost.steers), ("working", [{"session": "ses_old", "kind": "message", "text": B.GO_ON, "by": "builder host"}]))
         self.ghost.steers.clear()
         state, said, _ = host.carry("example-co", {**SYSTEM, "ask_id": "a2", "op": "steer", "builder_id": shell["builder_id"], "text": "x"})
         self.assertEqual(state, "refused")
