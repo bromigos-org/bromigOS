@@ -4,9 +4,14 @@ lab runner was stopped under it, 2026-11-30, 19:32 UTC).
     python3 -m unittest discover -s .github/scripts -p 'test_rerun_stopped.py'
 """
 
+import contextlib
+import io
+import json
 import os
 import sys
+import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -83,12 +88,16 @@ class NeverAcquired(unittest.TestCase):
     NOT_TAKEN = [{"message": "The job was not acquired by Runner of type hosted even after multiple attempts"},
                  {"message": "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times."}]
 
-    def test_a_job_no_hosted_runner_took_is_re_run_once(self):
+    def test_a_job_no_hosted_runner_took_is_asked_for_again_a_few_hours(self):
         mac = job(20, "Install and use it (macos-latest)", "", runner="", conclusion="cancelled")
         self.assertEqual(choose([mac], {20: self.NOT_TAKEN}), ("Install and use it (macos-latest)", "The job was not acquired by Runner of ty"))
-        self.assertIsNone(choose([{**mac, "run_attempt": 2}], {20: self.NOT_TAKEN}), "a second time is a person's question")
-        for unknown in (None, "1", 0):
-            self.assertIsNone(choose([{**mac, "run_attempt": unknown}], {20: self.NOT_TAKEN}), f"attempt {unknown!r} isn't a known first")
+        # 2026-12-28: four attempts in a row found no Mac, and the helper had asked again only once
+        for attempt in (2, 4, R.UNACQUIRED_ATTEMPTS - 1):
+            self.assertIsNotNone(choose([{**mac, "run_attempt": attempt}], {20: self.NOT_TAKEN}), f"attempt {attempt}")
+        for attempt in (R.UNACQUIRED_ATTEMPTS, R.UNACQUIRED_ATTEMPTS + 1):
+            self.assertIsNone(choose([{**mac, "run_attempt": attempt}], {20: self.NOT_TAKEN}), "it ends: then it is a person's question")
+        for unknown in (None, "1", 0, True):
+            self.assertIsNone(choose([{**mac, "run_attempt": unknown}], {20: self.NOT_TAKEN}), f"attempt {unknown!r} isn't a known one")
         self.assertIsNone(choose([{k: v for k, v in mac.items() if k != "run_attempt"}], {20: self.NOT_TAKEN}))
 
     def test_mcp_standalone_is_watched(self):
@@ -99,8 +108,53 @@ class NeverAcquired(unittest.TestCase):
 
     def test_only_that_words_and_only_with_no_runner(self):
         self.assertIsNone(choose([job(21, "Install", "", runner="", conclusion="cancelled")], {21: [{"message": "The operation was canceled."}]}))
+        self.assertIsNone(choose([job(21, "Install", "", runner="", conclusion="cancelled", attempt=2)], {21: [{"message": "The operation was canceled."}]}),
+                          "a later attempt that a person cancelled stays cancelled")
         # a hosted runner that ran it and failed is the code's failure, whatever the annotations say
         self.assertIsNone(choose([job(22, "Install", TEST_FAILED, runner="GitHub Actions 1000030125")], {22: self.NOT_TAKEN}))
+
+
+class Asks(unittest.TestCase):
+    """main() on main's run whose Mac job no runner took."""
+
+    def asked(self, newest, runner="", log="", attempt=3):
+        sent = []
+        mac = job(30, "Build it on a Mac", log, runner=runner, conclusion="cancelled", attempt=attempt)
+
+        def call(method, path, body=None):
+            sent.append((method, path))
+            if "/jobs?" in path:
+                return {"jobs": [mac]}
+            if "/annotations" in path:
+                return NeverAcquired.NOT_TAKEN
+            if "/workflows/7/runs?" in path:
+                self.assertIn("branch=main&event=push", path)
+                if newest is None:
+                    raise OSError("no answer")
+                return {"workflow_runs": [{"id": newest}]}
+            return None
+
+        event = {"workflow_run": {"id": 100, "name": "mcp standalone", "workflow_id": 7, "event": "push", "head_branch": "main",
+                                  "head_repository": {"full_name": "o/r"}, "pull_requests": []}}
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "event.json")
+            with open(path, "w", encoding="utf-8") as handle:
+                json.dump(event, handle)
+            with mock.patch.dict(os.environ, {"GITHUB_REPOSITORY": "o/r", "GITHUB_EVENT_PATH": path}), \
+                 mock.patch.object(R, "call", call), mock.patch.object(R, "log_tail", lambda *_: log), \
+                 contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(R.main(), 0)
+        return ("POST", "/repos/o/r/actions/jobs/30/rerun") in sent
+
+    def test_it_asks_again_while_the_run_is_the_newest(self):
+        self.assertTrue(self.asked(newest=100))
+        self.assertTrue(self.asked(newest=None), "a list that can't be read does not stop it")
+
+    def test_a_newer_run_counts_instead(self):
+        self.assertFalse(self.asked(newest=101))
+
+    def test_a_stopped_lab_job_is_re_run_whatever_came_after(self):
+        self.assertTrue(self.asked(newest=101, runner=LAB, log=SHUTDOWN, attempt=1))
 
 
 def _github_if(expression: str, context: dict) -> bool:

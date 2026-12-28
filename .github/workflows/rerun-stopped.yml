@@ -1,9 +1,9 @@
-# Re-run, once, a job whose lab runner was stopped under it (.github/scripts/rerun_stopped.py):
+# Re-run a job whose lab runner was stopped under it (.github/scripts/rerun_stopped.py):
 # the lab lets ghost work take a full node's room from CI runners, and the job then fails
 # with "The runner has received a shutdown signal" or "lost communication with the server",
 # which no code causes. And a job none of GitHub's hosted runners took ("not acquired by
 # Runner of type hosted": its macOS pool was full), so nothing ran. Within a minute of the run ending red, not at the shift doctor's next
-# hourly pass. Never a job that failed for any other reason, never twice, never a fork's run;
+# hourly pass. A stopped job once, one without a runner up to 12 tries. Never a job that failed for any other reason, never a fork's run;
 # one plain note on the pull request. Publishes and deploys too: a stopped one is re-run once, as a person would.
 name: re-run stopped jobs
 
