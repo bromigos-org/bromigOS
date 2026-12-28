@@ -33,6 +33,7 @@ packaging/
                            Haskell builds (below)
   oo7/                     the keyring, newer than Arch's own (below)
   bromigos-ghost/          ghost, the coding agent in your terminal, from bromigos-org/ghost (below)
+  bromigos-ghost-opencode/ the OpenCode ghost runs (below)
   ci/publish.sh            build, sign, add to the database, upload, prune
   ci/prepare-container.sh  sets up the build container for publish.sh
   ci/brodec-desktop.sh     fetches and checks BRODEC's desktop app for publish.sh
@@ -80,6 +81,7 @@ packages. That table is generated from these PKGBUILDs.
 | `shellcheck-bin`, `pandoc-bin` | ShellCheck and pandoc without Haskell: upstream's static releases, in place of Arch's `shellcheck` and `pandoc-cli` | upstream's release tarballs, pinned by checksum |
 | `oo7` | The keyring that keeps sign-ins: the Secret Service and the PAM module that unlocks it at login | upstream's source at a pinned commit |
 | `bromigos-ghost` | ghost, the coding agent in your terminal: `/usr/bin/ghost` and `/usr/lib/ghost-shift/harness/` | [bromigos-org/ghost](https://github.com/bromigos-org/ghost) at a pinned commit |
+| `bromigos-ghost-opencode` | The OpenCode ghost runs: `/usr/lib/ghost-shift/opencode/` | upstream's release on npm, pinned by checksum |
 
 Some packages need a closer look.
 
@@ -164,11 +166,23 @@ Some packages need a closer look.
     are exactly what ghost publishes to npm (`npm pack`, its `files` list), in
     `/usr/lib/ghost-shift/harness/`, with `/usr/bin/ghost` linked to its `bin/ghost.mjs`.
     `check()` runs ghost's own tests. It needs Node.js 22 or later, npm and libsecret.
-  - OpenCode, the program a ghost session runs in, stays per user: `ghost host pin` fetches
-    ghost's pinned build into `~/.local/share/ghost-shift/`. `bromigos ghost setup`
-    (bromigos-core) runs it, then connects ghost to the lab's gateway
+  - `bromigos ghost setup` (bromigos-core) connects it to the lab's gateway
     ([manual](../manual/src/ghosts.md#ghost-the-coding-agent-you-drive)).
-  - Moving the pin: the new commit in `_commit`, its date in `pkgver`, then `updpkgsums`.
+  - Moving the pin: the new commit in `_commit`, its version in `pkgver`, ghost's OpenCode
+    (`contract/hosts.json`) in `_opencode`, then `updpkgsums`. `check()` fails when
+    `_opencode` isn't what ghost pins.
+- **bromigos-ghost-opencode** is the OpenCode a ghost session runs in, at the version ghost
+  pins, in `/usr/lib/ghost-shift/opencode/bin/`. It's upstream's own program from npm,
+  unchanged, MIT.
+  - ghost runs this one whenever it's there, and then never fetches its own copy into
+    `~/.local/share/ghost-shift/`; a copy from before stays unused.
+  - It's what makes a ghost session show in BRODEC. The program behind ghost's control socket
+    is OpenCode, and BRODEC answers only one that root installed under `/usr/lib/ghost-shift`.
+    `tests/ghost-setup/ghost_program.py` starts ghost from the installed packages and checks
+    the same things about it.
+  - About 130 MB to download and 270 MB installed. That's why it isn't inside
+    `bromigos-ghost`, which moves with every ghost release; this moves only when ghost's pin does,
+    in the same pull request.
 - **mediamtx** is the media server a BRODEC lab can run for BROADCAST (live streams in,
   WebRTC and HLS out, recordings to the lab's storage). It's MediaMTX's own linux amd64
   release, MIT, checked against the `checksums.sha256` upstream publishes beside it; its

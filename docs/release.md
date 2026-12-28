@@ -101,7 +101,8 @@ weekdays while merges wait, it files a ticket that says why, from this issue.
 `.github/workflows/ghost-package.yml` looks every three hours on weekdays: when ghost's
 newest release is newer than `packaging/bromigos-ghost/PKGBUILD`, it moves `_commit`,
 `pkgver`, `pkgrel` and `sha256sums` to it (the archive's checksum taken twice) and opens
-the pull request, with ghost's notes. It is reviewed and lands through the merge line.
+the pull request, with ghost's notes. When ghost pins another OpenCode, `bromigos-ghost-opencode`
+moves to it in the same pull request. It is reviewed and lands through the merge line.
 
 ## Cutting a release candidate
 

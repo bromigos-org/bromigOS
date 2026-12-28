@@ -14,6 +14,7 @@ on:
       - "lib/bromigos_ghost_coordinator.py"
       - "tests/ghost-setup/**"
       - "packaging/bromigos-ghost/**"
+      - "packaging/bromigos-ghost-opencode/**"
       - ".github/workflows/ghost-setup-tests.yml"
   # merge-queue/**: the coordinator's merge queue tests each queued pull request merged
   # onto main with the ones ahead of it, before it squash-merges; merge_group: GitHub's
@@ -28,6 +29,7 @@ on:
       - "lib/bromigos_ghost_coordinator.py"
       - "tests/ghost-setup/**"
       - "packaging/bromigos-ghost/**"
+      - "packaging/bromigos-ghost-opencode/**"
       - ".github/workflows/ghost-setup-tests.yml"
   merge_group:
   workflow_dispatch:
@@ -64,14 +66,18 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: tools
-        run: pacman -Syu --noconfirm --needed git nodejs npm libsecret >/dev/null
+        run: pacman -Syu --noconfirm --needed git nodejs npm libsecret python >/dev/null
       - uses: actions/checkout@v5
       - name: makepkg, then install it and run ghost
         run: |
           useradd -m builder
           chown -R builder "$GITHUB_WORKSPACE"
-          su builder -c "cd '$GITHUB_WORKSPACE/packaging/bromigos-ghost' && makepkg --noconfirm"
-          pacman -U --noconfirm "$GITHUB_WORKSPACE"/packaging/bromigos-ghost/bromigos-ghost-*.pkg.tar.zst
+          for p in bromigos-ghost-opencode bromigos-ghost; do
+            su builder -c "cd '$GITHUB_WORKSPACE/packaging/$p' && makepkg --noconfirm"
+            pacman -U --noconfirm "$GITHUB_WORKSPACE/packaging/$p"/*.pkg.tar.zst
+          done
           test "$(readlink /usr/bin/ghost)" = /usr/lib/ghost-shift/harness/bin/ghost.mjs
           su builder -c "ghost --help" | grep -q "ghost setup --gateway"
           pacman -Qlq bromigos-ghost | grep -q /usr/share/licenses/bromigos-ghost/LICENSE-APACHE
+          # a real ghost with no gateway: the program behind its socket is one BRODEC trusts
+          su builder -c "python '$GITHUB_WORKSPACE/tests/ghost-setup/ghost_program.py'"
