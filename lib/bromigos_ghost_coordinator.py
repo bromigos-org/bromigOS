@@ -68,6 +68,7 @@ ghost.coordinator.vault_config, ghost.coordinator.rules (a list) and repos.platf
 own .mcp.json (the `bromigos` server Claude Code uses there), for the Vault configuration and platform.
 """
 import copy
+import hashlib
 import json
 import os
 import re
@@ -450,6 +451,61 @@ def mcp_command(environ=os.environ):
     return environ.get("BROMIGOS_MCP") or shutil.which("bromigos-mcp", path="/usr/lib/bromigos/bin") or "/usr/lib/bromigos/bin/bromigos-mcp"
 
 
+# rules_mark of the rules this program wrote before it kept a mark of them (until 27 December 2026), with a push wrapper
+# and without: what tells such a file from one the person changed. Nothing is added here again.
+EARLIER_RULES = frozenset((
+    "db86219fbdddf691d0f19d30e93e1f31fabb9d402cd2a49a9c003c228b430048", "fe043795d37c51bc52a90a3dc5b971c1a345ac62644682f17628aa4f0d118b20",
+    "cc86153719668780f7350e1ace6e16ab7df26a2a935dfd1ab00fdf577d3a7f11", "5ab7a742eab1317028996ec9a6f768c6e042ac19b6fa6ed551f07a854118d457",
+    "7890decbcf5eb4c611929d0d4d51e0e13a163a36c2eec6b233f89c7d415385d0", "02612f6cf303590361bd9581a3edbfa67dda70df7bc692ec2d9457d76afc801d",
+    "3146b1e593cb3a0c6ec9279a966ee4137d1793f81af7996e3c981d64b9bdc3da", "ebc4630999ad23d7da844032f98cac75fc81a3ab94b4c2620c76198e11e41a95",
+    "4e87721ec4087069062795e431f09f5c18c59da8776b282bfe443342c702685e", "9eb3fac7666e73a0f1c36f35ed1f7757a5dd90a1df3c6a4839343ec63d5dbf32",
+    "17732e290b5f9c6f1a5597810425775d4d50fd6cb74238954865c4f8f251a6fd", "21bf36ebdac960a4175fd4bfd5af2894f58f634acd13827fe14d57e950aa5cea",
+))
+
+
+def rules_mark(text, v):
+    """The digest of a rules file with this computer's own values taken out, so the same rules have one mark everywhere."""
+    folder = short(v["folder"])
+    text = text.replace(f"{v['company']} from {folder}", "<company> from <folder>").replace(f"({v['company']} in {folder};", "(<company> in <folder>;")
+    if v["wrapper"]:
+        text = text.replace(f"{v['wrapper']} ", "<wrapper> ")
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def renew_rules(environ=os.environ, say=None):
+    """The Lead's written rules, brought up to this version of the package: True when they were written again. Only a file
+    that still is what this program last wrote is; one the person changed stays theirs, and `say` tells them so, once
+    for each new version of the rules. Nothing is written where `bromigos ghost setup coordinator` never ran, or where
+    its rules file is gone. The builder host does this when an update restarts it, and `bromigos lead` each time."""
+    state_path = os.path.join(ghost_dir(environ), STATE_NAME)
+    path = os.path.realpath(os.path.join(ghost_dir(environ), RULES_NAME))        # a link to where the person keeps it stays one
+    kept = read_json(state_path, "the coordinator's settings")
+    v = {k: kept.get(k) or "" for k in ("folder", "company", "wrapper")}
+    if not (isinstance(v["folder"], str) and isinstance(v["company"], str) and isinstance(v["wrapper"], str) and v["folder"] and v["company"]):
+        return False
+    try:
+        with open(path, encoding="utf-8") as f:
+            there = f.read()
+    except FileNotFoundError:
+        return False
+    text = rules_text(v)
+    mark, was = rules_mark(text, v), rules_mark(there, v)
+    if was == mark:
+        if kept.get("rules_mark") != mark:
+            write_atomic(state_path, dumps({**kept, "rules_mark": mark}))
+        return False
+    if was != kept.get("rules_mark") and was not in EARLIER_RULES:
+        if say and kept.get("rules_left") != mark:
+            say(f"this version has new rules for your Lead. You changed {short(path)} by hand, so it stays as you wrote it; "
+                "`bromigos ghost setup coordinator` writes the new ones over it")
+            write_atomic(state_path, dumps({**kept, "rules_left": mark}))
+        return False
+    # A stop between the two writes is harmless: the next look finds the new rules and only notes their mark.
+    write_atomic(path, text)
+    write_atomic(state_path, dumps({**{k: x for k, x in kept.items() if k != "rules_left"}, "rules_mark": mark}))
+    return True
+
+
 def rules_text(v):
     """The builders' rules every ghost session reads. Plain words; the values are this computer's."""
     if v["wrapper"]:
@@ -468,8 +524,9 @@ def rules_text(v):
             "  worktree and say what is ready (`bromigos ghost setup coordinator --wrapper PATH` sets one).\n")
     return (
         "# Working as the coordinator\n\n"
-        "Written by `bromigos ghost setup coordinator`. Run it again to change this file; edits by hand are\n"
-        "replaced.\n\n"
+        "Written by `bromigos ghost setup coordinator`, and brought up to date by itself after an update as long as\n"
+        "nobody changed it by hand. Running that command again replaces edits; rules of your own belong in a file of\n"
+        "their own (`--also-read FILE`).\n\n"
         f"You coordinate the build for {v['company']} from {short(v['folder'])}. The person you talk to owns the\n"
         "companies. When they decide something, do it; turn blockers into the next step, and keep working the\n"
         "queue instead of waiting.\n\n"
@@ -747,6 +804,7 @@ def main(argv, gateway_setup, priv, environ=os.environ, cwd=None, run=subprocess
     remembered = {k: values[k] for k in ("folder", "company", "seat", "wrapper", "vault_config", "platform", "also_read", "lab_repo")}
     if opts.get("owner-sub") or kept.get("owner_sub"):
         remembered["owner_sub"] = values["owner_sub"]
+    remembered["rules_mark"] = rules_mark(rules, values)
     if show:
         print(f"--- {short(config_path)} (keys stay in your keyring; nothing secret is in this file)")
         print(dumps(hidden(new_config)), end="")

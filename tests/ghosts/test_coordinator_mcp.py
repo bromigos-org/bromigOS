@@ -5,15 +5,18 @@ Claude Code settings, and the program over stdio with the SDK's own client.
     PYTHONPATH=lib python -m unittest discover -s tests/ghosts -p test_coordinator_mcp.py
 """
 import asyncio
+import contextlib
 import importlib.machinery
 import importlib.util
 import json
 import os
 import pathlib
+import shutil
 import stat
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 import unittest.mock
@@ -1296,6 +1299,77 @@ class OverStdio(Base):
         self.assertEqual(hidden.structured_content["runs"][0]["ref"], "GS-12", "a detailed tool is called by its own name too")
         self.assertTrue(bad.is_error)
         self.assertIn("refused", bad.content[0].text)
+
+    def _across_an_update(self, client, version, then):
+        """The real program from a copy of its files, with one of them replaced while it runs, as pacman does. `then(p, ask)`."""
+        copy = self.root / f"installed-{client}-{version}"
+        shutil.copytree(REPO / "lib", copy / "lib", ignore=shutil.ignore_patterns("__pycache__"))
+        (copy / "bin").mkdir()
+        shutil.copy(REPO / "bin" / "bromigos-mcp", copy / "bin" / "bromigos-mcp")
+        env = dict(self.env(), BROMIGOS_MCP_CHECK_S="0.3", PYTHONPATH=str(copy / "lib"))
+        p = subprocess.Popen([sys.executable, str(copy / "bin" / "bromigos-mcp")], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                             stderr=subprocess.DEVNULL, text=True, env=env)
+        meta = {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {},
+                "io.modelcontextprotocol/clientInfo": {"name": client, "version": version}}
+
+        def ask(n):
+            p.stdin.write(json.dumps({"jsonrpc": "2.0", "id": n, "method": "tools/call",
+                                      "params": {"name": "seat", "arguments": {}, "_meta": meta}}) + "\n")
+            p.stdin.flush()
+            m = json.loads(p.stdout.readline())
+            self.assertEqual(m.get("id"), n)
+            return m["result"]
+        try:
+            before = ask(1)
+            self.assertNotIn("server_note", before["structuredContent"])
+            time.sleep(1.2)
+            self.assertIsNone(p.poll(), "nothing changed: it stays")
+            route = copy / "lib" / "bromigos_route.py"
+            (copy / "new").write_text(route.read_text() + "\n# a newer version\n")
+            os.replace(copy / "new", route)
+            then(p, ask)
+        finally:
+            with contextlib.suppress(BrokenPipeError):
+                p.stdin.close()
+            p.wait(timeout=30)
+            p.stdout.close()
+
+    def test_under_ghost_a_server_from_before_an_update_ends_itself(self):
+        def then(p, _ask):
+            self.assertEqual(p.wait(timeout=20), 0, "ghost's engine starts the new one at its next call")
+        self._across_an_update("opencode", "2.4.5", then)
+
+    def test_elsewhere_it_stays_and_says_once_that_it_is_the_old_one(self):
+        def then(p, ask):
+            time.sleep(1.2)
+            self.assertIsNone(p.poll(), "a client that may not start it again keeps it")
+            told, after = ask(2), ask(3)
+            self.assertIn("from before an update", told["structuredContent"]["server_note"])
+            self.assertIn("from before an update", told["content"][-1]["text"])
+            self.assertEqual(told["structuredContent"]["sub"], "seat-uid-1", "beside the answer, not in its place")
+            self.assertNotIn("server_note", after["structuredContent"])
+        for client, version in (("claude-code", "2.1.0"), ("opencode", "2.4.3")):
+            with self.subTest(client=client, version=version):
+                self._across_an_update(client, version, then)
+
+    def test_a_followed_task_is_counted_and_files_being_replaced_are_not_newer_yet(self):
+        tools, gate = T.Tools(lambda: (None, None), environ={"XDG_STATE_HOME": str(self.root / "s")}), threading.Event()
+        tools.spawn(gate.wait)
+        self.assertEqual(tools.following, 1)
+        gate.set()
+        for _ in range(200):
+            if not tools.following:
+                break
+            time.sleep(0.02)
+        self.assertEqual(tools.following, 0)
+        f = self.root / "code.py"
+        f.write_text("a")
+        code = T.Code([str(f), None])
+        self.assertFalse(code.newer())
+        f.unlink()
+        self.assertFalse(code.newer(), "gone for a moment")
+        f.write_text("a newer one")
+        self.assertTrue(code.newer())
 
     def test_the_running_server_answers_once_the_store_is_back(self):
         """The real program, kept running across the outage, as Claude Code keeps it."""

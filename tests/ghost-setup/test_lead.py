@@ -12,6 +12,10 @@ import sys
 import tempfile
 import unittest
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "lib"))
+
+import bromigos_ghost_coordinator as C  # noqa: E402
+
 SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "bin", "bromigos-lead")
 TMUX = """#!/usr/bin/env python3
 import json, os, sys
@@ -114,6 +118,63 @@ class Lead(unittest.TestCase):
             self.assertEqual(self.run_lead(screen=True, **env).returncode, 0)
         self.assertEqual(len(self.asked("ghost", "pane")), 1)
         self.assertEqual(len(self.asked("tmux", "attach-session")), 3)
+
+    def rules(self, text, **kept):
+        """The Lead's rules file as an earlier version left it, or as the person did. Answers what reads it and the kept settings."""
+        d = os.path.join(self.home, ".config/ghost-shift")
+        with open(os.path.join(d, "coordinator.json"), "w") as f:
+            json.dump({"folder": self.work, "company": "example-co", "seat": "vector", "wrapper": "/opt/push.sh", **kept}, f)
+        with open(os.path.join(d, "coordinator-rules.md"), "w") as f:
+            f.write(text)
+
+        def look():
+            with open(os.path.join(d, "coordinator-rules.md")) as r, open(os.path.join(d, "coordinator.json")) as k:
+                return r.read(), json.load(k)
+        return look
+
+    def before(self):
+        """What bromigos-core wrote before it kept a mark, with this test's folder."""
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "coordinator-rules-2026-12-27.md")) as f:
+            return f.read().replace("~/org", self.work)
+
+    def test_after_an_update_the_leads_rules_are_new_without_a_command(self):
+        look = self.rules(self.before())
+        r = self.run_lead(screen=True)
+        self.assertEqual((r.returncode, r.stderr), (0, ""), "nothing the person has to know")
+        text, kept = look()
+        self.assertIn("a full fleet is no reason", text)
+        self.assertNotIn("files no ghost may change", text)
+        self.assertIn("/opt/push.sh git commit", text)
+        self.assertIn(f"for example-co from {self.work}", text)
+        self.assertEqual((kept["company"], kept["seat"]), ("example-co", "vector"), "what the setup keeps stays")
+        # From now on the kept mark says the file is what this program wrote, whatever its rules were.
+        older = text.replace("## Builders", "## The builders")
+        mark = C.rules_mark(older, {"company": "example-co", "folder": self.work, "wrapper": "/opt/push.sh"})
+        look = self.rules(older, rules_mark=mark)
+        self.assertEqual(self.run_lead("tell", "hello").returncode, 0)
+        self.assertEqual(look()[0], text, "a script's message renews them too")
+
+    def test_rules_the_person_changed_stay_theirs_and_are_said_once(self):
+        mine = self.before() + "\nAlways answer in one line.\n"
+        look = self.rules(mine)
+        self.assertNotIn("changed", self.run_lead("tell", "hello").stderr, "a script's reader isn't the person")
+        first, second = self.run_lead(screen=True, BROMIGOS_LEAD_READ="0"), self.run_lead(screen=True, BROMIGOS_LEAD_READ="0")
+        self.assertEqual(look()[0], mine)
+        self.assertEqual(len(first.stderr.splitlines()), 1, first.stderr)
+        self.assertIn("You changed", first.stderr)
+        self.assertIn("bromigos ghost setup coordinator", first.stderr)
+        self.assertEqual(second.stderr, "")
+
+    def test_where_nothing_was_set_up_no_rules_appear_and_a_broken_file_never_keeps_it_shut(self):
+        d = os.path.join(self.home, ".config/ghost-shift")
+        self.assertEqual(self.run_lead(screen=True).stderr, "")
+        self.assertEqual(os.listdir(d), [])
+        with open(os.path.join(d, "coordinator.json"), "w") as f:
+            f.write("{")
+        r = self.run_lead(screen=True, BROMIGOS_LEAD_READ="0")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("couldn't be brought up to date", r.stderr)
+        self.assertEqual(len(self.asked("tmux", "attach-session")), 2)
 
     def test_its_folder(self):
         self.run_lead(screen=True)
