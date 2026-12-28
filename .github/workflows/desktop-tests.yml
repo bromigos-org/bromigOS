@@ -10,6 +10,8 @@ on:
       # the shift's reader and the words every ghost surface shares
       - "homelab/lib/bromigos_homelab/shift.py"
       - "lib/bromigos_ghost*.py"
+      # the stand-in store the desktop's tests run against
+      - "tests/ghosts/fake*.py"
       - ".github/workflows/desktop-tests.yml"
   # merge-queue/**: the coordinator's merge queue tests each queued pull request merged
   # onto main with the ones ahead of it, before it squash-merges; merge_group: GitHub's
@@ -22,6 +24,8 @@ on:
       # the shift's reader and the words every ghost surface shares
       - "homelab/lib/bromigos_homelab/shift.py"
       - "lib/bromigos_ghost*.py"
+      # the stand-in store the desktop's tests run against
+      - "tests/ghosts/fake*.py"
       - ".github/workflows/desktop-tests.yml"
   merge_group:
   workflow_dispatch:
