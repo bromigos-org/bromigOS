@@ -36,6 +36,11 @@ def artifact_events():
     return out
 
 
+def in_30_days():
+    """An edition's end when none is asked for. From the real clock, which the desktop reads it against."""
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() + 30 * 86400))
+
+
 class Mail:
     """The slice-2b state. Tests change it directly."""
 
@@ -355,7 +360,7 @@ class MailRoutes:
         number = 1 + sum(1 for e in m.editions.values() if e["session_id"] == sid)
         m.editions[eid] = {"edition_id": eid, "session_id": sid, "number": number, "created_by": sub, "key": body["key"],
                            "items": body["items"], "audience": body["audience"], "note": body.get("note"),
-                           "expires_at": body.get("expires_at") or "2026-12-28T12:00:00Z", "state": "draft",
+                           "expires_at": body.get("expires_at") or in_30_days(), "state": "draft",
                            "previewed_at": None, "sealed_at": None, "sealed_sha256": None, "published": None}
         return self.ok({"status": "created", "edition_id": eid, "number": number, "state": "draft"})
 
