@@ -535,6 +535,19 @@ class CiGreen(unittest.TestCase):
         self.assertEqual(self.wait([], require=True), "red")
         self.assertEqual(self.wait(cancelled, require=True), "red")
 
+    def test_a_scheduled_run_on_the_commit_is_not_waited_for(self):
+        """2026-12-28: the weekly ISO began on v0.1.10-rc2's merge commit, and the release waited for it."""
+        def run(event, status="completed", conclusion="success"):
+            return {"id": 6, "name": "iso", "event": event, "status": status, "conclusion": conclusion,
+                    "html_url": "u", "run_started_at": "", "created_at": ""}
+        with mock.patch.object(release.time, "sleep", side_effect=AssertionError("it waits")):
+            self.assertEqual(self.wait([run("push"), run("schedule", "in_progress", None)], require=True), "green")
+            self.assertEqual(self.wait([run("push"), run("schedule", conclusion="failure")], require=True), "green")
+            with self.assertRaisesRegex(AssertionError, "it waits"):
+                self.wait([run("push", "in_progress", None)], require=True)
+        self.assertEqual(self.wait([run("push", conclusion="failure")], require=True), "red")
+        self.assertEqual(self.wait([run("schedule")], require=True), "red", "a scheduled run alone is no check of the commit")
+
     def test_still_red_without_one(self):
         verdict, out = self.gate([], PASSED)
         self.assertEqual(verdict, "red", out)
