@@ -366,7 +366,7 @@ TOOLS = {
                  _obj(["company", "file_id"], company=SLUG, file_id={"type": "string", "pattern": "^[A-Za-z0-9_-]{10,200}$",
                                                                      "description": "A file's id, as `documents` lists it."},
                       offset=OFFSET), READ),
-    "builders": ("Builders", "A company's builder sessions (engine and lab work no ghost can do), newest change first: the card, "
+    "builders": ("Builders", "A company's builder sessions (work done on its builder host), newest change first: the card, "
                  "its kind and repository, its state (asked, starting, working, needs_you, idle, pr_open, queued, merged, stopped, "
                  "failed, done) in a line, the computer and the ghost session it runs in, its branch and pull request, who asked "
                  "for it, and its newest asks. `open: false` adds the ended ones; `card` narrows to one card.",
@@ -391,22 +391,26 @@ TOOLS = {
                      "it now: `move`, or `stay` and why. The job's own checks, asked of Drive; nothing is moved, and it answers while "
                      "the job is off (`archive_on`). Recorded with by: vector.", _obj(["company"], company=SLUG), READ),
     "route_ask": ("Route an owner's ask", "Where one of the owner's asks is worked, and why, before its ticket is filed: `fleet` "
-                  "(the lab's ghosts: product work in a repository the fleet may change; the default), `local` (a builder on this "
-                  "computer: it needs this computer, a desktop or GUI render, the owner's devices or this workstation's setup, "
-                  "secrets kept here, hardware, or engine or lab files no ghost may change; or the fleet is stuck or out of room) "
+                  "(the lab's ghosts: the default, for every repository; a full fleet is no reason against it, the ticket waits in line), "
+                  "`local` (a builder on this computer: it needs this computer, a desktop or GUI render, the owner's devices or this "
+                  "workstation's setup, secrets kept here, hardware, or a file no ghost can change yet; or the fleet is stuck) "
                   "or `owner` (money, legal matters, a secret only the owner holds, arming: nothing else). It reads the company's "
-                  "flow for the fleet's room and changes nothing. The answer has the `reason`, the line the ticket carries, the "
+                  "flow for the fleet's state and changes nothing. The answer has the `reason`, the line the ticket carries, the "
                   "one-line `say` for the owner, and `steps`: the `act` calls that file the ticket (file_ticket) and, for `local`, "
                   "start its builder (start_builder), ready to make in order; `{ref}` in a later step is the ref the first answered. "
-                  "Add to start_builder what its own description asks to show the ask is the owner's.",
+                  "Add to start_builder what its own description asks to show who asked.",
                   _obj(["company", "title", "why", "done_when", "asked"], company=SLUG,
                        title={"type": "string", "minLength": 3, "maxLength": 120, "description": "The ticket's plain title: the result a person would notice."},
                        why={"type": "string", "minLength": 3, "maxLength": 1200, "description": "Why it matters, in a few plain sentences."},
                        done_when={"type": "string", "minLength": 3, "maxLength": 800, "description": "One check someone can run or read."},
-                       asked={"type": "string", "minLength": 1, "maxLength": 600, "description": "The owner's own words for this ask, as he wrote them."},
+                       asked={"type": "string", "minLength": 1, "maxLength": 600, "description": "The words of this ask, as they were written."},
+                       asked_by={"type": "string", "minLength": 1, "maxLength": 80, "description": "Who wrote `asked`: `owner` only when the owner "
+                                 "typed these words to you; otherwise the program that passed it on, by name (the Claude Code session on desk, "
+                                 "Builder · Max). The ticket says it, and calls nobody else's words the owner's."},
                        repo={"type": "string", "pattern": "^[A-Za-z0-9._-]{1,45}$", "description": "The repository it changes, when known (widgets)."},
                        needs={"type": "array", "items": {"type": "string", "enum": list(R.NEEDS)}, "uniqueItems": True, "maxItems": len(R.NEEDS),
-                              "description": "What it needs: " + "; ".join(f"{k}: {v}" for k, v in {**R.OWNER_NEEDS, **R.LOCAL_NEEDS}.items()) + "."},
+                              "description": "What it needs: " + "; ".join(f"{k}: {v}" for k, v in {**R.OWNER_NEEDS, **R.LOCAL_NEEDS}.items()) + ". "
+                              "`guarded_file` only when such a file is the work itself: a ghost does the rest of a ticket and hands that part on."},
                        size={"type": "string", "enum": ["small", "medium", "large"]},
                        tracked=dict(CARD_ANY, description="The ticket the ask already has, when it is tracked: nothing new is filed.")), READ),
     "task": ("A long write's task", "Where a long write stands (a job run now: `run_job`), by the `task_id` it answered: "
@@ -516,8 +520,8 @@ WRITES = {
                      _obj(["company", "page_id", "body"], company=SLUG, page_id={"type": "string", "pattern": "^pg_[0-9a-z]{4,40}$"},
                           body={"type": "string", "minLength": 1, "maxLength": 2000}, widget={"type": "string", "maxLength": 60},
                           parent={"type": "integer", "minimum": 1}, key=KEY), WRITE),
-    "start_builder": ("Start a builder", "Start a builder session for a card on the builder lane: engine or lab work no ghost "
-                      "can do (`kind` engine or lab; lab work gets the lab's access). The company's builder host starts it in a "
+    "start_builder": ("Start a builder", "Start a builder session for a card on the builder lane: work that needs "
+                      "the builder host's computer (`kind` engine or lab; lab work gets the lab's access). The company's builder host starts it in a "
                       "worktree and an area of its own on that computer (own processes, a memory limit), as a ghost session, with the "
                       "builders' rules: it commits, the host pushes as the builders' own GitHub identity and opens the pull "
                       "request, nothing merges by hand. It shows on the card, in the sessions list, in BRODEC and in `flow`. "
@@ -729,7 +733,7 @@ OUTPUTS = {
     "stop_builder": _out(["company", "builder_id", "status", "by"], company=_S, builder_id=_S, status=_S, ask_id=_SN, say=_SN, by=_S),
     "queue_pr": _out(["company", "pr", "status", "by"], company=_S, pr=_S, status=_S, ask_id=_SN, builder_id=_SN, say=_SN, by=_S),
     "run_job": _out(["company", "job", "by"], company=_S, job=_S, status=_SN, change_id=_SN, task_id=_S, key=_S, by=_S),
-    "route_ask": _out(["company", "route", "reason", "ticket_line", "say", "steps"], company=_S, route=_S, reason=_S, kind=_SN,
+    "route_ask": _out(["company", "route", "reason", "ticket_line", "say", "steps"], company=_S, route=_S, reason=_S,
                       fleet=_O, ticket_line=_S, say=_S, steps=_rows(tool=_S, arguments=_O), notes={"type": "array", "items": _S}),
     "task": _out(["task_id", "status", "tool", "created_at", "updated_at", "poll_interval_s"], task_id=_S,
                  status={"type": "string", "enum": ["working", "completed", "failed", "cancelled"]}, status_message=_SN, tool=_S,
@@ -1302,41 +1306,32 @@ class Tools:
                      "`unavailable` where its store doesn't keep builders yet, never a zero.",
         }
 
-    def _engine_repos(self):
-        """The repositories no ghost may change: builders.toml's `repos.engine` on this computer, and
-        BROMIGOS_ENGINE_REPOS (names, comma-separated)."""
-        names = [n.strip() for n in str(self.environ.get("BROMIGOS_ENGINE_REPOS") or "").split(",") if n.strip()]
-        try:
-            import bromigos_builders
-            engine = (bromigos_builders.load_config(self.environ).get("repos") or {}).get("engine")
-        except Exception:  # noqa: BLE001 - no builders here, or a file not safe to read: the names given are all there is
-            engine = None
-        return [*names, *([str(engine)] if engine else [])]
-
-    def t_route_ask(self, company, title, why, done_when, asked, repo=None, needs=None, size=None, tracked=None):
+    def t_route_ask(self, company, title, why, done_when, asked, asked_by=None, repo=None, needs=None, size=None, tracked=None):
         slug = _slug(company)
-        unknown = [str(n) for n in needs or () if n not in R.NEEDS]
+        unknown = [str(n) for n in needs or () if n not in (*R.NEEDS, *R.OLD_NEEDS)]
         if unknown:
             raise Refused(f"needs: no {G.clean(unknown[0], 30)!r} (it takes {', '.join(R.NEEDS)})")
         words = f"{title}\n{why}\n{done_when}\n{asked}"
-        engines = self._engine_repos()
         fleet = ("ok", "")
-        first = R.route(needs, words, repo, engines, fleet)
+        first = R.route(needs, words, repo, fleet)
         if first.route == "fleet":
-            # Only a fleet route depends on the fleet's room: the flow is read for it alone.
+            # Only a fleet route depends on the fleet's state: the flow is read for it alone.
             try:
                 fleet = R.fleet_state(self.t_flow([slug], 7), slug)
             except G.Problem as e:
                 fleet = ("unknown", f"the flow couldn't be read: {G.clean(e.words, 120)}")
-            first = R.route(needs, words, repo, engines, fleet)
+            first = R.route(needs, words, repo, fleet)
         date = time.strftime("%Y-%m-%d", time.localtime(self.clock()))
         # A person's delegation files through the lead, which picks the labels and answers a task, not a ref.
-        steps, line = R.plan(first, slug, title, why, done_when, asked, date, repo=repo, size=size, tracked=tracked, labels=not self.person)
+        steps, line = R.plan(first, slug, title, why, done_when, asked, date, repo=repo, size=size, tracked=tracked, labels=not self.person,
+                             asked_by=asked_by)
         if self.person and steps and steps[0]["tool"] == "file_ticket":
             first.notes.append("file_ticket answers a task_id: `task` with it gives the ticket's ref, for {ref} in the next step")
+        if not tracked and not str(asked_by or "").strip():
+            first.notes.append("say who wrote the ask (`asked_by`: owner, or the program that passed it on), so the ticket says it")
         ref = tracked or "{ref}"
         say = R.SAY[first.route].format(ref=ref) + ("" if first.route != "owner" else f": {first.reason}")
-        return {"company": slug, "route": first.route, "reason": first.reason, "kind": first.kind,
+        return {"company": slug, "route": first.route, "reason": first.reason,
                 "fleet": {"state": fleet[0], "words": fleet[1]}, "ticket_line": line, "say": say, "steps": steps, "notes": first.notes}
 
     def t_runs(self, company, ticket=None, ghost=None, model=None, lane=None, q=None, limit=20):

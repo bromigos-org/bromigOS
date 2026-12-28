@@ -137,7 +137,7 @@ class Coordinator(Base):
         self.assertIn("## Every ask becomes a ticket", text)
         self.assertIn("Then call VECTOR's `act` tool `route_ask`", text)
         self.assertIn("\"Filed EXA-12 → fleet\"", text)
-        self.assertIn("him only for money, legal matters,\n  a secret only he holds, or arming. Ask him nothing else.", text)
+        self.assertIn("The person only for money, legal matters, a secret only they hold, or arming. Ask them nothing else.", text)
         self.assertIn("[ghost]\nenabled = true", self.files()["machine.toml"])
         self.assertIn("[remote_terminal]\nenabled = true", self.files()["machine.toml"])
         self.assertIn("ghost login", p.stdout)
