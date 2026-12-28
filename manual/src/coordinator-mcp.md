@@ -76,7 +76,7 @@ When your lab says no to one of these, the tool says why in plain words. If your
 | `put_first` | put a ticket first in the fleet's line: only when you typed it yourself in your ghost, and your company turned that on |
 | `save_page`, `comment_page` | make or update a members' page or Dossier; comment on one |
 | `run_job` | run a scheduled job now, such as the shift doctor (yours alone until you grant it to the seat); it answers at once, and `task` says when the run ends and how |
-| `start_builder` | start a builder for a card no ghost can do (engine or lab work): your builder host runs it in its own worktree, and opens its pull request as your builders' GitHub account. Never for a card that waits for you, and one per card |
+| `start_builder` | start a builder for a card that needs your builder host's computer: your builder host runs it in its own worktree, and opens its pull request as your builders' GitHub account. Never for a card that waits for you, and one per card |
 | `steer_builder`, `stop_builder` | send a running builder a message, or stop it (its work is kept) |
 | `queue_pr` | send a builder's pull request to review and the merge queue: a reviewer of another model family approves it and the queue merges it when it is green. Name the commit that was read (`sha`) and it merges at that commit only. Nobody's own account merges it |
 

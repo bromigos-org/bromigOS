@@ -1446,9 +1446,10 @@ says "kept" for each part that was already right. In order, it:
    Lead proposes it as a company rule through VECTOR's tools the same turn, so it isn't lost when the
    session ends. Every separate thing you ask for, even in passing and off the topic, becomes a
    ticket the same turn while the conversation goes on, and the Lead tells you each in one line
-   ("Filed EXA-12 → fleet"). Your fleet takes product work; a builder on this computer takes what
+   ("Filed EXA-12 → fleet"). Your fleet takes the work by default, in every repository, and a ticket
+   waits in line while it is full; a builder on this computer takes what
    needs this computer (a desktop render, your devices, this workstation's setup, secrets kept here,
-   hardware) or files no ghost may change, and anything when the fleet is stuck or full. You are
+   hardware) or a file no ghost can change yet, and anything when the fleet is stuck. You are
    asked only about money, legal matters, a secret only you hold, or arming.
    `--also-read FILE` adds rules files of your own;
 4. lets ghost's Lead run commands (`jobs.lead.shell: "full"`), so it watches CI and merge

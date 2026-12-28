@@ -1,7 +1,7 @@
 """bromigos_builders: VECTOR's builders on this computer (docs/builders.md).
 
-A builder is a coding session that does one card's engine or lab work: no ghost can (it needs a file
-no ghost may change, or the lab), so until now a person's chat started one by hand. Here VECTOR, the
+A builder is a coding session that does one card's work on this computer: work that needs the computer itself,
+or a file no ghost can change yet. Until December 2026 a person's chat started one by hand. Here VECTOR, the
 lead or the shift doctor asks the lab's session store for one; this computer's builder host takes
 the ask, starts the session in a git worktree of its own, follows it, pushes its branch and opens its
 pull request as the builders' own GitHub identity, and, when asked, puts that pull request into

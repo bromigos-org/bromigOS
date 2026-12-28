@@ -686,7 +686,7 @@ class RouteAsk(Base):
     """route_ask (lib/bromigos_route.py): where an owner's ask is worked, read against the company's flow, and the calls
     that file and start it. It changes nothing."""
     ASK = {"company": "example-co", "title": "Make the calendar show the whole week", "why": "People miss Sunday's events.",
-           "done_when": "The week view shows seven days.", "asked": "oh and the calendar should show the whole week", "repo": "brodec"}
+           "done_when": "The week view shows seven days.", "asked": "oh and the calendar should show the whole week", "asked_by": "owner", "repo": "brodec"}
 
     def test_product_work_goes_to_the_fleet_after_reading_its_flow(self):
         failed, got = self.call("act", {"tool": "route_ask", "arguments": self.ASK})
@@ -701,12 +701,17 @@ class RouteAsk(Base):
         # the steps are the file_ticket call as it is made: its arguments fit the tool
         self.assertEqual(T.fit("file_ticket", got["steps"][0]["arguments"]), got["steps"][0]["arguments"])
 
-    def test_a_full_fleet_sends_it_to_a_builder_here(self):
+    def test_a_full_fleet_keeps_it_and_a_stuck_one_sends_it_here(self):
         fleet = dict(F.STATS["fleet"], slots={"in_use": 6, "capacity": 6})
         with unittest.mock.patch.dict(F.STATS, {"fleet": fleet}):
             failed, got = self.call("route_ask", self.ASK)
         self.assertFalse(failed, got)
-        self.assertEqual((got["route"], got["reason"]), ("local", "the fleet is out of room: every work slot is in use (6 of 6)"))
+        self.assertEqual((got["route"], got["fleet"]["state"], [s["tool"] for s in got["steps"]]), ("fleet", "full", ["file_ticket"]))
+        self.assertIn("the ticket waits in line", got["notes"][0])
+        with unittest.mock.patch.object(T.R, "fleet_state", return_value=("stuck", "no ghost started work in two days while 9 cards wait")):
+            failed, got = self.call("route_ask", self.ASK)
+        self.assertFalse(failed, got)
+        self.assertEqual(got["route"], "local")
         self.assertEqual(got["say"], "Filed {ref} → builder here")
         self.assertEqual([s["tool"] for s in got["steps"]], ["file_ticket", "start_builder"])
         start = dict(got["steps"][1]["arguments"], card="EXA-41")
@@ -729,19 +734,32 @@ class RouteAsk(Base):
         self.assertIn("send it as me", got["reason"])
 
     def test_the_longest_ask_still_fits_a_persons_filing(self):
-        big = dict(self.ASK, title="t" * 120, why="w" * 1200, done_when="d" * 800, asked="a" * 600, repo="r" * 45)
+        big = dict(self.ASK, title="t" * 120, why="w" * 1200, done_when="d" * 800, asked="a" * 600, repo="r" * 45, asked_by="p" * 80)
         failed, got = self.call("route_ask", big)
         self.assertFalse(failed, got)
         filing = got["steps"][0]["arguments"]
         self.assertLessEqual(len(filing["title"]) + len(filing["why"]) + len(filing["done_when"]), 3800)
         self.assertLessEqual(len(filing["why"]), T.TOOLS["file_ticket"][2]["properties"]["why"]["maxLength"])
 
-    def test_the_engine_repository_is_a_builders(self):
+    def test_the_engine_repository_is_the_fleets_too(self):
         tools = self.tools()
         tools.environ = dict(tools.environ, BROMIGOS_ENGINE_REPOS="engine-repo")
-        failed, got = tools.call("route_ask", dict(self.ASK, repo="engine-repo"))
+        for needs in ([], ["engine"], ["lab"]):
+            failed, got = tools.call("route_ask", dict(self.ASK, repo="engine-repo", needs=needs))
+            self.assertFalse(failed, got)
+            self.assertEqual((got["route"], [s["tool"] for s in got["steps"]]), ("fleet", ["file_ticket"]), needs)
+            self.assertEqual(len(got["notes"]), len(needs), "a session with the old rules is told, not refused")
+
+    def test_the_ticket_says_who_passed_the_ask_on(self):
+        failed, got = self.call("route_ask", dict(self.ASK, asked_by="the Claude Code session on desk"))
         self.assertFalse(failed, got)
-        self.assertEqual((got["route"], got["kind"]), ("local", "engine"))
+        why = got["steps"][0]["arguments"]["why"]
+        self.assertIn("Passed on by the Claude Code session on desk on ", why)
+        self.assertNotIn("Asked by the owner", why)
+        failed, got = self.call("route_ask", {k: v for k, v in self.ASK.items() if k != "asked_by"})
+        self.assertFalse(failed, got)
+        self.assertNotIn("Asked by the owner", got["steps"][0]["arguments"]["why"], "nobody said the owner typed it")
+        self.assertIn("asked_by", got["notes"][0])
 
     def test_a_flow_that_cant_be_read_still_routes_to_the_fleet(self):
         self.store_state.down = True
