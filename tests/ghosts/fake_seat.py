@@ -184,6 +184,7 @@ class StoreState:
         self.keys = set()       # idempotency keys the writes carried
         self.role = "member"    # the seat's role in example-co
         self.seat = False       # its member row says `seat: vector`
+        self.takes_accept = True   # the store knows a yes that comes with a filing (agents, "Accepted when it is filed")
         self.job = {"job_id": "shift-doctor", "runs": [], "changes": []}     # GET /v1/t/{c}/schedules/shift-doctor's `job`
         self.lock = threading.Lock()
         self.down = False       # an outage: 503 to everything (2026-12-11, the store crash-looping)
@@ -357,6 +358,9 @@ class StoreHandler(BaseHTTPRequestHandler):
                 op, key = body.get("op"), body.get("key")
                 if body.get("schema") != 1 or op not in ("start", "steer", "stop", "queue_pr") or not key:
                     return self.send_json(400, {"schema": 1, "error": {"code": "bad_request", "message": "bad request"}})
+                # As the store's `check_ask` (agents sessions/builders.py): a commit is `queue_pr`'s alone, and only a full one.
+                if "sha" in body and (op != "queue_pr" or not isinstance(body["sha"], str) or not re.fullmatch(r"[0-9a-f]{40}", body["sha"])):
+                    return self.send_json(400, {"schema": 1, "error": {"code": "bad_request", "message": "bad request"}})
                 if st.ask_who.get("asked_by", "") is None:
                     return self.send_json(403, {"schema": 1, "error": {"code": "asker_not_named", "message": "VECTOR's seat must say who asked"},
                                                 "say": "VECTOR didn't say who asked for this, so nothing was done. The owner can ask for it directly, signed in."})
@@ -389,7 +393,7 @@ class StoreHandler(BaseHTTPRequestHandler):
                         return self.send_json(409, {"schema": 1, "error": {"code": "ended", "message": "that builder has ended"}})
                     ask.update(builder_id=found["builder_id"], card=found["card"], text=body.get("text"), why=body.get("why"))
                 else:
-                    ask.update(pr=body.get("pr"), builder_id=body.get("builder"))
+                    ask.update(pr=body.get("pr"), builder_id=body.get("builder"), **({"sha": body["sha"]} if "sha" in body else {}))
                 st.asks.append(ask)
                 return self.send_json(202, {"schema": 1, "status": "queued", "ask_id": ask["ask_id"], "builder_id": ask.get("builder_id"),
                                             "op": op, "say": "Asked: the builder host takes it at its next pass.", "by": "vector"})
@@ -439,7 +443,8 @@ class StoreHandler(BaseHTTPRequestHandler):
                                                                 "message": "VECTOR's seat's tracker writes; a person edits the tracker directly"}})
         op, key = body.get("op"), body.get("key")
         if body.get("schema") != 1 or op not in ("label", "link", "file", "priority") or not re.fullmatch(r"[0-9a-f]{32}", str(key)) \
-                or set(body) - {"schema", "key", "op", "ref", "label", "url", "reason", "title", "text", "project", "labels", "priority"}:
+                or set(body) - {"schema", "key", "op", "ref", "label", "url", "reason", "title", "text", "project", "labels", "priority",
+                                *(["accept"] if op == "file" and st.takes_accept else [])}:
             return self.send_json(400, {"schema": 1, "error": {"code": "bad_request", "message": "bad request"}})
         if body.get("ref") == "EXA-9":
             return self.send_json(403, {"schema": 1, "error": {"code": "forbidden", "message": "an owners-only item is the owners' to change"}})
@@ -448,6 +453,12 @@ class StoreHandler(BaseHTTPRequestHandler):
         if op == "label" and body.get("label") == "nope":
             return self.send_json(422, {"schema": 1, "error": {"code": "refused",
                                                                 "message": "no label named nope in EXA: labels are found, never made"}})
+        said = {}
+        if op == "file" and st.takes_accept:
+            gaps = [] if any(name.startswith("repo:") for name in body.get("labels") or []) else ["It needs one `repo:` label, which says where the work is (repo:site)."]
+            if body.get("accept") and gaps:
+                return self.send_json(422, {"schema": 1, "error": {"code": "not_ready", "message": "nothing was filed: " + gaps[0]}, "missing": gaps})
+            said = {"missing": gaps, **({"accepted": True} if body.get("accept") else {})}
         with st.lock:
             dup = ("tracker", key) in st.keys
             st.keys.add(("tracker", key))
@@ -455,7 +466,7 @@ class StoreHandler(BaseHTTPRequestHandler):
                 if op == "file" else {"result": "present" if dup else "posted", "ref": body.get("ref"),
                       **({"priority": body["priority"]} if op == "priority" and body["priority"] != "medium" else {})})
         return self.send_json(200, {"schema": 1, "op": op, "by": "vector", "tracker": "plane", "project": "EXA",
-                                    **({"ref": body["ref"]} if body.get("ref") else {}), "data": data})
+                                    **({"ref": body["ref"]} if body.get("ref") else {}), "data": data, **said})
 
     def _write(self, rest, body):
         """The writes, as the store answers a member: an owner's thing is refused; a key seen before is `duplicate`."""

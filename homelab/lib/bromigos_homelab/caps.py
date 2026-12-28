@@ -25,6 +25,8 @@ Records (every field may be None when a source doesn't know it; "source" is alwa
   ci           {repo, kind: pr|run, number, title, status: open|queued|in_progress|completed,
                 conclusion: success|failure|cancelled|None, url, updated}
   alerts       {name, severity, state: firing|pending, summary, since, labels, link (its page on the source)}
+  photos       {name, kind: immich, up, last_upload (unix seconds of the newest upload), last_file,
+                last_type, within_days, link}
   energy       {name, kind: solar, production_w, consumption_w, net_w (+ from the grid, - to it), today_wh,
                 consumed_today_wh, lifetime_wh, battery_pct, battery_w, inverters, state}
 """
@@ -60,6 +62,8 @@ SCHEMAS = {
     "runners": ("name", "org", "online", "runners", "busy", "queued", "min", "max", "state"),
     "packages": ("name", "repo", "latest", "built", "age_h", "packages", "state"),
     "backups": ("name", "kind", "last_success", "age_h", "schedule", "ok", "max_age_hours", "offsite"),
+    # a photo library (Immich, adapters/labphotos.py): when it last took in a photo
+    "photos": ("name", "kind", "up", "last_upload", "last_file", "last_type", "within_days", "link"),
     "ocr": ("name", "endpoint", "up", "model", "via"),
     "energy": ("name", "kind", "production_w", "consumption_w", "net_w", "today_wh", "consumed_today_wh",
                "lifetime_wh", "battery_pct", "battery_w", "inverters", "state"),
@@ -238,6 +242,7 @@ library = _lab("library", "The media library's apps: queue, health, disk (Sonarr
 runners = _lab("runners", "CI runner pools: online, busy, queued (GitHub Actions Runner Controller)")
 packages = _lab("packages", "Package repository channels: the latest build and its age")
 backups = _lab("backups", "Backup targets and their last success")
+photos = _lab("photos", "Photo libraries (Immich): when the last photo was backed up, and which")
 ocr = _lab("ocr", "OCR services (the `ocr` job kind runs on them)")
 energy = _lab("energy", "Home energy: solar production, what the house uses, the grid and batteries (Enphase)")
 youtube_downloader = _lab("youtube-downloader", "YouTube downloaders (Pinchflat): sources, newest videos, the "

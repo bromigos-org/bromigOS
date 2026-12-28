@@ -42,7 +42,9 @@ shows *unreachable*, and nothing crashes.
 | `bromigos lab egress-ca COMPANY [--recertify] [--apply] [--homelab PATH]` | Make a company's lane egress CA and proxy token in Vault (`secret/homelab/arc/egress/COMPANY`), or recertify it with new names. It uses the lab repository's own `scripts/egress-ca.sh` and your own Vault login. It never shows a key, a token or a certificate's body. Without `--apply` it changes nothing: it says what it would write ([below](#a-companys-egress-ca)). |
 | `bromigos lab nas shares [--apply] [--homelab PATH]` | Make the NAS shares the lab declares (the lab repository's `helm/nas-volumes/values.yaml`, `shares:`) and the NAS doesn't have yet: the lab repository's own playbook `ansible/playbooks/maintenance/nas-shares.yml`, with your own Vault login (it reads the NAS's admin login from Vault). It runs the playbook's `--check` first, which names the shares it would make; with `--apply` it makes each one with its snapshot schedule, exports it over NFS to the cluster's nodes, and checks again. It never changes or removes a share that exists. Without `--apply` it changes nothing. |
 | `bromigos lab power-key [--apply] [--homelab PATH]` | Put the network controller's key where the gateway's own recovery job reads it, so that job can switch a frozen or dead machine's outlet off and on: the lab repository's own playbook `ansible/playbooks/maintenance/power-recovery-key.yml`, with your own Vault login. The key goes from Vault to the gateway, readable by root only, and is never shown. It checks first; with `--apply` it writes the key and checks again. Run it again when the controller's key was changed. Without `--apply` it changes nothing. |
-| `bromigos lab rollback APP [--to N \| --resume] [--apply] [--deployment NAME] [--kubeconfig PATH]` | The last resort when an app's newest version is broken and its repair can't come through the lab repository. Argo CD leaves that one app alone, and an earlier version of it runs again. It uses your own cluster login, and no git. `--resume` hands the app back to Argo CD. Without `--apply` it lists the versions the cluster still has and says what it would do ([below](#an-apps-earlier-version-by-hand)). |
+| `bromigos lab rollback APP [--to N \| --all [--sync ID \| --before TIME] \| --resume] [--apply] [--deployment NAME] [--kubeconfig PATH]` | The last resort when an app's newest version is broken and its repair can't come through the lab repository. Argo CD leaves that one app alone, and an earlier version of it runs again. It uses your own cluster login, and no git. `--all` puts every part of the app back at once (your own Git server's app too, while it is down). `--resume` hands the app back to Argo CD. Without `--apply` it lists the versions the cluster still has and says what it would do ([below](#an-apps-earlier-version-by-hand)). |
+| `bromigos lab argo-source [github [--copy URL] \| back] [--apply] [--kubeconfig PATH]` | Where Argo CD reads your lab repository from. `github` is the way back while your own Git server can't be used: every app reads GitHub's copy at the commit it last ran, with the root app held, so nothing in the lab changes. It uses your own cluster login and fetches nothing from your own Git server. `back` undoes it. Without `--apply` it says what it would do ([below](#argo-cd-without-your-own-git-server)). |
+| `bromigos lab worker [status\|on\|off\|toggle] [--drain] [--node NAME] [--kubeconfig PATH] [--json]` | Whether this computer takes the lab's work. `on` lets the lab's cluster send work to it, `off` stops new work (`--drain` also moves what runs there now), `toggle` flips it and `status` reads it. It uses your own cluster login, and reads each change back from the cluster ([below](#this-computer-as-a-worker)). |
 | `bromigos lab recovery-key [--second] [--replace] [--homelab PATH]` | Make the key that opens the lab's encrypted backups on the day the lab and its Vault are gone. The key is made in memory and shown once, on a screen that leaves nothing in the terminal's history. It's never written to a disk or a log. You type its last characters back from where you saved it, and only then does the command print the public key, which goes into the lab repository (`helm/k3s-datastore-backup/files/recipients.txt`; with `--homelab`, the command writes it into your checkout). It stops when there is a key already; `--replace` asks twice. `--second` makes another key that opens the same backups, so one lost key isn't every backup lost. In a terminal that an AI session or a recorder started, it warns and asks first. |
 | `bromigos lab vault apply TAG [--apply] [--homelab PATH]` | Apply one part of the lab's Vault policies and roles: the lab repository's own playbook `ansible/playbooks/services/vault.yml --tags TAG`, with your own Vault login. TAG must be one of that playbook's tags. It runs the playbook's `--check` first; with `--apply` it runs the playbook, then the check again. Without `--apply` it changes nothing ([below](#the-labs-vault-policies)). |
 | `bromigos lab sandbox setup [--apply] [--homelab PATH] [--gcloud-account NAME]` | The owner's steps for the sandbox VECTOR, the lab's test VECTOR whose one owner is the sandbox tester, in one command: the Vault tags `builders`, `vector-delegation` and `sandbox-vector-proof`, the gateway's keys, the sandbox VECTOR's Matrix account and the tester's BRODEC record, each with your own login. Without `--apply` it only checks and says. Again, it says what is already in place and changes nothing there ([below](#the-sandbox-vector)). |
@@ -1251,7 +1253,8 @@ For power users:
   without the `service` event; the welcome tours call it through `lab_link_argv()` in
   `lib/bromigos_firstrun.py`.
 - The desktop's welcome tour does the same on its Your lab step, in the window: **Make
-  this computer a lab** or **Get a hosted lab**, then the QR code and the short code. It
+  this computer a lab** or **Get a hosted lab** (**Host this**, under its tile, goes
+  straight to it), then the QR code and the short code. It
   runs the bridge through pkexec and stops it when you cancel, and starts the service
   after pairing. Settings › Lab › **Your Bromigos lab** opens that step again
   (`bromigos welcome --step lab`).
@@ -1510,7 +1513,12 @@ bromigos lab rollback APP --resume --apply   # the repair is in the repository: 
 With `--apply` it does three things, in this order:
 
 1. It tells Argo CD to leave this one app alone (the annotation
-   `argocd.argoproj.io/skip-reconcile` on its Application).
+   `argocd.argoproj.io/skip-reconcile` on its Application) and switches the app's automatic
+   sync off (`automated.enabled: false`; the old value is noted on the app and comes back with
+   `--resume`). Argo CD reads that annotation only when it queues work, so work it had queued
+   before, a sync, its retries or a refresh, would still sync the app without the switch. A
+   sync under way is stopped, and the command waits until it has ended before it changes
+   anything else.
 2. It puts the earlier version's settings and pod template back.
 3. It waits up to five minutes until that version runs.
 
@@ -1524,12 +1532,128 @@ its pod template: `bromigos.org/config`, holding
 command puts the ConfigMap back whole. If a key would be lost that neither today's version nor
 the earlier one carries, the command names it and changes nothing. Never put a secret there.
 
-**Hand it back.** Until `--resume --apply`, no update reaches the app. `bromigos lab doctor`
+**Hand it back.** Until `--resume --apply`, no update reaches the app. `--resume --apply` says
+done only once Argo CD has compared the app again with its automatic sync as it was; else it ends
+with exit status 1 after three minutes. `bromigos lab doctor`
 lists every app that Argo CD leaves alone. Database changes that a newer version made aren't
 undone.
 
+**An app of several parts, your own Git server among them.** `--all` puts every Deployment and
+StatefulSet of the app back at once, each to the version that ran before Argo CD first synced the
+app's newest commit. Later syncs of a commit already in place, such as Argo CD's self-heals,
+change nothing, so they don't count. When Argo CD reads the lab repository from your own Git server and that server is the
+broken app, nothing can be fetched from it: `--all` reads only the cluster (Argo CD's record of
+its syncs, the ReplicaSets and the StatefulSets' revisions), so it works with the server down.
+
+```bash
+bromigos lab rollback forgejo-bromigos --all             # what it would put back, part by part
+bromigos lab rollback forgejo-bromigos --all --apply     # every part runs its earlier version
+bromigos lab rollback forgejo-bromigos --all --sync 41 --apply   # back to how it was after sync 41
+```
+
+`--sync ID` goes back to how the app was after an earlier sync (the ids are in Argo CD's history
+of the app); `--before TIME` (UTC, `2026-12-31T08:00:00Z`) to what ran just before then. A
+database's program is never put back, since its data may already be newer than the older
+version can read: the list names it and leaves it as it is. A part with no version from before
+then stays too.
+
 The kubeconfig is `--kubeconfig PATH`, else `$BROMIGOS_LAB_KUBECONFIG`, else
 `ansible/kubeconfig.yml` in your checkout of the lab repository, else kubectl's own.
+
+## Argo CD without your own Git server
+
+When Argo CD reads your lab repository from your own Git server, and that server can't be used,
+no app gets updates, and a repair can't reach the lab through it. Two commands get you through,
+with your own cluster login and nothing fetched from that server:
+
+```bash
+bromigos lab rollback forgejo-bromigos --all --apply   # the server itself broken: its earlier version runs again
+bromigos lab argo-source                               # each app's source, and the commit it last ran
+bromigos lab argo-source github                        # what the way back would change
+bromigos lab argo-source github --apply                # every app reads GitHub's copy instead
+bromigos lab argo-source back --apply                  # your own Git server is there again
+```
+
+`argo-source github --apply` first holds the root app (the app that makes the other apps) the way
+`bromigos lab rollback` holds an app, with its automatic sync off, so it can't put the old sources
+back, also not once your server answers again.
+A sync of the root app that Argo CD had queued or is running is stopped too, and so is each moved
+app's own (it may name your own Git server or a branch, not the commit the app is pinned to);
+the moved apps themselves aren't held. The root app's own source stays. Then each app that reads
+from your own Git server reads GitHub's copy of the same repository, pinned to the commit it last
+ran, so nothing in the lab changes and nothing is pruned. Each app keeps a note of its old source
+(`bromigos.org/source-was`).
+
+**One commit per app.** An app may read the lab repository more than once, a vendored chart and
+its values for example, and Argo CD refuses an app that reads one repository at two commits. So
+every moved source of an app gets the same commit, taken from the first of these that names one
+commit for all of them, and only from a record whose own sources are the app's present ones (an
+older record may speak of a chart that has moved since, and the commit it names may not have the
+app's present paths):
+
+1. Argo CD's newest sync of the app: what last ran.
+2. Its comparison, when it says Synced: an app whose sources changed without changing what it
+   renders isn't synced again, so its newest sync may be older than its sources.
+3. The commit the root app last ran: it put the app's present sources there. With your own Git
+   server down, Argo CD's comparison may name no commit at all.
+
+The copy must have that commit and every path the app names there (its chart's folder, its values
+files), asked of the copy itself with git and your own sign-in to it. An app is named and left as
+it is, with nothing written, when Argo CD sees it OutOfSync or its last sync failed (no commit it
+ran is sure to be the right one then), when no record names one commit for all its sources, when
+the copy lacks the commit or a path, when it would still read one repository at two commits, or
+when its Argo CD project doesn't list the copy among its sources. With the copy somewhere else
+than GitHub, say where: `--copy https://git.example.org` (the same owner and repository name
+there).
+
+While on GitHub's copy, apps stay at that commit, and an app that breaks meanwhile goes back with
+`bromigos lab rollback`. `argo-source back --apply` puts
+every noted source back and hands the root app back to Argo CD, its automatic sync as it was.
+It says done only once the root app is looked after again: not held, its automatic sync on, and
+compared by Argo CD since. A root app that never had automatic sync is said to have none, and
+isn't given one. Otherwise it ends with exit status 1 after three minutes and says what
+is missing: a root app without automatic sync takes nothing you land, though Argo CD may still
+show it Synced. Until then `bromigos lab argo-source` alone says so first and ends with exit
+status 1 too. Argo CD then brings every app to
+what your own Git server says.
+
+## This computer as a worker
+
+Your workstation can lend its CPU and GPU to the lab: once it is a node of the lab's cluster
+(`bromigos lab provision add-node` joins one), the cluster may run the lab's work on it. You
+decide when, with one switch:
+
+```bash
+bromigos lab worker            # on or off, read from the cluster
+bromigos lab worker on         # the lab may send work to this computer
+bromigos lab worker off        # no new work; what runs now goes on until it ends
+bromigos lab worker off --drain  # no new work, and what runs now moves to the lab's other nodes
+bromigos lab worker toggle     # on when it is off, off when it is on (handy on a key)
+```
+
+**What it changes.** Two things on this computer's node, and nothing else: the label
+`bromigos.org/lab-worker` (`on` or `off`), and whether the node takes new work. `off` cordons
+the node, as `kubectl cordon` does (`spec.unschedulable: true`); `on` uncordons it. `--drain`
+runs `kubectl drain --ignore-daemonsets --delete-emptydir-data` with a five-minute limit, so
+the lab's own per-node services stay. After a change the command reads the node back, and
+prints what the cluster holds. If the cluster didn't take it, it says so and ends 1.
+
+A node nobody switched yet reads as on, because k3s sends work to every node it has. Say
+`off` once to keep it out until you say `on`.
+
+**Power-user layer.** `--node NAME` names the node (else this computer's hostname, the name k3s
+gives a node). `--json` prints `{"node", "on", "label", "takes_new_work"}`. The same state with
+kubectl:
+
+```bash
+kubectl get node "$(hostname)" -L bromigos.org/lab-worker   # SchedulingDisabled in STATUS when off
+```
+
+The kubeconfig is `--kubeconfig PATH`, else `$BROMIGOS_LAB_KUBECONFIG`, else
+`ansible/kubeconfig.yml` in your checkout of the lab repository, else kubectl's own.
+
+Exit status: 0 done, 1 the cluster refused or didn't take the change, 2 a bad option, 3
+something it needs is missing (kubectl, the cluster, or this computer as a node of it).
 
 ## A provider's key
 

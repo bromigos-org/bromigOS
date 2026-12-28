@@ -9,7 +9,6 @@ on:
       # the lib/ modules the homelab code and tests load, and the ones those load, and the other files of this
       # repository they read by a fixed path (tools/ci/homelab_lib_paths.py; homelab/tests/test_lib_paths.py fails when
       # this list and the code disagree): not every change under lib/
-      - ".github/workflows/**"
       - "bin/bromigos-activity"
       - "bin/bromigos-connect"
       - "bin/bromigos-mascot"
@@ -71,18 +70,21 @@ on:
       - "tests/mascot/**"
       - "packaging/bromigos-homelab/**"
       - "packaging/bromigos-lab/**"
+      # what the apps' tests read as they start (tools/ci/forge_checks.py, SHORT)
+      - "core/crates/bromigos-art/workflows/**"
       - ".github/workflows/homelab-tests.yml"
   # merge-queue/**: the coordinator's merge queue tests each queued pull request merged
   # onto main with the ones ahead of it, before it squash-merges; merge_group: GitHub's
   # own, if it is turned on. Both are tested like a pull request: nothing is published.
+  # main: on our own git server a change lands without the jobs that need a machine of their own. They run here then
+  # (docs/ci-runners.md, "Before a publish").
   push:
-    branches: ["merge-queue/**"]
+    branches: ["main", "merge-queue/**"]
     paths:
       - "homelab/**"
       # the lib/ modules the homelab code and tests load, and the ones those load, and the other files of this
       # repository they read by a fixed path (tools/ci/homelab_lib_paths.py; homelab/tests/test_lib_paths.py fails when
       # this list and the code disagree): not every change under lib/
-      - ".github/workflows/**"
       - "bin/bromigos-activity"
       - "bin/bromigos-connect"
       - "bin/bromigos-mascot"
@@ -144,6 +146,8 @@ on:
       - "tests/mascot/**"
       - "packaging/bromigos-homelab/**"
       - "packaging/bromigos-lab/**"
+      # what the apps' tests read as they start (tools/ci/forge_checks.py, SHORT)
+      - "core/crates/bromigos-art/workflows/**"
       - ".github/workflows/homelab-tests.yml"
   merge_group:
   workflow_dispatch:

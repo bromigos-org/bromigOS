@@ -29,6 +29,7 @@ on:
       - "lib/bromigos_seat.py"
       - ".github/workflows/mcp-image.yml"
       - ".github/scripts/shellcheck.sh"
+      - "tools/ci/fetch-pinned.sh"
   workflow_dispatch:
 
 concurrency:

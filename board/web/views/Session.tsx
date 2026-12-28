@@ -210,9 +210,9 @@ export function SessionPage({ room, row, canAct, seq }: { room: ShiftRoom; row: 
           </Section>
         </div>
         <div className="tp-side" role="group" aria-label="The ghost, attachments and facts">
-          <Section title={row.ghost ? `Talk to ${row.ghost}` : "Talk to the ghost"} hint="Ask the ghost a question, or steer its next try">
+          <Section title={row.ghost ? `Note or steer ${row.ghost}` : "Note or steer the ghost"} hint="Leave the ghost a note, or steer its next try">
             <p className="small muted">
-              Asking and steering from the board come with acting sign-in. Until then, tell VECTOR on your phone or desktop: he passes it on.
+              Notes and steers from the board come with acting sign-in. Until then, tell VECTOR on your phone or desktop: he passes it on.
             </p>
             {row.places.filter((p) => p.open).length > 0 && (
               <p className="chips">

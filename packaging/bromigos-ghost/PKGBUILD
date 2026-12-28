@@ -15,13 +15,15 @@
 # registry); `bromigos ghost setup` runs it the first time. Nothing system-wide beyond
 # this package. Connecting to a gateway is per user too: `ghost setup`, or on a lab with
 # a key in Vault `bromigos ghost setup` (bromigos-core, bin/bromigos-ghost-setup).
+# Done for each user by itself: ghost's tools in Claude Code and Codex, at sign-in and after
+# an update (bromigos-ghost-tools.service and its hook).
 #
 # Moving the pin: a release tag's commit and its version in pkgver (pkgrel back to 1),
 # then `updpkgsums`.
 
 pkgname=bromigos-ghost
-_commit=e09aa7bb400bdbcf618d4113ffa76e668274e383   # v0.1.28 (2026-12-24)
-pkgver=0.1.28
+_commit=3edfd3535fbf3720a09c5127b3245f229ff2d16c   # v0.1.32 (2026-12-28)
+pkgver=0.1.32
 pkgrel=1
 pkgdesc='ghost: a coding agent for your terminal that hands each job to the right model'
 arch=('any')
@@ -37,11 +39,13 @@ checkdepends=('git')
 provides=('ghost')
 options=('!debug' '!strip' '!emptydirs')
 source=("ghost-${_commit}.tar.gz::https://github.com/bromigos-org/ghost/archive/${_commit}.tar.gz")
-sha256sums=('696c3762dcae1b956966029d49bad2bc90c37523cbaf26946a40c4628acac3f9')
+sha256sums=('b9fe8acf634ad5c4e45c288c3540a83c694ae9750211c82368f0865d53983bd8')
 
 build() {
   cd "ghost-$_commit"
   export npm_config_cache="$srcdir/npm-cache"
+  # the release's version is its tag's: ghost's schedule tags main without a version commit
+  npm pkg set version="$pkgver"
   npm pack --ignore-scripts --silent --pack-destination "$srcdir" >/dev/null
 }
 
@@ -58,6 +62,11 @@ package() {
   tar -xzf "$srcdir"/bromigos-ghost-*.tgz -C "$lib" --strip-components=1 --no-same-owner
   chmod 0755 "$lib/bin/ghost.mjs"
   ln -s /usr/lib/ghost-shift/harness/bin/ghost.mjs "$pkgdir/usr/bin/ghost"
+  install -Dm0644 -t "$pkgdir/usr/lib/systemd/user/" "$startdir/bromigos-ghost-tools.service"
+  install -d "$pkgdir/usr/lib/systemd/user/default.target.wants"
+  ln -s ../bromigos-ghost-tools.service "$pkgdir/usr/lib/systemd/user/default.target.wants/bromigos-ghost-tools.service"
+  install -Dm0755 -t "$pkgdir/usr/lib/ghost-shift/" "$startdir/tools-hook"
+  install -Dm0644 -t "$pkgdir/usr/share/libalpm/hooks/" "$startdir/bromigos-ghost-tools.hook"
   install -Dm0644 -t "$pkgdir/usr/share/licenses/$pkgname/" \
     "$lib/LICENSE-MIT" "$lib/LICENSE-APACHE" "$lib/THIRD_PARTY_NOTICES.md"
 }

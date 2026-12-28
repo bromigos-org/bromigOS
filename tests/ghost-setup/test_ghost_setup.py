@@ -132,6 +132,20 @@ class GhostSetup(Base):
         self.assertIn("secret/lab/ghost/me", p.stdout)
         self.assertEqual(Vault.seen, [("/v1/secret/data/lab/ghost/me", TOKEN)])
 
+    def test_claude_code_and_codex_get_ghosts_tools_from_a_ghost_that_has_them(self):
+        lib = os.path.join(self.tmp.name, "harness")
+        os.makedirs(os.path.join(lib, "bin"))
+        os.makedirs(os.path.join(lib, "packages/talk/src"))
+        open(os.path.join(lib, "packages/talk/src/index.js"), "w").close()
+        os.rename(self.ghost, os.path.join(lib, "bin/ghost.mjs"))
+        os.symlink(os.path.join(lib, "bin/ghost.mjs"), self.ghost)
+        p = self.run_setup()
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(self.calls()[-1], "ARGS mcp serve --add --once")
+        p = self.run_setup(env={"GHOST_EXIT": "1"})      # a setup that failed offers nothing
+        self.assertNotEqual(p.returncode, 0)
+        self.assertEqual(self.calls().count("ARGS mcp serve --add --once"), 1)
+
     def test_the_users_own_login_file_when_no_token_in_the_environment(self):
         p = self.run_setup(token=None, token_file=TOKEN)
         self.assertEqual(p.returncode, 0, p.stderr)

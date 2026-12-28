@@ -45,3 +45,15 @@
 .hm-plans { margin: 0; display: inline-flex; gap: 8px; align-items: center; }
 .spec.q, .spec.q svg { color: var(--static); }
 @container view (max-width: 860px) { .stage.lamp-wait { height: 600px; } }
+.hm-plugs { display: grid; gap: 12px; align-content: start; justify-items: start; margin-top: 14px; }
+.hm-plugs h2 { justify-self: stretch; }
+.hm-pl { display: grid; gap: 12px; min-width: 0; overflow-wrap: anywhere; }
+.hm-pl .confirm { border-radius: var(--r-md); gap: 12px; }
+.hm-pl .confirm .hm-cycle { display: inline-flex; justify-self: start; border-radius: var(--r-md); }
+@container view (min-width: 660px) {
+  .hm-pl .confirm { grid-template-columns: 1fr auto; align-items: end; }
+  .hm-pl .confirm > p, .hm-pl .confirm > span { grid-column: 1 / -1; }
+  .hm-pl .field { min-height: 40px; }
+}
+.hm-pl:empty { display: none; }
+.hm-cycle { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px; font: inherit; font-size: 12px; font-weight: 700; letter-spacing: .12em; background: transparent; color: var(--faint); border: 1px solid color-mix(in srgb, var(--dim) 40%, transparent); border-radius: 0; cursor: not-allowed; }

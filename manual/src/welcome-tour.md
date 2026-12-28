@@ -39,7 +39,8 @@ To take the tour again: Settings › About › **Welcome tour**, or run `bromigo
    - **Make this computer a lab.** Free. It runs while this computer is on, and its
      graphics card, if it has one, runs models for your other devices.
    - **Get a hosted lab.** Bromigos runs it for you, always on: OUTPOST, SAFEHOUSE,
-     STRONGHOLD and more. You choose and pay on the website, not here.
+     STRONGHOLD and more. You choose and pay on the website, not here. **Host this**,
+     under the tile, goes straight to its code, whichever tile is picked.
    - **Skip for now** goes straight on, like **Skip**. Set up a lab later from
      Settings › Lab › **Your Bromigos lab**, or with `bromigos welcome --step lab`.
 
@@ -87,7 +88,18 @@ To take the tour again: Settings › About › **Welcome tour**, or run `bromigo
    ![Your ghosts: six of the public roster's faces with their roles, the session store's address and Test](images/welcome-tour-ghosts.webp)
 8. **The keys.** Super+Space, Super+Enter, Super+, and a few more. Press one and its card
    lights up.
-9. **Done**, with what you chose.
+9. **Done**: a first look at this computer, then what you chose. Four cards show how it
+   is doing, each with one line saying why:
+   - **System**: its services and memory.
+   - **Storage**: the room left, and what the system checks last said about each drive.
+   - **Apps**: the server apps it runs, if any.
+   - **Virtual machines**: whether it can run them, and how many are running.
+
+   Each card says **Fine**, **Look at this**, **Needs you**, **Not here** (this computer
+   doesn't have it) or **Can't tell** (a reading failed). Under the cards, **People**
+   lists who signs in to this computer and your lab: administrators, who can change
+   anything, other people, and the account your lab's machines use. To see this page
+   again, run `bromigos welcome --health`.
 
 Every step works with the keyboard alone: <kbd>Tab</kbd> moves, <kbd>Enter</kbd>
 continues, <kbd>Esc</kbd> goes back. Every control has a hover hint, which a screen reader
@@ -147,10 +159,27 @@ yourself. The tour keeps no settings of its own.
 | VECTOR's voice | `bromigos setup voice --voice off\|cpu\|gpu` |
 | Your lab: Make this computer a lab | `bromigos lab link` (the tour runs `brodec-lab connect --json` through pkexec) |
 | Your lab: Get a hosted lab | `bromigos lab link --intent hosted` |
+| Your lab: Host this | `bromigos lab link --intent hosted` |
 | Your lab: Find | `bromigos setup homelab --find --yes --json --print` (what it found, nothing written) |
 | Your lab: Connect | `bromigos setup homelab --find --yes` |
 | Your lab: a file | `bromigos setup homelab --homelab FILE` |
 | Your lab: Run models here too… | `bromigos lab provision plan --repo DIR --preset core` (the plan) |
+
+The first look reads the same things these commands show, and changes nothing:
+
+| Card | The command |
+|---|---|
+| System | `systemctl --failed`, and `/proc/meminfo` |
+| Storage | `bromigos storage health`, and `df -h / /home` |
+| Apps | `bromigos lab apps` |
+| Virtual machines | `virsh -c qemu:///system list --all` |
+| People | `getent passwd` (accounts with a login shell, user id 1000 and up, and `lab`) and `getent group wheel` |
+
+It turns a card to **Needs you** for a service that stopped with an error, memory under
+3% free, a disk 95% full, a drive to replace or getting worse, an app that is down, or a
+virtual machine that crashed; to **Look at this** for memory under 10% free, a disk 85%
+full, a load over twice its processors, a drive being watched, an app not answering, or
+virtualisation off in the firmware.
 
 To script the whole tour, run those commands in order, or put the answers in a file:
 `bromigos setup --answers FILE` takes the same TOML the installer's first-run answers use
@@ -160,7 +189,7 @@ The tour opens once because the installer leaves `~/.local/state/bromigos/welcom
 the session's autostart runs `bromigos welcome --if-pending`, which does nothing without
 it. Finishing removes the file and writes what you chose to
 `~/.local/state/bromigos/welcome.json`. `bromigos welcome --step STEP` opens it on one
-step; `bromigos welcome --render DIR` draws every step to pictures and exits
+step, and `bromigos welcome --health` on the first look; `bromigos welcome --render DIR` draws every step to pictures and exits
 (`tools/welcome/render.sh` in the repository does it offscreen).
 
 The voice guide keeps its setting in `~/.local/state/bromigos/voice-guide.json`

@@ -96,7 +96,7 @@ says how old the report is. No surface shows a percentage the source didn't give
 |---|---|
 | `source()` | The store from the config, or the demo fixture when `BROMIGOS_SHIFT_DEMO` is set |
 | `shift_view(sessions, seen)` | Four lanes (Needs you, Working, Waiting, Finished), counts, a headline and the next unread session |
-| `capabilities(session)` | Events, Transcript, Diff, Receipt, Terminal, Screen, control (queue, steer and stop) and Message, each with the store's own sentence (`say`) and where it lives (`open`) |
+| `capabilities(session)` | Events, Transcript, Diff, Receipt, Terminal, Screen, control (queue, steer and stop) and Note (the store's `message` capability: whether the session takes notes), each with the store's own sentence (`say`) and where it lives (`open`) |
 | `places(session)` | The native places to attach to: a Herdr pane, BRODEC, GitHub or Plane |
 | `top_finding(session, events)` | The one thing worth knowing before you open a session, from its evidence |
 | `usage_lines(usage)` | Account windows, with reset times or the report's age |
@@ -137,7 +137,10 @@ registrations.json`) shows its mailbox: off (the default for your own sessions),
 note and, for who cut it or an owner, its audience. **Preview** shows exactly what one
 recipient would see (`edition_row()` picks members, else the first account, else owners);
 **Seal** fixes it for good and needs a preview first; **Revoke** withdraws it for its whole
-audience. A sealed edition shows its BRODEC link, `brodec://edition/<company>/<edn_…>`:
+audience. Only who cut an edition, or an owner, gets these three: someone who is only in its
+audience sees it once it is sealed, without its audience and with no button the store would
+refuse (`edition_row()`'s `manage`, from the store's view of the edition). A sealed edition
+shows its BRODEC link, `brodec://edition/<company>/<edn_…>`:
 posted in a BRODEC chat it is a card that opens the edition for its audience only (it holds
 no address and grants nothing by itself). New editions are cut at a terminal (`bromigos ghosts edition new`). `shift.extras()`
 reads a session's mailbox and shelf for the desktop and the TUI alike; what can't be read is
@@ -551,7 +554,7 @@ The footer is one line, as in the design: **space** peek, **↵** attach, **s** 
 | p | Profile: the ghost on the session, its name, its job and handle (`@builder`) and its work on this shift. |
 | n | The next session with events you haven't read. |
 | Tab, Ctrl+O | Switch the session between its events and the raw stream. |
-| e | The session's proof shelf: each edition, with preview, seal and revoke. |
+| e | The session's proof shelf: each edition, with preview, seal and revoke for who cut it or an owner. |
 | o | Open the session's web link. |
 | / | Filter by title or id. |
 | r | Read the store again. |
@@ -817,9 +820,28 @@ cd homelab && BROMIGOS_NO_SKIPS=1 PYTHONPATH=lib:../lib:tests python -m pytest -
 ```sh
 cd desktop && PYTHONPATH=lib python -m unittest discover -s tests -p 'test_shift_desktop.py'
 cd desktop && PYTHONPATH=lib python -m unittest discover -s tests -p 'test_shift_notices.py'   # the old sender stays off; `bromigos shift notify`
+cd desktop && PYTHONPATH=lib python -m unittest discover -s tests -p 'test_shift_proof_shelf.py'   # a session's proof shelf from the store
+cd desktop && PYTHONPATH=lib python -m unittest discover -s tests -p 'test_shift_notes_desktop.py'   # a session's notes, saved and loaded
 cd widgets && python -m unittest discover -s tests -p 'test_plugin_shift.py'
 cd widgets && python -m unittest discover -s tests -p 'test_plugin_flow.py'
 ```
 
 The desktop tests draw Peek on a private headless weston when GTK 4 and weston are installed.
 They skip otherwise.
+
+`test_shift_proof_shelf.py` checks the desktop's half of a session's proof shelf against the
+stand-in session store (`tests/ghosts/fake.py`). It checks that the shelf loads, with each
+edition's files, audience and BRODEC link. It checks that Preview, Seal and Revoke reach the
+store, that Seal before Preview is refused, and that the shelf then loads with the new state.
+It also checks that `bromigos shift open` opens that session in BRODEC. BRODEC's own shelf
+screen belongs to the brodec repository.
+
+`test_shift_notes_desktop.py` does the same for a session's notes. It uses the reader the
+desktop builds from `ghosts.toml`, and a session registered with `bromigos ghosts register`.
+It checks that a note and an ask are saved in the store and that the session's mailbox then
+loads with them waiting. It checks that a mailbox set to off or preview changes what loads. It
+checks that a refused or held note says so, that an empty note never reaches the store, and that
+an unregistered session or an unreachable store shows no made-up count. It also checks that
+`bromigos shift open` opens that session in BRODEC, whose session page has the note box. And it
+checks that the stand-in refuses what the store's note routes refuse (docs/ghosts.md). BRODEC's
+own note box belongs to the brodec repository.

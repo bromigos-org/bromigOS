@@ -119,13 +119,40 @@ pkgconf and gcc. The step "the lock screen's config on the real hyprlang" runs t
 with `--no-skips`. Any skipped test fails that step. The job's main unit test step finds
 the file too.
 
-**A workflow edit is still needed.** That step was written before this file existed. It
-starts with a check: when the file is missing, the step prints a notice ("not on this
-branch yet") and passes. Now that the file is here, a maintainer should make two edits in
-that step:
+**A workflow edit is still needed.** The step was written before the test file existed.
+Its comment says the file "comes with the lock screen's world colours (#243)". That is
+out of date. The file and its harness came with #759, and they are on `main`. No other
+branch or commit is needed to run them.
 
-- delete the `if [ ! -f ... ]; then ... fi` block at the top of its `run:`;
-- delete the comment's last sentence, about the file coming with #243.
+Two parts of the step can let it pass without running Python:
+
+- lines 67 to 70, an `if [ ! -f ... ]; then ... fi` block at the top of its `run:`. When
+  the test file is missing, it prints a notice ("not on this branch yet") and passes;
+- lines 62 to 64, the comment's last sentence, which says the step passes until #243 lands.
+
+A maintainer applies this patch to remove both. It keeps the step's last line, which fails
+the step when any test is skipped:
+
+```diff
+--- a/.github/workflows/desktop-tests.yml
++++ b/.github/workflows/desktop-tests.yml
+@@ -59,14 +59,8 @@
+           su builder -c "cd '$GITHUB_WORKSPACE/desktop' && xvfb-run -a env PYTHONPATH=lib python ../tools/ci/tmpguard.py --no-skips discover -s tests"
+       - name: the lock screen's config on the real hyprlang
+         # #541: hyprlang (found by pkg-config) and gcc (C++23) from the tools step let
+-        # RealHyprlangTest build its harness; any skipped test fails this step. The
+-        # test file comes with the lock screen's world colours (#243); until that
+-        # lands, this step says so and passes.
++        # RealHyprlangTest build its harness; any skipped test fails this step.
+         shell: bash
+         run: |
+-          if [ ! -f "$GITHUB_WORKSPACE/desktop/tests/test_hyprlock_config.py" ]; then
+-            echo "::notice::desktop/tests/test_hyprlock_config.py is not on this branch yet (it comes with #243); nothing to run"
+-            exit 0
+-          fi
+           su builder -c "cd '$GITHUB_WORKSPACE/desktop' && PYTHONPATH=lib python ../tools/ci/tmpguard.py --no-skips -v tests/test_hyprlock_config.py" 2>&1 | tee /tmp/hyprlock-tests.log
+           if grep -q "skipped" /tmp/hyprlock-tests.log; then echo "::error::a lock screen config test was skipped"; exit 1; fi
+```
 
 Then a renamed or deleted test file fails the job instead of passing it. Agents can't
 change workflow files, so a person makes this edit.

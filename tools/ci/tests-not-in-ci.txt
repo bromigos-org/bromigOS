@@ -22,6 +22,9 @@ tests/theme-tools/test_glow_loop.py: bromigos-core's check() (it installs glow-l
 tests/theme-tools/test_synth.py: bromigos-core's check() on a pull request that changes theme/ or packaging/bromigos-core; needs numpy, which no workflow that runs on the merge queue installs with this folder
 tests/theme-tools/test_rime_sounds.py: bromigos-core's check() runs this folder on a pull request that changes theme/ or packaging/bromigos-core; standard library only, but no workflow that runs on the merge queue discovers tests/theme-tools yet (bromigOS#809)
 
+# Not in a workflow yet: adding it to one is a person's edit (a workflow), proposed with bromigOS#946.
+tests/worlds/test_sunder_design.py: no workflow discovers tests/worlds yet; standard library only, run it with PYTHONPATH=lib python3 -m unittest discover -s tests/worlds (core-python-tests.yml's folders and paths, with docs/worlds.md, are the place)
+
 # Started by another test.
 iso/test/installer/render-gui.sh: test_guidance.py and test_server.py in the same folder run it, in iso-check.yml
 

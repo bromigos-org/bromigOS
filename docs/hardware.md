@@ -48,7 +48,9 @@ Other words after `bromigos hw` go to the command router, which runs
 `bromigos hw salvage` is one of those commands. It comes with the `bromigos-lab` package.
 It reads this computer's processor, memory, disks, graphics, network and firmware, and
 changes nothing. Then it says which of bromigOS Server's roles and apps fit, which fit
-with a trade-off, which don't and why, and the changes that would let more fit.
+with a trade-off, which don't and why, and the changes that would let more fit. It also
+names any part on its list of parts known to cause trouble, with the part's tier, and says
+whether the part can cause problems or is causing them now, from the kernel's log.
 
 ```bash
 bromigos hw salvage                    # the report

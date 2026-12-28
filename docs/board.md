@@ -38,7 +38,9 @@ gathers the readings, the Caddy site, and what the page never shows.
 - **Home.** The hero is [Lamplight](#lamplight-the-station): the lab as a living station,
   with the lab's one status line. Under it, what needs you (each item with its machine and
   a link to where it is fixed), what fixed itself (each job by its own title, with its
-  machine, opening the job), and a tile per machine.
+  machine, opening the job), a tile per machine, and the smart plugs this server lets the
+  owner switch off and back on. [Hard Power Cycle](#hard-power-cycle) needs a fresh code.
+  With no plug set up, the button is greyed out and sends nothing.
 - **A machine.** Overview: the machine on its deck tray, pulled out of the station, then
   its status line with a module per catalogue group, what needs you and what fixed itself, the Storage, Backups and Updates
   tiles, its apps as tiles with Open, and the always-on parts. Vitals: four gauges and one
@@ -76,7 +78,8 @@ gathers the readings, the Caddy site, and what the page never shows.
 - **Planned, and marked so on the page:** an app's restore points, the Stacks sheet, People ›
   Household, Den, Network, and Settings' Power, Recovery and About; Activity's History,
   Reports and upcoming jobs; and inside
-  the built pages: This week, VECTOR's plans, power, system versions, the pool's layout, a
+  the built pages: This week, VECTOR's plans, power readings, the live state of Home's smart
+  plugs, system versions, the pool's layout, a
   new disk, replacing a drive, getting files back, a friend's lab, Move in, and the apps'
   updates. A machine's cores, memory and graphics card come from the service. How busy its
   processor and memory are, its heat, its network and its trends show as "not measured"
@@ -1091,7 +1094,7 @@ Every answer is JSON with `Cache-Control: no-store`. An error is
 | `POST /api/shift/act` | the owner, signed in with their account | A card's choice, sent as the owner ([Acting from the board](#acting-from-the-board)): `{company, session \| request \| need, choice, words}`, 202 `{status: queued, id}` |
 | `GET /api/shift/act/{id}` | the owner who sent it | What became of it: `queued`, `sent` or `failed`, with the store's words |
 | `GET /api/overview` | signed in | Every company at once: the Command Center, the week, the jobs and the crew ([A company's shift](#a-companys-shift)), and `health`, as `/api/health` with the follower's reason. When the board has never read a company's store, the page says so in a plain banner above the rooms instead of looking empty |
-| `POST /api/actions` | signed in | Restarts, adds or removes an app, as a job ([Actions](#actions)) |
+| `POST /api/actions` | owner | Restarts, adds or removes an app, or cycles a configured plug, as a job ([Actions](#actions)) |
 
 The status codes:
 
@@ -1284,6 +1287,32 @@ could do then. So when the package is upgraded on a server whose `server.toml` d
 To have the new default, remove that line (or list the words you want). A server that names
 its own list keeps it, and a new install writes nothing, so it gets the new default.
 
+#### Hard Power Cycle
+
+On **Home › Smart plugs**, check the plug's name first. **Hard Power Cycle** cuts power
+without shutting the machine down. Unsaved work can be lost. Only the owner can do this.
+Run `sudo bromigos server board code` at the server, type the fresh code beside that plug
+and press **Hard Power Cycle**. Follow the job in Activity. If the page loses the answer,
+check there before trying again. The list shows configured plugs, not live power readings.
+
+**Server setup.** Off by default. For a plug named `bench`, the server needs both:
+
+- A local systemd service at `/etc/systemd/system/bromigos-hard-power-cycle@bench.service`.
+  Supply a regular file owned by root, not writable by group or others. Use a one-shot
+  service that cycles only that plug, restores power even if the target goes offline and
+  reports failure if it can't. The server running the service must stay powered. The board
+  supplies no hardware driver and doesn't use `lab power` plans.
+- `"power-cycle:bench"` in the `[board]` `actions` list in `/etc/bromigos/server.toml`.
+  Keep the other actions you want. Use a short name starting with a lower-case letter,
+  then lower-case letters, digits or dashes (64 characters at most). Remove that entry to
+  turn the control off.
+
+The page posts `verb` (`power-cycle`), `app` (the plug name) and `code` to `/api/actions`.
+Root checks the named permission and service again and uses up the code as for deleting
+data. It starts the provision catalogue's `hard-power-cycle` command as a `power.cycle`
+job: `/usr/bin/systemctl start bromigos-hard-power-cycle@bench.service` in this example.
+The page can't supply a command. The job has no automatic retry.
+
 #### How a request reaches root
 
 The API runs as an ordinary user. It can't do any of this itself, and it has no right to
@@ -1302,8 +1331,8 @@ and its answer back, and each side writes only one of them.
    deletes it, then checks it again:
    - it's a plain, small file that the board's user wrote, at most a minute old. A link is
      never followed and a FIFO never waited on;
-   - the verb is one of `restart`, `add` and `remove`, the commands of `bromigos lab apps`;
-   - the app is an id in the provisioning catalogue;
+   - for an app, the verb is `restart`, `add` or `remove` and the app is in the catalogue;
+     for a plug, the checks are those of [Hard Power Cycle](#hard-power-cycle);
    - root's `[board] actions` lists the verb.
 4. It builds the command itself, from those checked words only, and starts it as a job:
 

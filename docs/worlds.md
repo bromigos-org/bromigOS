@@ -685,8 +685,8 @@ The format is in [theming.md, "A world's TV"](theming.md#a-worlds-tv).
 | `bromigos lab models check` | Every model that made a shipped asset has a clean licence, or a decision in ASSETS.md |
 | `python3 tools/assets/check-blocked.py` | No blocked file is committed |
 | `bromigos theme previews <world> --force` | The world draws in the real desktop, headless |
-| `tools/theme-switcher/render.sh <outdir> --theme <world>` | Its switcher card draws offscreen |
-| `tools/theme-switcher/check.py --previews <dir>` | Its preview exists, isn't blank, differs from the others, and every part of the switcher has a hover hint |
+| `tools/theme-switcher/render.sh <outdir> --theme <world>` | Its switcher card draws offscreen and every part of the switcher has a hover hint |
+| `tools/theme-switcher/check.py <outdir>` | Its preview exists, isn't blank and differs from the others except for [the den in that world's colours](theming.md#the-den-in-a-worlds-colours) |
 | `python -m unittest discover -s live/tests` | The live layer still loads every world, and its TV is whole |
 | `python3 live/tests/offscreen_world_tv.py` | Its TV plays a test pattern, shows nothing when off, and leaves the rest of the scene alone (by hand, on a GPU) |
 | `bromigos accessibility check <world>` | Its colours meet the contrast targets, normal and high |

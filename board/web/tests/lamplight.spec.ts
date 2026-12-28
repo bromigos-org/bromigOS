@@ -5,6 +5,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { open, VERDICT } from "./helpers";
 import { WEBGL } from "./webgl";
+import { PATIENCE } from "./patience";
 
 test.use(WEBGL); // the holograms are drawn in this spec
 
@@ -15,7 +16,7 @@ async function station(page: Page, fixture: string) {
   const asked: string[] = [];
   page.on("request", (r) => asked.push(new URL(r.url()).pathname));
   const h = await open(page, fixture, "home");
-  await expect(page.locator(".lamp.on .stage.ready")).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator(".lamp.on .stage.ready")).toBeVisible({ timeout: 30_000 * PATIENCE });
   await expect(page.locator(".lamp .crewx").first()).toBeVisible();
   return { ...h, asked, lamp: page.locator(".lamp") };
 }
@@ -110,7 +111,7 @@ test("a first run: set up is its own word, with no alarm", async ({ page }) => {
 test("an old reading: no signal, and nothing is shown as known", async ({ page }) => {
   await open(page, "stale", "home");
   const lamp = page.locator(".lamp.on");
-  await expect(lamp.locator(".stage")).toHaveClass(/nosignal/, { timeout: 30_000 });
+  await expect(lamp.locator(".stage")).toHaveClass(/nosignal/, { timeout: 30_000 * PATIENCE });
   await expect(page.locator(VERDICT)).toHaveText(/READING THE SERVER|NOT READ FOR 5 MIN/);
   await expect(lamp.locator(".head .line")).toHaveClass(/\bq\b/);
   await expect(lamp.locator('.crow[data-c="myserver"] .st')).toHaveClass(/unk/);
@@ -137,7 +138,7 @@ test("without WebGL the station's words stand: the line, the alarm and the decks
   page.on("pageerror", (e) => failures.push(e.message));
   await page.goto("/?fixture=needs-you#home");
   const lamp = page.locator(".lamp.on");
-  await expect(lamp.locator(".stage")).toHaveClass(/nogl/, { timeout: 30_000 });
+  await expect(lamp.locator(".stage")).toHaveClass(/nogl/, { timeout: 30_000 * PATIENCE });
   await expect(page.locator(VERDICT)).toHaveText("1 MACHINE NEEDS YOU");
   await expect(lamp.locator(".alarm-bar")).toBeVisible();
   await expect(lamp.locator('.crow[data-c="myserver"]')).toContainText("NEEDS YOU");
@@ -153,7 +154,7 @@ test("the station's script doesn't arrive: the hero's frame keeps the lab's plai
   let refuse = false;
   page.on("request", (r) => void (!refuse && r.url().includes("/_next/static/") && shell.add(r.url())));
   await page.goto("/?fixture=needs-you#supply");
-  await expect(page.locator(".shell")).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator(".shell")).toBeVisible({ timeout: 15_000 * PATIENCE });
   await page.waitForLoadState("networkidle");
   refuse = true;
   await page.route("**/_next/static/**", (route) => (shell.has(route.request().url()) ? route.fallback() : route.abort()));

@@ -183,6 +183,25 @@ updates check again and move you by themselves once it's ready.
 
 You can also change the channel in **Settings › Updates & recovery**.
 
+### When releases come out
+
+Nobody has to remember to release: it runs on a schedule.
+
+- **Release candidates** (`rc`): on weekdays, Pacific time, when something new has been
+  finished since the last release and all of its checks pass. On a quiet day, or when
+  something is broken, there's no candidate that day. From Wednesday on, a candidate
+  that is old enough for Friday stays the newest, and the next one comes on Friday
+  afternoon.
+- **Stable**: Friday mornings. The newest candidate becomes the stable release once
+  people on `rc` have had it for at least two days with nothing going wrong: it wasn't
+  pulled back, its checks are still green, and nobody has marked a problem that must be
+  fixed first. Otherwise stable waits for the next Friday.
+- **ghost**, the coding agent, comes out on its own weekday schedule. On `edge` a new
+  one arrives soon after its release. On `rc` and `stable` it comes with the next
+  candidate or stable release.
+
+Stable gets exactly what `rc` users tested: the same packages, not a rebuild.
+
 ## The manual
 
 This manual is published next to bromigOS's packages. It follows the newest code, so on

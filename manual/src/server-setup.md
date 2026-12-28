@@ -28,6 +28,11 @@ terminal. Nothing on the computer is changed.
 The report is plain text, from top to bottom:
 
 - **This computer**: its processor, memory, disks, graphics, network and firmware.
+- **Parts known to cause trouble**: a part on bromigOS's list of parts that cause trouble
+  in a server, such as a network chip that drops its link. Each one "can cause problems",
+  or "is causing problems" when the computer's own log shows its trouble. Its tier says
+  whether to avoid it for a server or use it with care. This part appears only when such a
+  part is found.
 - **What it's good for**: each role and each app with yes, "yes, but" and the trade-off,
   or no and the one reason. For example, a PC with 4 GB of memory can't run Photos, which
   needs 4 GB beside the 1 GB the system uses.

@@ -1,13 +1,13 @@
 # Tests that may be skipped in CI, for the suites run with `tools/ci/tmpguard.py --no-skips`.
 # One a line: FILE::Class.test: the reason, and where the test does run. Any other skip fails its job.
-tests/ghosts/test_connect_site.py::RealBrowser.test_a_real_sign_in_on_a_local_site: needs a browser, and this job's container has none; runs in the job "Website sign-in in a real browser"
-tests/ghosts/test_connect_site.py::RealBrowser.test_a_real_sign_in_from_a_folder_too_deep_for_its_socket: needs a browser, and this job's container has none; runs in the job "Website sign-in in a real browser"
-tests/ghosts/test_connect_site.py::RealBrowser.test_a_real_browser_that_stops_by_itself_says_why: needs a browser, and this job's container has none; runs in the job "Website sign-in in a real browser"
-tests/ghosts/test_connect_site.py::RealBrowser.test_a_real_sign_in_in_a_window: needs a browser, and this job's container has none; runs in the job "Website sign-in in a real browser"
-tests/ghosts/test_connect_site.py::RealBrowser.test_a_window_the_person_closes_is_said_to_be_closed: needs a browser, and this job's container has none; runs in the job "Website sign-in in a real browser"
-tests/ghosts/test_builders.py::TheArea.test_on_a_real_user_manager_the_login_survives_and_the_builder_outlives_its_host: needs a systemd user manager and BROMIGOS_TEST_USER_MANAGER=1, which this job's container hasn't; runs in the job "Builders on a real systemd user manager"
-tests/ghosts/test_builders.py::TheArea.test_a_kill_of_everything_ends_the_builder_alone: needs bubblewrap and user namespaces, which this job's container forbids; runs in the job "Builders on a real systemd user manager"
-tests/ghosts/test_builders.py::TheArea.test_what_it_sees_and_what_it_doesnt: needs bubblewrap and user namespaces, which this job's container forbids; runs in the job "Builders on a real systemd user manager"
+tests/ghosts/test_site_browser.py::RealBrowser.test_a_real_sign_in_on_a_local_site: needs a browser, and this job's container has none; runs in the job "Website sign-in in a real browser"
+tests/ghosts/test_site_browser.py::RealBrowser.test_a_real_sign_in_from_a_folder_too_deep_for_its_socket: needs a browser, and this job's container has none; runs in the job "Website sign-in in a real browser"
+tests/ghosts/test_site_browser.py::RealBrowser.test_a_real_browser_that_stops_by_itself_says_why: needs a browser, and this job's container has none; runs in the job "Website sign-in in a real browser"
+tests/ghosts/test_site_browser.py::RealBrowser.test_a_real_sign_in_in_a_window: needs a browser, and this job's container has none; runs in the job "Website sign-in in a real browser"
+tests/ghosts/test_site_browser.py::RealBrowser.test_a_window_the_person_closes_is_said_to_be_closed: needs a browser, and this job's container has none; runs in the job "Website sign-in in a real browser"
+tests/ghosts/test_area.py::TheArea.test_on_a_real_user_manager_the_login_survives_and_the_builder_outlives_its_host: needs a systemd user manager and BROMIGOS_TEST_USER_MANAGER=1, which this job's container hasn't; runs in the job "Builders on a real systemd user manager"
+tests/ghosts/test_area.py::TheArea.test_a_kill_of_everything_ends_the_builder_alone: needs bubblewrap and user namespaces, which this job's container forbids; runs in the job "Builders on a real systemd user manager"
+tests/ghosts/test_area.py::TheArea.test_what_it_sees_and_what_it_doesnt: needs bubblewrap and user namespaces, which this job's container forbids; runs in the job "Builders on a real systemd user manager"
 homelab/tests/test_lab_backups.py::AppData.test_a_real_mount_at_srv_apps: no user namespaces in CI's container, so no private mount or nft ruleset; runs where they are on (a person's computer)
 homelab/tests/test_lab_backups.py::AppData.test_on_a_real_mount_the_databases_copies_are_on_it_and_in_the_backup: no user namespaces in CI's container, so no private mount or nft ruleset; runs where they are on (a person's computer)
 homelab/tests/test_lab_backups.py::TheLabsOwnBackup.test_a_real_mount_at_srv_apps: no user namespaces in CI's container, so no private mount or nft ruleset; runs where they are on (a person's computer)

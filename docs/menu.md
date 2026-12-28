@@ -200,6 +200,41 @@ static part. It checks:
 filtered by words, in a nested Hyprland nobody sees. It also starts the panels from
 nothing there.
 
+### Launcher Xvfb report
+
+The report of an Xvfb startup failure has no verified source revision. These are the
+launcher paths in the two revisions cited in the investigation.
+
+| Revision | Desktop | Offscreen render | Entry check |
+| --- | --- | --- | --- |
+| [`426a54e`](https://github.com/bromigos-org/bromigOS/commit/426a54e74b8444db7c2ddbeac3e1350a606f4134) | [Alt+P binding](https://github.com/bromigos-org/bromigOS/blob/426a54e74b8444db7c2ddbeac3e1350a606f4134/desktop/hypr/bromigos/binds.lua#L31) | [Renderer](https://github.com/bromigos-org/bromigOS/blob/426a54e74b8444db7c2ddbeac3e1350a606f4134/tools/launcher/render.py#L76-L102), [nested startup](https://github.com/bromigos-org/bromigOS/blob/426a54e74b8444db7c2ddbeac3e1350a606f4134/desktop/tests/e2e_keys_nested.py#L117-L145) | [CI command](https://github.com/bromigos-org/bromigOS/blob/426a54e74b8444db7c2ddbeac3e1350a606f4134/.github/workflows/launcher.yml#L70-L71), [GIO listing](https://github.com/bromigos-org/bromigOS/blob/426a54e74b8444db7c2ddbeac3e1350a606f4134/tools/launcher/check.py#L408-L430) |
+| [`f5569fa`](https://github.com/bromigos-org/bromigOS/commit/f5569fa68595da5aca9b9fd75616bfdfa5795159) | [Alt+P binding](https://github.com/bromigos-org/bromigOS/blob/f5569fa68595da5aca9b9fd75616bfdfa5795159/desktop/hypr/bromigos/binds.lua#L31) | [Renderer](https://github.com/bromigos-org/bromigOS/blob/f5569fa68595da5aca9b9fd75616bfdfa5795159/tools/launcher/render.py#L76-L102), [nested startup](https://github.com/bromigos-org/bromigOS/blob/f5569fa68595da5aca9b9fd75616bfdfa5795159/desktop/tests/e2e_keys_nested.py#L118-L146) | [CI command](https://github.com/bromigos-org/bromigOS/blob/f5569fa68595da5aca9b9fd75616bfdfa5795159/.github/workflows/launcher.yml#L70-L71), [GIO listing](https://github.com/bromigos-org/bromigOS/blob/f5569fa68595da5aca9b9fd75616bfdfa5795159/tools/launcher/check.py#L408-L430) |
+
+At both revisions, Alt+P runs `rofi -show drun` in the desktop session. For renders,
+`Nest.start()` starts a virtual KWin compositor, waits for its Wayland socket and starts
+Hyprland on that socket. The renderer then starts rofi inside Hyprland. CI reads the
+launcher entries through GIO, the library that lists installed apps.
+
+The available public history starts at [`421add43`](https://github.com/bromigos-org/bromigOS/commit/421add43a92438a390766ea5b3332d1070f49761).
+With the shallow boundary removed, the search through [`d11596d`](https://github.com/bromigos-org/bromigOS/commit/d11596d5c49567864fc19a9c55b8999374a1e294)
+found no launcher helper that starts Xvfb, reads its display pipe and sets up
+authorisation after startup. These searches show the launcher paths and any changes
+involving the X server's display file descriptor.
+
+```bash
+git log d11596d --full-history --oneline -i -G 'xvfb|displayfd' -- \
+  tools/launcher desktop/tests/e2e_keys_nested.py .github/workflows/launcher.yml
+git log d11596d --full-history --oneline -i -G 'displayfd' -- .
+```
+
+The first search returns no commits. The second finds [`d81df1b`](https://github.com/bromigos-org/bromigOS/commit/d81df1b59c35c3d75411983c5d920feb9c13169b).
+Its [site sign-in test](https://github.com/bromigos-org/bromigOS/blob/f5569fa68595da5aca9b9fd75616bfdfa5795159/tests/ghosts/test_connect_site.py#L452-L469)
+starts Xvfb and reads the display number via `-displayfd`, then sets `DISPLAY` for the
+browser. That path has no post-start X authorisation setup.
+
+The launcher failure remains unverified. Tracing the failing step requires a checkout
+or patch containing the reported helper and the command or log from the failing run.
+
 ## From a terminal
 
 ```text

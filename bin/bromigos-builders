@@ -16,10 +16,11 @@ to review and the merge queue. Nothing here merges.
                                         ask for a builder for a card (PROJ-12 or org/repo#34)
   bromigos builders steer BUILDER WORDS a message to a running builder's session
   bromigos builders stop BUILDER [--why WORDS]
-  bromigos builders queue-pr ORG/REPO#N [--builder BUILDER]
+  bromigos builders queue-pr ORG/REPO#N [--builder BUILDER] [--sha COMMIT]
                                         a builder's pull request into review and the merge queue
   bromigos builders install --company C --owner-sub ID --org ORG --wrapper CMD [--root DIR] [--engine-repo R] [--lab-repo R]
-                                        [--vault-config FILE] [--max-running N]
+                                        [--vault-config FILE] [--max-running N] [--reviewer APP] [--merge-queue APP]
+                                        [--forge-tool CMD] [--boards DIR]
                                         write ~/.config/bromigos/builders.toml and turn the user service on
 
 --company and --owner-sub say whose builders these are: the companies this computer takes asks for, and the
@@ -34,6 +35,7 @@ the seat signs in as `bromigos mcp` does (lib/bromigos_seat.py), never with your
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -46,6 +48,7 @@ for candidate in reversed((os.path.join(os.path.dirname(here), "lib"), "/usr/lib
 import bromigos_builders as B  # noqa: E402
 import bromigos_ghosts as G  # noqa: E402
 import bromigos_mcp as T  # noqa: E402
+import bromigos_private  # noqa: E402
 
 
 def seat_store(seat_name, environ=os.environ):
@@ -80,6 +83,13 @@ def company_of(given, cfg):
     raise SystemExit("bromigos builders: which company? Give --company before the command, or name it in builders.toml")
 
 
+def full_commit(text):
+    """`--sha`'s value. An empty one (a commit lookup that failed in the shell) is refused: never a queue ask that names no commit."""
+    if not re.fullmatch(r"[0-9a-f]{40}", text):
+        raise argparse.ArgumentTypeError(f"needs the full commit, 40 characters; {'it is empty' if not text else 'this is not one'}: nothing was queued")
+    return text
+
+
 def show(failed, answer):
     if failed:
         say(answer.get("error"))
@@ -100,6 +110,31 @@ def _systemctl(*args):
     return subprocess.run(["systemctl", "--user", *args], capture_output=True, text=True)
 
 
+def _setup():
+    """What `bromigos ghost setup coordinator` keeps of this computer: where the platform checkout and the Vault configuration are."""
+    import bromigos_ghost_coordinator as C
+    try:
+        found = C.read_json(os.path.join(C.ghost_dir(), C.STATE_NAME), "the coordinator's settings")
+    except C.Stop:
+        return {}
+    return {key: found[key] for key in ("platform", "vault_config") if isinstance(found.get(key), str)}
+
+
+# A shell's own, which the user service doesn't have: with them the check below would pass where the host can't sign in.
+_SHELLS = ("BROMIGOS_PLATFORM_REPO", "BROMIGOS_SEAT_TOKEN", "BROMIGOS_SEAT_IDENTIFIER", "BROMIGOS_SEAT_PASSWORD_FILE", "VAULT_CONFIG_PATH", "VAULT_ADDR", "VAULT_TOKEN")
+
+
+def _signs_in(seat_name, given):
+    """0 when the host's seat can sign in with what builders.env gives it, else 1, and why: a host that can't is on and does nothing."""
+    import bromigos_seat as S
+    try:
+        S.Seat(S.seat_name(seat_name), {**{k: v for k, v in os.environ.items() if k not in _SHELLS}, **given}).token()
+    except S.SeatError as e:
+        say(f"on, but no builder can start, since the seat {seat_name} can't sign in: {e}. Mend that, then run this again")
+        return 1
+    return 0
+
+
 def install(args):
     """Writes builders.toml, builders.env and (when the package's unit can't serve) the user unit, then turns the unit on.
     Run again with the same values, it changes nothing and says "kept"; with others, it writes them and restarts the host."""
@@ -107,16 +142,27 @@ def install(args):
               "max_running": args.max_running, "companies": args.companies, "owner_sub": args.owner_sub,
               "repos": {"engine": args.engine_repo or "", "lab": args.lab_repo or ""}}
     B.whose(values)
-    given = {k: v for k, v in values.items() if v not in (None, "")}
+    # Not given: as they are. The setup that runs this again (`bromigos ghost setup coordinator`) doesn't know them.
+    try:
+        kept = B.load_config()
+    except B.BuilderError:
+        kept = {}                       # unreadable settings: written anew below
     path = B.config_path()
     env_path = os.path.join(B.config_dir(), B.ENV_FILE)
-    lines = []
-    for name in ("BROMIGOS_PLATFORM_REPO",):
-        if os.environ.get(name):
-            lines.append(f"{name}={os.environ[name]}")
-    if args.vault_config:
-        lines.append(f"VAULT_CONFIG_PATH={os.path.expanduser(args.vault_config)}")
-    env_text = "\n".join(lines) + ("\n" if lines else "")
+    before = dict(row.split("=", 1) for row in (_read(env_path) or "").splitlines() if "=" in row)
+    setup = _setup()
+    kept["vault_config"] = kept.get("vault_config") or before.get("VAULT_CONFIG_PATH") or setup.get("vault_config")
+    for key in ("reviewer", "merge_queue", "forge_tool", "boards", "vault_config"):
+        values[key] = getattr(args, key) if getattr(args, key) is not None else kept.get(key)
+    # As it is read back, else the next install sees a change; and without links, which the host follows none of.
+    values["boards"] = os.path.realpath(os.path.expanduser(values["boards"])) if values["boards"] else ""
+    given = {k: v for k, v in values.items() if v not in (None, "")}
+    # What the seat's sign-in reads. Until 2026-12-27 a shell without the first wrote a file without it, and the host was "on"
+    # for 18 hours and could read nothing it was asked.
+    env = {"BROMIGOS_PLATFORM_REPO": os.environ.get("BROMIGOS_PLATFORM_REPO") or before.get("BROMIGOS_PLATFORM_REPO") or setup.get("platform"),
+           "VAULT_CONFIG_PATH": os.path.expanduser(values["vault_config"] or "")}
+    env = {name: value for name, value in env.items() if value}
+    env_text = "".join(f"{name}={value}\n" for name, value in env.items())
     command = shutil.which("bromigos-builders", path="/usr/lib/bromigos/bin") or os.path.realpath(__file__)
     unit = os.path.join(B.config_dir(), "systemd", "user", B.UNIT_NAME)
     packaged = os.path.join("/usr/lib/systemd/user", B.UNIT_NAME)
@@ -138,7 +184,7 @@ def install(args):
     on = _systemctl("is-enabled", "--quiet", B.UNIT_NAME).returncode == 0 and _systemctl("is-active", "--quiet", B.UNIT_NAME).returncode == 0
     if on and not changed:
         print(f"kept: {B.UNIT_NAME} is on, with these settings")
-        return 0
+        return _signs_in(args.seat, env)
     _systemctl("daemon-reload")
     got = _systemctl("enable", "--now", B.UNIT_NAME)
     if got.returncode == 0 and on and changed:
@@ -147,7 +193,18 @@ def install(args):
         say(f"systemctl couldn't turn {B.UNIT_NAME} on: {(got.stderr or '').strip()[:200]}")
         return 1
     print(f"{B.UNIT_NAME} is on: `journalctl --user -u {B.UNIT_NAME}` says what it does.")
-    return 0
+    return _signs_in(args.seat, env)
+
+
+def renew_lead_rules():
+    """An update restarts this host, so it also brings the Lead's written rules up to date (bromigos_ghost_coordinator).
+    A file the person changed stays, and `bromigos lead` tells them. Nothing here keeps the host from running."""
+    import bromigos_ghost_coordinator as C
+    try:
+        if C.renew_rules():
+            print("the Lead's written rules were brought up to this version", flush=True)
+    except (C.Stop, OSError, ValueError) as e:
+        print(f"the Lead's written rules couldn't be brought up to date: {e}", flush=True)
 
 
 def main(argv):
@@ -176,6 +233,7 @@ def main(argv):
     qp = sub.add_parser("queue-pr")
     qp.add_argument("pr")
     qp.add_argument("--builder")
+    qp.add_argument("--sha", type=full_commit, help="the full commit you read: it merges at that one only")
     ins = sub.add_parser("install")
     ins.add_argument("--company", dest="companies", action="append", required=True)
     ins.add_argument("--owner-sub", required=True)
@@ -186,6 +244,10 @@ def main(argv):
     ins.add_argument("--lab-repo")
     ins.add_argument("--vault-config")
     ins.add_argument("--max-running", type=int)
+    ins.add_argument("--reviewer")
+    ins.add_argument("--merge-queue")
+    ins.add_argument("--forge-tool")
+    ins.add_argument("--boards")
     ins.add_argument("--no-start", action="store_true")
     args = p.parse_args(argv)
     if args.action == "install":
@@ -206,12 +268,18 @@ def main(argv):
                     raise B.NotReady(f"builders.toml doesn't name {args.company}: --company only narrows what it names")
                 cfg = dict(cfg, companies=[args.company])
             B.whose(cfg)                                # before the seat signs in or the store is asked
+            # The service starts with no shell's settings: where Vault is, for the wrapper, the seat and the builders.
+            at = bromigos_private.url("vault")
+            if at:
+                os.environ.setdefault("VAULT_ADDR", at)
+            renew_lead_rules()
             host = B.Host(cfg, seat_store(args.seat), log=lambda w: print(w, flush=True))
             if args.once:
                 done = host.tick(wait=0)
                 print(json.dumps(done))
                 return 0
             host.run()
+            return 0                                    # asked to stop: a normal end, so its unit isn't left failed
         except B.NotReady as e:                         # exit 2: the unit doesn't restart it until this is mended
             say(str(e))
             return 2
@@ -233,7 +301,8 @@ def main(argv):
     if args.action == "stop":
         return show(*tool.call("stop_builder", {"company": company, "builder": args.builder, **({"why": args.why} if args.why else {})}))
     if args.action == "queue-pr":
-        return show(*tool.call("queue_pr", {"company": company, "pr": args.pr, **({"builder": args.builder} if args.builder else {})}))
+        return show(*tool.call("queue_pr", {"company": company, "pr": args.pr, **({"builder": args.builder} if args.builder else {}),
+                                               **({"sha": args.sha} if args.sha is not None else {})}))
     return 2
 
 

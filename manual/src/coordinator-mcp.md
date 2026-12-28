@@ -34,7 +34,7 @@ If your lab's session store goes down, the tools say so (`store unreachable`, `s
 
 ## How the session finds its way
 
-The session sees three tools first: `flow` (is work flowing), `search` (find a tool, a ticket, a run or a page) and `act` (use any tool by name). Everything `search` finds says which tool opens it, with what. So the session's list of tools stays short, and the rest is one search away. It speaks MCP 2026-07-28, the current version, and the older handshake too.
+The session sees four tools first: `flow` (is work flowing), `search` (find a tool, a ticket, a run or a page), `read` (use a tool that only reads, by name) and `act` (use any tool). Everything `search` finds says which tool opens it, with what. A helper that may only read gets `flow`, `search` and `read`. So the session's list of tools stays short, and the rest is one search away. It speaks MCP 2026-07-28, the current version, and the older handshake too.
 
 ## What it can read
 
@@ -76,9 +76,9 @@ When your lab says no to one of these, the tool says why in plain words. If your
 | `put_first` | put a ticket first in the fleet's line: only when you typed it yourself in your ghost, and your company turned that on |
 | `save_page`, `comment_page` | make or update a members' page or Dossier; comment on one |
 | `run_job` | run a scheduled job now, such as the shift doctor (yours alone until you grant it to the seat); it answers at once, and `task` says when the run ends and how |
-| `start_builder` | start a builder for a card no ghost can do (engine or lab work): your builder host runs it in its own worktree, and opens its pull request as your builders' GitHub account. Never for a card that waits for you, and one per card |
+| `start_builder` | start a builder for a card that needs your builder host's computer: your builder host runs it in its own worktree, and opens its pull request as your builders' GitHub account. Never for a card that waits for you, and one per card |
 | `steer_builder`, `stop_builder` | send a running builder a message, or stop it (its work is kept) |
-| `queue_pr` | send a builder's pull request to review and the merge queue: a reviewer of another model family approves it and the queue merges it when it is green. Nobody's own account merges it |
+| `queue_pr` | send a builder's pull request to review and the merge queue: a reviewer of another model family approves it and the queue merges it when it is green. Name the commit that was read (`sha`) and it merges at that commit only. Nobody's own account merges it |
 
 Every one of them is recorded under the seat's own name in your lab, and on the computer in `~/.local/state/bromigos/mcp-audit.jsonl` with `by: vector` (what it did and where, never the words).
 

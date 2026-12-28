@@ -79,10 +79,21 @@ LANE_TITLE = dict(LANES)
 _LANE_OF = {"needs_you": "needs_you", "needs you": "needs_you", "proposed": "needs_you", "working": "working",
             "waiting": "waiting", "queued": "waiting", "lead": "waiting", "done": "finished", "finished": "finished",
             "merged": "finished", "closed": "finished"}
+# The words for what a person does with a message to a session, on every surface (the manual's
+# steering.md, "The words"): one word per action, and no other word for these. Interject is not one:
+# ghosts have no background waits to speak into. The store takes note, ask and steer today
+# (an ask is a note that asks for a reply), so no surface offers Interrupt yet.
+MESSAGE_WORDS = (
+    ("note", "Note", "information for the session, read between its turns, never an instruction"),
+    ("steer", "Steer", "a note with standing: the ghost says what it changes, or why it can't"),
+    ("queue", "Queue", "it waits for the end of the session's turn, then reaches it"),
+    ("interrupt", "Interrupt", "it cuts the session's turn short and reaches it now"),
+    ("stop", "Stop", "the session's run ends now"))
+MESSAGE_WORD = {k: w for k, w, _ in MESSAGE_WORDS}
 # capabilities, in the order a session pane lists them, with a short label and an icon name
 CAPS = (("events", "Events", "list"), ("transcript", "Transcript", "comms"), ("diff", "Diff", "diff"),
         ("receipt", "Receipt", "check"), ("terminal", "Terminal", "term"), ("screen", "Screen", "screen"),
-        ("control", "Queue, steer, stop", "steer"), ("message", "Message", "note"))
+        ("control", "Queue, steer, stop", "steer"), ("message", MESSAGE_WORD["note"], "note"))
 # an older writer's name for a capability, read when the store's own name is absent
 CAP_FALLBACK = {"control": "steer"}
 # who moves next (the store's closed set, snapshot.next_actor), as a screen says it
@@ -950,6 +961,7 @@ class FixtureSource(Source):
             except (OSError, ValueError):
                 raw["command"] = None
         self.data = _relative(raw, now or datetime.now(timezone.utc))
+        self.now = now                  # when an edition's expiry is judged; None: the clock
 
     def _tenant(self, tenant):
         t = self.data.get("tenants", {}).get(tenant)
@@ -1110,23 +1122,60 @@ class FixtureSource(Source):
     def _editions(self, tenant):
         return self._tenant(tenant).setdefault("editions", {})
 
+    def _access(self, tenant, e):
+        """The store's rule for who sees an edition (its Store.edition_access; recorded from the
+        store in tests/ghosts/store_edition_access.json, which test_shift_shelf.py holds this to):
+        who cut it, or an owner, manages it; its audience sees it once it is no longer a draft;
+        nobody else sees it at all. "manage", "audience" or None, for the fixture's `me`."""
+        me = self.me()
+        sub = me.get("sub")
+        role = next((t.get("role") for t in me.get("tenants") or [] if isinstance(t, dict) and t.get("slug") == tenant), None)
+        if e.get("created_by") == sub or role == "owner":
+            return "manage"
+        aud = e.get("audience") if isinstance(e.get("audience"), dict) else {}
+        if e.get("state") != "draft" and (sub in (aud.get("subs") or [])
+                                          or (role in ("owner", "member") and role in (aud.get("roles") or []))):
+            return "audience"
+        return None
+
     def editions(self, tenant, session_id):
         return [{"edition_id": e["edition_id"], "number": e.get("number"), "state": e.get("state"), "items": len(e.get("items") or []),
                  "note": e.get("note"), "expires_at": e.get("expires_at"), "sealed_at": e.get("sealed_at"),
                  "published": bool((e.get("published") or {}).get("state") == "live")}
-                for e in self._editions(tenant).get(session_id) or [] if isinstance(e, dict)]
+                for e in self._editions(tenant).get(session_id) or [] if isinstance(e, dict) and self._shown(tenant, e)]
+
+    def _gone(self, e):
+        """For its audience: withdrawn or expired (the store lists it to them no more and answers 410)."""
+        exp = moment(e.get("expires_at"))
+        return e.get("state") == "revoked" or (exp is not None and exp <= (self.now or datetime.now(timezone.utc)))
+
+    def _shown(self, tenant, e):
+        acc = self._access(tenant, e)
+        return acc == "manage" or (acc == "audience" and not self._gone(e))
 
     def edition(self, tenant, edition_id):
         for rows in self._editions(tenant).values():
             for e in rows:
-                if e.get("edition_id") == edition_id:
+                if e.get("edition_id") != edition_id:
+                    continue
+                acc = self._access(tenant, e)
+                if acc == "manage":
                     return dict(e, manage=True)
+                if acc == "audience":
+                    if e.get("state") == "revoked":
+                        raise ShiftError("This edition was withdrawn.", 3)          # the store's 410
+                    if self._gone(e):
+                        raise ShiftError("This edition has expired.", 3)
+                    return dict({k: v for k, v in e.items() if k not in ("audience", "created_by", "previewed_at")},
+                                manage=False)
         raise ShiftError("Not found, or not an edition you can see.", 3)
 
     def _live_edition(self, tenant, edition_id):
+        """An edition to preview, seal or revoke: only who cut it, or an owner, may (the store
+        answers anyone else 404)."""
         for rows in self._editions(tenant).values():
             for e in rows:
-                if e.get("edition_id") == edition_id:
+                if e.get("edition_id") == edition_id and self._access(tenant, e) == "manage":
                     return e
         raise ShiftError("Not found, or not an edition you can see.", 3)
 
@@ -1656,10 +1705,15 @@ _EDN = re.compile(r"edn_[0-9a-hjkmnp-tv-z]{26}")
 
 def edition_row(e, now=None, tenant=None):
     """A proof edition as every screen lists it: {"id", "number", "state", "items", "label",
-    "note", "audience", "published", "can_seal", "can_revoke", "preview_as", "link"}. `link` is
-    the edition's BRODEC link (brodec://edition/<company>/<edn_…>, a card in BRODEC's chat; no
-    address, and it grants nothing by itself). Its items are its files' names and sizes; the
-    board gets the metadata only."""
+    "note", "audience", "published", "manage", "can_preview", "can_seal", "can_revoke",
+    "preview_as", "link"}. `link` is the edition's BRODEC link (brodec://edition/<company>/<edn_…>,
+    a card in BRODEC's chat; no address, and it grants nothing by itself). Its items are its
+    files' names and sizes; the board gets the metadata only.
+
+    `manage`: this reader may preview, seal and revoke it, as the store's view of the edition says
+    (its `manage`, or else whether it shows the audience, which the store gives only to who cut it
+    or an owner). Someone who is only in its audience, or a list row read without the edition,
+    gets no action: the store would refuse each one."""
     now = now or datetime.now(timezone.utc)
     items = e.get("items")
     n = len(items) if isinstance(items, list) else (_int(items) or 0)
@@ -1673,12 +1727,14 @@ def edition_row(e, now=None, tenant=None):
     published = (pub.get("state") == "live") if isinstance(pub, dict) else bool(pub)
     roles, subs = (aud or {}).get("roles") or [], (aud or {}).get("subs") or []
     eid = clean(e.get("edition_id"), 40)
+    manage = e["manage"] if isinstance(e.get("manage"), bool) else aud is not None
     tenant = clean(e.get("tenant") or tenant, 63)
     link = f"brodec://edition/{tenant}/{eid}" if _TENANT.fullmatch(tenant or "") and _EDN.fullmatch(eid) else ""
     return {"id": eid, "number": _int(e.get("number")), "state": state, "items": n, "link": link,
             "label": label + (" · published" if published else ""), "note": clean(e.get("note"), 300),
             "audience": audience_words(aud) if aud is not None else "", "published": published,
-            "can_seal": state == "draft", "can_revoke": state != "revoked",
+            "manage": manage, "can_preview": manage, "can_seal": manage and state == "draft",
+            "can_revoke": manage and state != "revoked",
             "preview_as": "member" if "member" in roles else (clean(subs[0], 128) if subs else "owner"),
             "files": [clean(i.get("name"), 80) for i in items if isinstance(i, dict) and i.get("name")]
             if isinstance(items, list) else []}

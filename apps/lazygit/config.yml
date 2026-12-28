@@ -18,8 +18,8 @@ gui:
   showRandomTip: false
   showCommandLog: false
 git:
-  paging:
-    colorArg: always
+  # no git.paging or git.diffRenderers: lazygit's own colour git diff is the default, and
+  # newer lazygit (0.66.3, 0.68.0) rewrites a file that still names git.paging
   autoFetch: true
 update:
   method: never                 # updates come with `bromigos update`

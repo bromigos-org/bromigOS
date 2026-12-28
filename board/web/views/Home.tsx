@@ -1,10 +1,12 @@
 // Home (IA.md §2): "Is the lab all right, and what do I do first?" The hero (Lamplight), one
 // status line, NEEDS YOU (only what a person can act on, each with its machine), This week
-// (planned), and a tile per machine with its readings.
+// (planned), a tile per machine with its readings, and the configured smart plugs.
+import { useState } from "react";
 import { Boundary } from "@/components/Boundary";
 import { Lamplight } from "@/components/Lamplight";
 import { NoBoard } from "@/components/NoBoard";
 import { Icon, Planned, State } from "@/components/ui";
+import { ApiError, cleanCode } from "@/lib/api/errors";
 import type { Board, Machine, NeedsYou } from "@/lib/api/types";
 import { useLab } from "@/lib/lab";
 import { href } from "@/lib/routes";
@@ -183,6 +185,96 @@ function MachineTile({ m, now }: { m: Machine; now: number }) {
   );
 }
 
+function PowerCycle({ plug }: { plug?: string }) {
+  const { session, act } = useLab();
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [answer, setAnswer] = useState("");
+  const owner = session.state === "ok" && session.doc.role === "owner";
+  const ready = !!plug && owner && !busy && /^[A-HJ-NP-Z2-9]{4}-?[A-HJ-NP-Z2-9]{4}$/.test(cleanCode(code));
+  const uncertain = "No answer from the server. Check Activity before trying again.";
+  async function cycle() {
+    if (!plug || !ready) return;
+    setBusy(true);
+    setCode("");
+    setAnswer("");
+    try {
+      setAnswer((await act("power-cycle", plug, { code: cleanCode(code) })).words || uncertain);
+    } catch (error) {
+      setAnswer(error instanceof ApiError && error.status ? error.words : uncertain);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className={plug ? "job-danger confirm" : undefined}>
+      {plug && <p id={`cycle-${plug}`}><b>{plug}</b> · Cut power, then turn it back on. Unsaved work can be lost.</p>}
+      {plug && owner && (
+        <>
+          <span className="small">For a fresh code, run <code>sudo bromigos server board code</code> at the server.</span>
+          <label className="fld">
+            <span className="k">One-time code</span>
+            <input
+              className="field"
+              type="password"
+              autoComplete="off"
+              maxLength={32}
+              value={code}
+              disabled={busy}
+              aria-describedby={`cycle-${plug}`}
+              onChange={(event) => setCode(event.target.value)}
+              title={`A fresh code to cycle power to ${plug}`}
+            />
+          </label>
+        </>
+      )}
+      {plug && !owner && <p>Only the lab's owner can cycle power.</p>}
+      <button
+        type="button"
+        className={`hm-cycle${plug ? " wordbtn" : ""}${ready ? " armed" : ""}`}
+        disabled={!ready}
+        aria-disabled={!ready}
+        aria-describedby={plug ? `cycle-${plug}` : undefined}
+        onClick={cycle}
+        title={plug ? `Turn ${plug} off and on again with a fresh code` : "Hard Power Cycle: turns a machine's smart plug off and on again. Planned: it sends nothing yet."}
+      >
+        <Icon id="i-restart" size={16} />
+        Hard Power Cycle
+      </button>
+      {busy || answer ? <p role="status">{busy ? "Asking the server…" : answer}</p> : null}
+    </div>
+  );
+}
+
+function Plugs({ actions }: { actions: string[] }) {
+  const names = actions.map((word) => /^power-cycle:([a-z][a-z0-9-]{0,63})$/.exec(word)?.[1]);
+  const plugs = [...new Set(names.filter((name) => name !== undefined))];
+  return (
+    <section className="panel hm-plugs" title="The smart plugs this server lets the owner cycle. The list doesn't show whether power is on.">
+      <h2 className="ph">
+        <span>
+          <Icon id="i-power" size={16} />
+          SMART PLUGS · {plugs.length}
+        </span>
+        {!plugs.length && <Planned hint="Planned: reading the state of smart plugs. This server offers no power controls." />}
+      </h2>
+      <div className="hm-pl" role="list" aria-label="The smart plugs">
+        {plugs.map((plug) => (
+          <div role="listitem" key={plug}>
+            <PowerCycle plug={plug} />
+          </div>
+        ))}
+      </div>
+      {!plugs.length && (
+        <>
+          <p className="small muted">No smart plug is read yet: the server doesn't list any.</p>
+          <PowerCycle />
+        </>
+      )}
+    </section>
+  );
+}
+
 export function Home() {
   const { board, now } = useLab();
   if (board.state === "loading") return null;
@@ -210,6 +302,9 @@ export function Home() {
             </div>
           ))}
         </div>
+      </Boundary>
+      <Boundary what="The smart plugs">
+        <Plugs actions={b.actions} />
       </Boundary>
     </>
   );

@@ -109,12 +109,40 @@ class GuideRender(unittest.TestCase):
         r = subprocess.run([sys.executable, os.path.join(DESKTOP, "settings", "bromigos-tv-guide"), "--render", out,
                             "--page", "den-tv", "--size", size, *extra], env=dict(self.env, **(env or {})),
                            capture_output=True, text=True, timeout=120)
-        self.assertEqual(r.returncode, 0, r.stderr[-3000:])
+        said = f"{r.stdout[-500:]}{r.stderr[-2500:]}"      # FAILED and why is on stdout
+        self.assertEqual(r.returncode, 0, said)
+        self.assertTrue(os.path.exists(out), f"no picture: {said}")
         if self.shots:
             os.makedirs(self.shots, exist_ok=True)
             shutil.copy(out, os.path.join(self.shots, f"den-tv-{name}.png"))
         from PIL import Image
         return Image.open(out).convert("RGB"), r
+
+    def test_no_frame_is_said_and_nothing_is_taken(self):
+        """A window whose clock never ticks: the program says FAILED, ends with 1 and tries no picture."""
+        out = os.path.join(self.tmp, "no-frame.png")
+        code = f"""if True:
+            import sys
+            sys.path.insert(0, {os.path.join(DESKTOP, "settings")!r})
+            import gi
+            gi.require_version("Gtk", "4.0")
+            gi.require_version("Adw", "1")
+            from bromigos_settings import app
+
+            class Stopped:
+                connect = lambda *_a: 1
+                disconnect = lambda *_a: None
+            app.Window.get_frame_clock = lambda _self: Stopped()
+            app.App.FRAME_SECONDS = 1
+            app.App._take = lambda _self: print("TAKEN")
+            sys.exit(app.main(["bromigos-settings", "--render", {out!r}, *sys.argv[1:]]))"""
+        for extra, where in (([], "stdout"), (["--audit"], "stderr")):
+            with self.subTest(extra=extra):
+                r = subprocess.run([sys.executable, "-c", code, *extra], env=self.env, capture_output=True, text=True, timeout=120)
+                self.assertEqual(r.returncode, 1, r.stdout + r.stderr[-3000:])
+                self.assertIn(f"FAILED {out}: no frame drawn in 1 s", getattr(r, where))
+                self.assertNotIn("TAKEN", r.stdout)
+                self.assertFalse(os.path.exists(out))
 
     def _host_pixels(self, im):
         """Bright pixels in the host card's corner, where STATIC stands (the sprite's box)."""

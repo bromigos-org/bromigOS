@@ -868,7 +868,7 @@ for fleet runs." An arrow (↗) means it's in another place.
 | <kbd>p</kbd> | Profile: the ghost on the session, with its role and its other work. |
 | <kbd>n</kbd> | Go to the next session with news. |
 | <kbd>Tab</kbd> | Switch between the session's events and the raw stream. |
-| <kbd>e</kbd> | The session's proof shelf: preview, seal or revoke an edition. |
+| <kbd>e</kbd> | The session's proof shelf: preview, seal or revoke an edition you cut (an owner can do this for any edition). |
 | <kbd>/</kbd> | Show only sessions with these words. |
 | <kbd>c</kbd> | Open or close the Command Center at the top. |
 | <kbd>Esc</kbd> | Go back to the list. |
@@ -1289,7 +1289,19 @@ repair it through your lab's repository, `bromigos lab rollback APP` lists the e
 your cluster still has. With `--apply` it runs the last different one again, and Argo CD leaves
 the app alone meanwhile. No update reaches the app until you hand it back with
 `--resume --apply`, so do that once the repair is in the repository. The lab doctor reminds you.
+For an app made of several parts, such as your own Git server, `--all` puts every part back at
+once to what ran before its newest commit came, reading only the cluster, so it works while that
+server is down. A database's program always stays as it is. While your own Git server can't be
+used, `bromigos lab argo-source github --apply` has every app read GitHub's copy at the commit it
+last ran, and `bromigos lab argo-source back --apply` returns them once the server is there again.
 [docs/lab.md](https://github.com/bromigos-org/bromigOS/blob/main/docs/lab.md#an-apps-earlier-version-by-hand)
+
+**Your computer as a lab worker.** When your workstation is a node of your lab's cluster, the
+lab may run its work on it. `bromigos lab worker off` stops new work coming to it (`--drain`
+also moves what runs there now), `bromigos lab worker on` lets work in again, and
+`bromigos lab worker toggle` flips it. `bromigos lab worker` alone says which it is, read from
+the cluster.
+[docs/lab.md](https://github.com/bromigos-org/bromigOS/blob/main/docs/lab.md#this-computer-as-a-worker)
 
 **Jobs only you can do.** Some changes in your lab need your own sign-in, such as making a
 backup key. Your lab's repository can keep them as a list, and `bromigos owner-steps NAME`

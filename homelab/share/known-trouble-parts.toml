@@ -1,0 +1,86 @@
+# Parts known to cause trouble in a home server: the salvage scan's list (docs/salvage.md,
+# "Parts known to cause trouble"; bromigos_homelab/salvage.py). The public hardware guidance
+# reads the same list.
+#
+# Each [[part]]:
+#   id        a short name, unique
+#   kind      what it is: processor, disk or network
+#   name      how a person knows it
+#   tier      avoid: don't build a server on it, or replace it
+#             caution: it works, with a fix or some care, and the advice says which
+#   match     how the scan knows it:
+#               processor: model, a regular expression on /proc/cpuinfo's "model name"
+#               disk:      model, a regular expression on the disk's model (lsblk's MODEL)
+#               network:   pci, a list of "vendor:device" ids of the port's PCI device
+#   trouble   what goes wrong, in one sentence
+#   advice    what to do about it, in one sentence
+#   log       regular expressions on kernel log lines that show the trouble happening.
+#             Empty when the trouble leaves no line in the log (a part that stops booting).
+#   source    where the trouble is documented
+format = 1
+
+[[part]]
+id = "intel-atom-c2000"
+kind = "processor"
+name = "Intel Atom C2000 processor"
+tier = "avoid"
+match = { model = 'Atom\(TM\) CPU\s+C2\d{3}\b' }
+trouble = "A defect in its clock circuit (Intel's erratum AVR54) can stop the computer from starting, or stop it for good, after a few years of use."
+advice = "Don't trust it with data you'd miss: keep backups elsewhere, or use another computer. Boards made from 2017 with the corrected C0 stepping are not affected."
+log = []
+source = "Intel Atom Processor C2000 Product Family Specification Update, erratum AVR54"
+
+[[part]]
+id = "intel-atom-e3800"
+kind = "processor"
+name = "Intel Atom E3800 processor"
+tier = "avoid"
+match = { model = 'Atom\(TM\) CPU\s+E38\d{2}\b' }
+trouble = "A defect in its clock circuit (Intel's erratum VLI89) can stop the computer from starting, or stop it for good, after years of heavy use; USB and SD card circuits can wear too."
+advice = "Don't trust it with data you'd miss: keep backups elsewhere, or use another computer. The corrected D1 stepping (from 2018) is not affected."
+log = []
+source = "Intel Atom Processor E3800 Product Family Specification Update, erratum VLI89"
+
+[[part]]
+id = "intel-raptor-lake-vmin"
+kind = "processor"
+name = "Intel Core 13th or 14th generation desktop processor (i7, i9, and i5 K)"
+tier = "caution"
+match = { model = 'Core\(TM\) (i[79]-1[34]\d{2}0(K|KF|KS|F)?|i5-1[34]600KF?)\b' }
+trouble = "Firmware asked for too high a voltage and wore the processor down (Intel's \"Vmin shift instability\"): programs and the whole computer crash at random, and the damage is permanent."
+advice = "Update the firmware (BIOS) to one with Intel's microcode 0x129 or later and keep Intel's default settings. One that already crashes needs replacing; Intel extended these processors' warranty."
+log = ['mce: \[Hardware Error\]']
+source = "Intel, Microcode 0x129 update for Intel Core 13th and 14th Gen desktop processors (August 2024)"
+
+[[part]]
+id = "intel-i225-v"
+kind = "network"
+name = "Intel I225-V 2.5 Gb/s network port"
+tier = "caution"
+match = { pci = ["8086:15f3"] }
+trouble = "It is widely reported to drop its link for a few seconds, or to stop until a restart; Intel made several revisions of it, and the I226-V after it."
+advice = "Update the board's firmware. If it keeps dropping, run it at 1 Gb/s, or add a network card for the server."
+log = ['igc .*PCIe link lost', 'igc .*Detected Tx Unit Hang']
+source = "Linux's igc driver, which logs these lines (drivers/net/ethernet/intel/igc/igc_main.c), and Intel's own revisions of the chip"
+
+[[part]]
+id = "realtek-rtl8125"
+kind = "network"
+name = "Realtek RTL8125 2.5 Gb/s network port"
+tier = "caution"
+match = { pci = ["10ec:8125"] }
+trouble = "With Linux's r8169 driver it can stop sending for a while (a transmit timeout), usually because of its power saving (ASPM)."
+advice = "Keep the system up to date: the driver turns its power saving off after a timeout. If it keeps happening, add a network card for the server."
+log = ['r8169 .*NETDEV WATCHDOG', 'r8169 .*== 1 \(loop: \d+, delay: \d+\)', 'r8169 .*ASPM disabled on Tx timeout']
+source = "Linux's r8169 driver, which logs these lines and turns ASPM off on a transmit timeout (drivers/net/ethernet/realtek/r8169_main.c)"
+
+[[part]]
+id = "wd-red-smr"
+kind = "disk"
+name = "WD Red 2 to 6 TB disk with shingled recording (EFAX)"
+tier = "avoid"
+match = { model = '\bWD[2346]0EFAX\b' }
+trouble = "Sold as a NAS disk, it records in overlapping (shingled, SMR) tracks: rebuilding a two-copy set onto it can take days, or fail."
+advice = "Fine as a single backup disk. For two copies, use disks with conventional recording (CMR), such as WD Red Plus or Pro."
+log = []
+source = "Western Digital's statement on SMR in WD Red 2 to 6 TB drives (April 2020)"
