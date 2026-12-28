@@ -17,6 +17,9 @@ What it does, in order:
   3. hands the key to `ghost setup` on its standard input, never on the command line.
      ghost checks it against the gateway and keeps it in the keyring (or a 0600 file with
      --store file), never in its config file; then `ghost doctor --models` lists the models.
+     It also gives Claude Code and Codex ghost's tools, where they are installed, so their
+     sessions and ghost's can write to each other (`ghost mcp serve --add --once`: what you
+     took out stays out). The package does the same at sign-in;
   4. your company's tickets, when your lab has a ticket service (it answers at
      ghost-tickets.<lan.domain>): finds your company map (ghost-companies.json) with your own GitHub
      login, and your name in the company's tracker from it; makes your own tickets key in Vault with
@@ -380,9 +383,17 @@ def main(argv):
     if not opts["doctor"]:
         cmd += ["--no-doctor"]
     done = subprocess.run(cmd, input=key + "\n", text=True).returncode
+    if done == 0:
+        offer_tools(ghost)
     if done != 0 or opts["no-tickets"]:
         return done
     return setup_tickets(ghost, addr, token, opts, ca)
+
+
+def offer_tools(ghost):
+    """ghost's tools in Claude Code and Codex, for a ghost that has them. A failure is said by ghost and stops nothing here."""
+    if os.path.isfile(os.path.join(os.path.dirname(os.path.realpath(ghost)), "..", "packages", "talk", "src", "index.js")):
+        subprocess.run([ghost, "mcp", "serve", "--add", "--once"], stdin=subprocess.DEVNULL)
 
 
 def setup_tickets(ghost, addr, token, opts, ca):

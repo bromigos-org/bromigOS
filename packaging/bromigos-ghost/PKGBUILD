@@ -15,6 +15,8 @@
 # registry); `bromigos ghost setup` runs it the first time. Nothing system-wide beyond
 # this package. Connecting to a gateway is per user too: `ghost setup`, or on a lab with
 # a key in Vault `bromigos ghost setup` (bromigos-core, bin/bromigos-ghost-setup).
+# Done for each user by itself: ghost's tools in Claude Code and Codex, at sign-in and after
+# an update (bromigos-ghost-tools.service and its hook).
 #
 # Moving the pin: a release tag's commit and its version in pkgver (pkgrel back to 1),
 # then `updpkgsums`.
@@ -22,7 +24,7 @@
 pkgname=bromigos-ghost
 _commit=5ec19f5ebb8ed5d3e2a6ea34497c95adc74b18c3   # v0.1.31 (2026-12-26)
 pkgver=0.1.31
-pkgrel=1
+pkgrel=2
 pkgdesc='ghost: a coding agent for your terminal that hands each job to the right model'
 arch=('any')
 url='https://github.com/bromigos-org/ghost'
@@ -60,6 +62,11 @@ package() {
   tar -xzf "$srcdir"/bromigos-ghost-*.tgz -C "$lib" --strip-components=1 --no-same-owner
   chmod 0755 "$lib/bin/ghost.mjs"
   ln -s /usr/lib/ghost-shift/harness/bin/ghost.mjs "$pkgdir/usr/bin/ghost"
+  install -Dm0644 -t "$pkgdir/usr/lib/systemd/user/" "$startdir/bromigos-ghost-tools.service"
+  install -d "$pkgdir/usr/lib/systemd/user/default.target.wants"
+  ln -s ../bromigos-ghost-tools.service "$pkgdir/usr/lib/systemd/user/default.target.wants/bromigos-ghost-tools.service"
+  install -Dm0755 -t "$pkgdir/usr/lib/ghost-shift/" "$startdir/tools-hook"
+  install -Dm0644 -t "$pkgdir/usr/share/libalpm/hooks/" "$startdir/bromigos-ghost-tools.hook"
   install -Dm0644 -t "$pkgdir/usr/share/licenses/$pkgname/" \
     "$lib/LICENSE-MIT" "$lib/LICENSE-APACHE" "$lib/THIRD_PARTY_NOTICES.md"
 }
