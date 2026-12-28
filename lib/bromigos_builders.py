@@ -83,6 +83,7 @@ OWNER_VIAS = ("brodec-dm", "vector-verified")
 # `ghost-owner`: the owner's own ghost, by its computer's signature, which the store checked (the owner's decision of
 # 21 December 2026, docs/builders.md, "From the owner's ghost"); its `via` is `ghost-owner` too, and it names the owner.
 GHOST_OWNER = "ghost-owner"
+HOST_NAME = "builder host"                           # who writes to a builder's ghost session: this program, never the person
 KNOWN_VIAS = OWNER_VIAS + (GHOST_OWNER,)             # the ways an ask may say it came, kept and logged as they are
 SYSTEM_ASKERS = ("lead", "doctor")                  # who may ask with no person named: the system's own, for the owner
 ENDED = ("merged", "stopped", "failed", "done")
@@ -603,7 +604,7 @@ class GhostRunner:
         try:
             session = GhostSocket(got["socket"]).call("session.start", {
                 "folder": rec["worktree"], "job": self.job, "mode": "auto",
-                "title": line(f"Builder: {rec['card']} {rec.get('card_title') or ''}", 120), "text": text}).get("session")
+                "title": line(f"Builder: {rec['card']} {rec.get('card_title') or ''}", 120), "text": text, "by": HOST_NAME}).get("session")
             if not session:
                 raise BuilderError("ghost started no session")
         except BuilderError:
@@ -659,7 +660,7 @@ class GhostRunner:
     def steer(self, rec, text, env=None):
         if not self.awake(rec):
             rec.update(self._open(rec, env))
-        self._sock(rec).call("steer", {"session": rec["ghost_session"], "kind": "message", "text": text})
+        self._sock(rec).call("steer", {"session": rec["ghost_session"], "kind": "message", "text": text, "by": HOST_NAME})
 
     def stop(self, rec):
         if not self.awake(rec):

@@ -59,7 +59,7 @@ The brief says what the card is, where to work and what was asked, and gives the
 
 **rest.** A builder whose turn ended stays open for a steer, for as long as its pull request does. Its ghost doesn't have to: after ten minutes with nothing working, waiting or watching in it, the host closes it and removes its `/tmp`. The session is kept.
 
-**steer** sends the session a message (`steer`, kind `message`). If its ghost rests, or the computer was restarted, the host first starts it again on the same session.
+**steer** sends the session a message (`steer`, kind `message`). Like the order at the start, it goes in as the `builder host`'s: ghost shows it as a program's message, never as something the person typed. If its ghost rests, or the computer was restarted, the host first starts it again on the same session.
 
 **stop** stops the turn (`steer`, kind `stop`), then ends that builder's ghost and everything it started, and only while `/proc` says it is still the process the host started. Nothing is killed by name. The worktree and its commits are kept.
 
