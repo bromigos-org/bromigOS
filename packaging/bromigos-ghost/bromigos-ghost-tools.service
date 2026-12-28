@@ -1,0 +1,20 @@
+# ghost's tools in Claude Code and Codex (`ghost mcp serve --add --once`): so their sessions and
+# ghost's can write to each other, with nothing to type. Run at sign-in, on for every user
+# (default.target.wants), and after an update of ghost (bromigos-ghost-tools.hook). It adds them
+# once for each program it finds, with that program's own command; what you took out
+# (`ghost mcp serve --remove`, `claude mcp remove ghost`) stays out. Turn it off with
+# systemctl --user mask bromigos-ghost-tools.service.
+[Unit]
+Description=ghost's tools in Claude Code and Codex
+Documentation=https://github.com/bromigos-org/ghost/blob/main/docs/messages.md
+ConditionUser=!root
+# a ghost that has them (after 0.1.31)
+ConditionPathExists=/usr/lib/ghost-shift/harness/packages/talk/src/index.js
+
+[Service]
+Type=oneshot
+# Claude Code's own installer puts it in ~/.local/bin, which a user service doesn't look in
+ExecStart=/bin/sh -c 'PATH="$$HOME/.local/bin:$$PATH" exec /usr/bin/ghost mcp serve --add --once'
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=3min

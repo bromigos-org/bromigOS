@@ -1385,6 +1385,24 @@ name because of it, until you write yourself. The first message in the session h
 `tell` starts the session without a window when it isn't running. A ghost too old to know the difference gets no
 message, and the command says so.
 
+### Ask ghost from Claude Code or Codex
+
+Your Claude Code, Codex and `ghost` sessions can write to each other. In Claude Code, say
+"ask ghost whether the tests pass". It sends the question to your ghost session and tells you
+the answer. In ghost, say "tell the Claude Code session that the schema changed".
+
+There is nothing to set up. bromigOS gives both programs ghost's tools when you sign in, and
+their next session has them. This needs a ghost newer than 0.1.31.
+
+- **Who it is from.** Each message carries the name of the session that sent it. It never counts
+  as yours, and it can't approve anything or answer a question for you.
+- **Which sessions.** A session reaches only sessions of the same company.
+- **One that is closed.** The message waits and arrives when that session starts again.
+
+To take the tools out, run `ghost mcp serve --remove`. They stay out until you run
+`ghost mcp serve --add`. ghost's own page has the details:
+[messages between sessions](https://github.com/bromigos-org/ghost/blob/main/docs/messages.md).
+
 ### ghost as the coordinator
 
 If you coordinate your companies' build from one folder (where a Claude Code session with
