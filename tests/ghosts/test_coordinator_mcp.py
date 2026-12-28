@@ -597,6 +597,30 @@ class WriteTools(Base):
                 with self.assertRaises(jsonschema.ValidationError, msg=bad):
                     jsonschema.validate(dict(args, **bad), schema)
 
+    def test_a_yes_goes_with_the_filing_and_what_is_missing_is_said(self):
+        self.store_state.seat = True
+        args = {"company": "example-co", "title": "Show the whole week", "why": "People miss Sunday.", "done_when": "It shows seven days.",
+                "labels": ["repo:site"], "accept": True, "key": "file-2026-12-27/week"}
+        failed, got = self.call("file_ticket", args)
+        self.assertEqual((failed, got["result"], got["accepted"], got["missing"]), (False, "created", True, []), got)
+        self.assertIn("the next round", got["next"])
+        self.assertIs(self.posted("/seat/tracker")[-1]["accept"], True)
+        failed, got = self.call("file_ticket", dict(args, labels=[], key="file-2026-12-27/other"))
+        self.assertTrue(failed)
+        self.assertIn("nothing was filed", got["error"])
+        self.assertIn("`repo:` label", got["error"], "the filer can mend it on the spot")
+        failed, got = self.call("file_ticket", {k: v for k, v in dict(args, labels=[], key="file-2026-12-27/plain").items() if k != "accept"})
+        self.assertEqual((failed, "accepted" in got, len(got["missing"])), (False, False, 1), got)
+        self.assertNotIn("accept", self.posted("/seat/tracker")[-1], "never a yes nobody gave")
+
+    def test_a_store_from_before_files_it_without_the_yes_and_says_so(self):
+        self.store_state.seat, self.store_state.takes_accept = True, False
+        failed, got = self.call("file_ticket", {"company": "example-co", "title": "Show the whole week", "why": "People miss Sunday.",
+                                                "done_when": "It shows seven days.", "labels": ["repo:site"], "accept": True})
+        self.assertEqual((failed, got["result"], got["accepted"]), (False, "created", False), got)
+        self.assertIn("decide_proposal", got["not_accepted"])
+        self.assertEqual(["accept" in b for b in self.posted("/seat/tracker")][-2:], [True, False])
+
     def test_your_own_key_makes_a_retry_the_same_write(self):
         args = {"company": "example-co", "text": "Status?", "key": "coord-2026-12-09-1"}
         first = self.call("tell_lead", args)[1]

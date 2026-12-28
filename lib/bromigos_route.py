@@ -169,6 +169,8 @@ def plan(r, company, title, why, done_when, asked, date, repo=None, size=None, t
         # A label that ends in "ready" starts work: the store refuses it to the seat, so such a repository is said in the text alone.
         if repo and labels and not repo.lower().endswith("ready"):
             args["labels"] = [f"repo:{repo}"]
+            if r.route == "fleet":
+                args["accept"] = True          # the owner asked for it: VECTOR's yes goes with the filing, and no lead reads it first
         steps.append({"tool": "file_ticket", "arguments": args})
     if r.route == "local":
         asks = f"{title}\n{done_when}\n{r.reason}"
