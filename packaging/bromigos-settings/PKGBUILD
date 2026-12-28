@@ -43,7 +43,7 @@ install=$pkgname.install
 
 _root="${startdir%/packaging/*}"
 # themes/: the login screen and splash take the Wick's emblem kit
-_paths=(settings/sddm settings/gtk settings/plymouth settings/README.md themes desktop/wallpaper packaging/bromigos-settings LICENSE-MIT LICENSE-APACHE)
+_paths=(settings/ghost settings/sddm settings/gtk settings/plymouth settings/README.md themes desktop/wallpaper packaging/bromigos-settings LICENSE-MIT LICENSE-APACHE)
 
 # <workspace version>.r<commits touching the package>.g<last such commit> (as bromigos-core)
 # The commits that touched _paths before the history restarted at v0.1.2 (they're in
@@ -103,5 +103,7 @@ package() {
     "$_root/settings/gtk/build-icons-cursor.py"
   install -Dm0644 -t "$pkgdir/usr/lib/bromigos/gtk/" "$_root/settings/gtk/overrides.css" \
     "$_root/settings/gtk/libadwaita.css"
+  # ghost's signs for who wrote a message: icons of the Nerd Font this package brings (ghost: docs/control-socket.md)
+  install -Dm0644 "$_root/settings/ghost/defaults.json" "$pkgdir/usr/lib/ghost-shift/defaults.json"
   install -Dm0644 -t "$pkgdir/usr/share/licenses/$pkgname/" "$_root/LICENSE-MIT" "$_root/LICENSE-APACHE"
 }
