@@ -1383,8 +1383,11 @@ A script, or another coding session, can leave a message in it:
 bromigos lead tell --from night-script "The backup failed twice."
 ```
 
-ghost shows such a message as a program's, with its name, and starts, steers, stops and queues no builder in your
-name because of it, until you write yourself. The first message in the session has to be yours. After that,
+ghost shows such a message as a program's, with its name. It is information for your Lead, not your word: nothing is
+done in your name because of it, until you write yourself. Your Lead may start a builder by its own judgement after
+reading it. The builder's record then says "The Lead, on a message of night-script", not you. It never starts one that
+way for money, legal matters, secrets, sign-ins, who may approve, your private space or deleting data. This needs a
+ghost and a session store that both know it; older ones start nothing after such a message. The first message in the session has to be yours. After that,
 `tell` starts the session without a window when it isn't running. A ghost too old to know the difference gets no
 message, and the command says so.
 

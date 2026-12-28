@@ -21,8 +21,9 @@ the new rules with its next message.
 The folder is --folder, else the one `bromigos ghost setup coordinator` was given (coordinator.json beside
 ghost.json), else your home folder. It counts when the session starts.
 
-`tell` never speaks for you. ghost shows such a message with NAME and its own sign, folded to its first line, and
-starts no builder in your name because of it (ghost's docs/control-socket.md, "A program's message"). A ghost too old to know the
+`tell` never speaks for you. ghost shows such a message with NAME and its own sign, folded to its first line. It is
+information for the Lead: nothing is done in your name because of it, but the Lead may start a builder by its own
+judgement, and the record says so (ghost's docs/control-socket.md, "A program's message"). A ghost too old to know the
 difference gets no message. When the session isn't running, `tell` starts it without a window first. Its message
 may be the first one in the session; with a ghost too old to begin with one, `tell` says so.
 """

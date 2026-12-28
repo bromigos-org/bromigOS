@@ -231,6 +231,9 @@ OFFSET = {"type": "integer", "minimum": 1, "maximum": 1000000, "description": "T
 SEAT_READS = ("meetings", "meeting", "documents", "document", "files_report", "archive_plan", "ticket", "lab")
 LAB_READS = {"apps": "lab_apps", "pods": "lab_pods", "events": "lab_events", "log": "lab_log"}        # `lab`'s `what`, and the store's op
 SEAT_READ_TIMEOUT_S = 60
+# A builder's start: the store may first look a new card up, then read the ticket's description, up to 12 seconds each. The
+# usual 10 would say "it didn't answer" of a start that goes through.
+START_TIMEOUT_S = 40
 
 # What a page is made of, for a model that can't open the store's docs/pages.md. The store checks a page itself; this only
 # says the format, with an example it takes.
@@ -1968,7 +1971,7 @@ class Tools:
         slug = _slug(company)
         headers = {**_evidence_header(evidence), **_owner_proof_header(owner_proof)}
         got = self._refusing(what, lambda: self.store().send("POST", f"/v1/t/{G.q(slug)}/builders", {"schema": 1, **body},
-                                                             headers=headers))
+                                                             headers=headers, **({"timeout": START_TIMEOUT_S} if body["op"] == "start" else {})))
         return slug, got
 
     def t_start_builder(self, company, card, kind=None, text=None, why=None, key=None, evidence=None, owner_proof=_ABSENT):
@@ -1981,7 +1984,8 @@ class Tools:
             body["why"] = " ".join(why.split())
         slug, got = self._builder_ask(company, "starting a builder", body, evidence, owner_proof)
         return {"company": slug, "card": card, "status": got.get("status") or "queued", "ask_id": got.get("ask_id"),
-                "builder_id": got.get("builder_id"), "say": got.get("say"), "key": body["key"]}
+                "builder_id": got.get("builder_id"), "say": got.get("say"), "key": body["key"],
+                **({"by_words": got["by_words"]} if isinstance(got.get("by_words"), str) else {})}
 
     def t_steer_builder(self, company, builder, text, key=None, evidence=None, owner_proof=_ABSENT):
         body = {"key": self._ask_key("steer_builder", [_slug(company), builder, text], key, owner_proof), "op": "steer", "builder": builder, "text": text}
