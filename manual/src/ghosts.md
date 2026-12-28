@@ -1371,6 +1371,9 @@ Leave with Ctrl-b, then d (tmux's own key; the bottom line of the screen names y
 answer that is still being written goes on without you. Quitting ghost ends the session until you open it
 again; so does a restart of the computer. It needs tmux (`bromigos-apps-terminal` has it).
 
+In [Herdr](https://herdr.dev), its list of agents shows the session as "VECTOR · Lead" while it is open in a
+terminal there: whether it works, waits for you or is done. A click takes you to it.
+
 It works in the folder you gave `bromigos ghost setup coordinator`, or in your home folder. `--folder DIR` picks
 another one when the session starts.
 
@@ -1387,6 +1390,24 @@ way for money, legal matters, secrets, sign-ins, who may approve, your private s
 ghost and a session store that both know it; older ones start nothing after such a message. The first message in the session has to be yours. After that,
 `tell` starts the session without a window when it isn't running. A ghost too old to know the difference gets no
 message, and the command says so.
+
+### Ask ghost from Claude Code or Codex
+
+Your Claude Code, Codex and `ghost` sessions can write to each other. In Claude Code, say
+"ask ghost whether the tests pass". It sends the question to your ghost session and tells you
+the answer. In ghost, say "tell the Claude Code session that the schema changed".
+
+There is nothing to set up. bromigOS gives both programs ghost's tools when you sign in, and
+their next session has them. This needs a ghost newer than 0.1.31.
+
+- **Who it is from.** Each message carries the name of the session that sent it. It never counts
+  as yours, and it can't approve anything or answer a question for you.
+- **Which sessions.** A session reaches only sessions of the same company.
+- **One that is closed.** The message waits and arrives when that session starts again.
+
+To take the tools out, run `ghost mcp serve --remove`. They stay out until you run
+`ghost mcp serve --add`. ghost's own page has the details:
+[messages between sessions](https://github.com/bromigos-org/ghost/blob/main/docs/messages.md).
 
 ### ghost as the coordinator
 
@@ -1431,9 +1452,10 @@ says "kept" for each part that was already right. In order, it:
    Lead proposes it as a company rule through VECTOR's tools the same turn, so it isn't lost when the
    session ends. Every separate thing you ask for, even in passing and off the topic, becomes a
    ticket the same turn while the conversation goes on, and the Lead tells you each in one line
-   ("Filed EXA-12 → fleet"). Your fleet takes product work; a builder on this computer takes what
+   ("Filed EXA-12 → fleet"). Your fleet takes the work by default, in every repository, and a ticket
+   waits in line while it is full; a builder on this computer takes what
    needs this computer (a desktop render, your devices, this workstation's setup, secrets kept here,
-   hardware) or files no ghost may change, and anything when the fleet is stuck or full. You are
+   hardware) or a file no ghost can change yet, and anything when the fleet is stuck. You are
    asked only about money, legal matters, a secret only you hold, or arming.
    `--also-read FILE` adds rules files of your own;
 4. lets ghost's Lead run commands (`jobs.lead.shell: "full"`), so it watches CI and merge

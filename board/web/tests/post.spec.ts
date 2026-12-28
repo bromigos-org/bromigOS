@@ -121,7 +121,7 @@ test("a figure, its machine and its room open the job, as the list does", async 
 test("a job that finishes while the page is open: its room plays the finish once, and its crew member walks home", async ({ page }) => {
   await page.route("**/fixtures/running.json", async (route) => {
     const doc = await (await route.fetch()).json();
-    await route.fulfill({ json: { ...doc, stream: doc.stream.map((e: { after_ms: number }) => ({ ...e, after_ms: e.after_ms + 3000 })) } });
+    await route.fulfill({ json: { ...doc, stream: doc.stream.map((e: { after_ms: number }) => ({ ...e, after_ms: e.after_ms + 3000 * PATIENCE })) } });
   });
   const { post, fig, asked, errors, csp } = await station(page, "running");
   await expect(fig("LINEMAN")).toHaveAttribute("title", /^LINEMAN is working at the press: “Backing up this server” .*40 %\) is running\./);
@@ -164,7 +164,7 @@ test("a job that fails while the page is open: its room flashes red once, and no
     const doc = await (await route.fetch()).json();
     const last = doc.stream[doc.stream.length - 1].data;
     const failed = { ...last, state: "failed", pct: 40, result: { ok: false, summary: "It stopped at Copying what changed.", undo: null }, error: { step: "copy", words: "the destination didn't answer", code: "exit", fix: null } };
-    await route.fulfill({ json: { ...doc, stream: [{ after_ms: 2500, event: "job", data: failed }] } });
+    await route.fulfill({ json: { ...doc, stream: [{ after_ms: 2500 * PATIENCE, event: "job", data: failed }] } });
   });
   const { post, fig, asked } = await station(page, "running");
   await expect(fig("LINEMAN")).toHaveAttribute("data-job", /backup\.run/);
