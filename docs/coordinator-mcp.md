@@ -23,7 +23,7 @@ The server targets **MCP 2026-07-28** and the August 2026 roadmap, through the o
 
 ### Progressive discovery: the entry set
 
-`tools/list` lists three tools: `flow` (is work flowing), `search` (find things) and `act` (use a tool). `search` with no words lists the detailed tools, each with what it does and whether it writes; with words it also finds the companies' tickets, sessions and pages, each with its handle and `use`: the tool and the arguments that open it. `act` takes `{tool, arguments}` and answers that tool's own answer under `answer`, or with `describe: true` the tool's schemas and hints. A detailed tool is also callable by its own name, unlisted. While the spec's own lazy listing isn't final this is the plain pattern; `bromigos mcp serve --tools all` lists every tool flat for a client that wants them all.
+`tools/list` lists four tools: `flow` (is work flowing), `search` (find things), `read` (use a tool that only reads) and `act` (use any tool). `search` with no words lists the detailed tools, each with what it does and whether it writes; with words it also finds the companies' tickets, sessions and pages, each with its handle and `use`: the tool and the arguments that open it. `with` says which of `read` and `act` takes it. Both take `{tool, arguments}` and answer that tool's own answer under `answer`, or with `describe: true` the tool's schemas and hints. A detailed tool is also callable by its own name, unlisted. While the spec's own lazy listing isn't final this is the plain pattern; `bromigos mcp serve --tools all` lists every tool flat for a client that wants them all.
 
 ### Over HTTP, later
 
@@ -118,8 +118,11 @@ A refusal (any 4xx) always says why, for every tool, in one place (`Tools.refusa
 | Tool | What it does |
 |---|---|
 | `flow` | below, in the reads |
-| `search` | `q` (words), `companies`, `kinds` (tools, tickets, sessions, pages), `limit`: the detailed tools, and the things found with their handles and `use` |
-| `act` | `tool`, `arguments`, `describe`: a detailed tool used, or described |
+| `search` | `q` (words; `query` is the same), `companies`, `kinds` (tools, tickets, sessions, pages), `limit`: the detailed tools, and the things found with their handles, `use` and `with` |
+| `read` | `tool`, `arguments`, `describe`: a detailed tool that only reads, used or described |
+| `act` | `tool`, `arguments`, `describe`: any detailed tool used, or described |
+
+`act` writes too, so a client that gives a helper only read-only tools can't give it `act`. `read` is for that helper. Whether a tool only reads is asked of the tool itself at each call (its `readOnlyHint`, true and nothing else), so a tool with no mark, or one that starts to write, is refused there. A person's private space (`personal` in the store) is no company: `read` leaves it out and refuses it by name, except in a session of that space, where the server is started with `BROMIGOS_MCP_COMPANY=personal`.
 
 ### Reads
 

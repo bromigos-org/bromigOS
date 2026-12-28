@@ -14,7 +14,8 @@ file says.
 
 The entry set (what a client lists first; progressive discovery): `flow`, `search` (finds the
 detailed tools and the companies' tickets, sessions and pages, each with its handle and the tool
-and arguments that open it) and `act` (uses any detailed tool by name). Every detailed tool can
+and arguments that open it), `read` (uses a detailed tool that only reads, by name) and `act` (uses
+any of them). Every detailed tool can
 also be called by its own name. Handles are plain arguments: a row's `ref`, `page_id` or
 `session_id` is what the tool that opens it takes; nothing is remembered between calls.
 
@@ -544,8 +545,12 @@ AUDIT_FILE = os.path.join("bromigos", "mcp-audit.jsonl")
 
 
 # The entry set (progressive discovery): what a client lists first. `search` finds the rest and
-# `act` uses any of them by name; `bromigos mcp serve --tools all` lists every tool flat instead.
-ENTRY = ("flow", "search", "act")
+# `read` (those that only read) and `act` (all of them) use them by name; `bromigos mcp serve --tools all`
+# lists every tool flat instead.
+ENTRY = ("flow", "search", "read", "act")
+# A space that is one person's own and no company, by the name the store gives it. `read` opens it only for a session
+# of that space (BROMIGOS_MCP_COMPANY names the session's company): a helper of a company's session never sees it.
+PRIVATE = ("personal",)
 KINDS = ("tools", "tickets", "sessions", "pages")
 # The reads alone (`bromigos mcp serve --tools reads`): what VECTOR's brain in the lab is served
 # (docs/coordinator-mcp.md, "VECTOR's reads in the lab"). Listed flat, each callable by its name, and
@@ -570,6 +575,16 @@ PERSON_FILES = ("File a decision-ready ticket in the company's tracker: a plain 
                 "item's `ref` and `url`. Keyed: the same key again is the same ticket. " + MESSAGE_SAYS)
 
 
+# How `search` says to open what it finds, in the entry set (`listed` has other words where nothing goes through `read`).
+OPENS = ("ready for `read`. `with` says which of the two takes a tool: `read` when it only reads (`writes` is false), `act` when it "
+         "writes. An example: `read` with `tool`: \"runs\" and `arguments`: {\"company\": \"example-co\"}.")
+
+
+def only_reads(tool):
+    """Whether a detailed tool only reads: its own mark says so, true and nothing else. No mark, or an unknown tool: it writes."""
+    return tool in TOOLS and tool not in ENTRY and TOOLS[tool][3].get("readOnlyHint") is True
+
+
 def _entry_tools(left_out=()):
     detailed = [n for n in TOOLS if n not in ENTRY and n not in left_out]
     writes = any(not TOOLS[n][3]["readOnlyHint"] for n in detailed)
@@ -577,13 +592,21 @@ def _entry_tools(left_out=()):
     return {
         "search": ("Find anything", "Find this server's detailed tools and the companies' things by words: tools (name, what "
                    "each does, whether it writes), tickets (Plane, Linear), sessions (ghost runs, desk calls, jobs) and pages. "
-                   "Each thing found carries its handle and `use`: the tool and the arguments that open it, ready for `act`. "
-                   "With no words it lists every tool.",
-                   _obj(q={"type": "string", "maxLength": 80, "description": "Words; every one must match."}, companies=COMPANIES,
+                   "Each thing found carries its handle and `use`: the tool and the arguments that open it, " + OPENS +
+                   " With no words it lists every tool.",
+                   _obj(q={"type": "string", "maxLength": 80, "description": "Words; every one must match."},
+                        query={"type": "string", "maxLength": 80, "description": "The same as `q`."}, companies=COMPANIES,
                         kinds={"type": "array", "items": {"type": "string", "enum": list(KINDS)}, "uniqueItems": True,
                                "description": "What to look in (default: tools alone with no words, else all)."},
                         limit={"type": "integer", "minimum": 1, "maximum": 50, "description": "Most per kind and company (default 10)."}),
                    READ),
+        "read": ("Read with a tool", "Use one of this server's detailed tools that only read, by name: `tool` and its `arguments`, such "
+                 "as `tool`: \"runs\", `arguments`: {\"company\": \"example-co\"}. `search` lists them (`with`: `read`), and each thing it "
+                 "finds says which tool and arguments open it. The answer is that tool's own, under `answer`. With `describe: true` "
+                 "it gives the tool's schemas instead of using it. It never writes, starts, decides or tells: a tool that does is "
+                 "refused here.",
+                 _obj(["tool"], tool={"type": "string", "enum": [n for n in detailed if only_reads(n)]}, arguments={"type": "object"},
+                      describe={"type": "boolean"}), READ),
         "act": ("Use a tool", "Use one of this server's detailed tools by name (`search` lists them, and each thing it finds "
                 "says which tool and arguments open it): `tool` and its `arguments`. The answer is that tool's own, under "
                 "`answer`. With `describe: true` it gives the tool's schemas and hints instead of using it."
@@ -624,9 +647,10 @@ OUTPUTS = {
     "evaluation": _out(["generated_at", "by_company", "plans"], generated_at=_SN, by_company=_rows(company=_S, state=_S, reason=_S),
                        plans={"type": "array"}, windows=_O, say=_S),
     "search": _out(["q", "tools", "items", "unreadable"], q=_S,
-                   tools=_rows(name=_S, title=_S, summary=_S, writes=_B),
-                   items=_rows(kind=_S, company=_S, ref=_S, page_id=_S, title=_SN, state=_SN, use=_O),
+                   tools=_rows(name=_S, title=_S, summary=_S, writes=_B, **{"with": _S}),
+                   items=_rows(kind=_S, company=_S, ref=_S, page_id=_S, title=_SN, state=_SN, use=_O, **{"with": _S}),
                    unreadable=_rows(company=_S, kind=_S, error=_S)),
+    "read": _out(["tool"], tool=_S, answer=_O, definition=_O),
     "act": _out(["tool"], tool=_S, answer=_O, definition=_O),
     "runs": _out(["company", "runs", "more"], company=_S, runs=_rows(**_SESSION_ROW), more=_B),
     "run": _out(["company", "ref", "session_id", "attempts", "refs", "where"], company=_S, ref=_S, session_id=_S, work=_ON,
@@ -753,8 +777,8 @@ def listed(catalogue="entry", person=False):
         out = [definition(n, person) for n in only]
         for d in out:
             if d["name"] == "search":
-                # nothing here goes through `act`: each thing found is opened by calling its `use.tool` by name
-                d["description"] = d["description"].replace("ready for `act`", "ready to call by its name")
+                # nothing here goes through `read` or `act`: each thing found is opened by calling its `use.tool` by name
+                d["description"] = d["description"].replace(OPENS, "ready to call by its name.")
         return out
     return [definition(n, person) for n in (ENTRY if catalogue == "entry" else PERSON_TOOLS if person else TOOLS)]
 
@@ -836,7 +860,7 @@ def fit(name, arguments):
 
 
 class Failed(Exception):
-    """A tool `act` used failed: its answer, as the tool gave it."""
+    """A tool `read` or `act` used failed: its answer, as the tool gave it."""
 
     def __init__(self, answer):
         super().__init__(answer.get("error"))
@@ -1091,7 +1115,7 @@ class Tools:
         if not step and optional:
             step = (f"To find what it won't take, try again without {' and '.join(optional)}"
                     + (" (or with less in it)" if len(optional) == 1 else ", then add them back one at a time") + ".")
-        step = step or "Check those against the tool's description (`act` with `describe: true`); whoever runs the store can look at its side."
+        step = step or "Check those against the tool's description (`read` or `act` with `describe: true`); whoever runs the store can look at its side."
         code = f" beyond the code `{answer['code']}`" if answer.get("code") and str(answer["code"]).replace("_", " ") not in G.NO_REASON else ""
         again = re.search(r"try again in [0-9][^.]{0,20} s\b", e.words or "")
         return {"error": f"the store refused {what} and gave no reason{code}{more}. It answered {status}: {means}"
@@ -2035,12 +2059,17 @@ class Tools:
 
     # ------------------------------------------------------------------ the entry set
 
-    def t_search(self, q="", companies=None, kinds=None, limit=10):
+    def t_search(self, q="", companies=None, kinds=None, limit=10, query=None):
+        q = q or query or ""
         words = q.lower().split()
         kinds = list(kinds) if kinds else (["tools"] if not words else list(KINDS))
         if any(k not in KINDS for k in kinds):
             raise Refused(f"kinds are {', '.join(KINDS)}")
         out = {"q": q, "tools": [], "items": [], "unreadable": []}
+
+        def through(tool):
+            """Which entry tool takes it; nothing where a named set is served, each tool by its own name."""
+            return {} if self.only is not None else {"with": "read" if only_reads(tool) else "act"}
 
         def hit(*texts):
             hay = " ".join(str(t or "") for t in texts).lower()
@@ -2050,7 +2079,7 @@ class Tools:
             for name, (title, desc, _schema, hints) in (PERSON_TOOLS if self.person else TOOLS).items():
                 if name not in ENTRY and (self.only is None or name in self.only) and hit(name, title, desc):
                     out["tools"].append({"name": name, "title": title, "summary": desc.split(". ")[0].rstrip(".") + ".",
-                                         "writes": not hints["readOnlyHint"]})
+                                         "writes": not hints["readOnlyHint"], **through(name)})
         data = [k for k in kinds if k != "tools"]
         if not data:
             return out
@@ -2066,7 +2095,7 @@ class Tools:
                         use = ({"tool": "run", "arguments": {"company": slug, "ref": f"{it.get('tracker')}:{ref}"}} if it.get("session")
                                else {"tool": "tickets", "arguments": {"companies": [slug], "q": ref}})
                         out["items"].append({"kind": "ticket", "company": slug, "ref": ref, "title": it.get("title"),
-                                             "state": it.get("state"), "use": use})
+                                             "state": it.get("state"), "use": use, **through(use["tool"])})
             except G.Problem as e:
                 out["unreadable"].append({"company": ",".join(slugs), "kind": "tickets", "error": e.words})
         for slug in slugs:
@@ -2078,17 +2107,50 @@ class Tools:
                         out["items"].append({"kind": "session", "company": slug, "ref": short.get("ref"), "title": short.get("title"),
                                              "state": short.get("lane"), "session_kind": short.get("kind"),
                                              "use": {"tool": "run" if short.get("kind") == "fleet_task" else "session",
-                                                     "arguments": {"company": slug, "ref": short.get("ref")}}})
+                                                     "arguments": {"company": slug, "ref": short.get("ref")}}, **through("session")})
                 except G.Problem as e:
                     out["unreadable"].append({"company": slug, "kind": "sessions", "error": e.words})
             if "pages" in data:
                 try:
                     for pg in self.t_pages(slug, q=q or None)["pages"][:limit]:
                         out["items"].append({"kind": "page", "company": slug, "page_id": pg.get("page_id"), "title": pg.get("title"),
-                                             "use": {"tool": "page", "arguments": {"company": slug, "page_id": pg.get("page_id")}}})
+                                             "use": {"tool": "page", "arguments": {"company": slug, "page_id": pg.get("page_id")}}, **through("page")})
                 except G.Problem as e:
                     out["unreadable"].append({"company": slug, "kind": "pages", "error": e.words})
         return out
+
+    def _shared(self, tool, arguments):
+        """A `read`'s arguments without anybody's private space (PRIVATE), but for a session of that space itself."""
+        closed = [c for c in PRIVATE if c != self.environ.get("BROMIGOS_MCP_COMPANY", "").strip()]
+        named = arguments.get("companies")
+        for company in [arguments.get("company"), *(named if isinstance(named, list) else [named])]:
+            if isinstance(company, str) and company.strip().lower() in closed:
+                raise Refused(f"{G.clean(company, 40)} is a person's private space: `read` opens it only in a session of that space")
+        if "companies" in TOOLS[tool][2]["properties"] and not named:
+            return {**arguments, "companies": [c for c in self._companies(None) if c not in closed]}, closed
+        return arguments, closed
+
+    def t_read(self, tool, arguments=None, describe=False):
+        """One detailed tool that only reads. What it does is asked of the tool itself at this call (`only_reads`), never of a list."""
+        if tool in ENTRY:
+            raise Refused(f"`{tool}` is called by its own name, not through `read`")
+        if not only_reads(tool) or (self.person and tool not in PERSON_TOOLS):
+            readable = ", ".join(n for n in TOOLS if only_reads(n) and not (self.person and n not in PERSON_TOOLS))
+            raise Refused((f"`{tool}` doesn't only read, so `read` never uses it: where you need it, say so in your answer" if tool in TOOLS
+                           else f"no detailed tool {G.clean(tool, 40)}") + f". `read` opens: {readable}")
+        if describe:
+            return {"tool": tool, "definition": definition(tool, self.person)}
+        given_, closed = self._shared(tool, arguments if isinstance(arguments, dict) else {})
+        if given_.get("companies") == []:
+            raise Refused("there is no company here `read` may open")
+        failed, answer = self.call(tool, given_)
+        if tool == "seat" and not failed:
+            answer = {**answer, "companies": [c for c in answer["companies"] if c["company"] not in closed]}
+        if tool == "task" and answer.get("company") in closed:
+            raise Refused("that task is a private space's")
+        if failed:
+            raise Failed({"tool": tool, **answer})
+        return {"tool": tool, "answer": answer}
 
     def t_act(self, tool, arguments=None, describe=False):
         if tool not in TOOLS or tool in ENTRY or (self.person and tool not in PERSON_TOOLS):
@@ -2129,11 +2191,11 @@ def summary(name, failed, answer):
         status = f" ({answer['status']})" if answer.get("status") else ""
         what = FAILURES.get(answer.get("failure"), "refused")
         return f"{name}: {what}{status}: {answer.get('error')}"
-    inner = answer.get("answer") if name == "act" and isinstance(answer.get("answer"), dict) else None
-    if name == "act":
+    inner = answer.get("answer") if name in ("read", "act") and isinstance(answer.get("answer"), dict) else None
+    if name in ("read", "act"):
         if inner is None:
-            return f"act: the definition of {answer.get('tool')} (schemas and hints) is in structuredContent.definition"
-        return "act → " + summary(answer.get("tool"), False, inner)
+            return f"{name}: the definition of {answer.get('tool')} (schemas and hints) is in structuredContent.definition"
+        return f"{name} → " + summary(answer.get("tool"), False, inner)
     if name == "flow":
         bits = []
         for slug, c in (answer.get("companies") or {}).items():

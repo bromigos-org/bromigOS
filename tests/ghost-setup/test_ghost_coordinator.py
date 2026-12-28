@@ -118,7 +118,7 @@ class Coordinator(Base):
         server = cfg["mcp"]["servers"]["bromigos"]
         self.assertEqual(server["command"], [self.mcp, "serve", "--seat", "vector"])
         self.assertEqual(server["environment"], {"VAULT_CONFIG_PATH": self.vault_config})
-        self.assertEqual(server["readOnlyTools"], ["flow", "search"])
+        self.assertEqual(server["readOnlyTools"], ["flow", "read", "search"])
         self.assertEqual(server["protocol"], "2026-07-28", "tools that start slowly still arrive")
         self.assertEqual(server["timeout"], {"startup": 120000})
         rules = os.path.join(self.gdir, "coordinator-rules.md")
