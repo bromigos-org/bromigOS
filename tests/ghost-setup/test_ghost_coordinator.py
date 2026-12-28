@@ -9,6 +9,7 @@ into ghost.json as the real one does, a stand-in bromigos-mcp, and a machine.tom
 import json
 import os
 import shutil
+import subprocess
 import sys
 
 from test_ghost_setup import KEY, Base
@@ -420,7 +421,7 @@ class Coordinator(Base):
         self.assertEqual(self.config()["repositories"], want)
         self.assertIn("not yet: a copy for ghost's jobs: where lost's changes go now isn't known", p.stdout)
         before = self.files()
-        self.assertIn("kept: current, read-only copies for ghost's jobs of engine, lab, app", self.coordinator("--no-builders", "--no-handoff-key").stdout)
+        self.assertIn("kept: current, read-only copies for ghost's jobs of app, engine, lab", self.coordinator("--no-builders", "--no-handoff-key").stdout)
         self.assertEqual(self.files(), before, "remembered, and nothing changed")
         # `app` moves to the company's own server; the tool doesn't answer for `lab` this time.
         self.forge_tool(["engine", "app"])
@@ -433,6 +434,37 @@ class Coordinator(Base):
         want["app"] = {"from": "https://git.example/example-org/app.git", "git": [tool, "git"], "company": "example-co"}
         self.assertEqual(self.config()["repositories"], want)
         self.assertFalse(C.renew_repositories({}, environ), "nothing to write the second time")
+
+    def test_the_companys_own_list_says_which_repositories(self):
+        work = os.path.join(self.tmp.name, "engine")
+        os.makedirs(work)
+        git = lambda *a: subprocess.run(["git", "-c", "user.name=T", "-c", "user.email=t@example.com", *a], cwd=work, check=True, capture_output=True)  # noqa: E731
+        with open(os.path.join(work, "projects.yml"), "w") as f:
+            f.write("# what we work on\nprojects:\n  engine:\n    status: active\n    home: forge\n    words: [status]\n"
+                    "  app:   # the app\n    status: active   # daily\n  tap:\n    status: maintained\n  old:\n    status: retired\n  theirs:\n    status: fork\n"
+                    "  odd:\n    about: no status\nother:\n  no-project:\n    status: active\n")
+        git("init", "-q")
+        git("add", "-A")
+        git("commit", "-qm", "list")
+        entry = {"from": work}
+        self.assertEqual(C.projects(entry), ({"engine": "forge", "app": "github", "tap": "github"}, None))
+        self.assertIsNone(C.projects({"from": work + "-gone"})[0])
+        # Through setup: the engine's own address is given by the tool, and only what is said to be there is asked about.
+        tool = self.forge_tool(["engine"])
+        with open(tool) as f:
+            text = f.read()
+        with open(tool, "w") as f:
+            f.write(text.replace("#!/bin/sh\n", f"#!/bin/sh\nif [ \"$1\" = git ]; then shift; exec git -c url.{work}.insteadOf=https://git.example/example-org/engine.git \"$@\"; fi\n"))
+        self.builders(tool)
+        p = self.coordinator("--wrapper", self.wrapper, "--repository", "extra", "--no-builders", "--no-handoff-key")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(sorted(self.config()["repositories"]), ["app", "engine", "extra", "lab", "tap"])
+        self.assertNotIn("not yet: a copy", p.stdout)
+        # The list can't be read later: what it said stays.
+        shutil.rmtree(work)
+        environ = {"XDG_CONFIG_HOME": os.path.join(self.home, ".config"), "PATH": os.environ["PATH"]}
+        self.assertFalse(C.renew_repositories({}, environ))
+        self.assertEqual(sorted(self.config()["repositories"]), ["app", "engine", "extra", "lab", "tap"])
 
     def test_no_organisation_no_copies_and_a_wrong_name_stops(self):
         p = self.coordinator("--no-builders", "--no-handoff-key")

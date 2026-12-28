@@ -32,7 +32,8 @@ nothing (it says "kept" for each part that was already right):
      continue` on another of your computers carries one on there, whole (only your own account can
      read them; set either to false to keep that here).
      The repositories whose code ghost keeps a current copy of for its jobs (`repositories`, ghost 0.1.36):
-     your engine's and your lab's, and each --repository NAME (the overlay's ghost.coordinator.repositories).
+     the company's own, as the engine's projects.yml lists them (active or maintained), or when that can't be
+     read your engine's and your lab's; and each --repository NAME (the overlay's ghost.coordinator.repositories).
      Each is read from where its changes go now: your own Git server (builders.toml `forge_tool` says) or
      GitHub, through the push wrapper. One you wrote into ghost.json yourself stays as it is.
   5. BRODEC's machine agent: `[ghost] enabled = true` in /etc/brodec-machine/machine.toml, so the
@@ -309,12 +310,11 @@ def copies(v, before, written, environ=os.environ, run=subprocess.run):
     out = {name: entry for name, entry in before.items() if name not in written}
     if not (isinstance(org, str) and re.fullmatch(r"[A-Za-z0-9][\w.-]*", org)):
         return before, list(written), ["which GitHub organisation is unknown (--lab-repo)"]
-    names = [n for n in dict.fromkeys([v.get("engine_repo_given") or repos.get("engine"), lab, *v.get("repositories", [])])
-             if isinstance(n, str) and REPOSITORY.fullmatch(n) and n not in out]
+    listed, open_ = {}, []
 
     def one(name):
         entry = {"from": f"https://github.com/{org}/{name}.git", **({"git": [wrapper, "git"]} if wrapper else {}), "company": v["company"]}
-        if not tool:
+        if not tool or listed.get(name) == "github":
             return entry, None
         try:
             command = shlex.split(tool)
@@ -328,7 +328,17 @@ def copies(v, before, written, environ=os.environ, run=subprocess.run):
             return {**entry, "from": said["url"], "git": [*command, "git"]}, None
         return None, f"where {name}'s changes go now isn't known (`{tool} home {org}/{name}`)"
 
-    mine, open_ = [], []
+    engine = v.get("engine_repo_given") or repos.get("engine")
+    if isinstance(engine, str) and REPOSITORY.fullmatch(engine):
+        entry, why = one(engine)
+        listed, why = projects(entry, environ, run) if entry else (None, why)
+        if why:
+            listed = {}
+            open_.append(f"the list of the company's repositories couldn't be read ({why}), so only the engine's, the lab's and the ones named by hand")
+    # Not read this time: what an earlier run found stays.
+    names = [n for n in dict.fromkeys([engine, lab, *listed, *v.get("repositories", []), *([] if listed else written)])
+             if isinstance(n, str) and REPOSITORY.fullmatch(n) and n not in out]
+    mine = []
     with concurrent.futures.ThreadPoolExecutor(8) as pool:
         for name, (entry, why) in zip(names, pool.map(one, names)):
             if why:
@@ -336,7 +346,37 @@ def copies(v, before, written, environ=os.environ, run=subprocess.run):
             if entry or name in before:         # not known now: as it was
                 out[name] = entry or before[name]
                 mine.append(name)
-    return out, mine, open_
+    return out, sorted(mine), open_
+
+
+def projects(entry, environ=os.environ, run=subprocess.run):
+    """({name: "forge" or "github"}, None) for the repositories the company works on, from projects.yml in its engine's
+    repository, reached as `entry` says; or (None, why not). Retired ones, forks and trials are left out."""
+    git = entry.get("git") or ["git"]
+    env = {**environ, "GIT_TERMINAL_PROMPT": "0"}
+    with tempfile.TemporaryDirectory(prefix="bromigos-projects-") as folder:
+        try:
+            for args in (["init", "-q", "."], ["fetch", "-q", "--depth", "1", "--no-tags", entry["from"], "HEAD"]):
+                got = run([*git, *args], cwd=folder, env=env, capture_output=True, text=True, timeout=60)
+                if got.returncode:
+                    return None, ((got.stderr or "").strip().splitlines() or ["git failed"])[0][:160]
+            got = run(["git", "show", "FETCH_HEAD:projects.yml"], cwd=folder, env=env, capture_output=True, text=True, timeout=60)
+        except (OSError, subprocess.TimeoutExpired) as e:
+            return None, str(e)[:160]
+    if got.returncode:
+        return None, "it has no projects.yml"
+    found, name = {}, None
+    for line in got.stdout.partition("\nprojects:")[2].splitlines():
+        start = re.fullmatch(r"  [\"']?([A-Za-z0-9][\w.-]*)[\"']?:\s*(?:#.*)?", line)
+        if start:
+            name = start.group(1)
+            found[name] = {}
+        elif re.match(r"\S", line) and not line.startswith("#"):
+            break
+        elif name and (word := re.fullmatch(r"    (status|home): (\w+)\s*(?:#.*)?", line)):
+            found[name][word.group(1)] = word.group(2)
+    kept = {name: "forge" if said.get("home") == "forge" else "github" for name, said in found.items() if said.get("status") in ("active", "maintained")}
+    return (kept, None) if kept else (None, "its projects.yml lists none")
 
 
 def renew_repositories(priv, environ=os.environ, run=subprocess.run):

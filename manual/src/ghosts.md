@@ -1475,8 +1475,9 @@ says "kept" for each part that was already right. In order, it:
    continued in ghost or worked in during the last 30 days. Never a personal folder's, and only your account can read them back.
    `false` in ghost.json keeps either on this machine;
    It also names the repositories ghost keeps a current, read-only copy of for its jobs
-   (`repositories`, ghost 0.1.36): your engine's and your lab's, and each `--repository NAME` you
-   give. A job that answers "is this so in the code?" then reads the code as it is now, not a
+   (`repositories`, ghost 0.1.36): the company's own, active or maintained, as the engine's
+   `projects.yml` lists them, and each `--repository NAME` you give. When that list can't be read it's
+   your engine's and your lab's, and setup says so. A job that answers "is this so in the code?" then reads the code as it is now, not a
    checkout you left weeks ago, and says which commit it read. Each is fetched from where its
    changes go now, your own Git server or GitHub, and `bromigos lead` looks that up again each time
    it starts the session. `ghost repositories` shows them. An entry you wrote yourself stays;
