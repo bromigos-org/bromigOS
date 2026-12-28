@@ -1722,7 +1722,7 @@ jobs:
         JOB: Ghosts client tests (lab)
       run: eval "$SAY_MARK"
     - name: tools
-      run: pacman -Syu --noconfirm --needed git python python-mcp >/dev/null
+      run: pacman -Syu --noconfirm --needed git python python-mcp nodejs >/dev/null
     - name: Check out
       working-directory: ${{ github.workspace }}
       env:
