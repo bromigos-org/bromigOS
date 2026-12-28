@@ -116,6 +116,7 @@ class Plan(unittest.TestCase):
         args = steps[0]["arguments"]
         self.assertEqual(args["title"], "Make the calendar show the whole week")
         self.assertEqual(args["labels"], ["repo:brodec"])
+        self.assertIs(args["accept"], True, "the owner asked for it: VECTOR's yes goes with it")
         self.assertEqual(args["size"], "small")
         self.assertEqual(line, "Route: the fleet (the lab's ghosts), because product work in brodec, which the fleet may change.")
         self.assertEqual(args["why"], "People miss Sunday's events.\n\nAsked by the owner on 2026-12-21, in his words: "
@@ -153,6 +154,7 @@ class Plan(unittest.TestCase):
         self.assertTrue(start["key"].startswith("build/2026-12-21/"))
         self.assertIn("It needs a builder, not a ghost.", line)          # grooming never hands it to a ghost
         self.assertIn(line, steps[0]["arguments"]["why"])
+        self.assertNotIn("accept", steps[0]["arguments"], "a ghost would take it from the builder")
 
     def test_a_builder_names_its_repository_and_its_card(self):
         r = R.route(["screen"], "Render the bar", None, [], OK)

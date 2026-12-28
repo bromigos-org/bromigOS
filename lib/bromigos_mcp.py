@@ -472,13 +472,20 @@ WRITES = {
                         reason=REASON, key=KEY), SETTLES),
     "file_ticket": ("File a ticket", "File a decision-ready ticket in the company's tracker directly (not through the lead): "
                     "a plain title, why, what done looks like, its size. It lands as an ordinary item labelled agent-filed, "
-                    "never ready for a ghost: starting work stays the tick's. `project` names the tracker project when the "
-                    "company has more than one. Keyed: the same key again is the item it made (`present`).",
+                    "never ready for a ghost: starting work stays the tick's, once the company's lead said yes to it. `accept: true` "
+                    "gives that yes with the filing, as VECTOR's: use it for what the owner asked you for and a ghost should now "
+                    "do, never for your own idea or where a builder on a computer does the work. It needs one label "
+                    "`repo:<name>`. When something is missing, or the words are about what only the founders decide, nothing is "
+                    "filed and the refusal names each: mend it and send it again, or file it without `accept`. Without it, "
+                    "`missing` lists the same. `project` names the tracker project when the company has more than one. "
+                    "Keyed: the same key again is the item it made (`present`).",
                     _obj(["company", "title", "why", "done_when"], company=SLUG, title={"type": "string", "minLength": 3, "maxLength": 120},
                          why={"type": "string", "minLength": 3, "maxLength": 3000}, done_when={"type": "string", "minLength": 3, "maxLength": 1000},
                          size={"type": "string", "enum": ["small", "medium", "large"]},
                          project={"type": "string", "pattern": "^[A-Za-z0-9]{1,12}$"},
-                         labels={"type": "array", "items": LABEL, "maxItems": 5, "uniqueItems": True}, key=KEY), WRITE),
+                         labels={"type": "array", "items": LABEL, "maxItems": 5, "uniqueItems": True},
+                         accept={"type": "boolean", "description": "VECTOR's yes with the filing: a ghost takes it when a place is free."},
+                         key=KEY), WRITE),
     "answer_request": ("Answer a question", "Answer an open question on the system's behalf, by Q-n: only one the seat is "
                        "eligible for, never a reserved one (money, arming, funds, legal, secrets, sending as a person) and never "
                        "a founder question; those are refused here before anything is sent. A `note` takes 500 characters (300 in a "
@@ -708,7 +715,8 @@ OUTPUTS = {
     "set_priority": _out(["company", "ref", "priority", "result", "by"], company=_S, ref=_S, priority=_S, tracker=_SN, project=_SN, result=_S, by=_S),
     "link_issue": _out(["company", "ref", "linked", "result", "by"], company=_S, ref=_S, linked=_S, tracker=_SN, project=_SN, result=_S, by=_S),
     "file_ticket": _out(["company", "result", "by"], company=_S, ref=_SN, url=_SN, title=_S, tracker=_SN, project=_SN, result=_S,
-                        direction_id=_SN, task_id=_S, owners_message=_B, by=_S),
+                        direction_id=_SN, task_id=_S, owners_message=_B, accepted=_B, not_accepted=_S,
+                        missing={"type": "array", "items": _S}, next=_S, by=_S),
     "answer_request": _out(["company", "ref", "status", "by"], company=_S, ref=_S, status=_S, resolution=_ON, by=_S),
     "note_session": _out(["company", "session_id", "status", "by"], company=_S, session_id=_S, status=_SN, message_id=_SN,
                          state=_SN, by=_S),
@@ -1701,7 +1709,7 @@ class Tools:
         return {"company": slug, "ref": item, "linked": linked, "tracker": got.get("tracker"), "project": got.get("project"),
                 "result": data.get("result") or "done", "key": body["key"]}
 
-    def t_file_ticket(self, company, title, why, done_when, size=None, project=None, labels=None, key=None, evidence=_ABSENT):
+    def t_file_ticket(self, company, title, why, done_when, size=None, project=None, labels=None, accept=False, key=None, evidence=_ABSENT):
         title = " ".join(str(title).split())
         if evidence is not _ABSENT and not self.person:
             raise Refused("evidence: only a person's own VECTOR names their message; leave it out")
@@ -1709,6 +1717,8 @@ class Tools:
         if self.person:
             if project or labels:
                 raise Refused("the company's lead picks the project and the labels: leave them out")
+            if accept:
+                raise Refused("accept is VECTOR's own yes, and this goes to the company's lead: leave it out")
             return self._file_through_lead(_slug(company), title, why.strip(), done_when.strip(), size, key, evidence)
         for label in labels or []:
             if RESERVED_LABEL.fullmatch(str(label).strip()):
@@ -1719,9 +1729,22 @@ class Tools:
             body["project"] = project.upper()
         if labels:
             body["labels"] = list(labels)
-        slug, got, data = self._seat_write(company, "filing the ticket", body)
+        said = {}
+        try:
+            slug, got, data = self._seat_write(company, "filing the ticket", {**body, **({"accept": True} if accept else {})})
+        except StoreRefused as e:
+            if not accept or e.problem.status != 400:
+                raise
+            # A store from before agents' "Accepted when it is filed" knows no `accept`: the ticket is filed all the same.
+            slug, got, data = self._seat_write(company, "filing the ticket", body)
+            said = {"accepted": False, "not_accepted": "this company's store takes no yes with a filing yet: decide_proposal gives it "
+                                                       "once the ticket is on the lead's list"}
+        said.update({k: got[k] for k in ("accepted", "not_accepted", "missing") if k in got})
+        if accept or got.get("missing"):
+            said["next"] = ("accepted: the next round checks it and gives it a place; `flow` says when a ghost has it" if said.get("accepted")
+                            else "the company's lead reads it before a ghost may take it")
         return {"company": slug, "ref": data.get("ref"), "url": data.get("url"), "title": title, "tracker": got.get("tracker"),
-                "project": got.get("project"), "result": data.get("result") or "done", "key": body["key"]}
+                "project": got.get("project"), "result": data.get("result") or "done", **said, "key": body["key"]}
 
     def _file_through_lead(self, slug, title, why, done_when, size, key, evidence=_ABSENT):
         """A person's ticket: the structured proposal, which the company's lead files by code (agents
