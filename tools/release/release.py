@@ -896,7 +896,9 @@ def ci_green_cmd(a):
         said, said_at = None, 0.0
         while True:
             runs = gh_api(f"repos/{repo}/actions/runs?head_sha={a.wait_sha}&per_page=100")["workflow_runs"]
-            runs = [r for r in runs if r["name"] not in IGNORED_WORKFLOWS and str(r["id"]) != me]
+            # a scheduled run that began on this commit is no check of it (docs/release.md): the weekly
+            # ISO, up to an hour, held v0.1.10-rc2 (2026-12-28), and a red one would have refused it
+            runs = [r for r in runs if r["name"] not in IGNORED_WORKFLOWS and str(r["id"]) != me and r.get("event") != "schedule"]
             pending = [r for r in runs if r["status"] != "completed"]
             if not pending:
                 break

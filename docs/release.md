@@ -260,7 +260,7 @@ before it creates it.
   image pulls (2026-12-16) held every release, behind a day of green scheduled runs. A red
   scheduled run blocks nothing; its own watchers report it. image pulls also tries a
   rate-limited pull again after 30, 60 and 120 seconds, five minutes at most per run. Release waits for the merge
-  commit's own runs and checks again before tagging. While it waits, its log names each
+  commit's own runs, not for a scheduled one that began on it, and checks again before tagging. While it waits, its log names each
   run it waits on, how long that run has been going and its link. When it refuses, the
   run's summary says which workflow, job and step failed, the package being built, and
   the failing tests with their first assertion, so nobody has to open a log to know why.
