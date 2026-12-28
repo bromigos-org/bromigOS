@@ -31,6 +31,11 @@ nothing (it says "kept" for each part that was already right):
      run `ghost login`, and `account.transcripts` and (ghost 0.1.7) `account.history` so `ghost
      continue` on another of your computers carries one on there, whole (only your own account can
      read them; set either to false to keep that here).
+     The repositories whose code ghost keeps a current copy of for its jobs (`repositories`, ghost 0.1.36):
+     the company's own, as the engine's projects.yml lists them (active or maintained), or when that can't be
+     read your engine's and your lab's; and each --repository NAME (the overlay's ghost.coordinator.repositories).
+     Each is read from where its changes go now: your own Git server (builders.toml `forge_tool` says) or
+     GitHub, through the push wrapper. One you wrote into ghost.json yourself stays as it is.
   5. BRODEC's machine agent: `[ghost] enabled = true` in /etc/brodec-machine/machine.toml, so the
      phone and the desktop list and steer this computer's ghost sessions. The file is root's, so
      sudo asks for your password once; --no-machine skips it.
@@ -64,14 +69,16 @@ change it would make. Values you give once (folder, company, seat, wrapper, Vaul
 platform, rules files) are kept in coordinator.json beside ghost.json, so later runs need no options.
 
 Where things are, when not given: the private overlay's ghost.coordinator.push_wrapper,
-ghost.coordinator.vault_config, ghost.coordinator.rules (a list) and repos.platform; else the folder's
+ghost.coordinator.vault_config, ghost.coordinator.rules and ghost.coordinator.repositories (lists) and repos.platform; else the folder's
 own .mcp.json (the `bromigos` server Claude Code uses there), for the Vault configuration and platform.
 """
+import concurrent.futures
 import copy
 import hashlib
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -97,15 +104,17 @@ SYSTEM_GHOST = "/usr/lib/ghost-shift/"
 # each company's: its lead's settings, `handoffKeys` (homelab helm/lead).
 HANDOFF_KEY = re.compile(r"ed25519:[A-Za-z0-9+/]{43}=")
 LEAD_VALUES = "helm/lead/businesses/{company}.yaml"
+REPOSITORY = re.compile(r"[A-Za-z0-9][\w.-]{0,63}")
 GITHUB = re.compile(r"(?:https://github\.com/|git@github\.com:)([\w.-]+/[\w.-]+?)(?:\.git)?/?$")
 
 USAGE = ("usage: bromigos ghost setup coordinator [--folder DIR] [--company NAME] [--seat NAME] [--wrapper PATH]\n"
          "                                        [--vault-config PATH] [--platform PATH] [--also-read FILE]...\n"
+         "                                        [--repository NAME]...\n"
          "                                        [--lab-repo URL] [--pin-key ed25519:... [--machine-name NAME]]\n"
          "                                        [--owner-sub ID] [--no-gateway | --keys-again] [--no-machine]\n"
          "                                        [--no-handoff-key] [--no-builders] [--no-check] [--print]\n"
          "                                        [the options of bromigos ghost setup]")
-OWN_VALUED = ("--folder", "--company", "--seat", "--wrapper", "--vault-config", "--platform", "--also-read", "--lab-repo", "--pin-key", "--machine-name",
+OWN_VALUED = ("--folder", "--company", "--seat", "--wrapper", "--vault-config", "--platform", "--also-read", "--repository", "--lab-repo", "--pin-key", "--machine-name",
               "--owner-sub")
 OWN_FLAGS = ("--no-gateway", "--keys-again", "--no-machine", "--no-handoff-key", "--no-builders", "--no-check", "--print")
 # `bromigos ghost setup`'s own options, handed on to step 1.
@@ -130,7 +139,7 @@ def short(path):
 
 
 def parse(argv):
-    opts = {"also-read": [], "gateway-args": []}
+    opts = {"also-read": [], "repository": [], "gateway-args": []}
     for flag in OWN_FLAGS:
         opts[flag[2:]] = False
     args = list(argv)
@@ -153,8 +162,8 @@ def parse(argv):
             value = args.pop(0)
         if name in GATEWAY_VALUED:
             opts["gateway-args"] += [name, value]
-        elif name == "--also-read":
-            opts["also-read"].append(value)
+        elif name in ("--also-read", "--repository"):
+            opts[name[2:]].append(value)
         else:
             opts[name[2:]] = value
     if opts["no-gateway"] and opts["keys-again"]:
@@ -277,7 +286,115 @@ def resolve(opts, kept, priv, environ=os.environ, cwd=None):
             "platform": platform, "also_read": also, "store": store.get("url"), "lab_repo": lab_repo, "pin": pin,
             "machine_name": opts.get("machine-name") or "", "owner_sub": owner_sub,
             "engine_repo": str(priv.get("ghost.coordinator.engine_repo", "") or "") or "agents",
-            "engine_repo_given": str(priv.get("ghost.coordinator.engine_repo", "") or "")}
+            "engine_repo_given": str(priv.get("ghost.coordinator.engine_repo", "") or ""),
+            "repositories": named_repositories(opts.get("repository") or kept.get("repositories") or priv.get("ghost.coordinator.repositories", []))}
+
+
+def named_repositories(names):
+    names = [names] if isinstance(names, str) else names if isinstance(names, list) else []
+    for name in names:
+        if not (isinstance(name, str) and REPOSITORY.fullmatch(name)):
+            raise Stop(f"{name!r} isn't a repository's name (letters, digits, dots, dashes; no owner)")
+    return list(dict.fromkeys(names))
+
+
+def copies(v, before, written, environ=os.environ, run=subprocess.run):
+    """ghost.json's `repositories` with the coordinator's own brought up to date: (all of them, the names written here,
+    what couldn't be settled). `written`: the names an earlier run wrote; any other entry is the person's and stays."""
+    prior = builders_toml(environ)
+    repos = prior.get("repos") if isinstance(prior.get("repos"), dict) else {}
+    github = GITHUB.match(v.get("lab_repo") or "")
+    org, lab = github.group(1).split("/", 1) if github else (prior.get("org"), repos.get("lab"))
+    wrapper, tool = v.get("wrapper") or prior.get("wrapper"), prior.get("forge_tool")
+    before = before if isinstance(before, dict) else {}
+    out = {name: entry for name, entry in before.items() if name not in written}
+    if not (isinstance(org, str) and re.fullmatch(r"[A-Za-z0-9][\w.-]*", org)):
+        return before, list(written), ["which GitHub organisation is unknown (--lab-repo)"]
+    listed, open_ = {}, []
+
+    def one(name):
+        entry = {"from": f"https://github.com/{org}/{name}.git", **({"git": [wrapper, "git"]} if wrapper else {}), "company": v["company"]}
+        if not tool or listed.get(name) == "github":
+            return entry, None
+        try:
+            command = shlex.split(tool)
+            got = run([*command, "home", f"{org}/{name}", "--json"], capture_output=True, text=True, timeout=20)
+            said = json.loads(got.stdout) if got.returncode == 0 else {}
+        except (OSError, ValueError, subprocess.TimeoutExpired):
+            said = {}
+        if said.get("home") == "github":
+            return entry, None
+        if said.get("home") == "forge" and re.fullmatch(r"https://[!-~]{1,300}", str(said.get("url"))):
+            return {**entry, "from": said["url"], "git": [*command, "git"]}, None
+        return None, f"where {name}'s changes go now isn't known (`{tool} home {org}/{name}`)"
+
+    engine = v.get("engine_repo_given") or repos.get("engine")
+    if isinstance(engine, str) and REPOSITORY.fullmatch(engine):
+        entry, why = one(engine)
+        listed, why = projects(entry, environ, run) if entry else (None, why)
+        if why:
+            listed = {}
+            open_.append(f"the list of the company's repositories couldn't be read ({why}), so only the engine's, the lab's and the ones named by hand")
+    # Not read this time: what an earlier run found stays.
+    names = [n for n in dict.fromkeys([engine, lab, *listed, *v.get("repositories", []), *([] if listed else written)])
+             if isinstance(n, str) and REPOSITORY.fullmatch(n) and n not in out]
+    mine = []
+    with concurrent.futures.ThreadPoolExecutor(8) as pool:
+        for name, (entry, why) in zip(names, pool.map(one, names)):
+            if why:
+                open_.append(why)
+            if entry or name in before:         # not known now: as it was
+                out[name] = entry or before[name]
+                mine.append(name)
+    return out, sorted(mine), open_
+
+
+def projects(entry, environ=os.environ, run=subprocess.run):
+    """({name: "forge" or "github"}, None) for the repositories the company works on, from projects.yml in its engine's
+    repository, reached as `entry` says; or (None, why not). Retired ones, forks and trials are left out."""
+    git = entry.get("git") or ["git"]
+    env = {**environ, "GIT_TERMINAL_PROMPT": "0"}
+    with tempfile.TemporaryDirectory(prefix="bromigos-projects-") as folder:
+        try:
+            for args in (["init", "-q", "."], ["fetch", "-q", "--depth", "1", "--no-tags", entry["from"], "HEAD"]):
+                got = run([*git, *args], cwd=folder, env=env, capture_output=True, text=True, timeout=60)
+                if got.returncode:
+                    return None, ((got.stderr or "").strip().splitlines() or ["git failed"])[0][:160]
+            got = run(["git", "show", "FETCH_HEAD:projects.yml"], cwd=folder, env=env, capture_output=True, text=True, timeout=60)
+        except (OSError, subprocess.TimeoutExpired) as e:
+            return None, str(e)[:160]
+    if got.returncode:
+        return None, "it has no projects.yml"
+    found, name = {}, None
+    for line in got.stdout.partition("\nprojects:")[2].splitlines():
+        start = re.fullmatch(r"  [\"']?([A-Za-z0-9][\w.-]*)[\"']?:\s*(?:#.*)?", line)
+        if start:
+            name = start.group(1)
+            found[name] = {}
+        elif re.match(r"\S", line) and not line.startswith("#"):
+            break
+        elif name and (word := re.fullmatch(r"    (status|home): (\w+)\s*(?:#.*)?", line)):
+            found[name][word.group(1)] = word.group(2)
+    kept = {name: "forge" if said.get("home") == "forge" else "github" for name, said in found.items() if said.get("status") in ("active", "maintained")}
+    return (kept, None) if kept else (None, "its projects.yml lists none")
+
+
+def renew_repositories(priv, environ=os.environ, run=subprocess.run):
+    """ghost.json's `repositories` as they are now, before the Lead's ghost starts: a repository that moved to the company's
+    own Git server is read there from then on. True when something was written; nothing where setup never ran."""
+    state_path, config_path = (os.path.join(ghost_dir(environ), name) for name in (STATE_NAME, "ghost.json"))
+    kept, config = read_json(state_path, "the coordinator's settings"), read_json(config_path, "ghost's settings")
+    if not (isinstance(kept.get("company"), str) and kept.get("company") and config):
+        return False
+    v = {"company": kept["company"], "wrapper": kept.get("wrapper"), "lab_repo": kept.get("lab_repo"),
+         "engine_repo_given": str(priv.get("ghost.coordinator.engine_repo", "") or ""),
+         "repositories": named_repositories(kept.get("repositories") or priv.get("ghost.coordinator.repositories", []))}
+    now, mine, _ = copies(v, config.get("repositories"), kept.get("copies") or [], environ, run)
+    if now == (config.get("repositories") or {}) and mine == (kept.get("copies") or []):
+        return False
+    write_atomic(config_path, dumps({**config, "repositories": now}))
+    write_atomic(state_path, dumps({**kept, "copies": mine}))
+    return True
 
 
 def lab_remote(priv, checkout=None):
@@ -795,13 +912,19 @@ def main(argv, gateway_setup, priv, environ=os.environ, cwd=None, run=subprocess
     rules = rules_text(values)
     ghost = ghost_bin or environ.get("BROMIGOS_GHOST") or shutil.which("ghost") or ""
     new_config, parts = ghost_config(config, values, rules_path, kept, ghost_version(ghost))
+    there, mine, open_ = copies(values, config.get("repositories"), kept.get("copies") or [], environ, run)
+    if there or "repositories" in config:
+        new_config["repositories"] = there
+    parts.append((f"current, read-only copies for ghost's jobs of {', '.join(mine) or 'no repository'} (repositories)",
+                  there != (config.get("repositories") or {})))
     old_rules = None
     try:
         with open(rules_path, encoding="utf-8") as f:
             old_rules = f.read()
     except OSError:
         pass
-    remembered = {k: values[k] for k in ("folder", "company", "seat", "wrapper", "vault_config", "platform", "also_read", "lab_repo")}
+    remembered = {k: values[k] for k in ("folder", "company", "seat", "wrapper", "vault_config", "platform", "also_read", "lab_repo", "repositories")}
+    remembered["copies"] = mine
     if opts.get("owner-sub") or kept.get("owner_sub"):
         remembered["owner_sub"] = values["owner_sub"]
     remembered["rules_mark"] = rules_mark(rules, values)
@@ -820,6 +943,8 @@ def main(argv, gateway_setup, priv, environ=os.environ, cwd=None, run=subprocess
     verb = (lambda changed: "would change" if changed else "kept") if show else (lambda changed: "changed" if changed else "kept")
     for part, changed in parts:
         say(f"{verb(changed)}: {part}")
+    for why in open_:
+        say(f"not yet: a copy for ghost's jobs: {why}")
     say(f"{verb(rules != old_rules)}: the rules file {short(rules_path)}"
         + ("" if values["wrapper"] else " (no push wrapper: jobs leave their branches unpushed; --wrapper PATH)"))
     if not values["vault_config"]:

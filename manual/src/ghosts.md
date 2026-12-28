@@ -1474,6 +1474,13 @@ says "kept" for each part that was already right. In order, it:
    sessions and of the Claude Code and Codex sessions in your companies' folders that you
    continued in ghost or worked in during the last 30 days. Never a personal folder's, and only your account can read them back.
    `false` in ghost.json keeps either on this machine;
+   It also names the repositories ghost keeps a current, read-only copy of for its jobs
+   (`repositories`, ghost 0.1.36): the company's own, active or maintained, as the engine's
+   `projects.yml` lists them, and each `--repository NAME` you give. When that list can't be read it's
+   your engine's and your lab's, and setup says so. A job that answers "is this so in the code?" then reads the code as it is now, not a
+   checkout you left weeks ago, and says which commit it read. Each is fetched from where its
+   changes go now, your own Git server or GitHub, and `bromigos lead` looks that up again each time
+   it starts the session. `ghost repositories` shows them. An entry you wrote yourself stays;
 5. turns on ghost sessions in BRODEC's machine agent (`[ghost]` in
    `/etc/brodec-machine/machine.toml`), so your phone and desktop list and steer them. That
    file is root's, so `sudo` asks for your password once. `--no-machine` skips this.
@@ -1489,9 +1496,9 @@ It sets no models: your lab's gateway already answers to ghost's role names with
 your fleet uses, so each job falls back the same way, from a ChatGPT plan to Copilot to your
 lab's own models. `--print` shows everything it would write, with nothing secret in it, and
 changes nothing. What you give once (`--folder`, `--company`, `--wrapper`, `--vault-config`,
-`--also-read`, `--lab-repo`) is remembered for later runs. In your private overlay you can set
-`ghost.coordinator.push_wrapper`, `ghost.coordinator.vault_config` and
-`ghost.coordinator.rules` instead.
+`--also-read`, `--repository`, `--lab-repo`) is remembered for later runs. In your private overlay you can set
+`ghost.coordinator.push_wrapper`, `ghost.coordinator.vault_config`,
+`ghost.coordinator.rules` and `ghost.coordinator.repositories` instead.
 
 ## On this computer
 

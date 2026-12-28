@@ -41,6 +41,7 @@ for candidate in reversed((os.path.join(os.path.dirname(here), "lib"), "/usr/lib
         sys.path.insert(0, candidate)
 
 import bromigos_ghost_coordinator as C  # noqa: E402
+import bromigos_private as PRIV  # noqa: E402
 
 NAME = "lead"              # the tmux session
 SESSION = "ses_lead"       # ghost's
@@ -85,6 +86,7 @@ def running():
 
 def start(where):
     """The session in tmux, without a window. Its bottom line says how to leave."""
+    renew_repositories(lambda line: print(f"bromigos lead: {line}", file=sys.stderr))
     done = tmux("new-session", "-d", "-s", NAME, "-c", where, "ghost", where, "--session", SESSION)
     if done.returncode and not running():
         raise Stop(f"tmux couldn't start it: {done.stderr.strip() or done.returncode}")
@@ -101,6 +103,15 @@ def renew(say=None):
     except (C.Stop, OSError, ValueError) as e:
         if say:
             say(f"your Lead's rules couldn't be brought up to date: {e}")
+
+
+def renew_repositories(say=None):
+    """Where ghost reads each repository from, as it is now; a problem with it never keeps the session shut."""
+    try:
+        C.renew_repositories(PRIV)
+    except (C.Stop, OSError, ValueError) as e:
+        if say:
+            say(f"the repositories ghost keeps copies of couldn't be brought up to date: {e}")
 
 
 def aloud(line):
