@@ -293,6 +293,24 @@ class Keys(unittest.TestCase):
         self.assertTrue(said, "the changed task is said")
         self.assertFalse(any("sk-live" in line for line in said), said)
 
+    def test_a_key_in_a_failed_items_label_or_reason_is_never_shown(self):
+        said = []
+
+        class P:
+            stdout = ('TASK [Each key opens] ***\nfailed: [localhost] (item=desk) => {"msg": "desk: sk-live-key-value-123456 is refused"}\n'
+                      'failed: [localhost] (item=sk-live-key-value-123456) => {"msg": "no hvs.CAESIabcdefgh"}\n')
+            returncode = 2
+        import bromigos_homelab.labgatewaykeys as module
+        real = module.subprocess.run
+        module.subprocess.run = lambda *a, **k: P()
+        try:
+            code, _ = G.run_play(["ansible-playbook", G.PLAYBOOK], self.ansible, say=said.append)
+        finally:
+            module.subprocess.run = real
+        self.assertEqual(code, 2)
+        self.assertEqual([line.strip() for line in said], ["failed: Each key opens (desk) on localhost: desk: [hidden] is refused",
+                                                           "failed: Each key opens ([hidden]) on localhost: no [hidden]"])
+
     def test_main_help_and_shared_stop(self):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
