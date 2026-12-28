@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Re-run, once, a job whose lab runner was stopped under it, or that GitHub never
-handed to one of its own runners.
+"""Re-run a job whose lab runner was stopped under it (once), or that GitHub never
+handed to one of its own runners (until one takes it, a few hours at most).
 
 The lab lets ghost work take a full node's room from CI runners (preemption),
 and a node can go down: the job then fails with "The runner has received a
@@ -24,7 +24,10 @@ annotation is GitHub's own "The job was not acquired by Runner of type hosted ev
 after multiple attempts": its hosted pool had no room (2026-12-21 and 12-22: mcp
 standalone's macos-latest leg twice, "Due to capacity constraints, jobs targeting
 macOS arm64 runners may experience longer queue times"), so no code of ours ran.
-First attempt only, like the first case.
+It is asked for again up to its UNACQUIRED_ATTEMPTS-th attempt: GitHub gives up after about
+15 minutes, and a second one often found no Mac either (2026-12-28: four in a row, no
+candidate that morning). Not once a newer run of the workflow is there for the branch: that
+one counts, and an older one asking again could push it out of the line. A job that a runner took and that failed is never re-run.
 One such job per call (GitHub reruns one part of a run at a time; its
 dependents, such as "CI ok", re-run with it); the next red end of the run
 brings the next. Never a job that failed for any other reason. One plain
@@ -41,12 +44,15 @@ import os
 import re
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 
 RUNNER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*-[a-z0-9]{5}-runner-[a-z0-9]{5}$")
 STOPPED = ("The runner has received a shutdown signal", "lost communication with the server")
 # GitHub's annotation on a job none of its hosted runners took: nothing of ours ran
 UNACQUIRED = "was not acquired by Runner of type hosted"
+# How often such a job is tried in all, about 15 minutes each: three hours
+UNACQUIRED_ATTEMPTS = 12
 # The runner's own error line in a job's log (a test printing the words has no such prefix).
 LOG_LINE = re.compile(r"^(?:\S+Z )?##\[error\](.*(?:The runner has received a shutdown signal|lost communication with the server).*)$", re.M)
 LOG_TAIL = 64 * 1024
@@ -107,18 +113,31 @@ def pick(jobs: list, annotations_of, log_of) -> tuple[dict, str] | None:
     """The first job to re-run, with the line that says its runner was
     stopped or that no runner took it, or None."""
     for job in jobs:
-        # the first attempt, said so: a job whose attempt GitHub doesn't give is never re-run
-        if job.get("conclusion") not in ("failure", "cancelled") or job.get("run_attempt") != 1:
+        # a job whose attempt GitHub doesn't give is never re-run
+        attempt = job.get("run_attempt")
+        if job.get("conclusion") not in ("failure", "cancelled") or type(attempt) is not int or attempt < 1:
             continue
         if RUNNER.match(job.get("runner_name") or ""):
+            if attempt != 1:
+                continue
             line = stopped_line(job["id"], annotations_of, log_of)
         elif not (job.get("runner_name") or "").strip():
+            if attempt >= UNACQUIRED_ATTEMPTS:
+                continue
             line = unacquired_line(job["id"], annotations_of)
         else:
             continue
         if line:
             return job, line
     return None
+
+
+def replaced(repo: str, run: dict) -> bool:
+    """Whether the branch has a newer run of the same workflow and event. Unreadable: no."""
+    query = urllib.parse.urlencode({"branch": run.get("head_branch") or "", "event": run.get("event") or "", "per_page": 1})
+    runs = (_read(f"newer runs than {run['id']}", lambda: call("GET", f"/repos/{repo}/actions/workflows/{run.get('workflow_id')}/runs?{query}"), {})
+            or {}).get("workflow_runs") or []
+    return any(int(r["id"]) > int(run["id"]) for r in runs)
 
 
 def main() -> int:
@@ -133,23 +152,27 @@ def main() -> int:
     chosen = pick(jobs, lambda job_id: call("GET", f"/repos/{repo}/check-runs/{job_id}/annotations?per_page=50") or [],
                   lambda job_id: log_tail(repo, job_id))
     if chosen is None:
-        print(f"{run.get('name')} run {run['id']}: no job whose lab runner was stopped (or each was re-run once already).")
+        print(f"{run.get('name')} run {run['id']}: no job to re-run (none lost its runner or went without one, or each was tried often enough).")
         return 0
     job, line = chosen
+    unacquired = not (job.get("runner_name") or "").strip()
+    if unacquired and replaced(repo, run):
+        print(f"{run.get('name')} run {run['id']}: no runner took {job.get('name')}, but the branch has a newer run, which counts instead.")
+        return 0
     try:
         call("POST", f"/repos/{repo}/actions/jobs/{job['id']}/rerun")
     except OSError as error:
         # the run is already re-running, or it went: a warning, never a red run
         print(f"::warning::could not re-run {job.get('name')} ({job['id']}) of run {run['id']}: {error}")
         return 0
-    unacquired = not (job.get("runner_name") or "").strip()
     print(f"Re-ran {job.get('name')} ({job['id']}) of run {run['id']}: "
           + (f"no runner took it: \"{line}\"." if unacquired else f"its runner {job.get('runner_name')} said \"{line}\"."))
+    often = f"It is tried {UNACQUIRED_ATTEMPTS} times at most" if unacquired else "It is re-run once"
     why = ("GitHub had no runner of that kind free, so it never started" if unacquired
            else "a lab runner was taken for ghost work, so the job stopped")
     for pull in (run.get("pull_requests") or [])[:1]:
         _read(f"a note on pull request #{pull.get('number')}", lambda: call("POST", f"/repos/{repo}/issues/{int(pull['number'])}/comments",
-              {"body": f"Re-ran `{job.get('name')}`: {why}; the code did not fail it. It is re-run once."}), None)
+              {"body": f"Re-ran `{job.get('name')}`: {why}; the code did not fail it. {often}."}), None)
     return 0
 
 
