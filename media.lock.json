@@ -76,13 +76,13 @@
  },
  "den-colour-themes": {
   "by": "media run",
-  "commit": "968eaf6aea4d5a848a2a015f04e7898b82af3a52",
+  "commit": "d325b48baee6ecb5aa368cdb8f160db15187cf63",
   "files": 201,
-  "made": "2026-12-23T05:42Z",
+  "made": "2026-12-28T03:19Z",
   "outs": {
    "docs/images/den-colour-themes.webp": "8c8f1bf4f44fe9458971559823bbc01c0fe87f64"
   },
-  "sources": "cdfc531e06059dae231ddfa68333968e1604b76084c2fe89a7a2a410c70086a3"
+  "sources": "6cec021f0288982a3f927c1f65a07a11c7838c44c399ee11711b3f5337672e90"
  },
  "den-tv": {
   "by": "media run",
@@ -302,13 +302,13 @@
  },
  "installer-guidance": {
   "by": "media run",
-  "commit": "94f7bca2128bb8671af3586d99054437524d345e",
-  "files": 56,
-  "made": "2026-12-11T19:54Z",
+  "commit": "d325b48baee6ecb5aa368cdb8f160db15187cf63",
+  "files": 59,
+  "made": "2026-12-28T03:18Z",
   "outs": {
-   "manual/src/images/installer-guidance.webp": "fc5e08226f8349948d7aaacf03185f00f6e7a7b5"
+   "manual/src/images/installer-guidance.webp": "73b21b22f66eb6b8f07e29f4046cc150d07682b6"
   },
-  "sources": "f0c85cabda44bb6c180b9e783a22bdea849d4ea762caded9ff1c84157ea044f1"
+  "sources": "8baf1bd0204544e49e7c86d60eeffd9a38f3d5de44e2929543e491271ece95a5"
  },
  "installer-installing": {
   "by": "media run",
@@ -603,13 +603,13 @@
  },
  "panels-cinder": {
   "by": "media run",
-  "commit": "35e79c9f1b5e0f24bddbd1e85e13ff397469aef8",
-  "files": 127,
-  "made": "2026-12-12T00:46Z",
+  "commit": "d325b48baee6ecb5aa368cdb8f160db15187cf63",
+  "files": 128,
+  "made": "2026-12-28T03:13Z",
   "outs": {
    "docs/images/panels-cinder.webp": "5c5c0bf8240f753bb0502c339602e71b37b7e1c6"
   },
-  "sources": "c98307912a3adaa96fcdbcff53bdaae7387fdbc41cd3cfae52b3f2c7fa34063b"
+  "sources": "5acd2d2d214b090f8a6741e058cea2252407006f87e28d90105bb333a80ed1d2"
  },
  "readme-emblem": {
   "by": "history",
