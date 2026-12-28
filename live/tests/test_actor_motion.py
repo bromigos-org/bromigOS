@@ -87,9 +87,15 @@ class Motion(unittest.TestCase):
                 seen[i].append((inst.x, inst.y))
         for pts in seen.values():
             xs = [p[0] for p in pts]
+            ys = [p[1] for p in pts]
             self.assertGreater(max(xs) - min(xs), 100)               # round it, not parked
+            self.assertGreater(max(ys) - min(ys), 40)                # in both directions, not a line across
             self.assertTrue(all(abs(x - 1280) <= 120 * 1.2 + 1e-6 for x in xs))
             self.assertGreater(len(set(pts)), len(pts) // 2)         # a new place most frames
+            cx, cy = (max(xs) + min(xs)) / 2, (max(ys) + min(ys)) / 2
+            quarters = {(x > cx, y > cy) for x, y in pts
+                        if abs(x - cx) > 0.25 * (max(xs) - cx) and abs(y - cy) > 0.25 * (max(ys) - cy)}
+            self.assertEqual(len(quarters), 4)                       # round every side of its centre
 
     def test_a_bobbing_signal_rises_and_falls(self):
         acts = _system({"id": "buoy", "kind": "signal", "sprite": "s", "signal": "lab", "at": [900, 800],
@@ -120,20 +126,42 @@ class Motion(unittest.TestCase):
                         "states": {"working": {"motion": "bob", "amp": 2},
                                    "gone": {"motion": "hold", "fade": 2.0}}})
         here = {"agents": [{"key": "a1", "status": "working"}]}
-        alphas = []
-        for _t, _s in _run(acts, 5.0, here):
+        alphas, drawn_in = [], []
+        for _t, sprites in _run(acts, 5.0, here):
             alphas.append(acts.insts[("eel", "a1")].alpha)
-        self.assertEqual(alphas, sorted(alphas))                     # only ever more there
-        self.assertGreater(alphas[-1], 0.95)
+            drawn_in.extend(s["alpha"] for s in sprites)
+        self.assertLess(alphas[0], 0.1)                              # it starts nearly unseen
+        self.assertGreater(alphas[-1], 0.95)                         # and ends there
+        self.assertTrue(all(b > a for a, b in zip(alphas, alphas[1:])))      # more there every frame
+        self.assertGreater(sum(1 for a in alphas if 0.1 < a < 0.9), 20)      # over many frames, not at once
+        self.assertGreater(sum(1 for a in drawn_in if 0.1 < a < 0.9), 20)    # and drawn so
         out, drawn = [], []
         for _t, sprites in _run(acts, 3.0, {"agents": []}, t0=5.0):
             inst = acts.insts.get(("eel", "a1"))
             out.append(None if inst is None else inst.alpha)
-            drawn.append(len(sprites))
+            drawn.append([s["alpha"] for s in sprites])
         fading = [a for a in out if a is not None]
-        self.assertEqual(fading, sorted(fading, reverse=True))       # only ever less there
+        self.assertGreater(len(fading), 30)                          # it stays a while as it goes
+        self.assertTrue(all(b < a for a, b in zip(fading[1:], fading[2:])))  # less there every frame
+        self.assertGreater(sum(1 for a in fading if 0.1 < a < 0.9), 30)      # over its fade, not at once
+        self.assertGreater(sum(1 for d in drawn for a in d if 0.1 < a < 0.9), 30)   # and drawn so
         self.assertIsNone(out[-1])                                   # then gone from the system
-        self.assertEqual(drawn[-1], 0)                               # and from the picture
+        self.assertEqual(drawn[-1], [])                              # and from the picture
+
+    def test_a_hidden_state_fades_out_and_back_in(self):
+        acts = _system({"id": "buoy", "kind": "signal", "sprite": "s", "signal": "lab", "at": [900, 800],
+                        "states": {"1": {"motion": "hold"}, "0": {"motion": "hold", "hidden": True}}})
+        list(_run(acts, 6.0, {"lab": 1}))
+        self.assertGreater(acts.insts[("buoy", "one")].alpha, 0.95)
+        out = [acts.insts[("buoy", "one")].alpha for _t, _s in _run(acts, 6.0, {"lab": 0}, t0=6.0)]
+        self.assertTrue(all(b < a for a, b in zip(out, out[1:])))           # less there every frame
+        self.assertGreater(sum(1 for a in out if 0.1 < a < 0.9), 20)        # over many frames
+        self.assertLess(out[-1], 0.01)
+        self.assertIn(("buoy", "one"), acts.insts)                          # hidden, not gone
+        back = [acts.insts[("buoy", "one")].alpha for _t, _s in _run(acts, 6.0, {"lab": 1}, t0=12.0)]
+        self.assertTrue(all(b > a for a, b in zip(back, back[1:])))
+        self.assertGreater(sum(1 for a in back if 0.1 < a < 0.9), 20)
+        self.assertGreater(back[-1], 0.95)
 
     def test_a_new_state_changes_the_motion(self):
         acts = _system({"id": "smith", "kind": "keeper", "sprite": "s", "at": [1100, 1000],
