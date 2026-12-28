@@ -87,6 +87,13 @@ bromigos mcp install --project DIR
 
 adds the server to `DIR/.mcp.json` (Claude Code's project servers) and turns it on in `DIR/.claude/settings.local.json` (`enabledMcpjsonServers`), keeping every other entry. The server entry carries `BROMIGOS_PLATFORM_REPO` and `VAULT_CONFIG_PATH` from the environment it was installed from, so the coordinator's session starts it with the same Vault token helper. `DIR` is the directory the coordinator's Claude Code session starts in. Running it again changes nothing.
 
+### After an update
+
+Nobody has to restart anything or run the setup again after bromigos-core is updated.
+
+- **The server.** Every 20 seconds it looks whether the files it was started from are other ones now. Under ghost it then ends itself, between two calls and never while it follows a task: ghost's engine starts it again by itself at the next call, which was tried with the real engine (OpenCode 2.4.5: the server's status reads `failed` until that call, which is answered by the new one). Of no other client is that known, so there it stays, and its next answer carries a `server_note` with how to start it again, once an hour.
+- **The Lead's written rules** (`coordinator-rules.md` beside ghost.json). The builder host, which an update restarts, writes them again when this version has new ones, and so does `bromigos lead`. An open session reads them with its next message. `coordinator.json` keeps a mark of what was written last: a file that isn't that any more was changed by the person, so it stays theirs, and `bromigos lead` says so once for each new version. `bromigos ghost setup coordinator` still writes the rules over it.
+
 ## As a person, without bromigOS (macOS)
 
 `serve --delegation` acts as the person who connected VECTOR, with their own role in each of their companies; nothing of it needs a seat, the builders' token or, on a Mac, a Vault.

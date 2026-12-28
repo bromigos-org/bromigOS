@@ -613,8 +613,18 @@ class OnlyTheOwners(Base):
         got = run()
         self.assertIn("couldn't sign in", got.stdout + got.stderr)
         self.assertEqual(self.st.requests, [], "nothing was asked as the person instead")
+        # An update restarts the host with the new code: it brings the Lead's written rules up to date too.
+        ghost = self.root / "config" / "ghost-shift"
+        ghost.mkdir()
+        (ghost / "coordinator.json").write_text(json.dumps({"folder": "/srv/org", "company": "example-co", "wrapper": "/opt/push.sh"}))
+        before = (REPO / "tests" / "ghost-setup" / "fixtures" / "coordinator-rules-2026-12-27.md").read_text().replace("~/org", "/srv/org")
+        (ghost / "coordinator-rules.md").write_text(before)
         got = run(BROMIGOS_SEAT_TOKEN="seat-token")
         self.assertEqual(got.returncode, 0, got.stderr)
+        self.assertIn("a full fleet is no reason", (ghost / "coordinator-rules.md").read_text())
+        (ghost / "coordinator-rules.md").write_text(before + "Mine.\n")
+        self.assertEqual(run(BROMIGOS_SEAT_TOKEN="seat-token").returncode, 0)
+        self.assertEqual((ghost / "coordinator-rules.md").read_text(), before + "Mine.\n", "a file the person changed stays")
         self.assertEqual({(m, p, t) for m, p, _q, t, _b in self.st.requests}, {("GET", "/v1/t/example-co/builders/asks", "seat-token")})
 
     def test_settings_or_state_others_can_write_stop_it(self):

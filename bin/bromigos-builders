@@ -196,6 +196,17 @@ def install(args):
     return _signs_in(args.seat, env)
 
 
+def renew_lead_rules():
+    """An update restarts this host, so it also brings the Lead's written rules up to date (bromigos_ghost_coordinator).
+    A file the person changed stays, and `bromigos lead` tells them. Nothing here keeps the host from running."""
+    import bromigos_ghost_coordinator as C
+    try:
+        if C.renew_rules():
+            print("the Lead's written rules were brought up to this version", flush=True)
+    except (C.Stop, OSError, ValueError) as e:
+        print(f"the Lead's written rules couldn't be brought up to date: {e}", flush=True)
+
+
 def main(argv):
     if not argv or argv[0] in ("-h", "--help", "help"):
         print(__doc__)
@@ -261,6 +272,7 @@ def main(argv):
             at = bromigos_private.url("vault")
             if at:
                 os.environ.setdefault("VAULT_ADDR", at)
+            renew_lead_rules()
             host = B.Host(cfg, seat_store(args.seat), log=lambda w: print(w, flush=True))
             if args.once:
                 done = host.tick(wait=0)

@@ -14,6 +14,10 @@ It runs in tmux (session `lead`), so closing the terminal doesn't stop it. Leave
 Ctrl-b, then d, unless you changed it. After a restart of the computer the same command opens it again.
 Quitting ghost in it ends it until then.
 
+After an update it brings the Lead's written rules up to date first (coordinator-rules.md beside ghost.json),
+unless you changed that file by hand: then it stays yours, and a line says so once. An open session reads
+the new rules with its next message.
+
 The folder is --folder, else the one `bromigos ghost setup coordinator` was given (coordinator.json beside
 ghost.json), else your home folder. It counts when the session starts.
 
@@ -29,6 +33,13 @@ import shutil
 import subprocess
 import sys
 import time
+
+here = os.path.dirname(os.path.realpath(__file__))
+for candidate in reversed((os.path.join(os.path.dirname(here), "lib"), "/usr/lib/bromigos/lib")):
+    if os.path.isdir(candidate):
+        sys.path.insert(0, candidate)
+
+import bromigos_ghost_coordinator as C  # noqa: E402
 
 NAME = "lead"              # the tmux session
 SESSION = "ses_lead"       # ghost's
@@ -82,10 +93,26 @@ def start(where):
     tmux("set-option", "-t", f"={NAME}:", "status-right-length", "60")
 
 
+def renew(say=None):
+    """The Lead's written rules as this version has them. Whatever goes wrong with them never keeps the session shut."""
+    try:
+        C.renew_rules(say=say)
+    except (C.Stop, OSError, ValueError) as e:
+        if say:
+            say(f"your Lead's rules couldn't be brought up to date: {e}")
+
+
+def aloud(line):
+    """A line to read before the session's screen covers it."""
+    print(f"bromigos lead: {line}", file=sys.stderr)
+    time.sleep(float(os.environ.get("BROMIGOS_LEAD_READ", "5")))
+
+
 def attach(where):
     need()
     if not sys.stdin.isatty():
         raise Stop("this opens a screen: run it in a terminal (a script uses `bromigos lead tell`)")
+    renew(aloud)
     if not running():
         start(where)
     verb = "switch-client" if os.environ.get("TMUX") else "attach-session"
@@ -157,6 +184,7 @@ def tell(who, text):
         raise Stop("there is no message")
     if len(text) > MOST:
         raise Stop(f"the message is {len(text)} letters long; {MOST} is the most. Put it in a file and send where it is")
+    renew()                # a script's stderr may have no reader: what there is to say waits for `bromigos lead`
     sent, why = send(who, text)
     if not sent and why is None and not running():
         start(folder())

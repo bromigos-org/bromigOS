@@ -1034,6 +1034,27 @@ def task_wire(rec):
             "pollInterval": rec.get("poll_interval_s", TASK_POLL_S) * 1000}
 
 
+class Code:
+    """The files this program was started from. `newer()` is True once an update put other ones in their place."""
+
+    def __init__(self, files):
+        self.files = sorted({f for f in files if f})
+        self.first = self.now()
+
+    def now(self):
+        def stamp(path):
+            try:
+                st = os.stat(path)
+            except OSError:
+                return None
+            return st.st_ino, st.st_size, st.st_mtime_ns
+        return [stamp(f) for f in self.files]
+
+    def newer(self):
+        now = self.now()
+        return None not in now and now != self.first        # a file that is gone: an update under way, or the package removed
+
+
 class Tools:
     """What the tools do, apart from MCP, so they can be tested without a transport."""
 
@@ -1050,10 +1071,20 @@ class Tools:
         self.environ = environ
         self.seat = seat
         self.sleep = sleep
-        self.spawn = spawn or (lambda work: threading.Thread(target=work, name="bromigos-mcp-task", daemon=True).start())
+        self.spawn = spawn or self._thread
+        self.following = 0                  # tasks followed in this process: a server with one doesn't end itself
         self.lock = threading.RLock()       # one store call at a time: a call, and a task following its run
         self.tasks = Tasks(os.path.join(self.state_dir(), TASKS_DIR), clock)
         self.caller = None
+
+    def _thread(self, work):
+        def run():
+            try:
+                work()
+            finally:
+                self.following -= 1
+        self.following += 1
+        threading.Thread(target=run, name="bromigos-mcp-task", daemon=True).start()
 
     def store(self):
         if self._store is None:
