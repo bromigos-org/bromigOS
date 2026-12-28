@@ -1456,7 +1456,8 @@ says "kept" for each part that was already right. In order, it:
    waits in line while it is full; a builder on this computer takes what
    needs this computer (a desktop render, your devices, this workstation's setup, secrets kept here,
    hardware) or a file no ghost can change yet, and anything when the fleet is stuck. You are
-   asked only about money, legal matters, a secret only you hold, or arming.
+   asked only about money, legal matters, a secret only you hold, arming, and what only you can say
+   yes to (a sign-in as you, who may approve, your private space, deleting data).
    An update of bromigOS brings this file up to date by itself. If you changed it by hand, yours
    stays, and `bromigos lead` tells you once that there are new rules.
    `--also-read FILE` adds rules files of your own;

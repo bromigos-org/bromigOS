@@ -397,7 +397,7 @@ TOOLS = {
                   "(the lab's ghosts: the default, for every repository; a full fleet is no reason against it, the ticket waits in line), "
                   "`local` (a builder on this computer: it needs this computer, a desktop or GUI render, the owner's devices or this "
                   "workstation's setup, secrets kept here, hardware, or a file no ghost can change yet; or the fleet is stuck) "
-                  "or `owner` (money, legal matters, a secret only the owner holds, arming: nothing else). It reads the company's "
+                  "or `owner` (money, legal matters, a secret only the owner holds, arming, a sign-in or a yes only they can give: nothing else). It reads the company's "
                   "flow for the fleet's state and changes nothing. The answer has the `reason`, the line the ticket carries, the "
                   "one-line `say` for the owner, and `steps`: the `act` calls that file the ticket (file_ticket) and, for `local`, "
                   "start its builder (start_builder), ready to make in order; `{ref}` in a later step is the ref the first answered. "
