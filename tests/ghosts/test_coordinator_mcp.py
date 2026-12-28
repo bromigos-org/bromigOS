@@ -73,7 +73,7 @@ class Base(unittest.TestCase):
         json.dumps(answer)          # every answer is JSON as it is
         if jsonschema and not failed:
             jsonschema.validate(answer, T.OUTPUTS[name])          # and what its outputSchema says
-            if name == "act" and "answer" in answer:
+            if name in ("read", "act") and "answer" in answer:
                 jsonschema.validate(answer["answer"], T.OUTPUTS[answer["tool"]])
         self.assertTrue(T.summary(name, failed, answer))
         return failed, answer
@@ -86,7 +86,7 @@ class ReadTools(Base):
     def test_every_tool_is_listed_with_its_schemas_and_hints(self):
         listed = BIN.tool_list("all")
         self.assertEqual([t["name"] for t in listed], list(T.TOOLS))
-        self.assertEqual([t["name"] for t in T.listed("entry")], ["flow", "search", "act"])
+        self.assertEqual([t["name"] for t in T.listed("entry")], ["flow", "search", "read", "act"])
         for t in listed:
             self.assertEqual(t["inputSchema"]["type"], "object", t["name"])
             self.assertFalse(t["inputSchema"]["additionalProperties"], t["name"])
@@ -270,7 +270,7 @@ class ReadTools(Base):
         self.assertEqual([t["name"] for t in got["tools"]], ["transcript"])
         _f, got = self.call("search", {"q": "importer", "kinds": ["tickets"]})
         self.assertEqual(got["items"], [{"kind": "ticket", "company": "example-co", "ref": "EXA-7", "title": "Ship the importer",
-                                         "state": "Todo", "use": {"tool": "tickets", "arguments": {"companies": ["example-co"], "q": "EXA-7"}}}])
+                                         "state": "Todo", "use": {"tool": "tickets", "arguments": {"companies": ["example-co"], "q": "EXA-7"}}, "with": "read"}])
         _f, got = self.call("search", {"q": "preview", "kinds": ["sessions", "pages"]})
         session = got["items"][0]
         self.assertEqual(session["use"], {"tool": "run", "arguments": {"company": "example-co", "ref": "GS-12"}})
@@ -890,7 +890,7 @@ class ReadsOnly(Base):
             self.assertTrue(t["annotations"]["readOnlyHint"], t["name"])
             self.assertFalse(t["annotations"]["destructiveHint"], t["name"])
         self.assertNotIn("act", [t["name"] for t in listed])
-        self.assertNotIn("`act`", next(t for t in listed if t["name"] == "search")["description"])
+        self.assertNotRegex(next(t for t in listed if t["name"] == "search")["description"], "`(read|act)`")
         for name in ("meetings", "meeting", "documents", "document", "transcript"):
             self.assertNotIn(name, T.READS, "a company's calls and Drive documents are not the brain's")
 
@@ -1247,7 +1247,7 @@ class OverStdio(Base):
                     bad = await s.call_tool("act", {"tool": "runs", "arguments": {"company": "BAD"}})
                     return names, res, used, hidden, bad
         names, res, used, hidden, bad = asyncio.run(asyncio.wait_for(talk(), 60))
-        self.assertEqual(names, ["flow", "search", "act"])
+        self.assertEqual(names, ["flow", "search", "read", "act"])
         self.assertEqual(res.structured_content["companies"]["example-co"]["days"][0]["merged"], 2)
         self.assertTrue(res.content[0].text.startswith("flow over 7 days: example-co: started 6"))
         self.assertEqual(used.structured_content["answer"]["runs"][0]["ref"], "GS-12")
@@ -1433,7 +1433,7 @@ class OverStdio(Base):
         self.assertEqual(got[2]["result"]["structuredContent"]["sub"], "seat-uid-1")
         self.assertEqual(got[2]["result"]["resultType"], "complete")
         tools = {t["name"]: t for t in got[3]["result"]["tools"]}
-        self.assertEqual(list(tools), ["flow", "search", "act"])
+        self.assertEqual(list(tools), ["flow", "search", "read", "act"])
         self.assertEqual(tools["flow"]["outputSchema"], T.OUTPUTS["flow"])
         self.assertTrue(tools["search"]["annotations"]["idempotentHint"])
         got = session({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {

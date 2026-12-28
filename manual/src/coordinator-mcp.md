@@ -34,7 +34,7 @@ If your lab's session store goes down, the tools say so (`store unreachable`, `s
 
 ## How the session finds its way
 
-The session sees three tools first: `flow` (is work flowing), `search` (find a tool, a ticket, a run or a page) and `act` (use any tool by name). Everything `search` finds says which tool opens it, with what. So the session's list of tools stays short, and the rest is one search away. It speaks MCP 2026-07-28, the current version, and the older handshake too.
+The session sees four tools first: `flow` (is work flowing), `search` (find a tool, a ticket, a run or a page), `read` (use a tool that only reads, by name) and `act` (use any tool). Everything `search` finds says which tool opens it, with what. A helper that may only read gets `flow`, `search` and `read`. So the session's list of tools stays short, and the rest is one search away. It speaks MCP 2026-07-28, the current version, and the older handshake too.
 
 ## What it can read
 
