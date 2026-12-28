@@ -26,7 +26,12 @@ if args[0] == "show-options": print(os.environ.get("PREFIX", "C-b"))
 # It answers from the third call after its start on, as a ghost that is still loading does.
 GHOST = """#!/usr/bin/env python3
 import json, os, sys
-T = os.environ["STAND"]; method, params = sys.argv[2], json.loads(sys.argv[3])
+T = os.environ["STAND"]
+if sys.argv[1] == "--version": print("ghost " + os.environ.get("GHOST_IS", "0.1.32") + " (OpenCode 2.4.5 pinned)"); sys.exit()
+if sys.argv[1] == "pane":
+    with open(os.path.join(T, "log"), "a") as f: f.write(json.dumps(["ghost", *sys.argv[1:]]) + "\\n")
+    sys.exit()
+method, params = sys.argv[2], json.loads(sys.argv[3])
 with open(os.path.join(T, "log"), "a") as f: f.write(json.dumps(["ghost", method, params]) + "\\n")
 if not os.path.exists(os.path.join(T, "up")): sys.exit("ghost: no ghost is running")
 n = os.path.join(T, "asked"); asked = int(open(n).read()) + 1 if os.path.exists(n) else 1
@@ -99,6 +104,16 @@ class Lead(unittest.TestCase):
         self.assertEqual(self.asked("tmux", "attach-session"), [["attach-session", "-t", "=lead"]] * 2)
         self.assertEqual(self.run_lead(screen=True, TMUX="/tmp/x,1,0").returncode, 0)
         self.assertEqual(self.asked("tmux", "switch-client"), [["switch-client", "-t", "=lead"]], "inside tmux")
+
+    def test_in_herdr_ghost_shows_it_in_the_list_while_it_is_open_here(self):
+        pane = ["pane", "--session", "ses_lead", "--label", "VECTOR · Lead", "--", "tmux", "attach-session", "-t", "=lead"]
+        self.assertEqual(self.run_lead(screen=True, HERDR_ENV="1", GHOST_IS="0.1.33").returncode, 0)
+        self.assertEqual((self.asked("ghost", "pane"), self.asked("tmux", "attach-session")), ([pane], []))
+        # Without Herdr, inside tmux, and with a ghost that can't: as ever.
+        for env in ({"GHOST_IS": "0.1.33"}, {"HERDR_ENV": "1", "GHOST_IS": "0.1.33", "TMUX": "/tmp/x,1,0"}, {"HERDR_ENV": "1"}, {"HERDR_ENV": "1", "GHOST_IS": "unknown"}):
+            self.assertEqual(self.run_lead(screen=True, **env).returncode, 0)
+        self.assertEqual(len(self.asked("ghost", "pane")), 1)
+        self.assertEqual(len(self.asked("tmux", "attach-session")), 3)
 
     def test_its_folder(self):
         self.run_lead(screen=True)

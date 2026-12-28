@@ -32,6 +32,8 @@ import time
 
 NAME = "lead"              # the tmux session
 SESSION = "ses_lead"       # ghost's
+SHOWN = "VECTOR · Lead"     # its name in Herdr's list of agents
+PANE = (0, 1, 33)          # the first ghost with `ghost pane`
 MOST = 60_000              # letters in one message
 WAIT = float(os.environ.get("BROMIGOS_LEAD_WAIT", "90"))   # seconds for a ghost just started
 
@@ -87,7 +89,21 @@ def attach(where):
     if not running():
         start(where)
     verb = "switch-client" if os.environ.get("TMUX") else "attach-session"
-    os.execvp("tmux", ["tmux", verb, "-t", f"={NAME}"])
+    call = ["tmux", verb, "-t", f"={NAME}"]
+    # Herdr doesn't look into tmux: ghost, in this terminal, tells its list what the session does while it is shown here.
+    if os.environ.get("HERDR_ENV") == "1" and not os.environ.get("TMUX") and version() >= PANE:
+        call = ["ghost", "pane", "--session", SESSION, "--label", SHOWN, "--", *call]
+    os.execvp(call[0], call)
+
+
+def version():
+    """The installed ghost's, or () when it doesn't say."""
+    try:
+        done = subprocess.run(["ghost", "--version"], capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        return ()
+    found = re.match(r"ghost (\d+)\.(\d+)\.(\d+)", done.stdout)
+    return tuple(map(int, found.groups())) if found else ()
 
 
 def ctl(method, params=None):

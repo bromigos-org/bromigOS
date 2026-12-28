@@ -1371,6 +1371,9 @@ Leave with Ctrl-b, then d (tmux's own key; the bottom line of the screen names y
 answer that is still being written goes on without you. Quitting ghost ends the session until you open it
 again; so does a restart of the computer. It needs tmux (`bromigos-apps-terminal` has it).
 
+In [Herdr](https://herdr.dev), its list of agents shows the session as "VECTOR · Lead" while it is open in a
+terminal there: whether it works, waits for you or is done. A click takes you to it.
+
 It works in the folder you gave `bromigos ghost setup coordinator`, or in your home folder. `--folder DIR` picks
 another one when the session starts.
 
