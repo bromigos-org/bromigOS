@@ -2244,6 +2244,19 @@ class Tools(Base):
         failed, found = self.call("search", {"q": "pull request"})
         self.assertIn("queue_pr", [t["name"] for t in found["tools"]])
 
+    def test_a_start_waits_as_long_as_the_store_may_and_says_who_decided(self):
+        waited, send = [], T.G.Store.send
+        words = "The Lead, on a message of night-script (a program on the owner's computer)"
+
+        def noted(store, method, path, body, **more):
+            waited.append((body["op"], more.get("timeout")))
+            return {**send(store, method, path, body, **more), "by_words": words}
+        with unittest.mock.patch.object(T.G.Store, "send", noted):
+            got = self.call("start_builder", {"company": "example-co", "card": "EXA-7"})[1]
+            self.call("stop_builder", {"company": "example-co", "builder": got["builder_id"]})
+        self.assertEqual((got["by_words"], waited), (words, [("start", 40), ("stop", None)]))
+        self.assertNotIn("by_words", self.call("start_builder", {"company": "example-co", "card": "EXA-8"})[1])
+
     def test_the_same_key_is_the_same_ask(self):
         a = self.call("start_builder", {"company": "example-co", "card": "EXA-7", "key": "start-exa-7-0001"})[1]
         b = self.call("start_builder", {"company": "example-co", "card": "EXA-7", "key": "start-exa-7-0001"})[1]
