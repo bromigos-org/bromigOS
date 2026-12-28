@@ -7,7 +7,8 @@
     bromigos lead [--folder DIR]              the session, in this terminal: made the first time, and after
                                               that as you left it, with everything said so far
     bromigos lead tell [--from NAME] [TEXT]   a message into it from a script or another session
-                                              (no TEXT, or -: read from standard input)
+                                              (no TEXT, or -: read from standard input; without
+                                              --from, Claude Code and Codex are named by themselves)
 
 It runs in tmux (session `lead`), so closing the terminal doesn't stop it. Leave with tmux's own key:
 Ctrl-b, then d, unless you changed it. After a restart of the computer the same command opens it again.
@@ -16,13 +17,14 @@ Quitting ghost in it ends it until then.
 The folder is --folder, else the one `bromigos ghost setup coordinator` was given (coordinator.json beside
 ghost.json), else your home folder. It counts when the session starts.
 
-`tell` never speaks for you. ghost shows such a message as NAME's, a program's, and starts no builder in your
-name because of it (ghost's docs/control-socket.md, "A program's message"). A ghost too old to know the
+`tell` never speaks for you. ghost shows such a message with NAME and its own sign, folded to its first line, and
+starts no builder in your name because of it (ghost's docs/control-socket.md, "A program's message"). A ghost too old to know the
 difference gets no message. When the session isn't running, `tell` starts it without a window first. Its message
 may be the first one in the session; with a ghost too old to begin with one, `tell` says so.
 """
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -115,11 +117,22 @@ def send(who, text):
     if (hello.get("result") or {}).get("first") is not True and not begun():
         return False, ("the session has no conversation yet, and the ghost that runs now can't begin one with a program's message, so "
                        "nothing was sent. Open it with `bromigos lead` and write the first message yourself, or update ghost and open it again")
-    said = ctl("steer", {"session": SESSION, "kind": "message", "by": who, "text": text})
+    message = {"session": SESSION, "kind": "message", "by": who, "text": text}
+    # Which kind of sender: a coding session on this computer has its own sign on the screen; an older ghost knows only programs.
+    if (hello.get("result") or {}).get("sender") is True and re.match(r"(Claude Code|Codex)\b", who):
+        message["sender"] = "session"
+    said = ctl("steer", message)
     if said and said.get("ok"):
         return True, None
     error = (said or {}).get("error") or {}
     return False, None if not said or error.get("code") == "not_found" else str(error.get("message") or "ghost refused it")
+
+
+def coding_tool():
+    """The coding tool whose session runs this command, by what it sets for its commands, or None."""
+    if os.environ.get("CLAUDECODE"):
+        return "Claude Code"
+    return "Codex" if os.environ.get("CODEX_THREAD_ID") or os.environ.get("CODEX_SANDBOX") else None
 
 
 def tell(who, text):
@@ -142,7 +155,7 @@ def tell(who, text):
 
 
 def main(argv):
-    args, given, who = list(argv), None, "another program"
+    args, given, who = list(argv), None, coding_tool() or "another program"
     telling = args[:1] == ["tell"]
     if telling:
         args.pop(0)
