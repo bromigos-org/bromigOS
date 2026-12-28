@@ -1149,6 +1149,42 @@ a missing picture fails the run. The renderer checks the whole selection before 
 the pictures. In a reused folder, take only the `rendered gui-STEP.png` lines from a
 successful run as the list of new pictures. Other files stay in place.
 
+**Compare the two installer styles.** Draw these four steps in each edition at both revisions.
+Use a separate folder for each edition and revision. Keep the window at `--size 1600x1000`
+and the font setting at 96 DPI. Use the same Geist and Geist Mono fonts in both runs.
+Set `ADW_DEBUG_COLOR_SCHEME=prefer-dark` as the six-picture review does.
+
+| Step | Desktop (`probe-windows-uefi.json`) | Server (`probe-server.json`) |
+|---|---|---|
+| Welcome | `gui-welcome.png` | `gui-welcome.png` with Server selected |
+| Settings | `gui-keyboard.png` | `gui-server-role.png` |
+| Progress | `gui-install.png` | `gui-server-install.png` |
+| Finish | `gui-done.png` | `gui-server-done.png` |
+
+Welcome comes **before** the edition choice. The Server disk sample alone won't select
+Server. For that picture, use the `welcome` prefix with the Server probe. In a temporary
+copy of the render script, keep `here` pointing at the original `iso/test/installer`
+folder. Replace `python3 -m bromigos_installer.gui` with this command, keeping the
+script's `--render` and `--size` arguments after it:
+
+```bash
+python3 -c '
+from unittest.mock import patch
+from bromigos_installer import common, gui
+with patch.object(common, "cmdline", return_value=["bromigos.edition=server"]):
+    assert common.defaults()["edition"] == "server"
+    raise SystemExit(gui.main())'
+```
+
+This supplies the sample boot argument to the graphical installer only. It doesn't
+change the boot menu's Server entry, which opens the text installer. Check the step
+list for **Role** and **Keys**. Both belong to Server.
+
+Compare the selected step, the settings rows and **Restart now**. On the desktop they
+have rounded corners and the page headings use sentence case. Server keeps square
+controls and upper-case headings. Compare the progress ring at the same point in each
+pair: 41% overall on the desktop and 57% on Server.
+
 `iso/test.sh` boots a medium in QEMU, headless. It saves screenshots through QEMU's
 monitor into `~/.cache/bromigos-isotest/shots/` and never opens a window. The VM has
 6 GB of memory, 4 CPUs, virtio-vga with Mesa's software renderer, a USB tablet so it can
