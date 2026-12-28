@@ -12,13 +12,14 @@ copy of the session store, on 2026-12-24:
   `test_list_detail_events`: `/sessions/not-an-id` answers 400). The fake store's own detail route
   answers 404 for an unknown id but takes any id and any query, so `Strict` below puts the real
   refusals in front of it, and `StandIn` checks it refuses each of them.
-- `Store.session` (sessions/sessions.py:3302-3330) answers the session row with `schema`, `anchor`,
-  `endpoint`, `parent_session_id` (sessions.py:3322, the `s.parent_session_id` column read at
+- `Store.session` (sessions/sessions.py:3302-3330) answers one flat object: the session row
+  (`_session_row`, sessions.py:3184-3204) with `schema`, `anchor`, `endpoint`,
+  `parent_session_id` (sessions.py:3322, the `s.parent_session_id` column read at
   sessions.py:2468), `capabilities`, `work`, `attempts`, `provider_refs`, `transcript` and
   `pages`; the route adds `edges`, `open_requests` and `seen_seq`. `detail()` below has exactly
-  those keys, and the real answer always has `short_id` ("GS-n") and `title`
-  (sessions.py:3192-3193). No other field names linked sessions, so the client reads only
-  `parent_session_id`. Unverified against the live store.
+  those keys (DETAIL_KEYS), and `Strict` answers 500 for any other shape.
+- `children` is not in that copy. Its one source is this ticket's own text (see TICKET_ADDS);
+  the shape of an entry is unverified, and the live store was not called.
 
     PYTHONPATH=lib python3 -m unittest discover -s tests/ghosts -p test_linked_sessions.py
 """
@@ -106,31 +107,49 @@ LATER_ROW = dict(WHEEL_ROW, session_id=LATER, short_id="GS-22", address=f"{fake.
                  closed_at=None)
 
 
+# The keys of the real detail answer, one flat object (bromigos-org/ghost-shift d8328f0,
+# sessions/sessions.py): `Store._session_row` (sessions.py:3184-3204; `held` only on a card
+# that waits), what `Store.session` adds (sessions.py:3321-3330), and what the route adds
+# (sessions.py:11660-11663).
+ROW_KEYS = {"session_id", "short_id", "address", "kind", "title", "snapshot", "ghost", "last_seq", "updated_at",
+            "opened_at", "closed_at", "capabilities_summary", "purpose", "card", "on_board", "waits_for", "mover"}
+SESSION_ADDS = {"schema", "anchor", "endpoint", "parent_session_id", "capabilities", "work", "attempts",
+                "provider_refs", "transcript", "pages"}
+ROUTE_ADDS = {"edges", "open_requests", "seen_seq"}
+DETAIL_KEYS = ROW_KEYS | SESSION_ADDS | ROUTE_ADDS
+# `children` is not in that copy (no "children" anywhere in sessions/sessions.py at d8328f0).
+# Its one source is the ticket, bromigOS#793: "The session store now gives each session's parent
+# (parent_session_id) and its children (children) in the session detail". The newer store is in
+# a private repository this test can't read, so the shape of an entry is unverified: the client
+# takes a session id or an object with `session_id`, and the tests use both.
+TICKET_ADDS = {"children"}
+
+
 def detail(row, parent=None, children=None):
-    """A detail answer with the keys the real one has (Store.session and the route's additions),
-    and `children` beside `parent_session_id` when the test names them (the ticket's words: the
-    store gives each session's parent and its children in the session detail)."""
-    more = {} if children is None else {"children": children}
-    return {"schema": 1, "session": dict(row, parent_session_id=parent, capabilities={},
-                                         anchor=None, endpoint=None, **more),
-            "work": {"work_id": None, "title": row["title"], "origin": "owner", "goal_quote": None,
-                     "acceptance_ref": None, "origin_ref": None},
-            "attempts": [], "provider_refs": [], "transcript": None, "pages": [],
-            "edges": [], "open_requests": 0, "seen_seq": 0}
-
-
-DETAIL_KEYS = {"schema", "session", "work", "attempts", "provider_refs", "transcript", "pages",
-               "edges", "open_requests", "seen_seq"}
+    """A detail answer as the real route sends it: one flat object with exactly DETAIL_KEYS,
+    and `children` (TICKET_ADDS) only when the test names them."""
+    d = dict(row, schema=1, anchor=None, endpoint=None, parent_session_id=parent, capabilities={},
+             capabilities_summary={}, purpose=None, card=None, on_board=row["kind"] == "fleet_task",
+             waits_for=None, mover=None,
+             work={"work_id": None, "title": row["title"], "origin": "owner", "goal_quote": None,
+                   "acceptance_ref": None, "origin_ref": None},
+             attempts=[], provider_refs=[], transcript=None, pages=[], edges=[], open_requests=0, seen_seq=0)
+    if children is not None:
+        d["children"] = children
+    assert set(d) - TICKET_ADDS == DETAIL_KEYS, sorted(set(d) ^ DETAIL_KEYS)
+    return d
 
 
 BAD_REQUEST = {"error": {"code": "bad_request", "message": "bad request"}}     # sessions.py:8634-8639, word for word
 
 
 def strict(handler):
-    """The fake's handler with the real detail route's refusals in front of it: 400 for an id that
-    isn't the store's, or any query. As in the real store, a store that is down (503) or a token it
-    doesn't take (401) is answered first (sessions.py:12177-12193, before the route runs), so those
-    go to the fake's own answers."""
+    """The fake's handler with the real detail route in front of it: 400 for an id that isn't the
+    store's, or any query; 404 for a session it doesn't hold (the fake's own answer); and the
+    session it holds as the real one sends it, flat, with only the real keys (500 otherwise, so a
+    test whose answer the real store would never send fails). As in the real store, a store that
+    is down (503) or a token it doesn't take (401) is answered first (sessions.py:12177-12193,
+    before the route runs), so those go to the fake's own answers."""
     class Strict(handler):
         def do_GET(self):  # noqa: N802
             st = self.store
@@ -143,8 +162,12 @@ def strict(handler):
                 if not STORE_ID.fullmatch(parts[4]) or u.query:
                     st.log(self.path, self.headers)
                     return self.send_json(400, BAD_REQUEST)
-                d = self.store.sessions.get(parts[4])
-                assert d is None or set(d) == DETAIL_KEYS, sorted(d)    # only what the real route sends
+                d = st.sessions.get(parts[4])
+                if d is not None:
+                    st.log(self.path, self.headers)
+                    if set(d) - TICKET_ADDS != DETAIL_KEYS:
+                        return self.send_json(500, {"error": "not the real route's keys"})
+                    return self.send_json(200, dict(d, last_seq=st.visible[parts[4]]))
             return super().do_GET()
     return Strict
 
@@ -199,14 +222,24 @@ class Linked(Base):
         self.assertEqual([c["short_id"] for c in d["linked"]["children"]], ["GS-21", "GS-22"])
         self.assertEqual(d["linked"]["more"], 0)
 
-    def test_children_beside_the_session_are_read_too(self):
-        """`detail()` takes `children` from inside `session` or beside it, as it does `work`."""
-        answer = dict(detail(GHOST_ROW), children=[WHEEL])
+    def test_the_public_stores_answer_has_no_children_and_no_went_to(self):
+        """A detail exactly as the store at d8328f0 sends it (no `children` key) lists no child,
+        and the child's own `parent_session_id` still links back."""
+        self.store.sessions[GHOST] = detail(GHOST_ROW)
+        self.assertNotIn("children", self.store.sessions[GHOST])
+        self.assertNotIn("Linked sessions", self.show(GHOST))
+        self.assertIn("Came from   GS-20", self.section(self.show(WHEEL)))
 
-        class OneAnswer:
-            def get(self, path, params=None):
-                return answer
-        self.assertEqual(G.detail(OneAnswer(), fake.COMPANY, GHOST)["children"], [WHEEL])
+    def test_children_in_a_nested_answer_are_read_too(self):
+        """`detail()` reads `children` like `work`: from the flat answer the real route sends, or
+        beside a nested `session` object."""
+        flat = detail(GHOST_ROW, children=[WHEEL])
+        nested = {"session": {k: v for k, v in flat.items() if k != "children"}, "children": [WHEEL]}
+        for answer in (flat, nested):
+            class OneAnswer:
+                def get(self, path, params=None, answer=answer):
+                    return answer
+            self.assertEqual(G.detail(OneAnswer(), fake.COMPANY, GHOST)["children"], [WHEEL])
 
     def test_a_child_you_cant_open_is_said_in_words(self):
         self.store.sessions[GHOST] = detail(GHOST_ROW, children=[GONE, WHEEL])
@@ -333,7 +366,7 @@ class Linked(Base):
         self.assertNotIn(GHOST_ROW["title"], json.dumps(self.store.sessions[WHEEL]))
         names = []
         for title in ("Make the backup page say when the last backup ran", "Say when the last backup ran"):
-            self.store.sessions[GHOST]["session"]["title"] = title
+            self.store.sessions[GHOST]["title"] = title
             self.store.requests.clear()
             d = json.loads(self.show(WHEEL, "--json"))
             self.assertEqual(d["session"]["parent_session_id"], GHOST)
@@ -380,7 +413,18 @@ class StandIn(Base):
         code, body = self.get(GHOST)
         self.assertEqual(code, 200)
         self.assertEqual(set(body), DETAIL_KEYS)
-        self.assertIsNone(body["session"]["parent_session_id"])
+        self.assertIsNone(body["parent_session_id"])
+
+    def test_it_refuses_to_send_an_answer_the_real_route_never_sends(self):
+        """A test's answer with a key the real route doesn't send, or nested in `session`, is a 500,
+        so no test passes on a shape the real store would never answer."""
+        self.store.sessions[GHOST] = dict(detail(GHOST_ROW), made_up=1)
+        self.assertEqual(self.get(GHOST)[0], 500)
+        flat = detail(GHOST_ROW)
+        self.store.sessions[GHOST] = {"session": flat, "schema": 1}
+        self.assertEqual(self.get(GHOST)[0], 500)
+        with self.assertRaises(AssertionError):
+            detail(dict(GHOST_ROW, made_up=1))
 
     def test_it_refuses_an_id_that_isnt_the_stores(self):
         self.assertEqual(self.get("not-an-id"), (400, BAD_REQUEST))     # as test_sessions.py:777
