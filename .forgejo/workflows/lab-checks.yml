@@ -1232,7 +1232,7 @@ jobs:
       run: eval "$SAY_MARK"
 
   desktop-tests:
-    # for: ["desktop/**", "packaging/bromigos-desktop/**", "homelab/lib/bromigos_homelab/shift.py", "lib/bromigos_ghost*.py"]
+    # for: ["desktop/**", "packaging/bromigos-desktop/**", "homelab/lib/bromigos_homelab/shift.py", "lib/bromigos_ghost*.py", "tests/ghosts/fake*.py"]
     name: Desktop unit tests
     needs: which
     strategy:
