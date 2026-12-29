@@ -27,7 +27,7 @@ PR = "example-co/widgets#35"
 # One whole call of every detailed tool. A tool added to TOOLS without a line here fails test_every_tool_is_covered,
 # and with one it is held to every refusal below.
 ARGS = {
-    "seat": {}, "runs": C, "run": {**C, "ref": "GS-12"}, "tickets": {}, "ticket": {**C, "ref": "EXA-7"}, "channel": C, "needs_you": {}, "request": {**C, "ref": "Q-7"},
+    "seat": {}, "runs": C, "run": {**C, "ref": "GS-12"}, "change": {**C, "pr": PR}, "tickets": {}, "ticket": {**C, "ref": "EXA-7"}, "channel": C, "needs_you": {}, "request": {**C, "ref": "Q-7"},
     "sessions": C, "session": {**C, "ref": "GS-12"}, "transcript": {**C, "ref": "GS-12"}, "notes": {**C, "ref": "GS-12"}, "pages": C,
     "page": {**C, "page_id": "pg_abcd1234"}, "usage": {}, "evaluation": {}, "doctor": C, "rounds": C, "builders": C, "task": {"task_id": "task_" + "0" * 26},
     "meetings": {**C, "since": "2026-12-01"}, "meeting": {**C, "record": "rec-1"}, "documents": {**C, "words": TEXT},
@@ -111,7 +111,7 @@ class Refusals(unittest.TestCase):
             self.st.requests.clear()
             self.call(name)
             posts = [p for m, p, *_ in self.st.requests if m != "GET"]
-            self.assertEqual(bool(posts), asks(name), f"{name}: {posts}")
+            self.assertEqual(bool(posts), asks(name) or name in T.BROKER_READS, f"{name}: {posts}")
 
     def test_a_bare_refusal_says_what_is_known_and_that_there_is_no_reason(self):
         for name, person in self.every():
@@ -231,6 +231,16 @@ class Refusals(unittest.TestCase):
         self.assertTrue(got["unreadable"])
         for row in got["unreadable"]:
             self.assertIn("gave no reason", row["error"])
+
+    def test_a_change_goes_on_without_the_broker_and_says_what_it_couldnt_ask(self):
+        for status, words in ((400, "can't be asked that yet"), (403, "gave no reason"), (503, "")):
+            with self.subTest(status=status):
+                self.st.refuse = (("POST",), status, BARE[2])
+                failed, got = self.call("change")
+                self.assertFalse(failed, got)
+                self.assertEqual(got["run"]["ref"], "GS-12")
+                self.assertEqual(len(got["not_known"]), 1)
+                self.assertIn(words, got["not_known"][0])
 
     def test_routing_an_ask_goes_on_when_its_flow_is_refused(self):
         """route_ask reads the flow only for the fleet's room: a refused read leaves the fleet as the route, with why."""

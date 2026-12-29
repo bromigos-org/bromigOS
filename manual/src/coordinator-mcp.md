@@ -42,6 +42,7 @@ The session sees four tools first: `flow` (is work flowing), `search` (find a to
 |---|---|
 | `flow` | per company and day: work started, merged and live; what's stuck between merged and live; what holds the rest and who moves it next; the runners' queue; the ghosts' merges a day |
 | `runs`, `run` | the runs, by ticket, ghost, model or lane; one run's attempts, model, account, outcome and logs |
+| `change` | one pull request, whole: its state and exact commit, what failed and why, what the reviewers asked for, its place in the merge line, and who moves it next |
 | `tickets` | your trackers' items, as your lab indexes them |
 | `channel` | a channel: messages to the lead, its answers and what came of them |
 | `needs_you`, `request` | the open questions, each marked whether the system may answer it (never a reserved one) |
