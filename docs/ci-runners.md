@@ -37,11 +37,11 @@ workflows, because a test fails when it doesn't.
 
 <!-- ci-runners (tools/release/ci_runners.py; don't edit by hand) -->
 
-84 jobs in 51 workflows:
+85 jobs in 51 workflows:
 
 - 34 ask for the paid runner.
 - 21 ask for a lab runner, which they get only while the repository is private.
-- 28 name a fixed runner in the workflow.
+- 29 name a fixed runner in the workflow.
 - 1 call another workflow, whose jobs are listed on their own.
 
 | Where the runner is set | Job | Runner while the repository is public | Back to the lab | Billed minutes |
@@ -104,10 +104,11 @@ workflows, because a test fails when it doesn't.
 | `manual.yml:45` | `manual` | `ubuntu-24.04` (`CI_RUNNER_PACKAGES`, `CI_RUNNER` only when private) | when private | unavailable |
 | `mcp-image.yml:46` | `test` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
 | `mcp-image.yml:74` | `publish` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
-| `mcp-standalone.yml:50` | `linux` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
-| `mcp-standalone.yml:69` | `build` | `macos-latest` | no: fixed in the workflow | unavailable |
-| `mcp-standalone.yml:96` | `install` | `macos-latest`, `macos-15` | no: fixed in the workflow | unavailable |
-| `mcp-standalone.yml:150` | `release` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
+| `mcp-standalone.yml:65` | `linux` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
+| `mcp-standalone.yml:90` | `which` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
+| `mcp-standalone.yml:115` | `build` | `macos-latest` | no: fixed in the workflow | unavailable |
+| `mcp-standalone.yml:142` | `install` | `macos-latest`, `macos-15` | no: fixed in the workflow | unavailable |
+| `mcp-standalone.yml:196` | `release` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
 | `media.yml:28` | `manifest` | `ubuntu-24.04` (`CI_RUNNER` only when private) | when private | unavailable |
 | `package-builds.yml:56` | `makepkg` | `ubuntu-24.04` (`CI_RUNNER` only when private) | when private | unavailable |
 | `package-checks.yml:85` | `check` | `ubuntu-24.04` (`CI_RUNNER` only when private) | when private | unavailable |

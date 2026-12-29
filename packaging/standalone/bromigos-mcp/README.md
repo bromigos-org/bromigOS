@@ -26,4 +26,4 @@ An MCP client starts `~/.local/bin/bromigos-mcp serve --delegation` with `BROMIG
 
 - `build.sh OUT` makes the archive and its installer, for the computer it runs on: PyInstaller, with every package locked by hash in `requirements.txt` (from `requirements.in`). A folder rather than a single file, because a single-file build unpacks itself at every start.
 - `test_installed.py` uses the installed program end to end against a stand-in account system and store.
-- `.github/workflows/mcp-standalone.yml` builds and tests it on a Mac for every change, installs it on a second, clean Mac, and on `main` publishes the release `mcp-v<VERSION>` when there is none yet. To release a change, raise `VERSION`.
+- `.github/workflows/mcp-standalone.yml` builds it and uses it end to end on Linux for every change. What differs on a Mac (this folder, the program itself, the keychain and browser parts) is also built, installed and used on two Macs before it lands; any other change on `main`, once it has landed. Only what passed there on `main` is published: it makes the release `mcp-v<VERSION>` when there is none yet. To release a change, raise `VERSION`.
