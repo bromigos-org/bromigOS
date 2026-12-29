@@ -92,6 +92,8 @@ REVIEW_LABEL = "builder-review"
 PIN_BY = ("vector", "owner", "ghost-owner")          # whose ask may name a head: as the engine reads it (agents scripts/agentlib/builderprs.py)
 # A builder whose ghost ended in the middle of its turn (a restart, a power cut) is sent on by itself, at most this many
 # times before it ends a turn: one that brings the computer down each time stands still instead, and says so.
+DONE_MOST = 20            # at most this many points of a builder's `Done when:` go into its pull request
+WAITS = "waits"           # a start this computer has no room for yet: no answer to the store, which offers it again
 CUT_OFF = "cut_off"
 SENT_ON_MOST = 3
 GO_ON = ("Your session was cut off: ghost ended in the middle of your turn (a restart). Your worktree and branch are as you left "
@@ -114,6 +116,12 @@ PUBLIC_RULE = ("This repository is public: anyone can read its files, branches a
 HELD = ("Not pushed: this repository is public, and your commits hold what may not go there:\n{found}\n\nTake it out of each of these "
         "commits, not with a new one on top: what one commit adds and the next takes out can still be read. They aren't pushed yet, so "
         "you may rewrite them (`git reset --soft` to the last pushed commit, or `git commit --amend`). Then end your turn. The host looks again.")
+# A turn that ended with changes and no commit: what its builder is told, once until a commit or a steer.
+REMIND = ("Your turn ended with changes you didn't commit, so nobody can see your work: the host hands in commits only. If it does what was "
+          "asked, or a part of it, commit it now. A check that couldn't run here is no reason to wait: run the same tests without a wrapper, "
+          "and say under `Done when:` what is met and what isn't. If the changes shouldn't go in, or only a person can decide something, leave "
+          "them and say so in one sentence.")
+NO_COMMIT, LEFT = "finished its turn with no commit", " (it left changes it didn't commit)"
 HELD_MOST = 3
 HELD_SAID = 20
 PUBLIC = "it is public"
@@ -193,15 +201,24 @@ RULES = (
     "and validate tests.",
     "Run tests plainly, with a time limit and no wrapper: you and all you start are in an area of your own (own processes, own "
     "/tmp, a memory limit: `Killed` means it was reached, so run fewer at once). The desktop, systemd and the person's login can't be "
-    "reached from it: what needs them is tested in CI or a container.",
+    "reached from it: what needs them is tested in CI or a container. A wrapper that seals tests off (`sealed.sh`) can't work here and "
+    "isn't needed, also where the order or a repository's notes name one: run the same tests without it, and count them as run.",
     "A config change that needs new engine code says so on a `Needs agents#N` line in its commit message: it merges only "
     "after that engine code is pinned in the lab.",
     "Nothing you run may open a window on this computer's screen.",
+    "End your last commit's message with a line `Done when:` and under it one line for each point of what the work is done by (the "
+    "order's or the card's \"Done when\"): `- met: <the point>: <the test or run that shows it>`, or `- not met: <the point>: <why>`. A point "
+    "nobody saw working is not met, and a check that can't run here is no reason to hold back the commit: say it there. Do less than was asked only when you must, and say it here: the reviewer reads this, not the "
+    "card. If you couldn't read the points, say that.",
 )
 
 
 class BuilderError(Exception):
     """Why something couldn't be done, in words (never a token, never a secret)."""
+
+
+class NoRoom(BuilderError):
+    """This computer runs as many builders as it may: a start waits in line, it isn't refused."""
 
 
 class NotReady(BuilderError):
@@ -1158,6 +1175,26 @@ class Git:
         out = self.run(["git", "-C", worktree, "log", "--format=%s", f"-{most}", f"origin/{base}..HEAD"], check=False)
         return [line(s, 120) for s in out.splitlines() if s.strip()]
 
+    def done_when(self, worktree, base):
+        """What the builder says of each point its work is done by: the lines under `Done when:` in its newest commit that has them."""
+        out = self.run(["git", "-C", worktree, "log", "-20", "--format=%B%x00", f"origin/{base}..HEAD"], check=False)
+        for message in out.split("\0"):
+            rows = message.splitlines()
+            at = next((n for n, row in enumerate(rows) if re.fullmatch(r"\s*done when:?\s*", row, re.I)), None)
+            if at is None:
+                continue
+            said = []
+            for row in rows[at + 1:]:
+                if re.match(r"\s*[-*] ", row):
+                    said.append(re.sub(r"^\s*[-*] ", "", row))
+                elif said and row.startswith(" ") and row.strip():
+                    said[-1] += " " + row.strip()       # a point on two lines
+                elif said or row.strip():
+                    break
+            if said:
+                return [line(s, 400) for s in said[:DONE_MOST]]
+        return []
+
     def dirty(self, worktree):
         return bool(self.run(["git", "-C", worktree, "status", "--porcelain"], check=False).strip())
 
@@ -1439,6 +1476,7 @@ class Host:
         self._no_board = {}                     # pull request -> the commit nobody could be told of, as the log said
         self._conflicts = {}                    # pull request -> the commit its own server said a conflict of once
         self._others_at = 0.0                   # when the pull requests of sessions this host didn't start were last asked for
+        self._in_line = {}                      # builder -> its start's ask, taken while this computer had no room
         self._said = {}                         # company -> (the failure's words, when last logged, times since)
 
     # -- the store
@@ -1503,11 +1541,17 @@ class Host:
             if op == "steer":
                 rec = self._mine(rec, ask)
                 self.runner_of(rec).steer(rec, str(ask.get("text") or ""), self._builder_env())
+                rec.pop("reminded", None)
                 rec["line"] = "steered: a message reached its session"
                 rec["updated_at"] = now_iso(self.clock)
                 self.registry.put(rec)
                 return "done", rec["line"], rec
             if op == "stop":
+                if rec is None and ask.get("builder_id") in self._in_line:
+                    # Never started: its start is answered first, so the store doesn't offer it again.
+                    self.post_result(company, self._in_line[ask["builder_id"]], "refused", "stopped before it started")
+                    del self._in_line[ask["builder_id"]]
+                    return "done", "stopped before it started: it waited in line", None
                 rec = self._mine(rec, ask)
                 self.runner_of(rec).stop(rec)
                 rec.update(state="stopped", line=line(f"stopped{': ' + ask['why'] if ask.get('why') else ''}; its worktree "
@@ -1520,6 +1564,8 @@ class Host:
             return "refused", f"no ask {line(op, 20)!r} here: start, steer, stop or queue_pr", None
         except (Refused, NotReady) as e:
             return "refused", str(e), None
+        except NoRoom as e:
+            return WAITS, str(e), None
         except BuilderError as e:
             return "failed", str(e), None
 
@@ -1565,7 +1611,8 @@ class Host:
             raise Refused(f"{card} has a builder already: {other['builder_id']} ({other['state']}). One session per card")
         running = [r for r in self.registry.open() if r.get("state") in ("starting", "working", "needs_you")]
         if len(running) >= int(self.cfg["max_running"]):
-            raise Refused(f"{len(running)} builders run on this computer already (at most {self.cfg['max_running']}): asked again later")
+            raise NoRoom(f"waits in line: {len(running)} of at most {self.cfg['max_running']} builders run{'s' if len(running) == 1 else ''} on this computer. It starts by itself, "
+                         "within some minutes of a free place")
         repo = repo_for(ask, self.cfg)
         try:
             own = self.server.home(repo)
@@ -1832,6 +1879,8 @@ class Host:
             self._tell(rec, waits)
         if state is None and rec.get("unpushed"):
             state = "idle"              # its turn ended in an earlier pass, and what it wrote isn't at GitHub yet
+        if state is None and rec.get("state") == "idle" and not rec.get("reminded") and str(rec.get("line")).startswith(NO_COMMIT + LEFT):
+            state = "idle"              # it couldn't be sent on then, or the host didn't do that yet
         if state is None:
             return
         if state != "idle":
@@ -1847,9 +1896,13 @@ class Host:
         rec.pop("sent_on", None)
         ahead = self.git.ahead(rec["worktree"], rec["base"])
         if ahead == 0:
-            left = " (it left changes it didn't commit)" if self.git.dirty(rec["worktree"]) else ""
-            rec.update(state="idle", line=f"finished its turn with no commit{left}: a steer can send it on")
+            dirty = self.git.dirty(rec["worktree"])
+            rec.update(state="idle", line=f"{NO_COMMIT}{LEFT if dirty else ''}: a steer can send it on")
+            if dirty and rec.get("runner") == "ghost" and not rec.get("reminded"):
+                self.runner_of(rec).steer(rec, REMIND, self._builder_env())
+                rec.update(state="working", reminded=True, line=f"{NO_COMMIT}{LEFT}: it was sent on, once")
             return
+        rec.pop("reminded", None)
         head = self.git.head(rec["worktree"])
         if head == rec.get("held") or (head == rec.get("pushed") and rec.get("pr")):
             rec.pop("unpushed", None)
@@ -1944,10 +1997,12 @@ class Host:
 
     def _pr_body(self, rec):
         subjects = self.git.subjects(rec["worktree"], rec["base"])
+        points = self.git.done_when(rec["worktree"], rec["base"])
+        done = ["## Done when", "", *([f"- {p}" for p in points] or ["Its builder didn't say which points of the order are met."]), ""]
         if rec.get("public"):
             return "\n".join(["Written by a builder: a coding session of its own, in its own worktree. A reviewer of another model family "
                               "reads it, and the merge queue merges it once it is approved and green.", "",
-                              "## Commits", "", *[f"- {s}" for s in subjects], "",
+                              *done, "## Commits", "", *[f"- {s}" for s in subjects], "",
                               "🤖 Generated with [Claude Code](https://claude.com/claude-code)"])
         card = f"[{rec['card']}]({rec['card_url']})" if rec.get("card_url") else rec["card"]
         return "\n".join([
@@ -1957,6 +2012,7 @@ class Host:
             f"in its own worktree. It is not merged by a person: `queue_pr` sends it to a reviewer of another model family "
             f"and the merge queue.",
             "",
+            *done,
             "## Commits",
             "",
             *[f"- {s}" for s in subjects],
@@ -2071,6 +2127,12 @@ class Host:
                     break
                 state, said, rec = self.carry(company, ask)
                 via = f" via {ask['via']}" if ask.get("via") in KNOWN_VIAS else ""      # a known value, never the ask's own text
+                if state == WAITS:
+                    self._wait_in_line(company, ask, said)
+                    done.setdefault(company, []).append((ask["ask_id"], state))
+                    continue
+                if ask.get("op") == "start":
+                    self._in_line.pop(ask.get("builder_id"), None)
                 self.log(f"{company} {ask.get('op')} {ask['ask_id']}{via}: {state}: {said}")
                 try:
                     self.post_result(company, ask["ask_id"], state, said, rec)
@@ -2087,6 +2149,19 @@ class Host:
                 self.log(f"the pull requests of sessions this host didn't start: {e}")
         self.failing = self.failing + 1 if companies and all(c in self._said for c in companies) else 0
         return done
+
+    def _wait_in_line(self, company, ask, said):
+        """A start with no room: not answered, so the store offers it again (its TAKE_AGAIN, 10 minutes) and checks it again
+        first, as whose it is and whether its computer's key still counts. Its builder says why it waits. Until 29 December
+        2026 it was refused with "asked again later", its builder failed, and nobody asked again."""
+        first = ask.get("builder_id") not in self._in_line
+        self._in_line[ask.get("builder_id")] = ask["ask_id"]
+        if first:
+            self.log(f"{company} start {ask['ask_id']}: {said}")
+        try:
+            self.post_state({"company": company, "builder_id": ask["builder_id"], "state": "starting", "line": said})
+        except Exception as e:
+            self.log(f"{company} {ask['ask_id']}: the store didn't take that it waits ({type(e).__name__})")
 
     def _no_asks(self, company, words):
         """Log a company's failure to give its asks: a new one at once, the same one again once every SAID_EVERY_S."""
