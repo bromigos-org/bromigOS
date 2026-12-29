@@ -976,6 +976,24 @@ class DidItHappen(Base):
             self.assertTrue(self.call("did_it_happen", {"company": F.COMPANY, **arguments})[0])
 
 
+class NobodyIsTheCoordinator(Base):
+    """A Claude Code session is a builder session, in the tools' own texts and where the store's cards still say otherwise."""
+
+    def test_no_tool_text_says_it(self):
+        said = json.dumps({n: [title, words, schema] for n, (title, words, schema, _hints) in T.TOOLS.items()}) + json.dumps([T.MOVES, T.CAUSE_MOVES])
+        self.assertNotRegex(said, r"\b[Cc]oordinator\b(?!`)")
+
+    def test_a_card_of_the_stores_is_said_in_these_words(self):
+        row = {"waits_for": "Waits for the coordinator to answer a ghost's question", "mover": "builder", "snapshot": {"lane": "waiting"}}
+        counts = [{"company": F.COMPANY, "section": "others", "mover": "builder", "waits_for": row["waits_for"], "count": 5}]
+        with unittest.mock.patch.dict(F.ROW, row), unittest.mock.patch.dict(F.COMMAND, {"held_counts": counts}):
+            for name, arguments in (("why_waiting", {"ref": "GS-12"}), ("why_waiting", {}), ("run", {"ref": "GS-12"}), ("flow", None), ("change", {"pr": "example-co/widgets#35"})):
+                failed, got = self.call(name, {} if arguments is None else {"company": F.COMPANY, **arguments})
+                self.assertFalse(failed, got)
+                self.assertNotIn("the coordinator", json.dumps(got), name)
+                self.assertIn("builder session", json.dumps(got), name)
+
+
 class WhyWaiting(Base):
     """Why one ticket waits, and everything that waits by its cause: the newest planning round's words, and what frees it."""
 

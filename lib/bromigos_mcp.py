@@ -1,6 +1,6 @@
 """bromigos_mcp: the tools of `bromigos mcp`, VECTOR's MCP server (docs/coordinator-mcp.md).
 
-A Claude Code session that coordinates the build (the coordinator) talks to the system through
+A Claude Code session that builds on the company's work (a builder session) talks to the system through
 these tools instead of through gh, kubectl and scripts. Each tool is one or two reads of the
 session store's people's API (the same routes `bromigos ghosts` reads), made as VECTOR's seat:
 VECTOR's own account (lib/bromigos_seat.py; it was the coordinator's seat, renamed in place
@@ -134,7 +134,7 @@ event of the owner's message from a device of theirs the bridge verified, and ot
 sends them; when it gives no reason, the status, the fields given with their lengths, and what to do next, and that
 the store gave none (Tools.refusal).
 
-Every answer is the store's own words and numbers, cut to what a coordinator reads; a number the
+Every answer is the store's own words and numbers, cut to what a session reads; a number the
 store can't know is null with its reason, never a zero.
 """
 from __future__ import annotations
@@ -366,7 +366,7 @@ TOOLS = {
                 _obj(["company", "ref"], company=SLUG, ref=REF, events={"type": "integer", "minimum": 0, "maximum": 200}), READ),
     "transcript": ("A transcript", "A session's live transcript (what its model said and did), after a line number.",
                    _obj(["company", "ref"], company=SLUG, ref=REF, after={"type": "integer", "minimum": 0}, limit=LIMIT), READ),
-    "notes": ("A session's notes", "The notes to and from a session (from people, other sessions and the coordinator), "
+    "notes": ("A session's notes", "The notes to and from a session (from people and from other sessions), "
               "with their state.", _obj(["company", "ref"], company=SLUG, ref=REF, after={"type": "integer", "minimum": 0}), READ),
     "pages": ("Pages", "A company's pages and Dossiers, pinned first, then the newest change: id, title, home, audience, "
               "version. Words in q search titles, about lines and topics.",
@@ -487,7 +487,7 @@ WRITES = {
                             links=LINKS, key=KEY, evidence=EVIDENCE), WRITE),
     "decide_proposal": ("Accept or decline a proposal", "Accept (it goes to the backlog) or decline (it is cancelled) a "
                         "proposal, by its ref (PROJ-12): one waiting in a company's tracker intake, or an open item not started yet "
-                        "on the lead's or the coordinator's lane (`for:lead`, `for:coordinator`). A `reason` may go with either "
+                        "on the lead's lane (`for:lead`), or one that waits for a yes (`for:coordinator`). A `reason` may go with either "
                         "choice, at most 300 characters: the item's comment says it. The store allows it to VECTOR's seat "
                         "(`seat: vector` on its member row); a card labelled `needs-owner` is an owner's to decide, as is an "
                         "owners-only item or one a founder question is open on. A refusal says which. A store from before "
@@ -1042,12 +1042,12 @@ def _ghost_words(ghost):
 
 
 def _short(row):
-    """A session row as the coordinator reads it."""
+    """A session row as a session reads it."""
     snap = row.get("snapshot") if isinstance(row.get("snapshot"), dict) else {}
     ghost, ghost_id = _ghost_words(row.get("ghost"))
     return {k: v for k, v in {
         "ref": row.get("short_id") or row.get("session_id"), "short_id": row.get("short_id"), "session_id": row.get("session_id"), "kind": row.get("kind"), "title": row.get("title"),
-        "lane": snap.get("lane"), "phrase": snap.get("phrase"), "ghost": ghost, "ghost_id": ghost_id, "waits_for": row.get("waits_for"),
+        "lane": snap.get("lane"), "phrase": snap.get("phrase"), "ghost": ghost, "ghost_id": ghost_id, "waits_for": row.get("waits_for") and _named(row["waits_for"]),
         "mover": row.get("mover"), "writer": row.get("writer"), "reviewer": row.get("reviewer"),
         "updated_at": row.get("updated_at"), "closed_at": row.get("closed_at")}.items() if v is not None}
 
@@ -1159,7 +1159,7 @@ CAUSE_MOVES = (
     ("a draft: it is reviewed", ("its writer", "Its writer marks it ready.", "Read it with `change`; its writer marks it ready.")),
     ("GitHub permission", ("whoever may give that permission", "The permission, or a builder who makes that change.", "`start_builder` with its ticket: a builder may change such a file.")),
     ("a file ghosts cannot open", ("a builder", "A builder makes that change.", MOVES["builder"][2])),
-    ("coordinator to answer", ("the coordinator", "The coordinator's answer.", "`run` shows the question; `note_session` answers it.")),
+    ("a builder session to answer", ("a builder session", "A builder session's answer.", "`run` shows the question; `note_session` answers it.")),
 )
 
 
@@ -1169,9 +1169,14 @@ def _moves(mover, words):
     return next((moves for said, moves in CAUSE_MOVES if said in cause), None) or MOVES.get(mover, UNKNOWN_MOVE)
 
 
+def _named(words):
+    """The store's words for a reader: its cards still call a Claude Code session, or a session of a builder, "the coordinator"."""
+    return re.sub(r"\b[Tt]he coordinator\b", "a builder session", str(words or ""))
+
+
 def _cause(words):
     """What a card waits for, without what is only about that one card, so that the same cause is one cause."""
-    cause = re.sub(r"^(?:Waiting|Waits for)(?:: ?| (?=[\w.-]+(?:#|-)\d+ to ))", "", G.clean(words, 300)).strip()
+    cause = re.sub(r"^(?:Waiting|Waits for)(?:: ?| (?=[\w.-]+(?:#|-)\d+ to ))", "", G.clean(_named(words), 300)).strip()
     for find, said in CAUSES:
         cause = find.sub(said, cause)
     return cause.rstrip(" .") or "not said"
@@ -1297,7 +1302,7 @@ def _change_next(out, entry, event, session):
     if (session.get("snapshot") or {}).get("lane") == "done":
         return "nothing: its ghost's run is closed", "nobody", f"`run` with {session.get('short_id')} says how it ended."
     if session.get("waits_for"):
-        return G.clean(session["waits_for"], 300), G.clean(session.get("mover"), 40) or None, "Nothing if that is a machine or a date; else ask that one."
+        return G.clean(_named(session["waits_for"]), 300), G.clean(session.get("mover"), 40) or None, "Nothing if that is a machine or a date; else ask that one."
     if out["state"] in ("open", "draft"):
         return None, None, "Nothing holds it that this store knows of: read it, then `queue_pr` with its `head`."
     return None, None, "This store knows too little of it to say: look at `not_known`."
@@ -1883,7 +1888,7 @@ class Tools:
             pull = f"{owner}/{pull}"
         ask = snap.get("ask") if isinstance(snap.get("ask"), dict) else {}
         plain, phrase = G.clean(snap.get("plain"), 400), G.clean(snap.get("phrase"), 400)
-        said, waits = plain if len(plain) >= len(phrase) else phrase, G.clean(s.get("waits_for"), 300)
+        said, waits = _named(plain if len(plain) >= len(phrase) else phrase), G.clean(_named(s.get("waits_for")), 300)
         same = [re.sub(r"\W+", " ", re.sub(r"^Waits for:? ", "", words)).strip().lower() for words in (waits, said)]
         reason = "its run is closed" if over else said if same[0] in same[1] else waits if same[1] in same[0] else f"{waits.rstrip('.')}. {said}"
         out = {"company": slug, "ref": ticket or short.get("ref") or str(ref), "title": short.get("title"), "state": snap.get("lane"), "reason": reason or None, "who": who, "frees": frees,
