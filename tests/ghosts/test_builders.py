@@ -1924,6 +1924,9 @@ class HostOverGhost(Base):
         self.ghost.finish("ses_ghost1")
         changed = host.follow()
         self.assertEqual([s["text"] for s in self.ghost.steers], [B.REMIND])
+        for words in ("A commit lands nothing", "deliver a preview first", "`sealed.sh` can't work here"):    # the first one it was sent to still held back
+            self.assertIn(words, B.REMIND)
+        self.assertIn("A commit lands nothing", self.ghost.started[0]["text"], "and every builder is told from the start")
         self.assertEqual(changed[0]["state"], "working")
         self.assertIn("it was sent on, once", changed[0]["line"])
         self.ghost.finish("ses_ghost1")
