@@ -33,9 +33,9 @@ when it's cut.
 <!-- releases: tools/release/release.py adds each release below this line, newest first -->
 
 ## [0.1.10] - 2026-12-28
-<!-- release: 0.1.10-rc2 -->
+<!-- release: 0.1.10-rc3 -->
 
-Release candidate v0.1.10-rc2.
+Release candidate v0.1.10-rc3.
 
 Since v0.1.9. In plain words: the manual's What's new (manual/src/whats-new.md).
 
@@ -65,6 +65,7 @@ Since v0.1.9. In plain words: the manual's What's new (manual/src/whats-new.md).
 - docs: say what stays free in bromigOS (#637) ([108fc4b](https://github.com/bromigos-org/bromigOS/commit/108fc4b8ca884ebf9ed51054ba45452aa1174255))
 - docs: the architecture diagrams, true to 2026-12-18 (#677) ([1a61672](https://github.com/bromigos-org/bromigOS/commit/1a6167287b1d707fdbb5fef88b5991f8f61b4ea6))
 - docs: the exact workflow patch for a zero-skip lock screen parser run (#913) ([697e381](https://github.com/bromigos-org/bromigOS/commit/697e381ef588e6c76c41587e2e7aec848058a7d3))
+- docs: clarify which niri gradients the theme switch can flag (#1010) ([8e02de3](https://github.com/bromigos-org/bromigOS/commit/8e02de3eb25765f522cc60413729ce9f910910c6))
 
 ### Packaging and CI
 
@@ -300,6 +301,15 @@ Since v0.1.9. In plain words: the manual's What's new (manual/src/whats-new.md).
 - bromigos-ghost 0.1.35 (#995) ([f61fb6c](https://github.com/bromigos-org/bromigOS/commit/f61fb6cfa3114411bb5a2c50d1dd5f4a341c5b4f))
 - CI: ask GitHub for a Mac more than once (#996) ([9d628f3](https://github.com/bromigos-org/bromigOS/commit/9d628f36846e80beffac1ca847c2543772f42e51))
 - CI: all jobs without a Mac are asked for again together (#997) ([0fc2051](https://github.com/bromigos-org/bromigOS/commit/0fc20519596cc80811e06d51081ffb086de3445d))
+- Tests: a stand-in edition ends 30 days from now, not on a fixed day (#1006) ([37b3d2b](https://github.com/bromigos-org/bromigOS/commit/37b3d2b069546b13364b058d99b200039335e0eb))
+- Release: don't wait for a scheduled run on the merge commit (#1005) ([4267e51](https://github.com/bromigos-org/bromigOS/commit/4267e51e8cd267f570cbbe6a9a1b0f8f13f89245))
+- CI: ask for a Mac for up to six hours (#998) ([c9b9299](https://github.com/bromigos-org/bromigOS/commit/c9b929982c1212c4e707bddb648bcac1371750a8))
+- The Lead's ghost keeps current copies of the repositories it works with (#1004) ([677ebfd](https://github.com/bromigos-org/bromigOS/commit/677ebfd2ac09eae20105309571e953cbd24706e9))
+- Release schedule: a release blocker can name its own end (#1008) ([bc6d584](https://github.com/bromigos-org/bromigOS/commit/bc6d5844b9d1a12f39045dcdc8b457c0bbbc0ce5))
+- bromigos-ghost 0.1.36 (#1009) ([8aa810d](https://github.com/bromigos-org/bromigOS/commit/8aa810d22244e3e176ba9b61500eef70133f65ca))
+- CI: the desktop's tests run when their stand-in store changes (#1007) ([8339472](https://github.com/bromigos-org/bromigOS/commit/8339472dab3150a625b2c124803571920c5febda))
+- The Lead's rules: work from another session or a ghost is taken on (#991) ([255eba3](https://github.com/bromigos-org/bromigOS/commit/255eba36516514c26abedeb055f8f8ae520c7895))
+- The OpenCode ghost runs comes as a package, installed by root (#966) ([91b101e](https://github.com/bromigos-org/bromigOS/commit/91b101e9a9fc20f373d1d742ea486b19e382c96f))
 
 ### VECTOR (bromigos-vector)
 
