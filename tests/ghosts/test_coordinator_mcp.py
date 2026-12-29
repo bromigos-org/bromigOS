@@ -739,6 +739,87 @@ class AskStart(Base):
         self.assertEqual((got["state"], got["pr"], self.store_state.vector_asks), ("running", "example-co/widgets#35", []))
 
 
+class Related(Base):
+    """Tickets and pages about the same thing: several descriptions against one reading, and "nothing fits" said plainly."""
+
+    def ask(self, *about, titles=(), pages=(), builders=()):
+        items = [{"company": F.COMPANY, "ref": f"EXA-{n}", "title": title, "state": "Done" if group == "completed" else "Backlog", "group": group, "labels": [],
+                  "session_id": "ses_the_projects_own"} for n, (title, group) in enumerate(titles, 12)]
+        real, self.read = T.Tools._get, []
+
+        def get(tools, path, params=None):
+            self.read.append(path)
+            if path.endswith("/pages"):
+                return {"pages": list(pages)}
+            return {"builders": list(builders)} if path.endswith("/builders") else real(tools, path, params)
+        with unittest.mock.patch.dict(F.TRACKER, {"items": items}), unittest.mock.patch.object(T.Tools, "_get", get):
+            failed, got = self.call("related", {"company": F.COMPANY, "about": list(about)})
+        self.assertFalse(failed, got)
+        return got
+
+    TITLES = [("Compare what a page shows with its share picture", "backlog"), ("Record the shared pictures of pages", "completed"),
+              ("Rotate the broker's keys", "backlog"), ("Speak with your own voice key", "backlog")] + [(f"Mend part {n} of the desk", "backlog") for n in range(40)]
+
+    def test_several_descriptions_one_reading(self):
+        got = self.ask("a wrong picture when a page is shared", "voice provider", "rotating keys", titles=self.TITLES)
+        fits, none, keys = got["results"]
+        self.assertEqual([m["ref"] for m in fits["matches"]], ["EXA-13", "EXA-12"], "another ending is the same word, and the closed one says less else")
+        self.assertEqual([(m["rank"], m["open"]) for m in fits["matches"]], [(1, False), (2, True)])
+        self.assertEqual((fits["found"], none["found"]), (2, 0))
+        self.assertGreaterEqual(got["requests"], 3, "each request the store got")
+        self.assertEqual((none["nothing_fits"], none["matches"]), (True, []), "one word of two is chance")
+        self.assertIn("Nothing fits", none["say"])
+        self.assertEqual([m["ref"] for m in keys["matches"]], ["EXA-14"])
+        self.assertEqual(self.read.count("/v1/tracker"), 1)
+        self.assertEqual(got["compared"], {"tickets": 44, "pages": 0})
+
+    def test_joined_by_the_tickets_number_never_the_lists_session(self):
+        got = self.ask("compare share picture", "rotate broker keys", titles=self.TITLES, builders=[{"card": "EXA-14", "pr": "example-co/widgets#40"}])
+        first, second = got["results"][0]["matches"][0], got["results"][1]["matches"][0]
+        self.assertEqual((first["ref"], first["pr"], first["run"]), ("EXA-12", "widgets#35", "GS-12"))
+        self.assertEqual((second["ref"], second["pr"], "run" in second), ("EXA-14", "example-co/widgets#40", False), "a builder's, and no run")
+
+    def test_what_the_tickets_say_is_searched_where_the_store_can(self):
+        asked = []
+
+        def search(body):
+            asked.append(body)
+            return {"schema": 1, "as_of": "2026-12-09T10:00:00Z", "items": 44, "with_text": 40, "results": [
+                {"query": "another reason", "found": 7, "matches": [{"ref": "EXA-14", "title": "Rotate the broker's keys", "state": "Done", "group": "completed", "fit": 0.95,
+                                                                    "has": ["anoth", "reason"], "in_text": True, "says": "Top reason: another reason in the plan"}]},
+                {"query": "voice provider", "found": 0, "matches": []}]}
+        self.store_state.search = search
+        got = self.ask("another reason", "voice provider", titles=self.TITLES)
+        first, none = got["results"]
+        self.assertEqual([(m["ref"], m["open"], m["says"]) for m in first["matches"]], [("EXA-14", False, "Top reason: another reason in the plan")])
+        self.assertEqual((first["found"], none["nothing_fits"]), (7, True))
+        self.assertIn("titles and texts", none["say"])
+        self.assertEqual(got["compared"], {"tickets": 44, "with_their_text": 40, "pages": 0})
+        self.assertIn("4 of its 44", got["not_known"][0])
+        self.assertEqual((len(asked), self.read.count("/v1/tracker")), (1, 0), "one question for all, and the list isn't fetched")
+        self.store_state.search = None
+        self.assertIn("titles and labels alone", self.ask("rotate keys", titles=self.TITLES)["not_known"][0])
+
+    def test_the_limit_is_each_descriptions_own_and_too_general_is_said(self):
+        got = self.ask("mend desk", "rotate keys", titles=[*self.TITLES, *((f"Mend shelf {n} of the desk", "backlog") for n in range(70))])
+        self.assertEqual(([len(r["matches"]) for r in got["results"]], got["results"][0]["found"]), ([3, 1], 110))
+        self.assertIn("Too general", got["results"][0]["say"])
+        self.assertNotIn("say", got["results"][1])
+
+    def test_pages_too_and_what_was_not_compared(self):
+        pages = [{"page_id": f"pg_{n}", "title": "Why first reviews come back" if n == 7 else f"Notes {n}"} for n in range(100)]
+        got = self.ask("why do first reviews come back", titles=self.TITLES, pages=pages)
+        self.assertEqual(got["results"][0]["matches"][0]["page_id"], "pg_7")
+        self.assertIn("older pages", got["not_known"][-1])
+
+    def test_ten_descriptions_stay_under_four_kilobytes(self):
+        titles = [(f"The {word} picture of a shared page " + "in long words " * 6, "backlog") for word in "abcdefghij" for _ in range(3)]
+        got = self.ask(*[f"shared page picture {n}" for n in "abcdefghij"], titles=titles)
+        self.assertLessEqual(T._size(got), 4096, "as it is sent")
+        self.assertEqual(len(got["results"]), 10)
+        self.assertTrue(all(r["matches"][0]["ref"] and r["found"] for r in got["results"]))
+
+
 class DidItHappen(Base):
     """What became of an earlier write by its key, and how far a change got: never a yes nobody proved."""
 
