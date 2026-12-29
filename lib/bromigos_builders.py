@@ -17,6 +17,7 @@ The store's side (agents docs/sessions.md, "Builders"):
     GET  /v1/t/{c}/builders/asks?wait=N              the asks for this host (VECTOR's seat only)
     POST /v1/t/{c}/builders/asks/{ask_id}/result     how one went, with the builder's state
     POST /v1/t/{c}/builders/{builder_id}/state       a state the follow loop saw, with no ask
+    POST /v1/t/{c}/builders/{builder_id}/transcript  what the builder said and did since the last pass (`words_of`)
 
 Each builder is a session of a ghost of its own: `ghost serve`, started for it in an area of its own
 (lib/bromigos_area.py: its own processes, no way to the login, a memory limit, its own /tmp), never a session of
@@ -142,6 +143,11 @@ BACKOFF_MAX_S = 300
 SAID_EVERY_S = 600
 GH_TIMEOUT_S = 120
 GHOST_UP_S = 90           # how long a builder's own ghost may take to answer after it is started
+WORDS_RUN = "1.1"         # one run a builder: the store numbers its lines by this and the event's number, so one sent twice is kept once
+WORDS_LINES, WORDS_BYTES, WORDS_TEXT = 200, 60 * 1024, 8000        # the store takes 200 lines, 72 KB and 8,000 characters a line
+WORDS_BATCHES = 5         # at most this many batches a builder in one pass: the rest goes with the next ones
+WORDS_PAUSE_S = 60        # after a send that failed
+WORDS_AGAIN_S = 3600      # a store that has no such route yet is asked again after this long
 REST_S = 600              # a builder's ghost with no turn under way is closed after this long without a new event
 PR_CHECK_S = 300          # a queued pull request's state is asked of GitHub at most this often (the rate limit is shared)
 GIT_TIMEOUT_S = 600
@@ -211,6 +217,71 @@ RULES = (
     "nobody saw working is not met, and a check that can't run here is no reason to hold back the commit: say it there. Do less than was asked only when you must, and say it here: the reviewer reads this, not the "
     "card. If you couldn't read the points, say that.",
 )
+
+
+_TOOL_KIND = {"bash": "run", "edit": "edit", "write": "edit", "apply_patch": "edit", "read": "read"}
+_AT = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,6})?Z")
+
+
+def _clip(text):
+    """The text as one line of the store's transcript holds it: over WORDS_TEXT its head and its tail, and how much went."""
+    if len(text) <= WORDS_TEXT:
+        return {"text": text}
+    head, tail = WORDS_TEXT // 2, WORDS_TEXT // 2 - 60
+    cut = len(text) - head - tail
+    return {"text": f"{text[:head]}\n... {cut} characters left out ...\n{text[-tail:]}", "cut": cut}
+
+
+def words_of(events):
+    """A builder's events as the store's transcript lines (agents docs/sessions.md, "Transcripts"), so the owner and the
+    Lead read what it does on its session like any ghost's: what it says, the calls it makes, what came back, what it asks.
+    The words it was given (its brief, a steer) are not among them, only that they came: the store keeps those until the
+    ask is answered and no longer. ghost blanks secret shapes in its events, this does it again, and so does the store."""
+    import bromigos_activity as activity
+    out = []
+    for ev in events:
+        data, what, at = ev.get("data") or {}, ev.get("type"), ev.get("at")
+        if not isinstance(ev.get("seq"), int) or not _AT.fullmatch(str(at)):
+            continue
+        call = {"ref": f"t{int(hashlib.sha256(str(data.get('call')).encode()).hexdigest(), 16) % 10 ** 7}"} if data.get("call") else {}
+        tool = {"tool": data["tool"]} if re.fullmatch(r"[A-Za-z0-9_.:-]{1,64}", str(data.get("tool") or "")) else {}
+        kind, text, more = None, "", {}
+        if what == "message.assistant":
+            kind, text = "say", data.get("text")
+        elif what == "message.user":
+            kind, text = "note", "A message reached it. Its words aren't kept here."
+        elif what == "tool.started":
+            kind, text, more = _TOOL_KIND.get(data.get("tool"), "tool"), data.get("summary") or data.get("tool"), {**call, **tool}
+        elif what == "tool.finished":
+            failed = data.get("ok") is False
+            kind, text, more = "output", (data.get("error") if failed else None) or data.get("summary"), {**call, **tool, **({"error": True} if failed else {})}
+        elif what in ("question.asked", "permission.asked"):
+            asked = [str(q.get("question") or "") for q in data.get("questions") or [] if isinstance(q, dict)]
+            kind, text = "system", "It asks at the machine: " + ("\n".join(q for q in asked if q) or str(data.get("title") or data.get("summary") or "a question"))
+        elif what == "job.delegated":
+            kind, text = "system", f"It handed work to a helper: {data.get('name') or data.get('job')}{' (' + str(data['topic']) + ')' if data.get('topic') else ''}"
+        elif what == "check.finished":
+            kind, text = "system", f"{data.get('kind') or 'check'} {'passed' if data.get('ok') else 'failed'}: {data.get('command') or ''}"
+        elif what == "run.ended":
+            why = data.get("error") or data.get("reason")
+            kind, text, more = "system", f"Its turn ended: {data.get('outcome') or 'ended'}{', ' + str(why) if why else ''}", {"end": True}
+        if kind is None or not isinstance(text, str) or not text.strip():
+            continue
+        out.append({"k": ev["seq"], "at": at, "kind": kind, **_clip(activity.redact(text)), **more})
+    return out
+
+
+def words_batches(lines):
+    """The lines in batches the store takes."""
+    out, size = [], 0
+    for one in lines:
+        weight = len(json.dumps(one).encode()) + 2
+        if not out or len(out[-1]) >= WORDS_LINES or size + weight > WORDS_BYTES:
+            out.append([])
+            size = 0
+        out[-1].append(one)
+        size += weight
+    return out
 
 
 class BuilderError(Exception):
@@ -673,6 +744,13 @@ class GhostRunner:
                 said = f"its run failed: {line(data.get('error') or data.get('reason'), 120)}"
         rec["seq"] = int(got.get("last_seq") or rec.get("seq") or 0)
         return (CUT_OFF, None) if cut else (state, said)
+
+    def said_since(self, rec, seq):
+        """(its session's events after `seq`, whether there are more), or ([], False) while its ghost isn't running."""
+        if not rec.get("ghost_session") or not self.awake(rec):
+            return [], False
+        got = self._sock(rec).call("events.read", {"session": rec["ghost_session"], "after": seq, "limit": 500})
+        return [ev for ev in got.get("events") or [] if isinstance(ev, dict)], bool(got.get("more"))
 
     def steer(self, rec, text, env=None):
         if not self.awake(rec):
@@ -1477,6 +1555,7 @@ class Host:
         self._conflicts = {}                    # pull request -> the commit its own server said a conflict of once
         self._others_at = 0.0                   # when the pull requests of sessions this host didn't start were last asked for
         self._in_line = {}                      # builder -> its start's ask, taken while this computer had no room
+        self._no_words = {}                     # company -> (until when no builder's words are sent, why, as the log said it)
         self._said = {}                         # company -> (the failure's words, when last logged, times since)
 
     # -- the store
@@ -1525,6 +1604,39 @@ class Host:
         body = {"schema": 1, "key": key, **{k: v for k, v in self._builder_fields(rec).items() if k != "host"}}
         return self.store.send("POST", f"/v1/t/{self._q(rec['company'])}/builders/{self._q(rec['builder_id'])}/state", body)
 
+    def post_words(self, rec):
+        """What a builder said and did since the last time, to its session in the store. Never stops the host's work: what
+        couldn't be sent stays in the builder's own ghost, and goes with a later pass."""
+        company = rec.get("company")
+        until, said = self._no_words.get(company, (0, None))
+        if rec.get("runner") != "ghost" or self.clock() < until:
+            return
+        before = rec.get("words_seq")
+        path = f"/v1/t/{self._q(company)}/builders/{self._q(rec['builder_id'])}/transcript"
+        sent, more = 0, True
+        try:
+            while more and sent < WORDS_BATCHES:
+                events, more = self.ghost.said_since(rec, int(rec.get("words_seq") or 0))
+                if not events:
+                    return
+                for batch in words_batches(words_of(events)):
+                    if self._stopping():
+                        return
+                    self.store.send("POST", path, {"run": WORDS_RUN, "lines": batch})
+                    sent += 1
+                    rec["words_seq"] = batch[-1]["k"]
+                rec["words_seq"] = events[-1]["seq"]
+            self._no_words.pop(company, None)
+        except Exception as e:
+            old = getattr(e, "status", None) == 404
+            words = "its store doesn't take what a builder says yet" if old else f"what a builder said wasn't sent ({type(e).__name__})"
+            self._no_words[company] = (self.clock() + (WORDS_AGAIN_S if old else WORDS_PAUSE_S), words)
+            if words != said:
+                self.log(f"{company}: {words}: it goes with a later pass")
+        finally:
+            if rec.get("words_seq") != before:
+                self.registry.put(rec)
+
     # -- one ask
 
     def carry(self, company, ask):
@@ -1553,6 +1665,7 @@ class Host:
                     del self._in_line[ask["builder_id"]]
                     return "done", "stopped before it started: it waited in line", None
                 rec = self._mine(rec, ask)
+                self.post_words(rec)            # while its ghost still answers
                 self.runner_of(rec).stop(rec)
                 rec.update(state="stopped", line=line(f"stopped{': ' + ask['why'] if ask.get('why') else ''}; its worktree "
                                                       f"{rec['worktree']} is kept"), updated_at=now_iso(self.clock))
@@ -1763,6 +1876,11 @@ class Host:
                 continue
             rec.pop("unsaid", None)
             self.registry.put(rec)
+        for rec in self.registry.load().values():       # before the sweep closes the ghost of one that ended
+            if self._stopping():
+                break
+            if rec.get("company") in companies:
+                self.post_words(rec)
         self._sweep(companies)
         return changed
 

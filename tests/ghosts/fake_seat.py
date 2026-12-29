@@ -216,6 +216,8 @@ class StoreState:
         self.builders_served = True     # False: an older store, which answers 404 to every builders route
         self.holds = False              # True: with no ask pending, the asks route holds the request for `wait`, as the store does
         self.builders = []      # the store's builder rows
+        self.takes_words = True  # False: a store from before the route for what a builder says (404)
+        self.words = {}         # builder -> {k: line}
         self.asks = []          # {ask_id, op, builder_id, card, …, state: pending|taken|done|refused|failed}
         self.ask_who = {"asked_by": None}       # who the store says asked; VECTOR's ask that names nobody is refused
         # The owner's VECTOR, by delegation (CONTRACT 2026-12-17): with `vouches` a set, a builder POST is the owner's own
@@ -430,6 +432,20 @@ class StoreHandler(BaseHTTPRequestHandler):
                 if row and body.get("builder"):
                     row.update(body["builder"])
                 return self.send_json(200, {"schema": 1, "ask_id": rest[1], "state": body["state"], "builder": row})
+            if method == "POST" and len(rest) == 2 and rest[1] == "transcript" and st.takes_words:
+                # agents sessions/transcripts.py `check_batch`, a person's own session's kinds; the row's own session keeps the lines.
+                lines = body.get("lines")
+                good = set(body) == {"run", "lines"} and re.fullmatch(r"[0-9]{1,15}\.[0-9]{1,4}", str(body.get("run"))) and isinstance(lines, list) \
+                    and 1 <= len(lines) <= 200 and len(json.dumps(body)) <= 72 * 1024 and all(
+                        isinstance(x, dict) and not set(x) - {"k", "at", "kind", "text", "tool", "path", "ref", "cut", "error", "end"}
+                        and x.get("kind") in ("note", "say", "run", "output", "edit", "read", "tool", "system") and len(x.get("text") or "") <= 8000
+                        and re.fullmatch(r"t[0-9]{1,7}", x.get("ref", "t1")) and isinstance(x.get("k"), int) for x in lines)
+                if not good:
+                    return self.send_json(400, {"schema": 1, "error": {"code": "bad_request", "message": "bad request"}})
+                kept = st.words.setdefault(rest[0], {})
+                new = {x["k"]: x for x in lines if x["k"] not in kept}
+                kept.update(new)
+                return self.send_json(200, {"schema": 1, "status": "kept", "kept": len(new), "duplicate": len(lines) - len(new), "last_n": len(kept)})
             if method == "POST" and len(rest) == 2 and rest[1] == "state":
                 if not st.seat:
                     return self.send_json(403, {"schema": 1, "error": {"code": "forbidden", "message": "the builder host is VECTOR's seat"}})
