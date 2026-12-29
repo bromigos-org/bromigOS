@@ -693,7 +693,7 @@ def detail(store, slug, sid):
     """The session with its work, attempts, provider refs and capabilities, flattened."""
     d = store.get(f"/v1/t/{q(slug)}/sessions/{q(sid)}")
     s = dict(d.get("session") if isinstance(d.get("session"), dict) else d)
-    for key in ("work", "attempts", "provider_refs", "capabilities"):
+    for key in ("work", "attempts", "provider_refs", "capabilities", "edges"):
         if key not in s or s.get(key) is None:
             s[key] = d.get(key)
     s.pop("schema", None)

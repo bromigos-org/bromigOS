@@ -27,6 +27,8 @@ Tools that read, and what each reads:
                                                               by who moves it; the runner queue; ghost merges
     runs          GET /v1/t/{c}/sessions (or resolve)         work sessions, by ticket, ghost, model, lane
     run           GET /v1/t/{c}/sessions/{id}                 one run: attempts, model, account, outcome, logs
+    why_waiting   GET /v1/command; one ticket: its builder    why a ticket waits and what frees it, or everything by cause
+                  or session, else GET /v1/tracker
     tickets       GET /v1/tracker                             Plane's and Linear's items, as the store indexes them
     channel       GET /v1/t/{c}/directions                    a channel: messages to the lead, its answers and outcomes
     needs_you     GET /v1/t/{c}/requests?state=open           open questions, each marked whether the system may answer
@@ -149,7 +151,8 @@ SLUG = {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,62}$", "description":
 COMPANIES = {"type": "array", "items": SLUG, "maxItems": 10,
              "description": "Companies to read (default: every one the seat is a member of)."}
 REF = {"type": "string", "maxLength": 120,
-       "description": "A session: GS-12, ses_…, org/repo#34 (its issue or pull request), plane:PROJ-5 or lead:<id>."}
+       "description": "A session: GS-12, ses_…, org/repo#34 (its issue or pull request), a ticket (PROJ-5) or lead:<id>."}
+TICKET_REF = re.compile(r"(?!(?:GS|Q)-)[A-Z][A-Z0-9]{0,11}-[1-9][0-9]{0,8}")          # a tracker's number as people write it
 DAYS = {"type": "integer", "minimum": 7, "maximum": 90, "description": "Days back, 7 to 90 (default 7)."}
 LIMIT = {"type": "integer", "minimum": 1, "maximum": 200}
 MIDDLE = ("review", "merge", "pin", "roll", "publish", "check")
@@ -199,7 +202,7 @@ PULL = {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9.
 CHANGE = {"type": "string", "maxLength": 300, "description": "A pull request: org/repo#N, or its address. A ghost's issue does too: its newest pull request is meant."}
 CHANGE_ADDRESS = re.compile(r"https://[A-Za-z0-9.-]{1,200}(?::[0-9]{1,5})?/([A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100})/(?:pull|pulls|issues)/([1-9][0-9]{0,8})(?:[/?#].*)?")
 CHANGE_EVENTS = 500             # the newest events of its session read for its reviews: the most the store gives at once
-CHANGE_BYTES = 3900             # what one change's answer is cut to
+CHANGE_BYTES = 3900             # what one change's answer is cut to, and `why_waiting`'s
 COMMIT = {"type": "string", "pattern": "^[0-9a-f]{40}$", "description": "The full commit (40 characters) you read."}
 EVIDENCE_SAYS = ("When the owner asked for this in a message, pass `evidence`: the room and event of the owner's message "
                  "that asked for this, as the bridge gave them. Without it, or the signature the owner's own ghost adds to its "
@@ -296,6 +299,11 @@ TOOLS = {
                "`waits_for`, `who` moves it and `next`, what to do now. Use this instead of asking for its state, its checks, its "
                "reviews and the line one after another. What this store can't tell is in `not_known`, never guessed.",
                _obj(["company", "pr"], company=SLUG, pr=CHANGE), READ),
+    "why_waiting": ("Why it waits", "With `ref`: why one ticket or run waits, in the words of the newest planning round: the reason, `who` moves "
+                    "it, what `frees` it, how often it was tried, its pull request and what to do now. Without: everything open that waits, "
+                    "grouped by cause, the most first, each with its count, its oldest and two examples, and how many tickets are ready "
+                    "and which come next. The counts are the store's own, over its whole lists.",
+                    _obj(["company"], company=SLUG, ref=REF), READ),
     "tickets": ("Tickets", "The companies' tracker items (Bromigos's Plane, each tenant's Linear) as the store indexes "
                 "them: ref, title, state, priority, labels, assignees, due date, cycle and modules, intake proposals, the "
                 "work session. Words in q narrow by title, ref or label. `synced` says how old each project's list is; "
@@ -584,7 +592,7 @@ KINDS = ("tools", "tickets", "sessions", "pages")
 # The reads alone (`bromigos mcp serve --tools reads`): what VECTOR's brain in the lab is served
 # (docs/coordinator-mcp.md, "VECTOR's reads in the lab"). Listed flat, each callable by its name, and
 # nothing else is: no write, no `act`, and not a company's calls or Drive documents.
-READS = ("flow", "search", "seat", "runs", "run", "change", "tickets", "channel", "needs_you", "request", "sessions", "session",
+READS = ("flow", "search", "seat", "runs", "run", "change", "why_waiting", "tickets", "channel", "needs_you", "request", "sessions", "session",
          "notes", "pages", "page", "usage", "doctor", "rounds", "builders",
          "evaluation")
 
@@ -689,6 +697,9 @@ OUTPUTS = {
                    head=_SN, author=_SN, merged_at=_SN, run=_ON, checks=_ON, line=_ON, waits_for=_SN, who=_SN, next=_S,
                    reviews=_rows(by=_S, verdict=_S, commit=_SN, at=_SN, of_this_commit=_B, why=_S, points={"type": "array"}),
                    not_known={"type": "array", "items": _S}, cut=_B),
+    "why_waiting": _out(["company", "who", "frees", "next"], company=_S, ref=_S, title=_SN, state=_SN, reason=_SN, who=_SN, frees=_S, next=_S, said_at=_SN,
+                        tried=_O, pr=_S, question=_SN, url=_SN, waiting=_I, ready=_IN, comes_next=_rows(ref=_S, title=_SN, why=_SN),
+                        causes=_rows(cause=_S, who=_S, count=_I, oldest=_SN, frees=_S, examples={"type": "array"}), as_of=_SN, cut=_B),
     "tickets": _out(["items", "count", "more", "synced"], items=_rows(company=_S, tracker=_S, ref=_S, title=_S, state=_S),
                     count=_I, more=_B, says=_S,
                     synced=_rows(company=_S, tracker=_S, project=_S, synced_at=_SN, age_minutes=_IN, age=_SN, stale=_B)),
@@ -992,6 +1003,65 @@ def _within(answer, most, *groups):
             longest.pop()
             answer["cut"] = True
     return answer
+
+
+# Who moves a waiting card next, by the store's word for it: (their name, what frees it, what to do now).
+MOVES = {
+    "ghost": ("a ghost", "The ghost that is on it ends its run.", "Nothing: it goes on by itself."),
+    "reviewer": ("a reviewer", "The reviewer's verdict.", "Nothing, unless a date is named that is too late; `change` shows what the reviews said."),
+    "queue": ("the planning round", "A free ghost, or the next round's look at it.", "Nothing: it goes on by itself. `put_first` moves a ticket to the front."),
+    "ticket": ("what it waits for", "What it names happens.", "Look at what it names: `why_waiting` or `change` with that number. If nobody has that, it waits for ever."),
+    "vector": ("the lead", "The lead's decision.", "Decide it: `run` shows the case; `close_card`, `decide_proposal` or `tell_lead` carry the answer."),
+    "builder": ("a builder", "Someone gives it to a builder.", "`start_builder` with its ticket."),
+    "doctor": ("the shift doctor", "The doctor's fix lands.", "Nothing: the doctor files the fix. `doctor` shows its findings."),
+    "schedule": ("the schedule", "Its next time.", "Nothing: it runs by itself."),
+    "founder": ("the owner", "The owner's answer.", "`needs_you` has the question; only the owner answers a reserved one."),
+    "nobody": ("nobody", "Nothing: it is over.", "Nothing."),
+}
+UNKNOWN_MOVE = ("not known", "The store doesn't say.", "Read it: `run` with its number.")
+# The same reason in the words of one ticket or another: a count, a file, a number, a word it stumbled on.
+CAUSES = tuple((re.compile(find), said) for find, said in (
+    (r"^split into \d+ parts? .*", "its parts to be done first"), (r"^the reviewer asked for changes\b.*", "its writer to answer the reviewer's points"),
+    (r"^[A-Z][A-Z0-9]*-\d+ to be done$", "another ticket to be done"), (r"^[\w.-]+#\d+ to land$", "another change to land"),
+    (r"\bspeaks of (?:a price|a promise|legal words)\b[^:]*", "speaks of money, a promise or the law"), (r"\bQ-\d+\b", "its question"),
+    (r"\s+since \d{4}-\d\d-\d\dT[\d:]+Z", ""), (r"\s*\([^()]*(?:\)|$)", "")))
+
+
+# Causes that say more than the store's word for who moves them.
+CAUSE_MOVES = (
+    ("its parts to be done", ("its parts", "Its parts land.", "Nothing for this one: look at its parts.")),
+    ("its writer to answer", ("its writer", "A new commit that answers the points.", "Nothing if a ghost wrote it: it is given the points. `change` shows them.")),
+    ("speaks of money", ("the lead", "The lead reads the words and lets it start.", "Decide it: `run` or `ticket` shows the words; `tell_lead` carries the answer.")),
+    ("a draft: it is reviewed", ("its writer", "Its writer marks it ready.", "Read it with `change`; its writer marks it ready.")),
+    ("GitHub permission", ("whoever may give that permission", "The permission, or a builder who makes that change.", "`start_builder` with its ticket: a builder may change such a file.")),
+    ("a file ghosts cannot open", ("a builder", "A builder makes that change.", MOVES["builder"][2])),
+    ("coordinator to answer", ("the coordinator", "The coordinator's answer.", "`run` shows the question; `note_session` answers it.")),
+)
+
+
+def _moves(mover, words):
+    """(who, what frees it, what to do now) for a card the store says `mover` moves next, waiting for `words`."""
+    cause = _cause(words)
+    return next((moves for said, moves in CAUSE_MOVES if said in cause), None) or MOVES.get(mover, UNKNOWN_MOVE)
+
+
+def _cause(words):
+    """What a card waits for, without what is only about that one card, so that the same cause is one cause."""
+    cause = re.sub(r"^(?:Waiting|Waits for)(?:: ?| (?=[\w.-]+(?:#|-)\d+ to ))", "", G.clean(words, 300)).strip()
+    for find, said in CAUSES:
+        cause = find.sub(said, cause)
+    return cause.rstrip(" .") or "not said"
+
+
+def _by_cause(cards):
+    """{(company, section, mover, cause): (how many, the oldest)} of the Command Center's `held_counts`."""
+    causes = {}
+    for row in cards:
+        if isinstance(row, dict) and isinstance(row.get("count"), int):
+            key = (row.get("company"), row.get("section"), row.get("mover") or "unknown", _cause(row.get("waits_for")))
+            count, oldest = causes.get(key, (0, None))
+            causes[key] = (count + row["count"], min(filter(None, (oldest, row.get("oldest"))), default=None))
+    return causes
 
 
 def _its_repo(payload, repo):
@@ -1426,6 +1496,7 @@ class Tools:
         return slugs
 
     def _session(self, company, ref):
+        ref = f"plane:{ref.strip()}" if isinstance(ref, str) and TICKET_REF.fullmatch(ref.strip()) else ref
         return G.find_session(self.store(), [_slug(company)], G.parse_ref(ref))
 
     # ------------------------------------------------------------------ reads
@@ -1462,10 +1533,7 @@ class Tools:
         if isinstance(counted, list):
             # The store's own counts, over its whole lists: each list it shows is cut at 50, and on
             # 2026-12-16 the builders' 113 cards read as 17 when counted from them.
-            for row in counted:
-                if isinstance(row, dict) and isinstance(row.get("count"), int):
-                    key = (row.get("company"), row.get("section"), row.get("mover") or "unknown", row.get("waits_for") or "")
-                    holds[key] = holds.get(key, 0) + row["count"]
+            holds = {key: count for key, (count, _oldest) in _by_cause(counted).items()}
         else:
             # A store from before held_counts: count the cards it shows.
             for section in ("now", "others", "not_yet", "gone"):
@@ -1574,6 +1642,125 @@ class Tools:
                 "tokens_note": None if any("tokens" in a for a in attempts) else "this run's attempts reported no token counts to the store",
                 "refs": [{k: r.get(k) for k in ("provider", "native_kind", "display", "url")} for r in s.get("provider_refs") or [] if isinstance(r, dict)],
                 "where": {k: {"state": (c or {}).get("state"), "open": (c or {}).get("open")} for k, c in caps.items() if isinstance(c, dict)}}
+
+    def t_why_waiting(self, company, ref=None):
+        slug = _slug(company)
+        if ref is None:
+            return self._all_waiting(slug)
+        ticket = ref.strip() if isinstance(ref, str) and TICKET_REF.fullmatch(ref.strip()) else None
+        built = self._its_builder(slug, ticket) if ticket else None
+        if built:
+            return built
+        try:
+            slug, sid = self._session(slug, ref)
+        except G.NotFound:
+            if ticket is None:
+                raise
+            return self._not_begun(slug, ticket)
+        s = G.detail(self.store(), slug, sid)
+        snap, short = s.get("snapshot") or {}, _short(s)
+        over = snap.get("lane") == "done" or bool(s.get("closed_at"))
+        who, frees, then = MOVES["nobody"] if over else _moves(s.get("mover"), s.get("waits_for"))
+        attempts = [a for a in s.get("attempts") or [] if isinstance(a, dict)]
+        card = s.get("card") if isinstance(s.get("card"), dict) else {}
+        shown = [str(r.get("display") or "") for r in s.get("provider_refs") or [] if isinstance(r, dict)]
+        owner = next((d.split("/", 1)[0] for d in shown if "/" in d), None)
+        pulls = [str(e["to"].get("ref") or "") for e in sorted((e for e in s.get("edges") or [] if isinstance(e, dict) and isinstance(e.get("to"), dict)
+                                                                  and e["to"].get("kind") == "pr"), key=lambda e: str(e.get("since") or ""))]
+        pull = pulls[-1] if pulls else None
+        if pull and "/" not in pull and owner:
+            pull = f"{owner}/{pull}"
+        ask = snap.get("ask") if isinstance(snap.get("ask"), dict) else {}
+        plain, phrase = G.clean(snap.get("plain"), 400), G.clean(snap.get("phrase"), 400)
+        said, waits = plain if len(plain) >= len(phrase) else phrase, G.clean(s.get("waits_for"), 300)
+        same = [re.sub(r"\W+", " ", re.sub(r"^Waits for:? ", "", words)).strip().lower() for words in (waits, said)]
+        reason = "its run is closed" if over else said if same[0] in same[1] else waits if same[1] in same[0] else f"{waits.rstrip('.')}. {said}"
+        out = {"company": slug, "ref": ticket or short.get("ref") or str(ref), "title": short.get("title"), "state": snap.get("lane"), "reason": reason or None, "who": who, "frees": frees,
+               "said_at": snap.get("updated_at"), "question": G.clean(ask.get("question"), 300) or None,
+               "tried": {k: v for k, v in {"runs": len(attempts), "last_ended": max((str(a.get("ended_at") or "") for a in attempts), default="") or None,
+                                           "says": G.clean(card.get("checked"), 300) or None}.items() if v is not None},
+               "next": f"{then} Its pull request: `change` with {pull}." if pull and not over else then}
+        if pull:
+            out["pr"] = pull
+        return _within({k: v for k, v in out.items() if v is not None or k in ("who", "reason")}, CHANGE_BYTES)
+
+    def _its_builder(self, slug, ticket):
+        """The answer about a ticket a builder has now, or None. A builder's work isn't in the ticket's own run or labels."""
+        try:
+            rows = self._get(f"/v1/t/{G.q(slug)}/builders", {"open": "true", "card": ticket, "limit": 1}).get("builders") or []
+        except G.Problem as e:
+            if getattr(e, "status", None) in (None, 401) and not isinstance(e, G.NotFound):
+                raise
+            return None                 # a store that keeps no builders: the ticket's own run or labels say what there is
+        b = next((r for r in rows if isinstance(r, dict) and r.get("card") == ticket), None)
+        if b is None:
+            return None
+        idle = b.get("state") == "idle"
+        out = {"company": slug, "ref": ticket, "title": G.clean(b.get("card_title"), 200) or None, "state": f"with a builder: {G.clean(b.get('state'), 30)}",
+               "reason": G.clean(b.get("line"), 300) or None, "who": "whoever gave it to the builder" if idle else "its builder",
+               "frees": "A word to go on." if idle else "The builder's next step, by itself.", "pr": b.get("pr"), "said_at": b.get("updated_at"),
+               "next": (f"`steer_builder` with {b.get('builder_id')} sends it on." if idle else "Nothing: it goes on by itself.")
+               + (f" Its pull request: `change` with {b['pr']}." if b.get("pr") else "")}
+        return {k: v for k, v in out.items() if v is not None or k == "reason"}
+
+    def _not_begun(self, slug, ticket):
+        """A ticket no ghost has had: ready and in what place, or not ready and why, from the store's list of tickets."""
+        ahead = self._get("/v1/command", {"companies": slug, "days": 7})
+        queue = [c for c in ahead.get("next") or [] if isinstance(c, dict)]
+        ready = (ahead.get("counts") or {}).get("next")
+        at = next((n for n, c in enumerate(queue, 1) if c.get("ref") == ticket), None)
+        item = queue[at - 1] if at else next((i for i in self._get("/v1/tracker", {"companies": slug, "open": "true"}).get("items") or []
+                                              if isinstance(i, dict) and i.get("ref") == ticket), None)
+        if item is None:
+            raise Refused(f"{ticket} is not among {slug}'s open tickets, and no run is about it: it is done, closed, or in a project VECTOR isn't a member of")
+        labels = {str(label).casefold() for label in item.get("labels") or []}
+        if "not-now" in labels:
+            who, reason, frees, then = "the owner", "The owner said not now", "The owner takes that back.", "Nothing."
+        elif at:
+            who, reason, frees = "the planning round", f"Ready: number {at} of {ready or len(queue)}. {G.clean(item.get('why_next'), 200)}".strip(), "A free ghost."
+            then = MOVES["queue"][2]
+        elif "needs-owner" in labels:
+            who, frees, then = MOVES["founder"]
+            reason = "It asks for the owner's decision"
+        elif "for:lead" in labels or "for:coordinator" in labels:
+            who, frees, then = MOVES["vector" if "for:lead" in labels else "builder"]
+            reason = f"It is with {who}, not yet decided"
+        elif "queued" in labels:
+            who, frees = "the planning round", "A free ghost, after those ahead of it."
+            reason, then = f"Ready, but not among the first {len(queue)}" + (f" of {ready}" if ready else ""), MOVES["queue"][2]
+        else:
+            who, frees = "the lead", "The lead marks it ready, or someone gives it to a builder."
+            reason, then = "No run, no builder, and not marked ready to start", "Nothing, or `put_first` if it can't wait; `ticket` shows what it says."
+        return {k: v for k, v in {"company": slug, "ref": ticket, "title": G.clean(item.get("title"), 200), "state": item.get("state"), "reason": reason, "who": who,
+                                  "frees": frees, "next": then, "tried": {"runs": 0}, "url": item.get("url")}.items() if v is not None}
+
+    def _all_waiting(self, slug):
+        doc = self._get("/v1/command", {"companies": slug, "days": 7})
+        sections, shown = ("now", "others", "not_yet"), {}
+        for section in sections:
+            for card in doc.get(section) or []:
+                if isinstance(card, dict):
+                    shown.setdefault((card.get("mover") or "unknown", _cause(card.get("waits_for") or card.get("plain"))), []).append(card)
+        counted = doc.get("held_counts")
+        if not isinstance(counted, list):       # a store from before them: the cards it shows
+            counted = [{"company": slug, "section": "now", "mover": mover, "waits_for": cause, "count": len(cards)} for (mover, cause), cards in shown.items()]
+        causes = {}
+        for (_company, section, mover, cause), (count, oldest) in _by_cause(counted).items():
+            if section in sections and mover not in ("ghost", "schedule"):          # those two are at work, not waiting
+                had, since = causes.get((mover, cause), (0, None))
+                causes[(mover, cause)] = (had + count, min(filter(None, (since, oldest)), default=None))
+        rows = []
+        for (mover, cause), (count, oldest) in sorted(causes.items(), key=lambda kv: (-kv[1][0], kv[0])):
+            who, frees, _then = _moves(mover, cause)
+            cards = sorted(shown.get((mover, cause)) or [], key=lambda c: str(c.get("at") or "9"))
+            rows.append({"cause": G.clean(cause, 200), "who": who, "count": count, "oldest": oldest and str(oldest)[:10], "frees": frees,
+                         "examples": [f"{c.get('short_id')} {G.clean(c.get('title'), 70)}" for c in cards[:2] if c.get("short_id")]})
+        out = {"company": slug, "as_of": doc.get("generated_at"), "waiting": sum(r["count"] for r in rows), "ready": (doc.get("counts") or {}).get("next"),
+               "causes": rows, "who": rows[0]["who"] if rows else None, "frees": rows[0]["frees"] if rows else "Nothing waits.",
+               "comes_next": [{"ref": c.get("ref") or c.get("short_id"), "title": G.clean(c.get("title"), 90), "why": c.get("why_next")}
+                              for c in (doc.get("next") or [])[:3] if isinstance(c, dict)],
+               "next": "`why_waiting` with an example's number says what that one waits for. `who` and `frees` here are the first cause's."}
+        return _within(out, CHANGE_BYTES, lambda a: [r["examples"] for r in a["causes"][3:]], lambda a: [a["causes"]])
 
     def _try(self, words, missing, refused, read, *args):
         """One of several reads an answer is made of: its answer, or None with why in `missing` (a thing that isn't there: only in
