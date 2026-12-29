@@ -685,6 +685,95 @@ class WriteTools(Base):
         self.assertFalse((self.root / "state" / "bromigos" / "mcp-audit.jsonl").exists())
 
 
+class WhyWaiting(Base):
+    """Why one ticket waits, and everything that waits by its cause: the newest planning round's words, and what frees it."""
+
+    def ask(self, ref=None, row=None, command=None, tracker=None):
+        with unittest.mock.patch.dict(F.ROW, row or {}), unittest.mock.patch.dict(F.COMMAND, command or {}), \
+                unittest.mock.patch.dict(F.TRACKER, tracker or {}):
+            return self.call("why_waiting", {"company": F.COMPANY, **({"ref": ref} if ref else {})})
+
+    def test_a_tickets_own_number_finds_its_run(self):
+        row = {"waits_for": "Lead is sorting this out", "mover": "vector", "card": {"checked": "A ghost tried 5 times."},
+               "snapshot": {"lane": "lead", "plain": "Stopped: two runs ended without a change.", "updated_at": "2026-12-08T10:00:00Z", "ask": {"question": "What now?"}}}
+        failed, got = self.ask("EXA-12", row)
+        self.assertFalse(failed, got)
+        self.assertEqual((got["ref"], got["who"], got["pr"], got["question"]), ("EXA-12", "the lead", "example-co/widgets#35", "What now?"))
+        self.assertEqual(got["reason"], "Lead is sorting this out. Stopped: two runs ended without a change.")
+        self.assertEqual(got["tried"], {"runs": 1, "last_ended": "2026-12-08T09:40:00Z", "says": "A ghost tried 5 times."})
+        self.assertIn("example-co/widgets#35", got["next"])
+        failed, got = self.call("run", {"company": F.COMPANY, "ref": "EXA-12"})
+        self.assertFalse(failed, got)
+
+    def test_the_reason_is_said_once(self):
+        row = {"waits_for": "Waits for: split into 2 parts filed under it.", "mover": "ticket", "snapshot": {"lane": "not_yet", "plain": "Split into 2 parts filed under it."}}
+        got = self.ask("GS-12", row)[1]
+        self.assertEqual((got["reason"], got["who"]), ("Split into 2 parts filed under it.", "its parts"))
+
+    def test_a_finished_run_waits_for_nobody(self):
+        got = self.ask("GS-12", {"snapshot": {"lane": "done"}, "waits_for": "A ghost is on it", "mover": "ghost"})[1]
+        self.assertEqual((got["who"], got["reason"]), ("nobody", "its run is closed"))
+
+    def test_a_ticket_no_ghost_has_had(self):
+        def item(ref, *labels):
+            return {"company": F.COMPANY, "ref": ref, "title": f"Title of {ref}", "state": "Backlog", "labels": list(labels)}
+        command = {"next": [dict(item("EXA-20", "queued"), why_next="Next because it was asked for.")], "counts": {"next": 40}}
+        tracker = {"items": [item("EXA-21", "queued"), item("EXA-22"), item("EXA-23", "not-now"), item("EXA-24", "for:lead"), item("EXA-25", "needs-owner")]}
+        for ref, who, words in (("EXA-20", "the planning round", "number 1 of 40. Next because it was asked for."), ("EXA-21", "the planning round", "not among the first 1 of 40"),
+                                ("EXA-22", "the lead", "not marked ready"), ("EXA-23", "the owner", "not now"), ("EXA-24", "the lead", "not yet decided"), ("EXA-25", "the owner", "owner's decision")):
+            with self.subTest(ref=ref):
+                failed, got = self.ask(ref, command=command, tracker=tracker)
+                self.assertFalse(failed, got)
+                self.assertEqual((got["ref"], got["who"]), (ref, who))
+                self.assertIn(words, got["reason"])
+        failed, got = self.ask("EXA-99", command=command, tracker=tracker)
+        self.assertTrue(failed)
+        self.assertIn("not among example-co's open tickets", got["error"])
+
+    def test_a_ticket_a_builder_has_says_so_before_its_labels(self):
+        rows = {"builder_id": "bld_1", "card": "EXA-22", "card_title": "Mend it", "state": "idle", "line": "finished its turn with no commit"}
+        real = T.Tools._get
+        for state, pr, who in (("idle", None, "whoever gave it to the builder"), ("working", "example-co/widgets#35", "its builder")):
+            def get(tools, path, params=None, row=dict(rows, state=state, pr=pr)):
+                return {"builders": [row]} if path.endswith("/builders") and (params or {}).get("card") == "EXA-22" else real(tools, path, params)
+            with self.subTest(state=state), unittest.mock.patch.object(T.Tools, "_get", get):
+                failed, got = self.ask("EXA-22")
+                self.assertFalse(failed, got)
+                self.assertEqual((got["who"], got["reason"], got.get("pr")), (who, "finished its turn with no commit", pr))
+        self.assertIn("change", got["next"])
+
+    def test_everything_by_cause_with_the_stores_own_counts(self):
+        def held(section, mover, waits_for, count, oldest=None):
+            return {"company": F.COMPANY, "section": section, "mover": mover, "waits_for": waits_for, "count": count, "oldest": oldest}
+        counts = [held("not_yet", "ticket", "Waits for: split into 2 parts filed under it; done when they are.", 60, "2026-12-05T00:00:00Z"),
+                  held("not_yet", "ticket", "Waits for: split into 3 parts filed under it; done when they are.", 7, "2026-12-02T00:00:00Z"),
+                  held("not_yet", "ticket", "Waits for: a GitHub permission it lacks, to change a file (.github/workflows/a.yml)", 9),
+                  held("not_yet", "ticket", "Waits for: a GitHub permission it lacks, to change a file (.github/workflows/b.yml, .github/w…", 2),
+                  held("not_yet", "ticket", "Waits for ACME-63 to be done", 1), held("not_yet", "ticket", "Waits for ACME-7 to be done", 1),
+                  held("now", "ghost", "A ghost is on it", 14), held("gone", "nobody", "Closed elsewhere", 485)]
+        command = {"held_counts": counts, "counts": {"next": 12}, "next": [{"ref": "EXA-20", "title": "First", "why_next": "It was asked for."}]}
+        failed, got = self.ask(command=command)
+        self.assertFalse(failed, got)
+        self.assertEqual([(r["cause"], r["count"]) for r in got["causes"]], [("its parts to be done first", 67), ("a GitHub permission it lacks, to change a file", 11),
+                                                                            ("another ticket to be done", 2)])
+        self.assertEqual((got["waiting"], got["ready"], got["causes"][0]["oldest"]), (80, 12, "2026-12-02"), "neither what a ghost is on nor what is closed waits")
+        self.assertEqual(got["comes_next"], [{"ref": "EXA-20", "title": "First", "why": "It was asked for."}])
+        held_rows = self.ask_flow(command)
+        self.assertEqual(len(held_rows), 5, "`flow` counts by the same causes")
+
+    def ask_flow(self, command):
+        with unittest.mock.patch.dict(F.COMMAND, command):
+            return self.call("flow", {})[1]["held"]
+
+    def test_never_more_than_four_kilobytes(self):
+        counts = [{"company": F.COMPANY, "section": "now", "mover": "queue", "waits_for": f"Cause {chr(65 + n // 26)}{chr(65 + n % 26)} " + "words " * 30, "count": 300 - n} for n in range(200)]
+        failed, got = self.ask(command={"held_counts": counts})
+        self.assertFalse(failed, got)
+        self.assertLessEqual(len(json.dumps(got, ensure_ascii=False)), 4096)
+        self.assertTrue(got["cut"])
+        self.assertEqual(got["waiting"], sum(300 - n for n in range(200)), "the number is of all of them")
+
+
 class Change(Base):
     """One pull request in one answer: from the Git server through the broker, the merge line and its ghost's session."""
     PR = "example-co/widgets#35"

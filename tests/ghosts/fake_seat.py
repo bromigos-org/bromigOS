@@ -102,6 +102,8 @@ DETAIL = {"schema": 1, "session": ROW, "work": {"title": "Fix the preview", "ori
                         "started_at": "2026-12-08T09:00:00Z", "ended_at": "2026-12-08T09:40:00Z", "outcome": "succeeded",
                         "native": "ghrun:7000000001", "usage": {"writer": {"input": 1200, "output": 300}}}],
           "provider_refs": [{"provider": "github", "native_kind": "issue", "display": "example-co/widgets#34", "url": "https://github.com/example-co/widgets/issues/34"}],
+          "edges": [{"kind": "implemented_by", "to": {"kind": "pr", "ref": "widgets#35"}, "since": "2026-12-08T09:30:00Z"},
+                    {"kind": "implemented_by", "to": {"kind": "pr", "ref": "widgets#30"}, "since": "2026-12-07T09:30:00Z"}],
           "capabilities": {"transcript": {"state": "available", "open": None}, "diff": {"state": "elsewhere", "open": "https://github.com/example-co/widgets/pull/35"}}}
 EVENTS = [{"seq": n, "type": t, "occurred_at": "2026-12-08T09:0%dZ" % n, "actor": {"kind": "system"}, "payload": {"n": n}}
           for n, t in ((1, "session.opened"), (2, "attempt.started"), (3, "ghost.report"))]
@@ -308,7 +310,7 @@ class StoreHandler(BaseHTTPRequestHandler):
                 rows = [DOCTOR_ROW] if qs.get("kind") == "schedule" else [ROW, ROW2]
                 return self.send_json(200, {"schema": 1, "sessions": rows, "next": None})
             if rest == ["resolve"]:
-                return self.send_json(200, {"schema": 1, "session_id": SES}) if qs.get("ref") in ("GS-12", "example-co/widgets#34", "example-co/widgets#35") \
+                return self.send_json(200, {"schema": 1, "session_id": SES}) if qs.get("ref") in ("GS-12", "example-co/widgets#34", "example-co/widgets#35", "plane:EXA-12") \
                     else self.send_json(404, {"schema": 1, "error": {"code": "not_found", "message": "not found"}})
             if len(rest) == 2 and rest[0] == "sessions" and rest[1] in (SES, SES_DOCTOR):
                 return self.send_json(200, DETAIL if rest[1] == SES else dict(DETAIL, session=DOCTOR_ROW))
