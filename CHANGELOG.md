@@ -32,10 +32,10 @@ when it's cut.
 
 <!-- releases: tools/release/release.py adds each release below this line, newest first -->
 
-## [0.1.10] - 2026-12-28
-<!-- release: 0.1.10-rc3 -->
+## [0.1.10] - 2026-12-29
+<!-- release: 0.1.10-rc4 -->
 
-Release candidate v0.1.10-rc3.
+Release candidate v0.1.10-rc4.
 
 Since v0.1.9. In plain words: the manual's What's new (manual/src/whats-new.md).
 
@@ -310,6 +310,9 @@ Since v0.1.9. In plain words: the manual's What's new (manual/src/whats-new.md).
 - CI: the desktop's tests run when their stand-in store changes (#1007) ([8339472](https://github.com/bromigos-org/bromigOS/commit/8339472dab3150a625b2c124803571920c5febda))
 - The Lead's rules: work from another session or a ghost is taken on (#991) ([255eba3](https://github.com/bromigos-org/bromigOS/commit/255eba36516514c26abedeb055f8f8ae520c7895))
 - The OpenCode ghost runs comes as a package, installed by root (#966) ([91b101e](https://github.com/bromigos-org/bromigOS/commit/91b101e9a9fc20f373d1d742ea486b19e382c96f))
+- bromigos-ghost 0.1.37 (#1015) ([feb29b5](https://github.com/bromigos-org/bromigOS/commit/feb29b5fc169fbb2387d373e5a455ea65729649f))
+- VECTOR's tools answer everything about one pull request in one call (#1017) ([5e80445](https://github.com/bromigos-org/bromigOS/commit/5e80445d0a70c128d8397748c021453bcbf70ccf))
+- A builder's start waits in line, and it says which points are met (#1019) ([05b9d87](https://github.com/bromigos-org/bromigOS/commit/05b9d87fbf7eb49b4af0991af2708fa5118aa036))
 
 ### VECTOR (bromigos-vector)
 
