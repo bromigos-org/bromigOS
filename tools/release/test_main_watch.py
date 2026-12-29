@@ -8,6 +8,7 @@ import json
 import os
 import subprocess
 import tempfile
+import time
 import unittest
 
 import yaml
@@ -29,8 +30,10 @@ query = {k: v[0] for k, v in parse_qs(url.query).items()}
 if url.path.endswith("/runs"):
     runs = json.loads(os.environ["RUNS"])
     status = query.get("status")
-    runs = [r for r in runs if ("event" not in query or r["event"] == query["event"]) and (status == "completed" and r["conclusion"] or r["conclusion"] == status)]
+    runs = [r for r in runs if ("event" not in query or r["event"] == query["event"]) and (status in (None, "completed") and (r["conclusion"] or not status) or r["conclusion"] == status)]
     answer = {"workflow_runs": runs[:int(query["per_page"])]}
+elif url.path.endswith("/jobs"):
+    answer = {"jobs": json.loads(os.environ["JOBS"])}
 elif url.path.endswith("/workflows"):
     answer = {"workflows": [{"id": 1, "name": "iso", "path": ".github/workflows/iso.yml", "state": "active"}]}
 elif "/contents/" in url.path:
@@ -47,7 +50,7 @@ def run(event, conclusion, day, id=0):
 
 
 class MainWatch(unittest.TestCase):
-    def watch(self, *runs, fails="", why="gh: Server Error (HTTP 502)", ends=0, issue="", body="",
+    def watch(self, *runs, fails="", why="gh: Server Error (HTTP 502)", ends=0, issue="", body="", jobs=(),
               file='on:\n  schedule:\n    - cron: "23 10 * * 1"\n  push:\n'):
         """The workflow's step over these runs, newest first: the body of the issue it opens, or ''.
         `fails`: the call that fails, by a part of its address, with `why`; `ends`: how the step then ends."""
@@ -58,7 +61,7 @@ class MainWatch(unittest.TestCase):
                 f.write(GH)
             os.chmod(os.path.join(d, "gh"), 0o755)
             said = os.path.join(d, "said")
-            env = dict(os.environ, PATH=d + os.pathsep + os.environ["PATH"], REPO="o/r", SELF="main watch", SAID=said, RUNS=json.dumps(runs), RUNNER_TEMP=d, FAILS=fails, WITH=why, OPEN=issue, BODY=body, FILE=file)
+            env = dict(os.environ, PATH=d + os.pathsep + os.environ["PATH"], REPO="o/r", SELF="main watch", SAID=said, RUNS=json.dumps(runs), JOBS=json.dumps(jobs), RUNNER_TEMP=d, FAILS=fails, WITH=why, OPEN=issue, BODY=body, FILE=file)
             done = subprocess.run(["bash", "-c", step["run"]], env=env, capture_output=True, text=True)
             self.assertEqual((done.returncode, "" if ends else done.stderr), (ends, ""), done.stderr)
             with open(said) as f:
@@ -97,6 +100,23 @@ class MainWatch(unittest.TestCase):
                 body = self.watch(*runs)
                 self.assertEqual(body.count("- **iso**"), int(named is not None), body)
                 self.assertIn(f"https://example.invalid/{named})" if named else "", body)
+
+    def test_a_push_that_never_got_a_machine_is_named_once_it_is_over(self):
+        mac = [{"name": "Build it on a Mac", "conclusion": "cancelled", "runner_name": ""}, {"name": "Linux", "conclusion": "success", "runner_name": "GitHub Actions 1"}]
+        gone, passed = run("push", "cancelled", 22), run("push", "success", 21)
+        body = self.watch(gone, passed, jobs=mac)
+        self.assertIn("**iso**: nothing tested it, no machine came for: Build it on a Mac; 2026-12-22T10:00:00Z ([run](https://example.invalid/push/22))", body)
+        just_now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - 600))
+        for name, runs, jobs in (
+                ("it is asked for again", [dict(gone, conclusion=None), passed], mac),
+                ("a newer push waits or runs", [run("push", None, 23), gone, passed], mac),
+                ("a newer push passed", [run("push", "success", 23), gone], mac),
+                ("it ended ten minutes ago", [dict(gone, updated_at=just_now), passed], mac),
+                ("somebody stopped it on its machine", [gone, passed], [dict(mac[0], runner_name="GitHub Actions 2")]),
+                ("only a schedule was stopped", [run("schedule", "cancelled", 22), passed], mac)):
+            with self.subTest(name):
+                self.assertEqual(self.watch(*runs, jobs=jobs), "")
+        self.assertIn("push/20", self.watch(gone, run("push", "failure", 20), jobs=mac), "a failure under it is still the failure")
 
     def test_a_failed_call_ends_the_run_and_leaves_the_issue(self):
         for call in ("/actions/workflows", "/contents/", "status=completed", "event=schedule", "status=success"):
