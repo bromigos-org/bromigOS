@@ -94,6 +94,7 @@ by the store under the seat's own account:
     note_session     POST /v1/t/{c}/sessions/{id}/messages     a note or an ask to a session
     order_session    POST /v1/t/{c}/sessions/{id}/orders       stop, pause or resume (a member's is an ask an
                                                                owner's yes carries out)
+    ask_start        POST /v1/t/{c}/vector/asks                hands an existing ticket over to be looked at now: asks, starts nothing
     put_first        POST /v1/t/{c}/tickets/{ref}/order        "this first" on a ticket: an owner's word alone, so
                                                                only with their ghost's signature
     save_page        POST /v1/t/{c}/pages                      a new page, or a page's next version
@@ -531,6 +532,13 @@ WRITES = {
                       "(\"stop GS-12\"), give that `ref`: then it can be their own order (`as`).",
                       _obj(["company", "ref", "order"], company=SLUG, ref=REF, order={"type": "string", "enum": ["stop", "pause", "resume"]},
                            reason={"type": "string", "maxLength": 300}, key=KEY, owner_proof=OWNER_PROOF), STOPS),
+    "ask_start": ("Hand over a ticket", "Ask the fleet to look at one existing ticket now, and hear what came of it: the next planning round starts "
+                  "it if it is ready, the company's lead decides it if it waits for a yes or moves it if it stopped. `state` keeps apart: `asked` (the "
+                  "ask is there, nobody took it yet), `taken` (it stands in the planning round's line, as `number`), `running` (a `run` or a "
+                  "`builder` has it), `declined` (with why), or `answered`. It only asks: it sets no label and never goes before what the owner put first. "
+                  "Ask again with the same ticket for the answer. For new work use `file_ticket`, never the channel.",
+                  _obj(["company", "ref", "reason"], company=SLUG, ref=ITEM, reason={"type": "string", "minLength": 1, "maxLength": 300,
+                       "description": "One line: why it should be looked at now."}, key=KEY), SETTLES),
     "put_first": ("This ticket first", "Put a ticket first in the fleet's line, so its work starts next: an owner's word, never "
                   "yours. It works only when the person at ghost names the ticket and says so in their own message (\"start "
                   "PROJ-5 first\"), and the company has turned that on; then ghost signs it. Otherwise tell them to say it by name, or to "
@@ -604,7 +612,7 @@ SEAT_ONLY = ("label_item", "set_priority", "link_issue", *SEAT_READS)
 # the store takes a delegation's ask as the owner's own only with `evidence` from a device the bridge verified, and
 # refuses it otherwise (docs/builders.md, "Whose builders these are").
 BUILDER_ASKS = ("start_builder", "steer_builder", "stop_builder", "queue_pr")
-NOT_DELEGATED = (*SEAT_ONLY, "put_first")          # a person's own words come through their ghost, not a delegation
+NOT_DELEGATED = (*SEAT_ONLY, "put_first", "ask_start")          # a person's own words come through their ghost, not a delegation
 PERSON_FILES = ("File a decision-ready ticket in the company's tracker: a plain title, why, what done looks like, its size "
                 "(title, why and done when together at most 3,800 characters). Say the right company. It goes to the company's "
                 "lead, who files it within a few minutes as an ordinary item labelled agent-filed, never ready for a ghost: "
@@ -758,6 +766,8 @@ OUTPUTS = {
     "note_session": _out(["company", "session_id", "status", "by"], company=_S, session_id=_S, status=_SN, message_id=_SN,
                          state=_SN, by=_S),
     "order_session": _out(["company", "session_id", "by"], company=_S, session_id=_S, status=_SN, not_as_them=_S, by=_S, **{"as": _O}),
+    "ask_start": _out(["company", "ref", "state", "says", "next", "by"], company=_S, ref=_S, state=_S, says=_S, next=_S, number=_I, run=_S, builder=_S, ask_id=_S,
+                      answered_by=_S, at=_SN, pr=_S, by=_S, key=_S),
     "put_first": _out(["company", "ref", "by"], company=_S, ref=_S, order=_S, by=_S, **{"as": _O}),
     "save_page": _out(["company", "by"], company=_S, page_id=_SN, version=_IN, status=_SN, by=_S),
     "comment_page": _out(["company", "page_id", "by"], company=_S, page_id=_S, by=_S),
@@ -1009,7 +1019,7 @@ def _within(answer, most, *groups):
 MOVES = {
     "ghost": ("a ghost", "The ghost that is on it ends its run.", "Nothing: it goes on by itself."),
     "reviewer": ("a reviewer", "The reviewer's verdict.", "Nothing, unless a date is named that is too late; `change` shows what the reviews said."),
-    "queue": ("the planning round", "A free ghost, or the next round's look at it.", "Nothing: it goes on by itself. `put_first` moves a ticket to the front."),
+    "queue": ("the planning round", "A free ghost, or the next round's look at it.", "Nothing: it goes on by itself. `ask_start` has a ticket looked at now."),
     "ticket": ("what it waits for", "What it names happens.", "Look at what it names: `why_waiting` or `change` with that number. If nobody has that, it waits for ever."),
     "vector": ("the lead", "The lead's decision.", "Decide it: `run` shows the case; `close_card`, `decide_proposal` or `tell_lead` carry the answer."),
     "builder": ("a builder", "Someone gives it to a builder.", "`start_builder` with its ticket."),
@@ -1730,7 +1740,7 @@ class Tools:
             reason, then = f"Ready, but not among the first {len(queue)}" + (f" of {ready}" if ready else ""), MOVES["queue"][2]
         else:
             who, frees = "the lead", "The lead marks it ready, or someone gives it to a builder."
-            reason, then = "No run, no builder, and not marked ready to start", "Nothing, or `put_first` if it can't wait; `ticket` shows what it says."
+            reason, then = "No run, no builder, and not marked ready to start", "Nothing, or `ask_start` if it can't wait; `ticket` shows what it says."
         return {k: v for k, v in {"company": slug, "ref": ticket, "title": G.clean(item.get("title"), 200), "state": item.get("state"), "reason": reason, "who": who,
                                   "frees": frees, "next": then, "tried": {"runs": 0}, "url": item.get("url")}.items() if v is not None}
 
@@ -2323,6 +2333,69 @@ class Tools:
             body["reason"] = reason
         got, whose = self._as_them("that order", f"/v1/t/{G.q(slug)}/sessions/{G.q(sid)}/orders", body, owner_proof)
         return {"company": slug, "session_id": sid, **{k: v for k, v in got.items() if k != "schema"}, **whose, "key": body["key"]}
+
+    def t_ask_start(self, company, ref, reason, key=None):
+        slug, bare = _slug(company), self._item(ref)
+        reason = " ".join(reason.split())
+        if not reason:
+            raise Refused("reason: why it should be looked at now, in one line")
+        built = self._its_builder(slug, bare)
+        if built:
+            return {"company": slug, "ref": bare, "state": "running", "says": f"A builder has it. {built.get('reason') or ''}".strip(), "next": built["next"],
+                    **({"pr": built["pr"]} if built.get("pr") else {})}
+        k = self._key("ask_start", [slug, bare, reason], key)
+        try:
+            got = self._refusing(f"asking for {bare}", lambda: self.store().send("POST", f"/v1/t/{G.q(slug)}/vector/asks", {"schema": 1, "key": k, "ref": bare, "reason": reason}))
+        except StoreRefused as e:
+            if e.problem.status != 404 or G.store_reason(e.problem.body):
+                raise
+            got = self._asked_before(slug, bare)            # a store from before it: nothing was asked now
+            if got is None:
+                e.hint = ". A company's store from before this ask knows no such route: nothing was asked. `why_waiting` says where the ticket stands"
+                raise
+        state, line = got.get("state") or "not_known", G.clean(got.get("line"), 300)
+        number = got.get("number") if state == "asked" else None
+        out = {"company": slug, "ref": bare, "key": k, "ask_id": got.get("ask"), "at": got.get("at"), "answered_by": got.get("by"), "number": number,
+               "run": got.get("session"), "builder": got.get("builder")}
+        whom = "the planning round" if got.get("of") == "the tick" else "the company's lead"
+        say = {
+            "asked": (f"Taken: ready, number {number} in the planning round's line." if number else f"Asked. {whom[0].upper()}{whom[1:]} has it to look at and hasn't answered yet.",
+                      "Nothing: it starts by itself when a ghost is free." if number else "Ask again with this ticket after the next round (about 20 minutes) for the answer. Don't tell anyone it was taken yet."),
+            "running": (f"It is worked on already{': ' + got['session'] if got.get('session') else ''}.", "`run` with that number shows it." if got.get("session") else "`builders` shows it."),
+            "declined": (line, self._after_a_no(line, got.get("by"))),
+            "answered": (f"It was asked before, and the answer was: {line or 'done'}", "`why_waiting` says where it stands now. An answer stands until the ticket changes."),
+            "merged": (line or "Its change is merged and waits to go live.", "Nothing: no ask hurries that."),
+            "not_open": (line or "No open ticket of that number.", "`tickets` with `open: false` shows a closed one."),
+        }.get(state, (line or "The store gave an answer this tool doesn't know.", "`why_waiting` says where it stands."))
+        out.update(state="taken" if number else state, says=say[0], next=say[1])
+        return {f: v for f, v in out.items() if v is not None}
+
+    @staticmethod
+    def _after_a_no(line, by):
+        """Whose step comes after this no: the answer's own words when it names one, else what is known of it here."""
+        if "own proposal" in line:      # a planning round from before it hands such a ticket to the lead by itself
+            return ("Nobody has judged it yet: neither the company's lead nor a person said yes or no, and its card takes no yes (`decide_proposal` refuses it). "
+                    "This company's planning round is from before it hands such a ticket to the lead, so nothing here hurries it: it is read when a ghost "
+                    "stands free. Don't send it to the channel or file it again.")
+        if by == "a rule":
+            return "The owner: `needs_you` shows whether they were asked; `put_first` is their word alone."
+        if "Next step" in line:
+            return "The step it names, by whom it names. Then ask again: an answer stands until the ticket changes."
+        return "Mend what it names, then ask again: an answer stands until the ticket changes. `why_waiting` says who moves it."
+
+    def _asked_before(self, slug, ref):
+        """What VECTOR's own rounds asked about this ticket and heard, while it stands as it did; None when they didn't."""
+        try:
+            asks = [a for a in self._get(f"/v1/t/{G.q(slug)}/vector").get("asks") or [] if isinstance(a, dict) and a.get("ref") == ref]
+        except G.Problem:
+            return None
+        last = max(asks, key=lambda a: str(a.get("asked_at") or ""), default=None)
+        if last and last.get("state") == "refused" and not last.get("moved"):
+            return {"state": "declined", "ask": last.get("id"), "line": last.get("line"), "at": last.get("closed_at"), "by": f"the {last.get('closed_by') or 'round'}"}
+        if last and last.get("state") == "open":
+            place = next((n for n, c in enumerate(self._get("/v1/command", {"companies": slug, "days": 7}).get("next") or [], 1) if isinstance(c, dict) and c.get("ref") == ref), None)
+            return {"state": "asked", "ask": last.get("id"), "of": "the tick" if last.get("move") == "start" else "the lead", "number": place}
+        return None
 
     def t_put_first(self, company, ref, key=None, owner_proof=_ABSENT):
         slug, bare = _slug(company), ref.split(":", 1)[-1].upper()
