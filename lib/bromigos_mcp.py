@@ -2184,7 +2184,7 @@ class Tools:
 
     def _builder_row(self, row):
         keep = ("builder_id", "card", "card_title", "card_url", "kind", "repo", "state", "line", "host", "runner", "ghost_session",
-                "branch", "pr", "pr_url", "session_id", "short_id", "by", "asked_by", "asked_at", "started_at", "updated_at",
+                "branch", "pr", "pr_url", "session_id", "short_id", "by", "by_words", "asked_by", "whose", "asked_at", "started_at", "updated_at",
                 "ended_at", "asks")
         return {k: row.get(k) for k in keep if k in row}
 

@@ -1429,6 +1429,66 @@ class OwnGitServer(Base):
 
 
 class HostOverGhost(Base):
+    def said(self, *events, sid="ses_ghost1"):
+        """More of what ghost writes in a session's log, as its `readEvents` gives it (ghost packages/session)."""
+        have = self.ghost.events[sid]
+        for kind, data in events:
+            have.append({"seq": have[-1]["seq"] + 1, "at": "2026-12-29T18:59:23.512Z", "type": kind, "data": data})
+
+    def test_what_a_builder_says_and_does_reaches_its_session_in_the_store(self):
+        bid = self.call("start_builder", {"company": "example-co", "card": "EXA-7", "text": "Blue plan: read CSV"})[1]["builder_id"]
+        host = self.host()
+        host.tick()
+        key = "ghp_" + "a1B2" * 9
+        self.said(("message.user", {"text": "Blue plan: read CSV", "by": "the builder host"}),
+                  ("message.assistant", {"message": "m1", "text": "I read the ticket and begin."}),
+                  ("tool.started", {"call": "c1", "tool": "bash", "summary": f"npm test --token {key}"}),
+                  ("tool.finished", {"call": "c1", "tool": "bash", "ok": False, "summary": "", "error": "exit 1"}),
+                  ("question.asked", {"request_id": "q1", "title": "Which one?", "questions": [{"question": "CSV or TSV?"}]}),
+                  ("run.ended", {"outcome": "succeeded"}))
+        host.follow()
+        lines = list(self.st.words[bid].values())
+        self.assertEqual([(x["kind"], x["text"]) for x in lines if x["kind"] != "run"],
+                         [("note", "A message reached it. Its words aren't kept here."), ("say", "I read the ticket and begin."), ("output", "exit 1"),
+                          ("system", "It asks at the machine: CSV or TSV?"), ("system", "Its turn ended: succeeded")])
+        call, back = lines[2], lines[3]
+        self.assertEqual((call["tool"], call["ref"], back["error"]), ("bash", back["ref"], True), "a call and what came back belong together")
+        self.assertTrue(lines[-1]["end"])
+        self.assertNotIn(key, json.dumps(self.st.words))
+        self.assertNotIn("Blue plan", json.dumps(self.st.words), "the words of an ask are kept until it is answered and no longer")
+        self.said(("message.assistant", {"message": "m2", "text": "x" * 20000}))
+        self.host().follow()                    # the next host goes on where this one stopped
+        self.assertEqual(len(self.st.words[bid]), 7)
+        long = self.st.words[bid][max(self.st.words[bid])]
+        self.assertLessEqual(len(long["text"]), 8000)
+        self.assertGreater(long["cut"], 12000)
+
+    def test_a_store_that_takes_no_words_holds_nothing_up_and_gets_them_later(self):
+        bid = self.call("start_builder", {"company": "example-co", "card": "EXA-7"})[1]["builder_id"]
+        said, now = [], [time.time()]
+        host = self.host(clock=lambda: now[0], log=said.append)
+        self.st.takes_words = False
+        host.tick()
+        self.said(*[("message.assistant", {"message": f"m{n}", "text": f"line {n} " + "y" * 900}) for n in range(450)])
+        for _ in range(3):
+            host.follow()
+        self.assertEqual((self.st.words, len([x for x in said if "doesn't take what a builder says yet" in x])), ({}, 1), "said once, and not asked at every pass")
+        self.assertEqual(self.st.builders[0]["state"], "working", "its state is followed as before")
+        self.st.takes_words = True
+        now[0] += B.WORDS_AGAIN_S + 1
+        for _ in range(4):
+            host.follow()
+        self.assertEqual(len(self.st.words[bid]), 450, "nothing it said was lost, in batches the store takes")
+
+    def test_a_builder_stopped_is_heard_to_its_last_word(self):
+        bid = self.call("start_builder", {"company": "example-co", "card": "EXA-7"})[1]["builder_id"]
+        host = self.host()
+        host.tick()
+        self.said(("message.assistant", {"message": "m1", "text": "Half of it is done."}))
+        self.call("stop_builder", {"company": "example-co", "builder": bid})
+        host.tick()
+        self.assertEqual([x["text"] for x in self.st.words[bid].values()], ["Half of it is done."])
+
     def test_start_follow_push_pull_request_and_queue_without_a_merge(self):
         failed, got = self.call("start_builder", {"company": "example-co", "card": "EXA-7", "kind": "lab", "text": "Make the importer read CSV"})
         self.assertFalse(failed, got)
@@ -3115,6 +3175,7 @@ class HostRestartsWithItsPackage(unittest.TestCase):
             host.log = lambda words: None
             host.clock = time.time
             host._sweep = lambda companies: None
+            host.post_words = lambda rec: None
             host._stop = B.StopFlag()
             told = []
 
