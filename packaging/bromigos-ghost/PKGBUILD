@@ -21,8 +21,8 @@
 # _opencode if ghost's contract/hosts.json has another, then `updpkgsums`.
 
 pkgname=bromigos-ghost
-_commit=118d1bc5e6acf8960cbba9f9541a2dca433458ca   # v0.1.38 (2026-12-29)
-pkgver=0.1.38
+_commit=c74b128b944601d4b7bf8ff73e5bbe0e0f4c6ed6   # v0.1.39 (2026-12-29)
+pkgver=0.1.39
 pkgrel=1
 _opencode=2.4.5
 pkgdesc='ghost: a coding agent for your terminal that hands each job to the right model'
@@ -39,7 +39,7 @@ checkdepends=('git')
 provides=('ghost')
 options=('!debug' '!strip' '!emptydirs')
 source=("ghost-${_commit}.tar.gz::https://github.com/bromigos-org/ghost/archive/${_commit}.tar.gz")
-sha256sums=('ff5dcfed7d63d5a1da939f29bfa11ee93c72b99d087811ce1c9cc741bd6764a6')
+sha256sums=('9fff2f2f1a23b94752a696e97cbf74875fd4a09e3fed1fde53835028d6fece71')
 
 build() {
   cd "ghost-$_commit"
