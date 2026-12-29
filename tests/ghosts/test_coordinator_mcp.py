@@ -685,6 +685,145 @@ class WriteTools(Base):
         self.assertFalse((self.root / "state" / "bromigos" / "mcp-audit.jsonl").exists())
 
 
+class Change(Base):
+    """One pull request in one answer: from the Git server through the broker, the merge line and its ghost's session."""
+    PR = "example-co/widgets#35"
+    POINT = {"severity": "blocking", "where": "src/a.py:4", "detail": "The empty list is not handled"}
+
+    def setUp(self):
+        super().setUp()
+        self.store_state.seat = True
+
+    def ask(self, pr=None, line=None, live=None, events=(), knows=True, row=None):
+        self.store_state.knows_change = knows
+        with unittest.mock.patch.multiple(F, LINE=line or F.line(), CHANGES={self.PR: live} if live else {}, EVENTS=list(events)), \
+                unittest.mock.patch.dict(F.ROW, row or {}):
+            failed, got = self.call("change", {"company": F.COMPANY, "pr": pr or self.PR})
+        return failed, got
+
+    LIVE = {"state": "open", "title": "Handle an empty list", "head": F.HEAD, "author": "max", "url": "https://github.com/example-co/widgets/pull/35",
+            "checks": {"green": 11, "running": 0, "failing": [{"name": "unit", "lines": ["FAIL test_empty: IndexError"]}]}}
+
+    def test_what_failed_and_why_in_one_call(self):
+        failed, got = self.ask(live=self.LIVE, events=[F.verdict(1, "gatekeeper", "approve", F.HEAD)])
+        self.assertFalse(failed, got)
+        self.assertEqual((got["state"], got["head"], got["who"], got["not_known"]), ("open", F.HEAD, "its writer", []))
+        self.assertIn("unit failed", got["waits_for"])
+        self.assertEqual(got["checks"]["failing"][0]["lines"], ["FAIL test_empty: IndexError"])
+        self.assertEqual((got["reviews"][0]["verdict"], got["reviews"][0]["of_this_commit"]), ("approve", True))
+        self.assertEqual((got["run"]["ref"], got["run"]["ghost"]), ("GS-12", "max"))
+
+    def test_the_address_is_the_same_change_on_either_git_server(self):
+        for address in ("https://github.com/example-co/widgets/pull/35", "https://git.example.org/example-co/widgets/pulls/35",
+                        "https://git.example.org:3000/example-co/widgets/pulls/35/files", " example-co/widgets#35 "):
+            failed, got = self.ask(pr=address, live=self.LIVE)
+            self.assertFalse(failed, got)
+            self.assertEqual(got["pr"], self.PR, address)
+        for other in ("widgets", "example-co/widgets", "https://example.org/a", "35", " "):
+            self.assertTrue(self.ask(pr=other)[0], other)
+
+    def test_the_brokers_reviews_when_they_are_newer_or_the_only_ones(self):
+        """A builder's change has no ghost's session: its reviews are the ledger's, which the broker reads."""
+        def said(by, verdict, at, commit=F.HEAD, points=()):
+            return {"by": by, "verdict": verdict, "commit": commit, "at": at, "points": list(points)}
+        ledger = [said("gate", "approve", "2026-12-09T12:00:00Z", points=[{"what": "looks right"}]),
+                  said("second", "request_changes", "2026-12-09T11:00:00Z", points=[{"what": "src/a.py:4 is wrong", "where": "src/a.py:4"}]),
+                  said("second", "approve", "2026-12-09T10:00:00Z", F.OLD_HEAD), said("page", "unavailable", "2026-12-09T09:00:00Z", points=[{"what": "no plan left"}])]
+        live = dict(self.LIVE, checks={"green": 3, "failing": []}, reviews=ledger)
+        failed, got = self.ask(live=live, events=[F.verdict(1, "gatekeeper", "request_changes", F.OLD_HEAD, points=[self.POINT])])
+        self.assertFalse(failed, got)
+        self.assertEqual([(r["by"], r["verdict"], r["of_this_commit"]) for r in got["reviews"]],
+                         [("gate", "approve", True), ("second", "request_changes", True), ("page", "unavailable", True)])
+        self.assertEqual((got["reviews"][1]["points"][0]["where"], got["reviews"][2]["why"]), ("src/a.py:4", "no plan left"))
+        self.assertEqual(got["who"], "its writer")
+        failed, got = self.ask(live=dict(live, reviews=[]), events=[F.verdict(1, "gatekeeper", "approve", F.HEAD)])
+        self.assertEqual([r["by"] for r in got["reviews"]], ["gatekeeper"], "a ledger that said nothing takes nothing away")
+
+    def test_a_store_from_before_it_still_says_what_it_knows_and_what_not(self):
+        failed, got = self.ask(knows=False, events=[F.verdict(1, "gatekeeper", "request_changes", F.HEAD, points=[self.POINT])])
+        self.assertFalse(failed, got)
+        self.assertEqual((got["state"], got["who"]), (None, "its writer"))
+        self.assertEqual(got["reviews"][0]["points"], [{"how": "blocking", "where": "src/a.py:4", "what": "The empty list is not handled"}])
+        self.assertEqual(len(got["not_known"]), 1)
+        self.assertIn("Git server", got["not_known"][0])
+
+    def test_a_review_of_an_older_commit_or_of_another_change_asks_for_nothing(self):
+        waits = {"waits_for": "Waits for the second reviewer", "mover": "reviewer"}
+        events = [F.verdict(1, "gatekeeper", "request_changes", F.OLD_HEAD, points=[self.POINT]), F.verdict(2, "second", "request_changes", F.HEAD, number=99),
+                  F.verdict(3, "reviewer", "unavailable", F.HEAD, points=[{"severity": "blocking", "detail": "The plan is used up"}])]
+        failed, got = self.ask(knows=False, events=events, row=waits)
+        self.assertFalse(failed, got)
+        self.assertEqual((got["waits_for"], got["who"]), ("Waits for the second reviewer", "reviewer"))
+        self.assertEqual([(r["by"], r["of_this_commit"]) for r in got["reviews"]], [("reviewer", True), ("gatekeeper", False)])
+        self.assertEqual((got["reviews"][0]["why"], "points" in got["reviews"][0]), ("The plan is used up", False), "nobody judged: no point about the change")
+
+    def test_a_ghosts_issue_means_its_newest_pull_request(self):
+        """The store knows a ghost's work by its issue: the line and the Git server by the pull request."""
+        def pull(seq, kind, number):
+            return {"seq": seq, "type": f"pr.{kind}", "occurred_at": "2026-12-08T10:%02d:00Z" % seq, "payload": {"repo": "widgets", "issue": 34, "pr": number}}
+        events = [pull(1, "opened", 31), pull(2, "opened", 35), F.verdict(3, "gatekeeper", "approve", F.HEAD, number=34, points=[dict(self.POINT, severity="should")])]
+        for asked in ("example-co/widgets#34", self.PR):
+            failed, got = self.ask(pr=asked, live=dict(self.LIVE, checks={"green": 3, "failing": []}, branch="agent/issue-34"), events=events)
+            self.assertFalse(failed, got)
+            self.assertEqual((got["pr"], got.get("asked_as"), got["head"]), (self.PR, asked if asked != self.PR else None, F.HEAD))
+            self.assertEqual([r["verdict"] for r in got["reviews"]], ["approve"])
+            self.assertNotIn("points", got["reviews"][0], "what an approval looked at is no point")
+            self.assertEqual(got["not_known"], [])
+        failed, got = self.ask(pr="example-co/widgets#34", knows=False, events=[*events, pull(4, "merged", 35)])
+        self.assertEqual((failed, got["pr"], got["state"], got["merged_at"], len(got["not_known"])), (False, self.PR, "merged", "2026-12-08T10:04:00Z", 1))
+
+    def test_the_session_is_found_by_the_branch_or_by_the_line(self):
+        other = "example-co/widgets#36"
+        with unittest.mock.patch.dict(F.ROW, {"title": "The work"}):
+            self.store_state.knows_change = True
+            for changes, line in (({other: dict(self.LIVE, branch="agent/issue-34")}, F.line()),
+                                  ({}, F.line([{"number": 36, "position": 1, "doing": "waiting", "waited_s": 60, "work": {"open": f"/c/example-co/s/{F.SES}"}}]))):
+                with unittest.mock.patch.multiple(F, LINE=line, CHANGES=changes, EVENTS=[]):
+                    failed, got = self.call("change", {"company": F.COMPANY, "pr": other})
+                self.assertFalse(failed, got)
+                self.assertEqual(got["run"]["ref"], "GS-12")
+
+    def test_a_closed_run_waits_for_nobody(self):
+        failed, got = self.ask(knows=False, events=[F.verdict(1, "gatekeeper", "request_changes", F.HEAD, points=[self.POINT])],
+                               row={"snapshot": {"lane": "done", "phrase": "Closed: done"}})
+        self.assertFalse(failed, got)
+        self.assertEqual((got["who"], got["state"]), ("nobody", None), "closed, and not said to have landed")
+
+    def test_its_place_in_the_merge_line(self):
+        entry = {"number": 35, "title": "Handle an empty list", "author": "max", "position": 2, "doing": "testing", "verdict": "pending", "failing": [],
+                 "testing_s": 400, "waited_s": 900, "pr_url": "https://github.com/example-co/widgets/pull/35",
+                 "runs": [{"name": "unit", "running": True}, {"name": "docs", "running": False}]}
+        failed, got = self.ask(line=F.line([entry]))
+        self.assertFalse(failed, got)
+        self.assertEqual((got["state"], got["who"], got["line"]["position"], got["line"]["running"]), ("open", "the merge line", 2, ["unit"]))
+        self.assertIn("tested as number 2, for 6 min", got["waits_for"])
+        failed, got = self.ask(line=F.line([dict(entry, verdict="red", failing=["unit"])], stale=True))
+        self.assertIn("unit failed on the merged result", got["waits_for"])
+        self.assertTrue(got["line"]["old"], "the line's word is old, and says so")
+
+    def test_what_the_line_did_with_it(self):
+        failed, got = self.ask(line=F.line(events=[{"number": 35, "what": "merged", "at": "2026-12-08T12:00:00Z", "title": "Handle an empty list"}]))
+        self.assertEqual((failed, got["state"], got["merged_at"], got["who"]), (False, "merged", "2026-12-08T12:00:00Z", "nobody"))
+        failed, got = self.ask(line=F.line(events=[{"number": 35, "what": "dequeued", "at": "2026-12-08T12:00:00Z", "why": "its head moved"},
+                                                   {"number": 35, "what": "merged", "at": "2026-12-01T12:00:00Z"}]))
+        self.assertEqual((failed, got["line"]["why"], got["who"]), (False, "its head moved", "whoever queues it"))
+        self.assertNotIn("merged_at", got)
+
+    def test_the_answer_stays_short_and_says_it_was_cut(self):
+        many = [dict(self.POINT, detail="x" * 900, where=f"src/{n}.py:1") for n in range(40)]
+        failed, got = self.ask(live=dict(self.LIVE, checks={"failing": [{"name": f"job {n}", "lines": ["y" * 200] * 20} for n in range(3)]}),
+                               events=[F.verdict(1, "gatekeeper", "request_changes", F.HEAD, points=many), F.verdict(2, "second", "approve", F.HEAD)])
+        self.assertFalse(failed, got)
+        self.assertLessEqual(len(T.answer_text(False, got).encode()), T.CHANGE_BYTES)
+        self.assertTrue(got["cut"])
+        self.assertEqual((len(got["reviews"]), len(got["checks"]["failing"])), (2, 3), "every reviewer and every failed check is still named")
+
+    def test_nothing_known_is_said_not_guessed(self):
+        failed, got = self.ask(pr="example-co/widgets#77")
+        self.assertTrue(failed)
+        self.assertIn("nothing about example-co/widgets#77", got["error"])
+
+
 class RouteAsk(Base):
     """route_ask (lib/bromigos_route.py): where an owner's ask is worked, read against the company's flow, and the calls
     that file and start it. It changes nothing."""

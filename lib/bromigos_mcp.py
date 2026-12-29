@@ -59,6 +59,9 @@ answers once the broker has, read only, recorded like a write with `by: vector` 
     document      POST /v1/t/{c}/seat/read  document         one Drive file as text, numbered, in parts
     files_report  POST /v1/t/{c}/seat/read  files_report     Company Files in numbers: indexed, noted, grouped
     archive_plan  POST /v1/t/{c}/seat/read  archive_plan     what the archive job would move; nothing moves
+    change        POST /v1/t/{c}/seat/read  change,          one pull request in one answer: its state and commit, its
+                  /v1/line, /v1/t/{c}/resolve and the        checks with what failed, each review's verdict and points,
+                  session's events                           where it stands in the merge line, who moves it next
     lab           POST /v1/t/{c}/seat/read  lab_apps,        how the lab is: its applications, a namespace's pods and
                                             lab_pods,        warnings, the newest lines of a pod's log, masked (agents
                                             lab_events,      docs/lab-reads.md); only for the company that runs the lab
@@ -192,6 +195,11 @@ CARD_ANY = {"type": "string", "pattern": "^((plane|linear):)?[A-Za-z][A-Za-z0-9]
 BUILDER = {"type": "string", "pattern": "^bld_[0-9a-z]{26}$", "description": "A builder: bld_… (`builders` lists them)."}
 PULL = {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}#[1-9][0-9]{0,8}$",
         "description": "A pull request: org/repo#N."}
+# A pull request as people paste it: org/repo#N, or its address on GitHub or on the company's own Git server.
+CHANGE = {"type": "string", "maxLength": 300, "description": "A pull request: org/repo#N, or its address. A ghost's issue does too: its newest pull request is meant."}
+CHANGE_ADDRESS = re.compile(r"https://[A-Za-z0-9.-]{1,200}(?::[0-9]{1,5})?/([A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100})/(?:pull|pulls|issues)/([1-9][0-9]{0,8})(?:[/?#].*)?")
+CHANGE_EVENTS = 500             # the newest events of its session read for its reviews: the most the store gives at once
+CHANGE_BYTES = 3900             # what one change's answer is cut to
 COMMIT = {"type": "string", "pattern": "^[0-9a-f]{40}$", "description": "The full commit (40 characters) you read."}
 EVIDENCE_SAYS = ("When the owner asked for this in a message, pass `evidence`: the room and event of the owner's message "
                  "that asked for this, as the bridge gave them. Without it, or the signature the owner's own ghost adds to its "
@@ -229,6 +237,7 @@ DATE = {"type": "string", "pattern": "^20[0-9]{2}-[0-9]{2}-[0-9]{2}$", "descript
 OFFSET = {"type": "integer", "minimum": 1, "maximum": 1000000, "description": "The first line of the part (default 1)."}
 # The company's calls and documents and one ticket's description, through its broker (t_meetings and the rest): the store waits up to 50 seconds for it.
 SEAT_READS = ("meetings", "meeting", "documents", "document", "files_report", "archive_plan", "ticket", "lab")
+BROKER_READS = (*SEAT_READS, "change")       # these ask the broker; `change` goes on without it, so it is a person's too, and its reads aren't audited
 LAB_READS = {"apps": "lab_apps", "pods": "lab_pods", "events": "lab_events", "log": "lab_log"}        # `lab`'s `what`, and the store's op
 SEAT_READ_TIMEOUT_S = 60
 # A builder's start: the store may first look a new card up, then read the ticket's description, up to 12 seconds each. The
@@ -281,6 +290,12 @@ TOOLS = {
     "run": ("One run", "One work session in full: the work and where it came from, every attempt (engine, model, account, "
             "outcome, times, the GitHub run), its references (issue, pull request, tracker item) and where its log, diff "
             "and transcript are. Token counts are given when the run reported them.", _obj(["company", "ref"], company=SLUG, ref=REF), READ),
+    "change": ("One change, whole", "Everything about one pull request in one answer: `state` (open, draft, merged, closed), its exact "
+               "`head`, `checks` (the failing ones with the lines that say why), `reviews` (each reviewer's newest verdict, the commit it "
+               "is about, and its points), `line` (its place in the merge line, what is tested, or why the line put it out), and then "
+               "`waits_for`, `who` moves it and `next`, what to do now. Use this instead of asking for its state, its checks, its "
+               "reviews and the line one after another. What this store can't tell is in `not_known`, never guessed.",
+               _obj(["company", "pr"], company=SLUG, pr=CHANGE), READ),
     "tickets": ("Tickets", "The companies' tracker items (Bromigos's Plane, each tenant's Linear) as the store indexes "
                 "them: ref, title, state, priority, labels, assignees, due date, cycle and modules, intake proposals, the "
                 "work session. Words in q narrow by title, ref or label. `synced` says how old each project's list is; "
@@ -569,7 +584,7 @@ KINDS = ("tools", "tickets", "sessions", "pages")
 # The reads alone (`bromigos mcp serve --tools reads`): what VECTOR's brain in the lab is served
 # (docs/coordinator-mcp.md, "VECTOR's reads in the lab"). Listed flat, each callable by its name, and
 # nothing else is: no write, no `act`, and not a company's calls or Drive documents.
-READS = ("flow", "search", "seat", "runs", "run", "tickets", "channel", "needs_you", "request", "sessions", "session",
+READS = ("flow", "search", "seat", "runs", "run", "change", "tickets", "channel", "needs_you", "request", "sessions", "session",
          "notes", "pages", "page", "usage", "doctor", "rounds", "builders",
          "evaluation")
 
@@ -670,6 +685,10 @@ OUTPUTS = {
     "run": _out(["company", "ref", "session_id", "attempts", "refs", "where"], company=_S, ref=_S, session_id=_S, work=_ON,
                 attempts=_rows(attempt_id=_S, engine=_S, model=_S, account=_S, outcome=_S, github_run=_S),
                 tokens_note=_SN, refs=_rows(provider=_SN, display=_SN, url=_SN), where=_O),
+    "change": _out(["company", "pr", "state", "waits_for", "who", "next", "not_known"], company=_S, pr=_S, asked_as=_S, title=_SN, url=_SN, state=_SN,
+                   head=_SN, author=_SN, merged_at=_SN, run=_ON, checks=_ON, line=_ON, waits_for=_SN, who=_SN, next=_S,
+                   reviews=_rows(by=_S, verdict=_S, commit=_SN, at=_SN, of_this_commit=_B, why=_S, points={"type": "array"}),
+                   not_known={"type": "array", "items": _S}, cut=_B),
     "tickets": _out(["items", "count", "more", "synced"], items=_rows(company=_S, tracker=_S, ref=_S, title=_S, state=_S),
                     count=_I, more=_B, says=_S,
                     synced=_rows(company=_S, tracker=_S, project=_S, synced_at=_SN, age_minutes=_IN, age=_SN, stale=_B)),
@@ -944,6 +963,150 @@ def _short(row):
         "lane": snap.get("lane"), "phrase": snap.get("phrase"), "ghost": ghost, "ghost_id": ghost_id, "waits_for": row.get("waits_for"),
         "mover": row.get("mover"), "writer": row.get("writer"), "reviewer": row.get("reviewer"),
         "updated_at": row.get("updated_at"), "closed_at": row.get("closed_at")}.items() if v is not None}
+
+
+def change_of(text):
+    """(org/repo, number) of a pull request as people write it."""
+    text = str(text or "").strip()
+    m = GITHUB_SHORT.fullmatch(text)
+    if m:
+        return f"{m.group(1)}/{m.group(2)}", int(m.group(3))
+    m = CHANGE_ADDRESS.fullmatch(text)
+    if m:
+        return m.group(1), int(m.group(2))
+    raise Refused(f"{G.clean(text, 80)!r} isn't a pull request: give org/repo#N, or its address")
+
+
+def _size(answer):
+    return len(answer_text(False, answer).encode())
+
+
+def _within(answer, most, *groups):
+    """`answer` at most `most` bytes: the lists of the first group lose their last entries, the longest list first and never its
+    first entry, then those of the next group; `cut` says so."""
+    for lists in groups:
+        while _size(answer) > most:
+            longest = max((r for r in lists(answer) if len(r) > 1), key=_size, default=None)
+            if longest is None:
+                break
+            longest.pop()
+            answer["cut"] = True
+    return answer
+
+
+def _its_repo(payload, repo):
+    return str(payload.get("repo") or "").rsplit("/", 1)[-1].lower() == repo.rsplit("/", 1)[-1].lower()
+
+
+def _pulls(events, repo, number):
+    """What a ghost's session says of its pull requests here: ({its issue, the pull request}, the newest pull request's number,
+    when that one landed). A ghost's reviews and its session go by its issue's number, the line and the Git server by the pull request's."""
+    known, newest, landed = {number}, None, None
+    for e in events:
+        p = e.get("payload") if isinstance(e, dict) and isinstance(e.get("payload"), dict) else {}
+        if e.get("type") in ("pr.opened", "pr.merged") and _its_repo(p, repo) and number in (p.get("pr"), p.get("issue")) and isinstance(p.get("pr"), int):
+            if p["pr"] != newest:
+                newest, landed = p["pr"], None
+            if e["type"] == "pr.merged":
+                landed = e.get("occurred_at")
+            known |= {p["pr"], p.get("issue")}
+    return known, newest, landed
+
+
+def _reviews(events, repo, numbers, head):
+    """Each reviewer's newest verdict on this pull request, from its session's events, with the points it made. `of_this_commit`
+    is held to `head`; without one, to the newest commit any of them read: a verdict on an older one is over."""
+    newest, last = {}, None
+    for e in events:
+        p = e.get("payload") if isinstance(e, dict) and e.get("type") == "review.verdict" and isinstance(e.get("payload"), dict) else None
+        if p is None or p.get("issue") not in numbers or not _its_repo(p, repo):
+            continue
+        points = [{k: v for k, v in {"how": G.clean(pt.get("severity"), 20), "where": G.clean(pt.get("where"), 160),
+                                     "what": G.clean(pt.get("detail") or pt.get("plain"), 320)}.items() if v}
+                  for pt in p.get("points") or [] if isinstance(pt, dict)]
+        points.sort(key=lambda pt: pt.get("how") != "blocking")
+        sha = G.clean(p.get("sha"), 40) or None
+        last = sha or last
+        if p.get("verdict") == "approve":
+            points = [pt for pt in points if pt.get("how") == "blocking"]      # the rest is what it looked at
+        why = points[0].get("what") if p.get("verdict") == "unavailable" and points else None      # nobody judged: it is no point about the change
+        by = G.clean(p.get("ghost") or p.get("reviewer"), 60) or "a reviewer"
+        newest[by] = {k: v for k, v in {"by": by, "model": G.clean(p.get("model"), 60), "verdict": G.clean(p.get("verdict"), 30) or "unknown",
+                                        "at": e.get("occurred_at"), "commit": sha, "round": p.get("round"),
+                                        "why": why, "points": [] if why else points}.items() if v not in (None, "", [])}
+    for r in newest.values():
+        if r.get("commit"):
+            r["of_this_commit"] = r["commit"] == (head or last)
+    return sorted(newest.values(), key=lambda r: str(r.get("at") or ""), reverse=True)
+
+
+def _newer(of_session, of_broker, head):
+    """The reviews to show: the session's, which say how much each point weighs, unless the broker's ledger has a newer one (or the
+    change is no ghost's). Of the ledger's, each reviewer's newest."""
+    def last(reviews):
+        return max((str(r.get("at") or "") for r in reviews), default="")
+    if last(of_session) >= last(of_broker):
+        return of_session
+    newest = {}
+    for r in sorted(of_broker, key=lambda r: str(r.get("at") or "")):
+        points = r.get("points") if isinstance(r.get("points"), list) else []
+        shown = {**r, "verdict": G.clean(r.get("verdict"), 30) or "unknown", "of_this_commit": r.get("commit") == head}
+        if shown["verdict"] in ("approve", "unavailable") or not points:
+            shown.pop("points", None)
+        if shown["verdict"] == "unavailable" and points and isinstance(points[0], dict):
+            shown["why"] = G.clean(points[0].get("what"), 320)
+        newest[r.get("by")] = shown
+    return sorted(newest.values(), key=lambda r: str(r.get("at") or ""), reverse=True)
+
+
+def _line_place(doc, repo, number):
+    """(its place in the merge line now, the newest thing the line did with it, whether the line's own word is old)."""
+    for r in doc.get("repos") or []:
+        if not isinstance(r, dict) or str(r.get("repo") or "").lower() != repo.lower():
+            continue
+        entry = next((e for e in r.get("entries") or [] if isinstance(e, dict) and e.get("number") == number), None)
+        event = next((e for e in r.get("events") or [] if isinstance(e, dict) and e.get("number") == number), None)
+        return entry, event, bool(r.get("stale"))
+    return None, None, False
+
+
+def _minutes(seconds):
+    return f"{max(0, int(seconds)) // 60} min" if isinstance(seconds, (int, float)) and not isinstance(seconds, bool) else "an unknown time"
+
+
+def _change_next(out, entry, event, session):
+    """(what it waits for, who moves it, what to do now), from the nearest fact: landed, closed, the line, its checks, its reviews, its session."""
+    checks = out.get("checks") or {}
+    failing = [c.get("name") for c in checks.get("failing") or []]
+    if out["state"] == "merged":
+        return "nothing: it landed", "nobody", "It is in the main branch. Whether it runs in the lab is a question of its own: `lab` with what: apps, and its commit."
+    if out["state"] == "closed":
+        return "nothing: it was closed without landing", "nobody", "Nothing goes on by itself; its ticket's run says what came after."
+    if entry:
+        doing = entry.get("doing")
+        if entry.get("verdict") == "red":
+            what = ", ".join(map(str, entry.get("failing") or [])) or "a check"
+            return f"the merge line: {what} failed on the merged result", "the merge line", "The line puts it out or tries once more by itself. Read what failed before you queue it again."
+        if doing == "testing":
+            return f"the merge line: tested as number {entry.get('position')}, for {_minutes(entry.get('testing_s'))}", "the merge line", "Nothing: it lands by itself when the tests pass."
+        return f"the merge line: number {entry.get('position')}, waiting for {_minutes(entry.get('waited_s'))}", "the merge line", "Nothing: its turn comes by itself."
+    over = (session.get("snapshot") or {}).get("lane") == "done" and out["state"] is None
+    asked = [r for r in out.get("reviews") or [] if r["verdict"] == "request_changes" and r.get("of_this_commit") is not False and not over]
+    if failing:
+        return "its checks: " + ", ".join(map(str, failing[:4])) + " failed", "its writer", "Mend what failed and push; a new commit is checked and reviewed again."
+    if asked:
+        return f"its writer: {asked[0]['by']} asked for changes", "its writer", "Answer the points under `reviews` with a new commit."
+    if event and event.get("what") in ("dequeued", "lost"):
+        return "to be put in the merge line again", "whoever queues it", "The line put it out" + (f": {G.clean(event.get('why'), 200)}" if event.get("why") else "") + ". Mend that, then `queue_pr`."
+    if checks.get("running"):
+        return f"its checks: {checks['running']} still running", "its checks", "Nothing until they end."
+    if (session.get("snapshot") or {}).get("lane") == "done":
+        return "nothing: its ghost's run is closed", "nobody", f"`run` with {session.get('short_id')} says how it ended."
+    if session.get("waits_for"):
+        return G.clean(session["waits_for"], 300), G.clean(session.get("mover"), 40) or None, "Nothing if that is a machine or a date; else ask that one."
+    if out["state"] in ("open", "draft"):
+        return None, None, "Nothing holds it that this store knows of: read it, then `queue_pr` with its `head`."
+    return None, None, "This store knows too little of it to say: look at `not_known`."
 
 
 TASKS_EXTENSION = "io.modelcontextprotocol/tasks"
@@ -1411,6 +1574,86 @@ class Tools:
                 "tokens_note": None if any("tokens" in a for a in attempts) else "this run's attempts reported no token counts to the store",
                 "refs": [{k: r.get(k) for k in ("provider", "native_kind", "display", "url")} for r in s.get("provider_refs") or [] if isinstance(r, dict)],
                 "where": {k: {"state": (c or {}).get("state"), "open": (c or {}).get("open")} for k, c in caps.items() if isinstance(c, dict)}}
+
+    def _try(self, words, missing, refused, read, *args):
+        """One of several reads an answer is made of: its answer, or None with why in `missing` (a thing that isn't there: only in
+        `refused`, with the rest of the store's noes). No sign-in and no store are said as ever."""
+        self._fresh_start()             # one of them unanswered doesn't answer for the next
+        try:
+            return read(*args)
+        except G.Problem as e:
+            if getattr(e, "status", None) in (None, 401) and not isinstance(e, G.NotFound):
+                raise
+            refused.append(e)
+            if not isinstance(e, G.NotFound):
+                missing.append(f"{words}: " + ("this lab's store or broker can't be asked that yet" if e.status in (400, 404, 501) else G.clean(e.words, 160)))
+            return None
+
+    def t_change(self, company, pr):
+        slug = _slug(company)
+        repo, number = change_of(pr)
+        name, missing, refused = f"{repo}#{number}", [], []
+        asked = name
+        live = {}
+        if self.person:         # the seat's own route: closed to a person's delegation
+            missing.append("its checks and its commit as the Git server has them now: only VECTOR's seat may ask that")
+        else:
+            live = self._try("its checks and its commit as the Git server has them now", missing, refused, self._seat_read, slug, "change", {"pr": name}) or {}
+        line = self._try("the merge line", missing, refused, self._get, "/v1/line") or {}
+        entry, event, stale = _line_place(line, repo, number)
+        found = self._try("its ghost's run", missing, refused, self._session, slug, name)
+        opened = re.search(r"/s/(ses_[0-9a-z]{26})$", str(((entry or {}).get("work") or {}).get("open") or ""))
+        branch = re.fullmatch(r"agent/(?:issue-([1-9][0-9]{0,8})|([A-Z][A-Z0-9]{0,11}-[1-9][0-9]{0,8}))", str(live.get("branch") or ""))
+        if not found and opened:
+            found = (slug, opened.group(1))
+        elif not found and branch:      # a ghost's: its session goes by the ticket its branch names
+            found = self._try("its ghost's run", missing, refused, self._session, slug, f"{repo}#{branch.group(1)}" if branch.group(1) else f"plane:{branch.group(2)}")
+        session, events = {}, []
+        if found:
+            session = G.detail(self.store(), *found)
+            after = max(0, (session.get("last_seq") or 0) - CHANGE_EVENTS)
+            page = self._try("its reviews", missing, refused, self._get, f"/v1/t/{G.q(slug)}/sessions/{G.q(found[1])}/events",
+                             {"after": after, "limit": CHANGE_EVENTS}) or {}
+            events = page.get("events") or []
+        known, newest, done_at = _pulls(events, repo, number)
+        if branch and branch.group(1):
+            known.add(int(branch.group(1)))
+        if newest and newest != number:         # asked by its issue: the pull request is the one opened for it last
+            number, name = newest, f"{repo}#{newest}"
+            entry, event, stale = _line_place(line, repo, number)
+            if not self.person and not live:
+                missing[:] = [m for m in missing if not m.startswith("its checks")]
+                live = self._try("its checks and its commit as the Git server has them now", missing, [], self._seat_read, slug, "change", {"pr": name}) or {}
+        if not live and not entry and not event and not found:
+            if refused and len(refused) == 2 + (not self.person):       # not one read was answered: the store's own no, not "nothing found"
+                raise refused[-1]
+            raise Refused(f"nothing about {name} in {slug}'s store: not in the merge line, no ghost's run, and no answer from the Git server"
+                          + (f" ({'; '.join(missing)})" if missing else ""))
+        landed = event if event and event.get("what") == "merged" else {"at": done_at} if done_at else {}
+        head = live.get("head")
+        reviews = _newer(_reviews(events, repo, known, head), [r for r in live.get("reviews") or [] if isinstance(r, dict)], head)
+        state = live.get("state") or ("merged" if landed else "open" if entry else None)
+        out = {"company": slug, "pr": name, "title": live.get("title") or (entry or event or {}).get("title") or session.get("title"),
+               "url": live.get("url") or (entry or {}).get("pr_url"), "asked_as": asked if asked != name else None, "state": state, "head": head, "author": live.get("author") or (entry or event or {}).get("author"),
+               "merged_at": live.get("merged_at") or landed.get("at"), "checks": live.get("checks"), "reviews": reviews}
+        if session:
+            short = _short(session)
+            out["run"] = {k: short[k] for k in ("ref", "title", "ghost", "lane", "phrase") if short.get(k)}
+        if entry:
+            out["line"] = {k: entry.get(k) for k in ("position", "doing", "verdict", "failing", "enqueued_at", "queue_commit") if entry.get(k) not in (None, [])}
+            running = [r.get("name") for r in entry.get("runs") or [] if isinstance(r, dict) and r.get("running")]
+            if running:
+                out["line"]["running"] = running[:8]
+        elif event and not landed:
+            out["line"] = {k: event.get(k) for k in ("what", "at", "why") if event.get(k)}
+        if stale and (entry or event):
+            out.setdefault("line", {})["old"] = True
+        out["waits_for"], out["who"], out["next"] = _change_next(out, entry, event, session)
+        out = {k: v for k, v in out.items() if v not in (None, [], {}) or k in ("state", "waits_for", "who")}
+        out["not_known"] = missing
+        return _within(out, CHANGE_BYTES, lambda a: [r.get("points", []) for r in a.get("reviews", [])]
+                       + [c.get("lines", []) for c in (a.get("checks") or {}).get("failing", [])],
+                       lambda a: [a.get("reviews", []), (a.get("checks") or {}).get("failing", [])])
 
     def t_tickets(self, companies=None, q=None, assignee=None, open=True, limit=50):
         slugs = self._companies(companies)
