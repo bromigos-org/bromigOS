@@ -739,6 +739,122 @@ class AskStart(Base):
         self.assertEqual((got["state"], got["pr"], self.store_state.vector_asks), ("running", "example-co/widgets#35", []))
 
 
+class DidItHappen(Base):
+    """What became of an earlier write by its key, and how far a change got: never a yes nobody proved."""
+
+    def ask(self, **arguments):
+        failed, got = self.call("did_it_happen", {"company": F.COMPANY, **arguments})
+        self.assertFalse(failed, got)
+        return got
+
+    def sent(self, tool, ok=True, status=None, error=None, gave=None, **named):
+        path = self.tools().audit_path()
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(json.dumps({"at": "2026-12-09T10:00:00Z", "tool": tool, "company": F.COMPANY, "named": named, "ok": ok, "status": status, "error": error,
+                                **({"gave": gave} if gave else {})}) + "\n")
+
+    def answered(self, path_end, doc):
+        real = T.Tools._get
+        return unittest.mock.patch.object(T.Tools, "_get", lambda tools, path, params=None: doc if path.endswith(path_end) else real(tools, path, params))
+
+    def test_a_write_is_followed_by_the_key_you_gave_it_or_it_gave_you(self):
+        failed, got = self.call("tell_lead", {"company": F.COMPANY, "text": "Look at the preview", "key": "preview-0001"})
+        self.assertFalse(failed, got)
+        for key in ("preview-0001", got["key"]):
+            said = self.ask(key=key)
+            self.assertEqual((said["tool"], said["state"] in ("accepted", "answered")), ("tell_lead", True), said)
+        with open(self.tools().audit_path(), encoding="utf-8") as f:
+            line = f.read()
+        self.assertIn(got["direction_id"], line)
+        self.assertNotIn("Look at the preview", line, "ids are kept, never a word")
+
+    def test_nothing_with_that_key_is_not_sent_only_where_the_whole_log_was_read(self):
+        self.assertEqual(self.ask(key="nobody-knows")["state"], "not_known", "there is no log here at all")
+        self.sent("set_priority", key="another-one", ref="EXA-7")
+        self.assertEqual(self.ask(key="nobody-knows")["state"], "not_sent")
+        with unittest.mock.patch.object(T, "AUDIT_TAIL", 10):
+            self.assertEqual(self.ask(key="nobody-knows")["state"], "not_known")
+
+    def test_refused_unanswered_and_sent_twice(self):
+        self.sent("file_ticket", ok=False, status=422, error="the daily allowance is spent", key="ticket-0001")
+        self.assertEqual((self.ask(key="ticket-0001")["state"], self.ask(key="ticket-0001")["says"]), ("refused", "the daily allowance is spent"))
+        self.sent("file_ticket", gave={"ref": "EXA-31"}, key="ticket-0001")
+        self.sent("file_ticket", ok=False, status=503, error="error 503", key="ticket-0001")
+        got = self.ask(key="ticket-0001")
+        self.assertEqual((got["state"], got["about"]), ("carried_out", {"ref": "EXA-31", "times_sent": 3}))
+        self.sent("save_page", ok=False, status=503, error="error 503", key="page-0001")
+        got = self.ask(key="page-0001")
+        self.assertEqual(got["state"], "not_known")
+        self.assertIn("same key", got["next"])
+
+    def test_a_builders_ask_is_what_its_host_did(self):
+        for was, state in (("pending", "accepted"), ("done", "carried_out"), ("refused", "refused"), ("failed", "refused")):
+            self.sent("start_builder", status="queued", gave={"ask_id": f"bda_{was}"}, key=f"start-{was}", card="EXA-7")
+            row = {"builder_id": "bld_1", "state": "failed", "line": "three run already", "asks": [{"ask_id": f"bda_{was}", "state": was}]}
+            with self.subTest(was=was), self.answered("/builders", {"builders": [row]}):
+                got = self.ask(key=f"start-{was}")
+                self.assertEqual(got["state"], state)
+                self.assertIn("three run already", got["says"])
+
+    def test_delivered_answered_and_taken_on_are_three_things(self):
+        self.sent("tell_lead", status="queued", gave={"direction_id": "dir_9"}, key="lead-0001")
+        said = {"id": "dir_9", "state": "answered", "answers": [{"text": "I can't carry that out.", "did": {"kind": "answer"}, "at": "2026-12-09T10:01:00Z"}]}
+        with self.answered("/directions", {"items": [said]}):
+            got = self.ask(key="lead-0001")
+        self.assertEqual(got["state"], "answered")
+        self.assertIn("I can't carry that out", got["says"])
+        self.assertIn("taken", got["not_known"][0].replace("took", "taken"))
+        with self.answered("/directions", {"items": [dict(said, answers=[{"text": "Filed.", "did": {"kind": "ticket", "ref": "EXA-40"}}])]}):
+            got = self.ask(key="lead-0001")
+        self.assertEqual((got["state"], got["not_known"]), ("answered", []))
+        self.assertIn("EXA-40", got["says"])
+        self.sent("note_session", status="sent", gave={"message_id": "msg_9", "session_id": F.SES}, key="note-0001")
+        for was, state in (("queued", "accepted"), ("delivered", "delivered"), ("refused", "refused")):
+            with self.subTest(was=was), self.answered("/messages", {"messages": [{"message_id": "msg_9", "state": was}]}):
+                self.assertEqual(self.ask(key="note-0001")["state"], state)
+
+    def test_a_queued_write_nobody_reports_on_is_accepted_and_no_more(self):
+        self.sent("decide_proposal", status="queued", gave={"choice_id": "cho_1"}, key="decide-0001", ref="EXA-7", choice="accept")
+        got = self.ask(key="decide-0001")
+        self.assertEqual(got["state"], "accepted")
+        self.assertTrue(got["not_known"])
+        with self.answered("/choices/cho_1", {"state": "refused", "line": "It was closed before"}):
+            self.assertEqual((self.ask(key="decide-0001")["state"], self.ask(key="decide-0001")["says"]), ("refused", "It was closed before"))
+
+    def test_how_far_a_change_got(self):
+        landed = {"commit": "c" * 40, "running": [{"what": "store", "commit": "d" * 40, "has_it": True, "state": "Synced, Healthy"},
+                                                 {"what": "broker", "commit": "e" * 40, "has_it": False, "state": "Synced, Healthy"}]}
+        change = {"company": F.COMPANY, "pr": "example-co/widgets#35", "state": "merged", "merged_at": "2026-12-09T10:00:00Z", "not_known": [], "next": "", "waits_for": None}
+
+        def got(**more):
+            with unittest.mock.patch.object(T.Tools, "t_change", return_value={**change, **more}):
+                answer = self.ask(pr="example-co/widgets#35")
+            return answer["state"], {s["step"]: s["done"] for s in answer["steps"]}, answer
+        self.assertEqual(got(state="open", merged_at=None, waits_for="its checks")[:2], ("accepted", {"merged": False}))
+        self.assertEqual(got(state="closed")[0], "refused")
+        self.assertEqual(got(state=None)[0], "not_known")
+        state, steps, answer = got()
+        self.assertEqual((state, steps), ("not_known", {"merged": True, "running": None}))
+        self.assertIn("Don't say it is live", answer["next"])
+        state, steps, answer = got(landed=landed)
+        self.assertEqual((state, steps), ("accepted", {"merged": True, "running": False}))
+        self.assertIn("broker runs eeeeeeeeeeee, without it", answer["steps"][1]["says"])
+        self.assertEqual(got(landed=dict(landed, running=landed["running"][:1]))[0], "carried_out")
+        state, steps, answer = got(landed=dict(landed, running=[landed["running"][0], dict(landed["running"][1], maybe_not_touched=True)]))
+        self.assertEqual((state, steps["running"]), ("not_known", None))
+        self.assertIn("built from what it changed", answer["not_known"][-1])
+        state, steps, answer = got(landed=dict(landed, running=[]))
+        self.assertEqual((state, steps["running"], answer["steps"][1]["says"]), ("not_known", None, "The lab runs nothing that is built from what it changed."))
+        self.assertEqual(got(run={"ref": "GS-12", "step": "roll"})[:2], ("accepted", {"merged": True, "pinned": True, "running": False, "done_when": False}))
+        self.assertEqual(got(run={"ref": "GS-12", "step": "check"})[:2], ("accepted", {"merged": True, "pinned": True, "running": True, "done_when": False}))
+        self.assertEqual(got(run={"ref": "GS-12", "step": "live"})[0], "carried_out")
+
+    def test_one_question_at_a_time(self):
+        for arguments in ({}, {"key": "abcd", "pr": "example-co/widgets#35"}):
+            self.assertTrue(self.call("did_it_happen", {"company": F.COMPANY, **arguments})[0])
+
+
 class WhyWaiting(Base):
     """Why one ticket waits, and everything that waits by its cause: the newest planning round's words, and what frees it."""
 

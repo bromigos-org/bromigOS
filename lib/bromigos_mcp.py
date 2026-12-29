@@ -27,6 +27,8 @@ Tools that read, and what each reads:
                                                               by who moves it; the runner queue; ghost merges
     runs          GET /v1/t/{c}/sessions (or resolve)         work sessions, by ticket, ghost, model, lane
     run           GET /v1/t/{c}/sessions/{id}                 one run: attempts, model, account, outcome, logs
+    did_it_happen this computer's audit log and the route     what became of an earlier write, by its key; or how far a change
+                  that follows that write; or as `change`     got: merged, pinned, running
     why_waiting   GET /v1/command; one ticket: its builder    why a ticket waits and what frees it, or everything by cause
                   or session, else GET /v1/tracker
     tickets       GET /v1/tracker                             Plane's and Linear's items, as the store indexes them
@@ -241,7 +243,7 @@ DATE = {"type": "string", "pattern": "^20[0-9]{2}-[0-9]{2}-[0-9]{2}$", "descript
 OFFSET = {"type": "integer", "minimum": 1, "maximum": 1000000, "description": "The first line of the part (default 1)."}
 # The company's calls and documents and one ticket's description, through its broker (t_meetings and the rest): the store waits up to 50 seconds for it.
 SEAT_READS = ("meetings", "meeting", "documents", "document", "files_report", "archive_plan", "ticket", "lab")
-BROKER_READS = (*SEAT_READS, "change")       # these ask the broker; `change` goes on without it, so it is a person's too, and its reads aren't audited
+BROKER_READS = (*SEAT_READS, "change", "did_it_happen")     # these ask the broker; the last two go on without it, so they are a person's too, and aren't audited
 LAB_READS = {"apps": "lab_apps", "pods": "lab_pods", "events": "lab_events", "log": "lab_log"}        # `lab`'s `what`, and the store's op
 SEAT_READ_TIMEOUT_S = 60
 # A builder's start: the store may first look a new card up, then read the ticket's description, up to 12 seconds each. The
@@ -300,6 +302,13 @@ TOOLS = {
                "`waits_for`, `who` moves it and `next`, what to do now. Use this instead of asking for its state, its checks, its "
                "reviews and the line one after another. What this store can't tell is in `not_known`, never guessed.",
                _obj(["company", "pr"], company=SLUG, pr=CHANGE), READ),
+    "did_it_happen": ("Did it happen", "Whether something sent or changed earlier really happened. With `key`: an earlier write of this computer's, by the key "
+                      "you gave it or the one it answered: `accepted` (the store has it, not done yet), `carried_out`, `refused`, `not_sent`, or `not_known`; a message is `delivered` or "
+                      "`answered`, and neither says that anyone took it on as work. "
+                      "With `pr`: how far a pull request got, one step at a time: merged, pinned in the lab, running there and with which "
+                      "version, its Done-when. Each step is true, false or null where nobody can say. Ask this before you send a write again or say that a "
+                      "change is live.", _obj(["company"], company=SLUG, key={"type": "string", "minLength": 4, "maxLength": 120,
+                      "description": "The write's key: yours, or the `key` its answer gave."}, pr=CHANGE), READ),
     "why_waiting": ("Why it waits", "With `ref`: why one ticket or run waits, in the words of the newest planning round: the reason, `who` moves "
                     "it, what `frees` it, how often it was tried, its pull request and what to do now. Without: everything open that waits, "
                     "grouped by cause, the most first, each with its count, its oldest and two examples, and how many tickets are ready "
@@ -587,6 +596,9 @@ WRITES = {
 }
 TOOLS.update(WRITES)
 AUDIT_FILE = os.path.join("bromigos", "mcp-audit.jsonl")
+AUDIT_TAIL = 8 * 1024 * 1024    # of the audit log's end, searched for an earlier write
+# What a write's answer names that `did_it_happen` follows it by: ids and refs, never a word of what was sent.
+GAVE = ("key", "ask_id", "direction_id", "choice_id", "change_id", "order_id", "message_id", "session_id", "builder_id", "page_id", "task_id", "ref")
 
 
 # The entry set (progressive discovery): what a client lists first. `search` finds the rest and
@@ -600,7 +612,7 @@ KINDS = ("tools", "tickets", "sessions", "pages")
 # The reads alone (`bromigos mcp serve --tools reads`): what VECTOR's brain in the lab is served
 # (docs/coordinator-mcp.md, "VECTOR's reads in the lab"). Listed flat, each callable by its name, and
 # nothing else is: no write, no `act`, and not a company's calls or Drive documents.
-READS = ("flow", "search", "seat", "runs", "run", "change", "why_waiting", "tickets", "channel", "needs_you", "request", "sessions", "session",
+READS = ("flow", "search", "seat", "runs", "run", "change", "did_it_happen", "why_waiting", "tickets", "channel", "needs_you", "request", "sessions", "session",
          "notes", "pages", "page", "usage", "doctor", "rounds", "builders",
          "evaluation")
 
@@ -702,9 +714,11 @@ OUTPUTS = {
                 attempts=_rows(attempt_id=_S, engine=_S, model=_S, account=_S, outcome=_S, github_run=_S),
                 tokens_note=_SN, refs=_rows(provider=_SN, display=_SN, url=_SN), where=_O),
     "change": _out(["company", "pr", "state", "waits_for", "who", "next", "not_known"], company=_S, pr=_S, asked_as=_S, title=_SN, url=_SN, state=_SN,
-                   head=_SN, author=_SN, merged_at=_SN, run=_ON, checks=_ON, line=_ON, waits_for=_SN, who=_SN, next=_S,
+                   head=_SN, author=_SN, merged_at=_SN, landed=_ON, run=_ON, checks=_ON, line=_ON, waits_for=_SN, who=_SN, next=_S,
                    reviews=_rows(by=_S, verdict=_S, commit=_SN, at=_SN, of_this_commit=_B, why=_S, points={"type": "array"}),
                    not_known={"type": "array", "items": _S}, cut=_B),
+    "did_it_happen": _out(["company", "state", "says", "next", "not_known"], company=_S, key=_S, pr=_S, tool=_S, sent_at=_SN, about=_O, state=_S, says=_S, at=_SN,
+                          steps=_rows(step=_S, done={"type": ["boolean", "null"]}, at=_SN, says=_SN), next=_S, not_known={"type": "array", "items": _S}),
     "why_waiting": _out(["company", "who", "frees", "next"], company=_S, ref=_S, title=_SN, state=_SN, reason=_SN, who=_SN, frees=_S, next=_S, said_at=_SN,
                         tried=_O, pr=_S, question=_SN, url=_SN, waiting=_I, ready=_IN, comes_next=_rows(ref=_S, title=_SN, why=_SN),
                         causes=_rows(cause=_S, who=_S, count=_I, oldest=_SN, frees=_S, examples={"type": "array"}), as_of=_SN, cut=_B),
@@ -1159,7 +1173,7 @@ def _change_next(out, entry, event, session):
     checks = out.get("checks") or {}
     failing = [c.get("name") for c in checks.get("failing") or []]
     if out["state"] == "merged":
-        return "nothing: it landed", "nobody", "It is in the main branch. Whether it runs in the lab is a question of its own: `lab` with what: apps, and its commit."
+        return "nothing: it landed", "nobody", "It is in the main branch. `did_it_happen` with this `pr` says whether it runs in the lab."
     if out["state"] == "closed":
         return "nothing: it was closed without landing", "nobody", "Nothing goes on by itself; its ticket's run says what came after."
     if entry:
@@ -1481,6 +1495,8 @@ class Tools:
                 "client": G.clean(client, 80) if client else None, "tool": tool,
                 "company": G.clean(arguments.get("company"), 64), "named": named, "ok": not failed,
                 "status": answer.get("status") if isinstance(answer.get("status"), (str, int)) else None,
+                **({"gave": gave} if (gave := {k: answer[k] for k in GAVE if isinstance(answer.get(k), str) and len(answer[k]) <= 120}) and not failed
+                   and tool in WRITES else {}),
                 "error": G.clean(answer.get("error"), 200) if failed else None}
         path = self.audit_path()
         try:
@@ -1744,6 +1760,175 @@ class Tools:
         return {k: v for k, v in {"company": slug, "ref": ticket, "title": G.clean(item.get("title"), 200), "state": item.get("state"), "reason": reason, "who": who,
                                   "frees": frees, "next": then, "tried": {"runs": 0}, "url": item.get("url")}.items() if v is not None}
 
+    def t_did_it_happen(self, company, key=None, pr=None):
+        slug = _slug(company)
+        if (key is None) == (pr is None):
+            raise Refused("give `key` (an earlier write's) or `pr` (a pull request), one of them")
+        return self._change_happened(slug, pr) if pr is not None else self._write_happened(slug, key)
+
+    def _sent(self, slug, key):
+        """(the newest line of this computer's audit log about a write to this company with that key, how many there are, whether
+        the whole log was looked through)."""
+        try:
+            with open(self.audit_path(), "rb") as f:
+                size = os.fstat(f.fileno()).st_size
+                f.seek(max(0, size - AUDIT_TAIL))
+                lines = f.read().decode("utf-8", "replace").splitlines()
+        except FileNotFoundError:
+            return None, 0, False
+        except OSError:
+            raise Refused("this computer's audit log can't be read, so what was sent isn't known here") from None
+        found = []
+        for text in lines:
+            if key not in text:
+                continue
+            try:
+                line = json.loads(text)
+            except ValueError:
+                continue
+            named, gave = (line.get(k) if isinstance(line, dict) and isinstance(line.get(k), dict) else {} for k in ("named", "gave"))
+            if key in (named.get("key"), gave.get("key")) and line.get("company") == slug and line.get("tool") in WRITES:
+                found.append(line)
+        # A try that was refused after one that went through takes nothing back.
+        return next((line for line in reversed(found) if line.get("ok")), found[-1] if found else None), len(found), size <= AUDIT_TAIL
+
+    def _write_happened(self, slug, key):
+        line, times, whole = self._sent(slug, key)
+        if line is None:
+            other = "whether another computer sent it: each keeps its own record"
+            if whole:
+                return {"company": slug, "key": key, "state": "not_sent", "says": f"No write to {slug} with that key left this computer.", "not_known": [other],
+                        "next": "Send it with that key, unless another computer did."}
+            return {"company": slug, "key": key, "state": "not_known", "says": "This computer's record is missing or goes back too short a time to say.",
+                    "next": "Read the thing itself before you send it again.", "not_known": ["whether it was sent from here", other]}
+        tool, gave, named = line["tool"], line.get("gave") or {}, line.get("named") or {}
+        out = {"company": slug, "key": key, "tool": tool, "sent_at": line.get("at"),
+               "about": {k: v for k, v in {**{k: named.get(k) for k in ("ref", "page_id", "job", "card", "builder", "pr", "choice")}, "ref": gave.get("ref") or named.get("ref"),
+                                           "times_sent": times if times > 1 else None}.items() if v}}
+        missing = []
+        if not line.get("ok"):
+            status = line.get("status")
+            if isinstance(status, int) and 400 <= status < 500 and status != 429 or status is None and "didn't answer" not in str(line.get("error")):
+                return {**out, "state": "refused", "says": G.clean(line.get("error"), 300) or "refused, without a reason", "next": "Nothing was changed. " + ("It isn't this account's to do." if status == 403 else "Mend what it names, then send it again."),
+                        "not_known": []}
+            return {**out, "state": "not_known", "says": f"It got no clear answer: {G.clean(line.get('error'), 200)}", "not_known": ["whether the store took it before it failed to answer"],
+                    "next": "Send it again with the same key: if the first one arrived, the store answers `duplicate` and does nothing twice."}
+        state, says, at = self._followed(slug, tool, line, gave, named, missing)
+        then = {"carried_out": "Nothing.", "delivered": "Don't say it is being done. `run` or `notes` shows whether it was answered.",
+                "answered": "Read the answer: it may be a no. `ticket` or `why_waiting` shows a ticket it made; without one nobody has it as work.", "refused": "Nothing was changed. Mend what it names, then send it again with a new key.",
+                "accepted": "Nothing: it is taken up by itself. Don't send it again."}[state]
+        return {k: v for k, v in {**out, "state": state, "says": says, "at": at, "next": then, "not_known": missing}.items() if v is not None}
+
+    def _followed(self, slug, tool, line, gave, named, missing):
+        """(state, words, when) of a write the store took, from the route that knows what became of it."""
+        status, base, none = line.get("status"), f"/v1/t/{G.q(slug)}", []
+        if tool in BUILDER_ASKS and gave.get("ask_id"):
+            doc = self._try("what the builders' host did with it", missing, none, self._get, f"{base}/builders", {"open": "false", "limit": 50}) or {}
+            for row in doc.get("builders") or []:
+                ask = next((a for a in row.get("asks") or [] if isinstance(a, dict) and a.get("ask_id") == gave["ask_id"]), None)
+                if ask:
+                    said = f"The builder is {G.clean(row.get('state'), 30)}: {G.clean(row.get('line'), 240)}"
+                    return {"done": "carried_out", "refused": "refused", "failed": "refused"}.get(ask.get("state"), "accepted"), said, ask.get("at")
+        if tool in ("tell_lead", "propose_ticket") and gave.get("direction_id") or tool == "file_ticket" and gave.get("direction_id"):
+            params = {"line": named["line"]} if named.get("line") else {"goal": named["goal"]} if named.get("goal") else {"company": "general"}
+            doc = self._try("what the lead answered", missing, none, self._get, f"{base}/directions", params) or {}
+            item = next((i for i in doc.get("items") or doc.get("messages") or [] if isinstance(i, dict) and i.get("id") == gave["direction_id"]), None)
+            if item:
+                answer = next((a for a in reversed(item.get("answers") or []) if isinstance(a, dict)), {})
+                if item.get("state") in ("answered", "done", "closed") or answer:
+                    made = answer.get("did") if isinstance(answer.get("did"), dict) else {}
+                    ticket = made.get("ref") if made.get("kind") == "ticket" else None
+                    if not ticket:
+                        missing.append("whether anyone took it on as work: the answer names no ticket")
+                    return "answered", (f"The lead answered{f', and made {G.clean(ticket, 40)} of it' if ticket else ''}: {G.clean(answer.get('text'), 400)}"), answer.get("at")
+                return "accepted", "The lead has it and hasn't answered yet.", item.get("at")
+            missing.append("what the lead answered: it is no longer among the channel's newest messages")
+        if tool == "note_session" and gave.get("message_id") and gave.get("session_id"):
+            doc = self._try("whether the note was read", missing, none, self._get, f"{base}/sessions/{G.q(gave['session_id'])}/messages", {"after": 0}) or {}
+            note = next((m for m in doc.get("messages") or [] if isinstance(m, dict) and gave["message_id"] in (m.get("message_id"), m.get("id"))), None)
+            if note:
+                was = G.clean(note.get("state"), 30)
+                if was not in ("refused", "queued"):
+                    missing.append("whether it was taken on as work: a delivered note says only that it was handed over")
+                return "refused" if was == "refused" else "accepted" if was == "queued" else "delivered", f"The note is {was or 'there'}.", note.get("at")
+        choice = next((gave[k] for k in ("choice_id", "change_id", "order_id") if str(gave.get(k) or "").startswith("cho_")), None)
+        if choice:
+            doc = self._try("what the next round did with it", missing, none, self._get, f"{base}/choices/{G.q(choice)}") or {}
+            if doc.get("state"):
+                return {"queued": "accepted", "taken": "accepted", "refused": "refused"}.get(doc["state"], "carried_out"), G.clean(doc.get("line"), 300) or f"It is {doc['state']}.", doc.get("updated_at")
+        if tool == "close_card" and named.get("ref"):
+            closed = self._card_closed(slug, named["ref"])
+            if closed is not None:
+                del missing[:]
+                return ("carried_out", "The card is closed.", None) if closed else ("accepted", "The store took it; the card is still open.", None)
+        if tool == "run_job" and named.get("job"):
+            doc = self._try("whether the job ran", missing, none, self._get, f"{base}/schedules/{G.q(named['job'])}") or {}
+            runs = [r for r in (doc.get("job") or {}).get("runs") or [] if isinstance(r, dict) and str(r.get("at") or "") >= str(line.get("at"))]
+            first = min(runs, key=lambda r: str(r.get("at")), default=None)
+            if first:
+                del missing[:]
+                over = first.get("outcome") not in (None, "running")
+                return "carried_out" if over else "accepted", f"Its first run since: {G.clean(first.get('outcome'), 30) or 'running'}.", first.get("at")
+        if status in ("queued", "duplicate"):
+            if not missing:
+                missing.append("what became of it" + ("" if gave else ": the record is from before a write could be followed"))
+            return "accepted", "The store took it.", None
+        return "carried_out", "The store did it at once" + (f": {status}." if isinstance(status, str) else "."), line.get("at")
+
+    def _card_closed(self, slug, ref):
+        """Whether a card is closed now: by its run, else by the list of open tickets; None when neither can say."""
+        try:
+            s = G.detail(self.store(), *self._session(slug, ref))
+            if (s.get("snapshot") or {}).get("lane") == "done" or s.get("closed_at"):
+                return True
+            if not TICKET_REF.fullmatch(ref):
+                return False
+        except (G.Problem, Refused):
+            if not TICKET_REF.fullmatch(ref):
+                return None
+        try:
+            items = self._get("/v1/tracker", {"companies": slug, "open": "true"}).get("items")
+        except G.Problem:
+            return None
+        return None if not items else not any(isinstance(i, dict) and i.get("ref") == ref for i in items)
+
+    def _change_happened(self, slug, pr):
+        c = self.t_change(slug, pr)
+        merged = c["state"] == "merged"
+        landed = c.get("landed") or {}
+        out = {"company": slug, "pr": c["pr"], "not_known": [m for m in c["not_known"] if not (merged and m.startswith(("its reviews", "the merge line")))]}
+        steps = [{"step": "merged", "done": merged if c["state"] else None, "at": c.get("merged_at"),
+                  "says": f"commit {str(landed['commit'])[:12]}" if landed.get("commit") else None if merged else c.get("waits_for")}]
+        if not merged:
+            return {**out, "state": "accepted" if c["state"] in ("open", "draft") else "refused" if c["state"] == "closed" else "not_known",
+                    "says": f"It hasn't landed: it is {c['state']}." if c["state"] else "Nothing here says that it landed, and the Git server couldn't be asked.", "steps": steps, "next": c["next"]}
+        place = ("pin", "roll", "publish", "check", "live")
+        at = place.index(c["run"]["step"]) if (c.get("run") or {}).get("step") in place else None
+        images = [i for i in landed.get("running") or [] if isinstance(i, dict)]
+        if images:
+            behind = [i for i in images if not i.get("has_it")]
+            unsure = behind and all(i.get("maybe_not_touched") for i in behind)         # an old version is right for an image that isn't built from it
+            says = "; ".join(f"{G.clean(i.get('what'), 60)} runs {str(i.get('commit'))[:12]}, {'with' if i.get('has_it') else 'without'} it ({G.clean(i.get('state'), 40)})"
+                             for i in (behind + [i for i in images if i.get("has_it")])[:8])
+            steps.append({"step": "running", "done": None if unsure else not behind, "at": None, "says": says})
+            if unsure:
+                out["not_known"].append("whether what runs without it is built from what it changed: the lab's list doesn't say")
+        elif isinstance(landed.get("running"), list):
+            steps.append({"step": "running", "done": None, "at": None, "says": "The lab runs nothing that is built from what it changed."})
+        elif at is not None:
+            steps += [{"step": "pinned", "done": at > 0, "at": None, "says": None}, {"step": "running", "done": at > 2, "at": None, "says": None}]
+        else:
+            steps.append({"step": "running", "done": None, "at": None, "says": None})
+            out["not_known"].append("whether it runs in the lab, and with which version: this lab's store or broker doesn't say it of this change")
+        if at is not None:
+            steps.append({"step": "done_when", "done": at == 4, "at": None, "says": None})
+        runs = steps[-1 if at is None else -2]["done"]
+        state = "carried_out" if runs and (at is None or at == 4) else "accepted" if runs is not None else "not_known"
+        words = ("It landed and runs." if state == "carried_out" else "It landed. Whether it runs isn't known here." if runs is None
+                 else "It landed and runs; its Done-when isn't proven yet." if runs else "It landed and doesn't run everywhere yet.")
+        then = ("Nothing." if state == "carried_out" else "Don't say it is live: look where it runs." if runs is None else "Nothing: the lab takes it up by itself. Ask again later.")
+        return {**out, "state": state, "says": words, "steps": [{k: v for k, v in s.items() if v is not None or k == "done"} for s in steps], "next": then}
+
     def _all_waiting(self, slug):
         doc = self._get("/v1/command", {"companies": slug, "days": 7})
         sections, shown = ("now", "others", "not_yet"), {}
@@ -1836,6 +2021,10 @@ class Tools:
         if session:
             short = _short(session)
             out["run"] = {k: short[k] for k in ("ref", "title", "ghost", "lane", "phrase") if short.get(k)}
+            if state == "merged" and (session.get("snapshot") or {}).get("flow_step"):
+                out["run"]["step"] = session["snapshot"]["flow_step"]
+        if state == "merged" and isinstance(live.get("landed"), dict):
+            out["landed"] = live["landed"]
         if entry:
             out["line"] = {k: entry.get(k) for k in ("position", "doing", "verdict", "failing", "enqueued_at", "queue_commit") if entry.get(k) not in (None, [])}
             running = [r.get("name") for r in entry.get("runs") or [] if isinstance(r, dict) and r.get("running")]
