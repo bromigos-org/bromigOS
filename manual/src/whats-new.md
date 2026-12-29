@@ -31,67 +31,68 @@ game installers, NAS share discovery and public DNS setup are not built yet. See
 <!-- releases: tools/release/release.py adds each release below this line, newest first -->
 
 ## 0.1.10
-<!-- release: 0.1.10-rc2 -->
+<!-- release: 0.1.10-rc3 -->
 
-*28 December 2026 · Release candidate 0.1.10-rc2, on the rc channel. When it's ready, this same build becomes the stable release.*
+*28 December 2026 · Release candidate 0.1.10-rc3, on the rc channel. When it's ready, this same build becomes the stable release.*
 
-This release candidate makes VECTOR available from login, adds guided setup and control for lab and coding-agent work, and improves desktop media and notifications. It also replaces some Haskell-built command-line tools with static builds and fixes several update and display issues.
+This release candidate brings VECTOR into the login session, makes coding-agent and builder work easier to start and continue, and fixes several update, notice, and lab board problems.
 
 ### Before you update
 
-- The update replaces the old Haskell-built code checker and document converter with static builds automatically; no action is needed.
-- The update stops the old bromigOS notices service and closes any notice banners it left on screen.
-- The update adds a missing read-only tool to older `ghost` setups automatically; no action is needed.
-- For `ghost --sandbox`, install the optional sandbox helper if you want sandboxed coding-agent sessions.
+- If you have the old script checker or document converter, the update replaces them with smaller builds and removes the large language packages they needed; the commands keep working for apps that use them.
+- Old bromigOS notice banners are closed and their separate sender stops during the update.
+- VECTOR starts at login by default. Turn this off in Settings › Startup if you do not want it.
+- During `bromigos update`, VECTOR and, if installed, the builder host may restart. If a builder is working, the update waits and tells you.
+- If you previously ran `bromigos ghost setup coordinator`, the update adds a read-only tool to its saved setup; you do not need to run it again.
 
 ### New
 
-- VECTOR starts at login by default, so he can speak up before your first use. You can turn this off in Settings › Startup or with `bromigos.vector_autostart = false`.
-- The `ghost` coding agent can be started from the app launcher, the desktop menu, or Super+Enter, and it can run in a sandbox with `ghost --sandbox`.
-- Settings can pause all notifications for a while or turn an app's notifications off.
-- Den TV can open in a window or full screen, and F, a double click, or the corner button switches while it plays.
-- `bromigos fleet setup` walks through fleet setup in the terminal and can resume where you stopped.
-- `bromigos connect site` signs an agent account into a website from a fresh browser profile and stores only that site's cookies.
-- New lab commands let you create a backup key with `bromigos lab recovery-key` and rotate or retire gateway keys with `bromigos lab gateway-keys --rotate` and `--retire`. `bromigos lab worker` switches this computer in or out of cluster work.
-- `bromigos lead` keeps your Lead session running and lets other programs leave messages in it.
-- `bromigos ghosts answer --recommended` confirms recommended open questions, and `bromigos ghosts yes` lists, grants, and revokes standing approvals.
-- VECTOR can start, steer, stop, and queue builders' work, and builders run in isolated areas.
+- VECTOR starts at login and runs as a background service, coming back after a crash. Settings › Startup shows it and can turn it off.
+- The coding agent can be started from the app launcher, the desktop menu, Super+Enter, or `bromigos code` in the current project. After `bromigos ghost setup coordinator`, sessions can be continued on another computer, and `ghost --sandbox` can run a session in a box with keys kept outside.
+- `bromigos fleet setup` guides the fleet steps in the terminal, can resume, and works over SSH.
+- `bromigos connect site` signs the agents' account into a website from a fresh browser profile; `--check` and `--remove` manage it.
+- `bromigos builders install` lets VECTOR start, steer, stop, and queue builders; each builder runs in its own isolated area.
+- `bromigos lead` keeps the Lead's coding session running and lets scripts leave messages in it. `bromigos ghosts answer --recommended` confirms settled questions at once, and `bromigos ghosts yes` lists, gives, or takes back standing approvals.
+- `bromigos lab recovery-key` makes the key for encrypted lab backups in one step. `bromigos lab gateway-keys` rotates gateway keys, and `bromigos lab rollback` helps bring lab apps back when the source is down.
+- The shift opens in the main app, and bromigOS no longer sends its own notice banners. Settings can also pause all notifications for a while or turn an app off.
 
 ### Improved
 
-- Some command-line tools now come as static builds, so updates no longer replace many Haskell packages.
-- The shift now opens in the main bromigOS app, and separate notice banners are gone.
-- Coding-agent sessions can be continued on another computer after `bromigos ghost setup coordinator`.
-- Ticket lists show how old they are, and one ticket can be read in full.
+- `bromigos connect gcloud --company NAME` needs no other options, can create missing alert rules, and opens the pull request after a yes.
+- Ticket lists say how old they are, and `bromigos ghosts tracker` says when a list is stale; one ticket can be read whole.
+- The Lab board's Flow view shows the merge queue line, with each repository's track, agent faces, verdicts, and timing.
+- The coding agent's tools are added automatically to other coding sessions, so they can work together.
+- The TV viewer opens in a window or full screen as last used; F, double-click, or the corners button switches, and Escape leaves full screen first.
 
 ### Fixed
 
-- Updating no longer fails when VECTOR needs longer to stop.
-- Den TV's full-screen player no longer closes on some graphics drivers, and it retries once in safe mode.
-- The Lab board keeps trying when its data source is unavailable and shows how old its data is.
-- The terminal repository viewer no longer rewrites its settings on first start.
+- `bromigos update` no longer fails when restarting VECTOR; it stops him cleanly and gives more time before forcing a stop.
+- The Lab board no longer stays at never read after a power cut or data-source outage; it keeps retrying and says how old its data is.
+- The TV player no longer goes black or closes on some graphics drivers; if it ends unexpectedly, it tries once more in safe mode.
+- The builder host no longer shows as failed after a normal stop, and `bromigos update` restarts it while keeping running builders.
+- `bromigos connect token` no longer waits past its limit; it says when a value is stored but not yet in use.
 
 ### VECTOR
 
-This release candidate makes VECTOR easier to keep running and more useful in daily work. It adds automatic startup, session opening, tracker filing, memory correction views, and clearer draft, alarm, and ticket handling.
+VECTOR now starts automatically at login, can show sessions and tickets, and handles memory corrections and drafts more carefully.
 
 #### New
 
-- VECTOR starts automatically when you log in and comes back if it crashes.
-- You can say 'show me <session>' to open a session on your screen without changing it.
+- VECTOR starts automatically when you log in and comes back after a crash. Use `bromigos-holo status` to see whether it is running.
+- You can ask VECTOR to show a session on your screen. It opens the session without changing anything.
+- A nightly view shows memory notes that were corrected in the last day.
 - You can ask VECTOR's desktop console to file tracker items.
-- A nightly memory view shows notes corrected in the last day.
-- You can confirm paraphrased or multi-part drafts before they are used. Extra draft items now become suggestions instead of being filed.
+- During a call, VECTOR's holo projector shows the ticket being discussed, with its status and related link.
 
 #### Improved
 
-- When you correct a memory note, VECTOR recalls the correction instead of the old note, while keeping the original wording linked.
-- A burst of lab alarms gets one explanation, and an alarm explained in the last six hours is not explained again.
-- Ticket views in the event feed and during calls show the ticket's state and pull request link.
+- When a memory note is corrected, VECTOR recalls the correction instead of the old note. The original note is kept and linked to the correction.
+- VECTOR asks you to confirm paraphrased or multi-part drafts and keeps draft checks within the request you made. Extra draft content is moved to suggestions instead of being filed.
+- When many alarms arrive at once, VECTOR gives one explanation. It does not repeat an alarm it has already explained recently.
 
 ### Known issues
 
-None known.
+- Inside `ghost --sandbox`, permission prompts are not a security boundary.
 
 ## 0.1.9
 <!-- release: 0.1.9 -->
