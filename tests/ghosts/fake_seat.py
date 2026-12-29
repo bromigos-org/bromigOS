@@ -204,6 +204,7 @@ class StoreState:
         self.seat = False       # its member row says `seat: vector`
         self.asked = {"state": "asked", "ask": "vra_1", "of": "the tick", "again": False}     # what an ask from the seat hears; None: a store without the route
         self.vector_asks = []      # the asks it was sent
+        self.since, self.since_asked = None, []         # GET /v1/t/{c}/since's answer; None: a store from before it
         self.rounds = None         # GET /v1/t/{c}/vector, when a test has one
         self.search = None         # what the store's search over the tickets' texts answers, given the ask; None: a store without it
         self.knows_change = True   # the store and its broker answer the seat's `change`
@@ -318,6 +319,9 @@ class StoreHandler(BaseHTTPRequestHandler):
                 q = (qs.get("q") or "").strip()
                 rows = [row for row in rows if q == row["short_id"] or q.lower() in row["title"].lower()]
                 return self.send_json(200, {"schema": 1, "sessions": rows, "next": None})
+            if rest == ["since"] and st.since:
+                st.since_asked.append(qs)
+                return self.send_json(200, st.since)
             if rest == ["vector"] and st.rounds:
                 return self.send_json(200, st.rounds)
             if rest == ["resolve"]:

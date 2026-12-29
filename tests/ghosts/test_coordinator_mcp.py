@@ -1031,6 +1031,58 @@ class NobodyIsTheCoordinator(Base):
         self.assertIn("the coordinator is named in line 3", json.dumps(T._reviews(events, "example-co/widgets", {35}, "a" * 40)))
 
 
+
+
+class Since(Base):
+    """Only what changed since a cursor, and a cursor that loses nothing."""
+    EMPTY = {k: {"count": 0, "items": []} for k in T.SINCE_KINDS}
+
+    def ask(self, answer=None, events=(), **arguments):
+        self.store_state.since = answer
+        line = {"schema": 1, "company": F.COMPANY, "repos": [{"repo": "example-co/widgets", "name": "widgets", "entries": [], "events": list(events)}]}
+        with unittest.mock.patch.object(F, "LINE", line):
+            failed, got = self.call("since", {"company": F.COMPANY, **arguments})
+        self.assertFalse(failed, got)
+        return got
+
+    def test_the_stores_fold_and_the_lines_landings_together(self):
+        at = "2099-01-01T00:00:00Z"
+        answer = {"schema": 1, "from": 40, "cursor": 90, "whole": True, **self.EMPTY, "landed": {"count": 1, "items": [{"what": "example-co/widgets#35", "at": at}]},
+                  "failed": {"count": 1, "items": [{"what": "review of widgets#34", "says": "No test", "at": at}]}}
+        events = [{"at": at, "what": "merged", "number": 35, "title": "Known"}, {"at": at, "what": "merged", "number": 36, "title": "A builder's"},
+                  {"at": at, "what": "dequeued", "number": 37, "title": "Put out", "why": "unit failed"}, {"at": "2020-01-01T00:00:00Z", "what": "merged", "number": 1}]
+        got = self.ask(answer, events, minutes=30)
+        self.assertEqual(sorted(i["what"] for i in got["landed"]["items"]), ["example-co/widgets#35", "example-co/widgets#36"], "one that both name is one")
+        self.assertEqual((got["landed"]["count"], got["failed"]["count"], got["says"]), (2, 2, "2 landed, 2 failed"))
+        self.assertEqual(self.store_state.since_asked[-1]["minutes"], "30")
+        self.assertRegex(got["cursor"], r"^90@")
+        got = self.ask({**answer, **self.EMPTY}, cursor=got["cursor"])
+        self.assertEqual((got["says"], self.store_state.since_asked[-1]["after"]), ("Nothing changed.", "90"))
+
+    def test_put_out_of_the_line_and_landed_later_is_no_failure(self):
+        events = [{"at": "2099-01-01T00:00:00Z", "what": "dequeued", "number": 36}, {"at": "2099-01-01T01:00:00Z", "what": "merged", "number": 36},
+                  {"at": "2099-01-01T02:00:00Z", "what": "dequeued", "number": 37}]
+        got = self.ask({"schema": 1, "from": 1, "cursor": 2, "whole": True, **self.EMPTY}, events)
+        self.assertEqual(([i["what"][-2:] for i in got["landed"]["items"]], [i["what"][-2:] for i in got["failed"]["items"]]), (["36"], ["37"]))
+
+    def test_more_than_one_read_keeps_its_time(self):
+        got = self.ask({"schema": 1, "from": 40, "cursor": 90, "whole": False, **self.EMPTY}, cursor="40@2026-12-09T10:00:00Z")
+        self.assertEqual((got["more"], got["cursor"]), (True, "90@2026-12-09T10:00:00Z"))
+
+    def test_a_store_from_before_it_says_what_it_can_and_what_not(self):
+        got = self.ask(None, [{"at": "2099-01-01T00:00:00Z", "what": "merged", "number": 36, "title": "A builder's"}])
+        self.assertEqual(got["landed"]["count"], 1)
+        self.assertIn("doesn't fold them yet", got["not_known"][-1])
+        self.assertIsNone(got["moved"]["count"], "not known is not none")
+        self.assertRegex(got["cursor"], r"^0@")
+
+    def test_never_more_than_four_kilobytes(self):
+        rows = [{"what": f"example-co/widgets#{n}", "title": "long words " * 10, "says": "more words " * 15, "at": "2099-01-01T00:00:00Z"} for n in range(20)]
+        got = self.ask({"schema": 1, "from": 1, "cursor": 2, "whole": True, **{k: {"count": 40, "items": list(rows)} for k in T.SINCE_KINDS}}, limit=20)
+        self.assertLessEqual(T._size(got), 4096)
+        self.assertEqual((got["cut"], got["moved"]["count"]), (True, 40), "the counts are of all")
+
+
 class WhyWaiting(Base):
     """Why one ticket waits, and everything that waits by its cause: the newest planning round's words, and what frees it."""
 

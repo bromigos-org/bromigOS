@@ -31,6 +31,8 @@ Tools that read, and what each reads:
                   the best tickets' sessions                 with its pull request; or that nothing fits
     did_it_happen this computer's audit log and the route     what became of an earlier write, by its key; or how far a change
                   that follows that write; or as `change`     got: merged, pinned, running
+    since         GET /v1/t/{c}/since, GET /v1/line           only what changed since a cursor, folded: landed, failed, moved,
+                  (else …/command, …/directions)              tickets, alerts, answers, asked
     why_waiting   GET /v1/command; one ticket: its builder    why a ticket waits and what frees it, or everything by cause
                   or session, else GET /v1/tracker
     tickets       GET /v1/tracker                             Plane's and Linear's items, as the store indexes them
@@ -211,6 +213,8 @@ CHANGE_ADDRESS = re.compile(r"https://[A-Za-z0-9.-]{1,200}(?::[0-9]{1,5})?/([A-Z
 CHANGE_EVENTS = 500             # the newest events of its session read for its reviews: the most the store gives at once
 WHY_AWAY = 2                    # tickets in a row the store didn't answer for, and the rest are not asked: each would wait its time out
 WHY_REFS, WHY_SOON_S = 12, 60            # tickets of one `why_waiting`; and single ones within this many seconds are told of that
+SINCE_CURSOR = re.compile(r"^[0-9]{1,18}@[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z$")
+SINCE_KINDS = ("landed", "failed", "moved", "tickets", "alerts", "answers", "asked")
 CHANGE_BYTES = 3900             # what one change's answer is cut to, and `why_waiting`'s
 COMMIT = {"type": "string", "pattern": "^[0-9a-f]{40}$", "description": "The full commit (40 characters) you read."}
 EVIDENCE_SAYS = ("When the owner asked for this in a message, pass `evidence`: the room and event of the owner's message "
@@ -308,6 +312,12 @@ TOOLS = {
                "`waits_for`, `who` moves it and `next`, what to do now. Use this instead of asking for its state, its checks, its "
                "reviews and the line one after another. What this store can't tell is in `not_known`, never guessed.",
                _obj(["company", "pr"], company=SLUG, pr=CHANGE), READ),
+    "since": ("What is new", "Only what changed since you last asked: pull requests that `landed`, what `failed` and wasn't made good since, runs that `moved`, "
+              "`tickets` filed or closed, `alerts`, `answers` to your own messages and choices, questions `asked`. Each with its count (null: not known here) and the newest few. Give the "
+              "`cursor` of the last answer; without one, the last `minutes` (60). Ask this instead of reading the lists again.",
+              _obj(["company"], company=SLUG, cursor={"type": "string", "pattern": SINCE_CURSOR.pattern, "description": "The `cursor` of the last answer, as it was."},
+                   minutes={"type": "integer", "minimum": 1, "maximum": 1440, "description": "The first time: how far back (default 60)."},
+                   limit={"type": "integer", "minimum": 1, "maximum": 20, "description": "Items of each kind (default 5)."}), READ),
     "related": ("About the same thing", "Tickets (open and closed) and pages about the same thing as a plain description. Give several "
                 "descriptions in one call: all are held against one reading of the lists. Each match says which of your words it has and how well it fits, and the best "
                 "ones their pull request and run; closed ones count as much as open ones. `found` is how many fit in all, `as_of` how old the list is, `requests` how many times "
@@ -626,7 +636,7 @@ KINDS = ("tools", "tickets", "sessions", "pages")
 # The reads alone (`bromigos mcp serve --tools reads`): what VECTOR's brain in the lab is served
 # (docs/coordinator-mcp.md, "VECTOR's reads in the lab"). Listed flat, each callable by its name, and
 # nothing else is: no write, no `act`, and not a company's calls or Drive documents.
-READS = ("flow", "search", "seat", "runs", "run", "change", "related", "did_it_happen", "why_waiting", "tickets", "channel", "needs_you", "request", "sessions", "session",
+READS = ("flow", "search", "seat", "runs", "run", "change", "since", "related", "did_it_happen", "why_waiting", "tickets", "channel", "needs_you", "request", "sessions", "session",
          "notes", "pages", "page", "usage", "doctor", "rounds", "builders",
          "evaluation")
 
@@ -731,6 +741,8 @@ OUTPUTS = {
                    head=_SN, author=_SN, merged_at=_SN, landed=_ON, run=_ON, checks=_ON, line=_ON, waits_for=_SN, who=_SN, next=_S,
                    reviews=_rows(by=_S, verdict=_S, commit=_SN, at=_SN, of_this_commit=_B, why=_S, points={"type": "array"}),
                    not_known={"type": "array", "items": _S}, cut=_B),
+    "since": _out(["company", "from", "cursor", "says", "more", *SINCE_KINDS, "not_known"], company=_S, cursor=_S, says=_S, more=_B, cut=_B, not_known={"type": "array", "items": _S},
+                  **{"from": _SN}, **{kind: _O for kind in SINCE_KINDS}),
     "related": _out(["company", "results", "compared", "not_known"], company=_S, compared=_O, as_of=_SN, requests=_I, not_known={"type": "array", "items": _S}, cut=_B,
                     results=_rows(about=_S, nothing_fits=_B, found=_I, say=_S, matches={"type": "array"})),
     "did_it_happen": _out(["company", "state", "says", "next", "not_known"], company=_S, key=_S, pr=_S, tool=_S, sent_at=_SN, about=_O, state=_S, says=_S, at=_SN,
@@ -1789,6 +1801,53 @@ class Tools:
                 "tokens_note": None if any("tokens" in a for a in attempts) else "this run's attempts reported no token counts to the store",
                 "refs": [{k: r.get(k) for k in ("provider", "native_kind", "display", "url")} for r in s.get("provider_refs") or [] if isinstance(r, dict)],
                 "where": {k: {"state": (c or {}).get("state"), "open": (c or {}).get("open")} for k, c in caps.items() if isinstance(c, dict)}}
+
+    def t_since(self, company, cursor=None, minutes=60, limit=5):
+        slug, missing = _slug(company), []
+        now = self.clock()
+        stamp = lambda t: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t))          # noqa: E731
+        at, _, moment = (cursor or "").partition("@")
+        moment = moment or stamp(now - minutes * 60)
+        try:
+            got = self._get(f"/v1/t/{G.q(slug)}/since", {"limit": limit, **({"after": at} if at and at != "0" else {"minutes": minutes})})
+            kinds, place, more = {k: got.get(k) or {"count": 0, "items": []} for k in SINCE_KINDS}, got.get("cursor") or 0, got.get("whole") is False
+        except G.Problem as e:
+            if getattr(e, "status", None) != 404:
+                raise
+            self._fresh_start()
+            kinds, place, more = self._since_before(slug, moment, limit, missing), 0, False
+        # The merge line knows every landing in time, a builder's too; the log only the ghosts'.
+        line = self._try("the merge line", missing, [], self._get, "/v1/line") or {}
+        known = {str(i.get("what")) for i in kinds["landed"]["items"]}
+        here = [e for r in line.get("repos") or [] if isinstance(r, dict) and line.get("company", slug) == slug for e in ({**e, "repo": r.get("repo")} for e in r.get("events") or [] if isinstance(e, dict))
+                if str(e.get("at") or "") > moment]
+        since_in = {(e["repo"], e.get("number")): str(e["at"]) for e in sorted(here, key=lambda e: str(e["at"])) if e.get("what") in ("merged", "enqueued", "queued")}
+        here = [e for e in here if e.get("what") == "merged" or since_in.get((e["repo"], e.get("number")), "") < str(e["at"])]       # put out and then landed: made good
+        for name, what in (("landed", ("merged",)), ("failed", ("dequeued", "lost"))):
+            new = [{k: v for k, v in {"what": f"{e['repo']}#{e.get('number')}", "title": G.clean(e.get("title"), 110), "says": G.clean(e.get("why"), 160) or None, "at": e["at"]}.items() if v}
+                   for e in here if e.get("what") in what and f"{e['repo']}#{e.get('number')}" not in known]
+            if new:
+                kinds[name] = {"count": (kinds[name]["count"] or 0) + len(new), "items": sorted([*new, *kinds[name]["items"]], key=lambda i: str(i.get("at")), reverse=True)[:limit]}
+        total = sum(k["count"] or 0 for k in kinds.values())
+        out = {"company": slug, "from": moment, "cursor": f"{place}@{stamp(now) if not more else moment}", "more": more,
+               "says": ("Nothing changed" + (" that this store can tell." if missing else ".") if not total else ", ".join(f"{kinds[k]['count']} {k}" for k in SINCE_KINDS if kinds[k]["count"]))
+               + (" There is more: ask again with this cursor." if more else ""), **kinds, "not_known": missing}
+        return _within(out, CHANGE_BYTES, lambda a: [a[k]["items"] for k in ("moved", "tickets", "alerts", "asked")], lambda a: [a[k]["items"] for k in SINCE_KINDS])
+
+    def _since_before(self, slug, moment, limit, missing):
+        """What a store from before the digest can still say of the time since: its done list, new questions, answers in the channel."""
+        out = {k: {"count": None, "items": []} for k in SINCE_KINDS}        # None: not known, never "none"
+
+        def put(kind, rows):
+            rows = sorted((r for r in rows if str(r.get("at") or "") > moment), key=lambda r: str(r["at"]), reverse=True)
+            out[kind] = {"count": len(rows), "items": rows[:limit]}
+        command = self._try("what the ghosts landed and what waits for a person", missing, [], self._get, "/v1/command", {"companies": slug, "days": 7}) or {}
+        put("asked", [{"question": G.clean(c.get("title"), 160), "run": c.get("short_id"), "at": c.get("at")} for c in command.get("needs_you") or [] if isinstance(c, dict)])
+        channel = self._try("the answers in the channel", missing, [], self._get, f"/v1/t/{G.q(slug)}/directions", {"company": "general"}) or {}
+        put("answers", [{"to": i.get("id"), "from": "the lead", "says": G.clean(a.get("text"), 200), "at": a.get("at")}
+                        for i in channel.get("items") or [] if isinstance(i, dict) for a in i.get("answers") or [] if isinstance(a, dict)])
+        missing.append("runs that moved, tickets filed or closed, reviews and runs that failed, and alerts: this company's store doesn't fold them yet")
+        return out
 
     def t_why_waiting(self, company, ref=None, refs=None):
         slug = _slug(company)

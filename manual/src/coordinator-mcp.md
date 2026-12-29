@@ -43,6 +43,7 @@ The session sees four tools first: `flow` (is work flowing), `search` (find a to
 | `flow` | per company and day: work started, merged and live; what's stuck between merged and live; what holds the rest and who moves it next; the runners' queue; the ghosts' merges a day |
 | `runs`, `run` | the runs, by ticket, ghost, model or lane; one run's attempts, model, account, outcome and logs |
 | `change` | one pull request, whole: its state and exact commit, what failed and why, what the reviewers asked for, its place in the merge line, and who moves it next |
+| `since` | only what is new since you last asked: landed, failed, moved, tickets, alerts, answers |
 | `related` | tickets and pages about the same thing as your description, several at once, or that nothing fits |
 | `did_it_happen` | whether something you sent earlier was carried out, or how far a pull request got: merged, running and with which version |
 | `why_waiting` | why a ticket waits, or up to twelve at once, who moves it and what frees it; or everything that waits, by cause |
