@@ -1149,12 +1149,10 @@ a missing picture fails the run. The renderer checks the whole selection before 
 the pictures. In a reused folder, take only the `rendered gui-STEP.png` lines from a
 successful run as the list of new pictures. Other files stay in place.
 
-**Compare the two installer styles.** Run the example below from the root of each
-checkout: `9b2bbf72^` (just before the rounded Ghost UI) and `main`. Use the same
-Geist and Geist Mono fonts in both. The example sets dark mode and 96 DPI. For the
-emblem on Welcome, use the Plymouth theme from `bromigos-settings`. Without its
-ring and flame, the installer draws a circle. Compare these pictures from each folder.
-The `done` and `server-role` prefixes also draw variants. Leave those out.
+**Compare the two installer styles.** Run this example twice, once from the root of
+each checkout: `9b2bbf72^` (just before the rounded Ghost UI) and `main`. It prints
+the revision and a fresh folder for each set. Compare these eight pictures per set.
+Leave out the extra variants that the `done` and `server-role` prefixes draw.
 
 | Step | Desktop (`probe-windows-uefi.json`) | Server (`probe-server.json`) |
 |---|---|---|
@@ -1163,16 +1161,21 @@ The `done` and `server-role` prefixes also draw variants. Leave those out.
 | Progress | `gui-install.png` | `gui-server-install.png` |
 | Finish | `gui-done.png` | `gui-server-done.png` |
 
+Use the same Geist and Geist Mono fonts in both checkouts. The example sets dark mode
+and 96 DPI. For the emblem on Welcome, use the Plymouth theme from `bromigos-settings`.
+Without its ring and flame, the installer draws a circle.
+
 Welcome comes **before** the edition choice. The Server disk sample alone won't select
-Server. For that one picture, a temporary copy of the script reads a short Python
-program from its input. It gives the installer the Server boot option without changing
-the boot menu or the checkout.
+Server. For that picture only, a temporary copy of the script runs the installer with
+a sample Server boot option. It changes neither the boot menu nor the checkout.
 
 ```bash
 (
 set -eu
+unset DISPLAY WAYLAND_DISPLAY
 inst=iso/test/installer
-pics=$(mktemp -d)
+rev=$(git rev-parse --short HEAD)
+pics=$(mktemp -d "${TMPDIR:-/tmp}/installer-$rev.XXXXXXXX")
 echo "Pictures: $pics"
 export XDG_CONFIG_HOME="$pics/config" ADW_DEBUG_COLOR_SCHEME=prefer-dark
 mkdir -p "$XDG_CONFIG_HOME/gtk-4.0"
@@ -1194,6 +1197,10 @@ with patch.object(common, "cmdline", autospec=True, return_value=["bromigos.edit
     assert common.defaults()["edition"] == "server"
     raise SystemExit(gui.main())
 PY
+for image in "$pics"/desktop/gui-{welcome,keyboard,install,done}.png \
+             "$pics"/server/gui-{welcome,server-role,server-install,server-done}.png; do
+    [[ -s $image ]] || { echo "Missing picture: $image" >&2; exit 1; }
+done
 )
 ```
 
@@ -1202,8 +1209,9 @@ Server boot entry opens the text installer, not this graphical preview.
 
 Compare the selected step, the settings rows and **Restart now**. On `main` the desktop
 uses rounded corners and sentence case for page headings. Server keeps square
-controls and upper-case headings. Compare the progress ring at the same point in each
-pair: 41% overall on the desktop and 57% on Server.
+controls and upper-case headings. In the Server role diagram, `main` puts the full
+labels below the icons. Compare the progress rings at 41% on the desktop and 57% on
+Server. The desktop's 52% is for the copy step alone.
 
 `iso/test.sh` boots a medium in QEMU, headless. It saves screenshots through QEMU's
 monitor into `~/.cache/bromigos-isotest/shots/` and never opens a window. The VM has
