@@ -172,6 +172,13 @@ class ReadTools(Base):
         self.assertEqual(self.call("sessions", {"company": "example-co", "q": "EXA-12", "kind": "schedule"})[1]["sessions"], [], "the other filters hold")
         self.assertEqual(self.call("runs", {"company": "example-co", "q": "EXA-12", "lane": "done"})[1]["runs"], [])
 
+    def test_the_run_of_an_exact_number_comes_first_and_once_and_what_it_pushes_out_is_said(self):
+        with unittest.mock.patch.object(T.G, "rows_of", return_value=[F.ROW2, F.ROW]):      # the titles name the number too
+            self.assertEqual([r["short_id"] for r in self.call("sessions", {"company": "example-co", "q": "EXA-12"})[1]["sessions"]], ["GS-12", "GS-13"])
+        with unittest.mock.patch.object(T.G, "rows_of", return_value=[F.ROW2]):
+            got = self.call("sessions", {"company": "example-co", "q": "EXA-12", "limit": 1})[1]
+        self.assertEqual(([r["short_id"] for r in got["sessions"]], got["more"]), (["GS-12"], True))
+
     def test_one_run(self):
         failed, got = self.call("run", {"company": "example-co", "ref": "GS-12"})
         self.assertFalse(failed, got)

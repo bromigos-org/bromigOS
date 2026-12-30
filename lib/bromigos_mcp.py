@@ -2372,7 +2372,7 @@ class Tools:
                 "system_may_answer": bool(rec.get("eligible_me")) and not reserved and not founders and rec.get("state") == "open"}
 
     def _carrying(self, slug, q, rows, kind, lane):
-        """`rows`, with the session that carries the exact number `q` (PROJ-5, org/repo#8) first when a search of the titles missed it."""
+        """`rows`, with the session that carries the exact number `q` (PROJ-5, org/repo#8) first, once, whether a search of the titles found it or not."""
         q = (q or "").strip()
         if not (TICKET_REF.fullmatch(q) or GITHUB_SHORT.fullmatch(q)):
             return rows
@@ -2382,14 +2382,14 @@ class Tools:
             if e.status == 404 or isinstance(e, G.NotFound):
                 return rows
             raise
-        there = {r.get("session_id") for r in rows}
         fits = (kind is None or one.get("kind") == kind) and (lane is None or (one.get("snapshot") or {}).get("lane") == lane)
-        return [one, *rows] if fits and one.get("session_id") not in there else rows
+        return [one, *(r for r in rows if r.get("session_id") != one.get("session_id"))] if fits else rows
 
     def t_sessions(self, company, kind=None, lane=None, q=None, limit=30):
         slug = _slug(company)
         page = self._get(f"/v1/t/{G.q(slug)}/sessions", {"kind": kind, "lane": lane, "q": q, "limit": limit})
-        return {"company": slug, "sessions": [_short(r) for r in self._carrying(slug, q, G.rows_of(page), kind, lane)][:limit], "more": bool(G.cursor_of(page))}
+        rows = self._carrying(slug, q, G.rows_of(page), kind, lane)
+        return {"company": slug, "sessions": [_short(r) for r in rows[:limit]], "more": bool(G.cursor_of(page)) or len(rows) > limit}
 
     def t_session(self, company, ref, events=20):
         slug, sid = self._session(company, ref)
