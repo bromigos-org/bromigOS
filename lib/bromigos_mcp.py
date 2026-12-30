@@ -150,6 +150,7 @@ import re
 import secrets
 import threading
 import time
+from datetime import datetime, timezone
 
 import bromigos_ghostmail as M
 import bromigos_ghosts as G
@@ -214,6 +215,7 @@ CHANGE_EVENTS = 500             # the newest events of its session read for its 
 WHY_AWAY = 2                    # tickets in a row the store didn't answer for, and the rest are not asked: each would wait its time out
 WHY_REFS, WHY_SOON_S = 12, 60            # tickets of one `why_waiting`; and single ones within this many seconds are told of that
 SINCE_CURSOR = re.compile(r"^[0-9]{1,18}@[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z$")
+SINCE_MOST = 20                 # items of each kind the store is asked for, whatever is shown: what the merge line adds is held against them
 SINCE_KINDS = ("landed", "failed", "moved", "tickets", "alerts", "answers", "asked", "started")
 CHANGE_BYTES = 3900             # what one change's answer is cut to, and `why_waiting`'s
 COMMIT = {"type": "string", "pattern": "^[0-9a-f]{40}$", "description": "The full commit (40 characters) you read."}
@@ -881,6 +883,15 @@ def listed(catalogue="entry", person=False):
 
 
 PERSON_TOOLS = _for_person()
+
+
+def _moment(words):
+    """A time as the store or the merge line writes it, in seconds; None for what is no time. Two of them are never compared as words."""
+    try:
+        at = datetime.fromisoformat(str(words).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return (at if at.tzinfo else at.replace(tzinfo=timezone.utc)).timestamp()
 
 
 class Refused(Exception):
@@ -1806,50 +1817,73 @@ class Tools:
         slug, missing = _slug(company), []
         now = self.clock()
         stamp = lambda t: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t))          # noqa: E731
-        at, _, moment = (cursor or "").partition("@")
+        place, _, moment = (cursor or "").partition("@")
         moment = moment or stamp(now - minutes * 60)
+        begun = _moment(moment)
+        if begun is None:
+            raise Refused("that cursor names no time: give the `cursor` of the last answer as it was, or `minutes`")
+        if place == "0":        # the last answer came from a store that kept no place in its log: this one is asked for the time since
+            minutes = min(1440, max(1, math.ceil((now - begun) / 60)))
+        whole = True            # everything was read, so the next question may begin now
         try:
-            got = self._get(f"/v1/t/{G.q(slug)}/since", {"limit": limit, **({"after": at} if at and at != "0" else {"minutes": minutes})})
+            got = self._get(f"/v1/t/{G.q(slug)}/since", {"limit": SINCE_MOST, **({"after": place} if place and place != "0" else {"minutes": minutes})})
             kinds, place, more = {k: got.get(k) or {"count": None if k == "started" else 0, "items": []} for k in SINCE_KINDS}, got.get("cursor") or 0, got.get("whole") is False
             if "started" not in got:
                 missing.append("which ghosts started: this company's store doesn't count them yet")
+            if cursor and cursor.startswith("0@") and now - begun > 86400:
+                missing.append("what the store's log had more than a day ago: it is asked for a day at most without a place of its own")
         except G.Problem as e:
             if getattr(e, "status", None) != 404:
                 raise
             self._fresh_start()
-            kinds, place, more = self._since_before(slug, moment, limit, missing), 0, False
+            kinds, whole = self._since_before(slug, begun, missing)
+            place, more = 0, False
         # The merge line knows every landing in time, a builder's too; the log only the ghosts'.
-        line = self._try("the merge line", missing, [], self._get, "/v1/line") or {}
-        known = {str(i.get("what")) for i in kinds["landed"]["items"]}
-        here = [e for r in line.get("repos") or [] if isinstance(r, dict) and line.get("company", slug) == slug for e in ({**e, "repo": r.get("repo")} for e in r.get("events") or [] if isinstance(e, dict))
-                if str(e.get("at") or "") > moment]
-        since_in = {(e["repo"], e.get("number")): str(e["at"]) for e in sorted(here, key=lambda e: str(e["at"])) if e.get("what") in ("merged", "enqueued", "queued")}
-        here = [e for e in here if e.get("what") == "merged" or since_in.get((e["repo"], e.get("number")), "") < str(e["at"])]       # put out and then landed: made good
+        line = self._try("the merge line", missing, [], self._get, "/v1/line")
+        whole, line = whole and line is not None, line or {}
+        here = [{**e, "repo": r.get("repo"), "when": _moment(e.get("at"))} for r in line.get("repos") or [] if isinstance(r, dict) and line.get("company", slug) == slug
+                for e in r.get("events") or [] if isinstance(e, dict)]
+        if timeless := sum(e["when"] is None for e in here):
+            missing.append(f"when {timeless} of the merge line's events were: they name no time")
+        here = sorted((e for e in here if e["when"] is not None and e["when"] >= begun), key=lambda e: e["when"])
+        since_in = {(e["repo"], e.get("number")): e["when"] for e in here if e.get("what") in ("merged", "enqueued", "queued")}
+        here = [e for e in here if e.get("what") == "merged" or since_in.get((e["repo"], e.get("number")), 0) < e["when"]]       # put out and then landed: made good
         for name, what in (("landed", ("merged",)), ("failed", ("dequeued", "lost"))):
-            new = [{k: v for k, v in {"what": f"{e['repo']}#{e.get('number')}", "title": G.clean(e.get("title"), 110), "says": G.clean(e.get("why"), 160) or None, "at": e["at"]}.items() if v}
-                   for e in here if e.get("what") in what and f"{e['repo']}#{e.get('number')}" not in known]
+            listed = kinds[name]["items"]
+            known, times = {str(i.get("what")) for i in kinds["landed"]["items"]}, [_moment(i.get("at")) for i in listed]
+            new = [e for e in here if e.get("what") in what and f"{e['repo']}#{e.get('number')}" not in known]
+            if (kinds[name]["count"] or 0) > len(listed):           # the store named the newest alone: an older one of the line's may be counted already
+                sure = [e for e in new if e["when"] >= min((t for t in times if t is not None), default=math.inf)]
+                if len(sure) < len(new):
+                    missing.append(f"whether {len(new) - len(sure)} older ones of the merge line are among the {kinds[name]['count']} {name}: they are not added")
+                new = sure
             if new:
-                kinds[name] = {"count": (kinds[name]["count"] or 0) + len(new), "items": sorted([*new, *kinds[name]["items"]], key=lambda i: str(i.get("at")), reverse=True)[:limit]}
+                rows = [{k: v for k, v in {"what": f"{e['repo']}#{e.get('number')}", "title": G.clean(e.get("title"), 110), "says": G.clean(e.get("why"), 160) or None, "at": e["at"]}.items() if v}
+                        for e in new]
+                kinds[name] = {**kinds[name], "count": (kinds[name]["count"] or 0) + len(new), "items": sorted([*rows, *listed], key=lambda i: _moment(i.get("at")) or 0, reverse=True)}
+        kinds = {k: {**v, "items": v["items"][:limit]} for k, v in kinds.items()}
         total = sum(k["count"] or 0 for k in kinds.values())
-        out = {"company": slug, "from": moment, "cursor": f"{place}@{stamp(now) if not more else moment}", "more": more,
+        # A time that wasn't read whole is asked for again: rather a landing twice than one nobody hears of.
+        out = {"company": slug, "from": moment, "cursor": f"{place}@{stamp(now) if whole and not more else moment}", "more": more,
                "says": ("Nothing changed" + (" that this store can tell." if missing else ".") if not total else ", ".join(f"{kinds[k]['count']} {k}" for k in SINCE_KINDS if kinds[k]["count"]))
                + (" There is more: ask again with this cursor." if more else ""), **kinds, "not_known": missing}
         return _within(out, CHANGE_BYTES, lambda a: [a[k]["items"] for k in ("started", "moved", "tickets", "alerts", "asked")], lambda a: [a[k]["items"] for k in SINCE_KINDS])
 
-    def _since_before(self, slug, moment, limit, missing):
-        """What a store from before the digest can still say of the time since: its done list, new questions, answers in the channel."""
+    def _since_before(self, slug, begun, missing):
+        """What a store from before the digest can still say of the time since: new questions, and answers in the channel; and whether both were read."""
         out = {k: {"count": None, "items": []} for k in SINCE_KINDS}        # None: not known, never "none"
 
-        def put(kind, rows):
-            rows = sorted((r for r in rows if str(r.get("at") or "") > moment), key=lambda r: str(r["at"]), reverse=True)
-            out[kind] = {"count": len(rows), "items": rows[:limit]}
-        command = self._try("what the ghosts landed and what waits for a person", missing, [], self._get, "/v1/command", {"companies": slug, "days": 7}) or {}
-        put("asked", [{"question": G.clean(c.get("title"), 160), "run": c.get("short_id"), "at": c.get("at")} for c in command.get("needs_you") or [] if isinstance(c, dict)])
-        channel = self._try("the answers in the channel", missing, [], self._get, f"/v1/t/{G.q(slug)}/directions", {"company": "general"}) or {}
-        put("answers", [{"to": i.get("id"), "from": "the lead", "says": G.clean(a.get("text"), 200), "at": a.get("at")}
-                        for i in channel.get("items") or [] if isinstance(i, dict) for a in i.get("answers") or [] if isinstance(a, dict)])
+        def put(kind, doc, rows):
+            rows = sorted((r for r in rows if (_moment(r.get("at")) or 0) >= begun), key=lambda r: _moment(r["at"]), reverse=True)
+            if doc is not None:
+                out[kind] = {"count": len(rows), "items": rows}
+        command = self._try("what waits for a person", missing, [], self._get, "/v1/command", {"companies": slug, "days": 7})
+        put("asked", command, [{"question": G.clean(c.get("title"), 160), "run": c.get("short_id"), "at": c.get("at")} for c in (command or {}).get("needs_you") or [] if isinstance(c, dict)])
+        channel = self._try("the answers in the channel", missing, [], self._get, f"/v1/t/{G.q(slug)}/directions", {"company": "general"})
+        put("answers", channel, [{"to": i.get("id"), "from": "the lead", "says": G.clean(a.get("text"), 200), "at": a.get("at")}
+                                 for i in (channel or {}).get("items") or [] if isinstance(i, dict) for a in i.get("answers") or [] if isinstance(a, dict)])
         missing.append("runs that moved, tickets filed or closed, reviews and runs that failed, starts, and alerts: this company's store doesn't fold them yet")
-        return out
+        return out, command is not None and channel is not None
 
     def t_why_waiting(self, company, ref=None, refs=None):
         slug = _slug(company)

@@ -1086,6 +1086,46 @@ class Since(Base):
         self.assertIsNone(got["moved"]["count"], "not known is not none")
         self.assertRegex(got["cursor"], r"^0@")
 
+    def test_a_line_that_was_not_read_is_asked_for_again(self):
+        real, answer = T.Tools._get, {"schema": 1, "from": 1, "cursor": 90, "whole": True, **self.EMPTY}
+
+        def no_line(tools, path, *rest, **more):
+            if path == "/v1/line":
+                raise G.Problem("error 503", 503, {})
+            return real(tools, path, *rest, **more)
+        with unittest.mock.patch.object(T.Tools, "_get", no_line):
+            got = self.ask(answer, cursor="40@2026-12-09T10:00:00Z")
+        self.assertEqual(got["cursor"], "90@2026-12-09T10:00:00Z", "its landings are not passed over")
+        self.assertIn("the merge line", got["not_known"][0])
+
+    def test_landings_the_store_counted_and_did_not_name_are_not_counted_twice(self):
+        def at(hour):
+            return f"2099-01-01T{hour:02}:00:00Z"
+        answer = {"schema": 1, "from": 1, "cursor": 2, "whole": True, **self.EMPTY, "landed": {"count": 3, "items": [{"what": "example-co/widgets#35", "at": at(5)}]}}
+        got = self.ask(answer, [{"at": at(4), "what": "merged", "number": 34}, {"at": at(6), "what": "merged", "number": 36}])
+        self.assertEqual((got["landed"]["count"], [i["what"][-2:] for i in got["landed"]["items"]]), (4, ["36", "35"]))
+        self.assertIn("1 older ones of the merge line", got["not_known"][0])
+        self.ask(answer, limit=1)
+        self.assertEqual(self.store_state.since_asked[-1]["limit"], "20", "whatever is shown")
+
+    def test_a_cursor_of_an_older_store_keeps_its_time_when_the_store_is_updated(self):
+        answer = {"schema": 1, "from": 1, "cursor": 90, "whole": True, **self.EMPTY}
+        begun = T.time.strftime("%Y-%m-%dT%H:%M:%SZ", T.time.gmtime(T.time.time() - 3 * 3600))
+        self.ask(answer, cursor=f"0@{begun}")
+        self.assertIn(int(self.store_state.since_asked[-1]["minutes"]), (180, 181))
+        got = self.ask(answer, cursor="0@2020-01-01T00:00:00Z")
+        self.assertEqual(self.store_state.since_asked[-1]["minutes"], "1440")
+        self.assertIn("more than a day ago", " ".join(got["not_known"]))
+
+    def test_times_are_times_and_not_words(self):
+        """The same second in another form, with a fraction or an offset, is still that time."""
+        events = [{"at": "2026-12-09T10:00:00.500Z", "what": "merged", "number": 36}, {"at": "2026-12-09T03:00:01-07:00", "what": "merged", "number": 37},
+                  {"at": "2026-12-09T11:30:00+02:00", "what": "merged", "number": 38}, {"at": "soon", "what": "merged", "number": 39}]
+        got = self.ask({"schema": 1, "from": 1, "cursor": 90, "whole": True, **self.EMPTY}, events, cursor="40@2026-12-09T10:00:00Z")
+        self.assertEqual([i["what"][-2:] for i in got["landed"]["items"]], ["37", "36"])
+        self.assertIn("when 1 of the merge line's events", got["not_known"][0])
+        self.assertTrue(self.call("since", {"company": F.COMPANY, "cursor": "40@2026-99-09T10:00:00Z"})[0], "no time at all")
+
     def test_never_more_than_four_kilobytes(self):
         rows = [{"what": f"example-co/widgets#{n}", "title": "long words " * 10, "says": "more words " * 15, "at": "2099-01-01T00:00:00Z"} for n in range(20)]
         got = self.ask({"schema": 1, "from": 1, "cursor": 2, "whole": True, **{k: {"count": 40, "items": list(rows)} for k in T.SINCE_KINDS}}, limit=20)
