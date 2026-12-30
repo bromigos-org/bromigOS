@@ -1,8 +1,11 @@
 # bromigos-mcp as one download for a Mac without bromigOS (packaging/standalone/bromigos-mcp/README.md).
 #
-# Every change: built on a Mac, installed, and used end to end there (the login keychain included) and on a
-# second, older Mac that never had the build's tools. On main, when the release mcp-v<VERSION> isn't there
-# yet, the tested files are published as it; it never becomes the repository's "latest", which is bromigOS.
+# Every change: built and used end to end on Linux. A change to what is different on a Mac (MAC_PARTS below) is
+# also built, installed and used there before it lands, the login keychain included, and on a second, older Mac
+# that never had the build's tools. Any other change gets the same on main, once it has landed: GitHub often has
+# no Mac free for an hour, and those jobs then hold up every change behind them. Red on main, main-watch.yml
+# keeps its issue open, and nothing is published: only main's files that passed on both Macs are, as the release
+# mcp-v<VERSION> when it isn't there yet. It never becomes the repository's "latest", which is bromigOS.
 name: mcp standalone
 
 on:
@@ -16,6 +19,12 @@ on:
       - "lib/bromigos_ghostmail.py"
       - "lib/bromigos_ghostwords.py"
       - "lib/bromigos_seat.py"
+      - "lib/bromigos_route.py"
+      - "lib/bromigos_login.py"
+      - "lib/bromigos_account.py"
+      - "lib/bromigos_browser.py"
+      - "lib/bromigos_localpage.py"
+      - "lib/bromigos_private.py"
       - "tests/ghosts/test_vector_delegation.py"
       - ".github/workflows/mcp-standalone.yml"
   push:
@@ -29,6 +38,12 @@ on:
       - "lib/bromigos_ghostmail.py"
       - "lib/bromigos_ghostwords.py"
       - "lib/bromigos_seat.py"
+      - "lib/bromigos_route.py"
+      - "lib/bromigos_login.py"
+      - "lib/bromigos_account.py"
+      - "lib/bromigos_browser.py"
+      - "lib/bromigos_localpage.py"
+      - "lib/bromigos_private.py"
       - "tests/ghosts/test_vector_delegation.py"
       - ".github/workflows/mcp-standalone.yml"
   merge_group:
@@ -63,9 +78,40 @@ jobs:
           . .venv/bin/activate
           PYTHONPATH=lib python tools/ci/tmpguard.py --no-skips discover -s tests/ghosts -p test_vector_delegation.py -v
           BROMIGOS_MCP="$PWD/bin/bromigos-mcp" python packaging/standalone/bromigos-mcp/test_installed.py
+      - name: Built as a Mac's is, and used end to end
+        run: |
+          . .venv/bin/activate
+          packaging/standalone/bromigos-mcp/build.sh dist
+          mkdir built && tar -C built -xzf dist/bromigos-mcp-*-linux-*.tar.gz
+          BROMIGOS_MCP="$PWD/built/bromigos-mcp/bromigos-mcp" python packaging/standalone/bromigos-mcp/test_installed.py
+
+  which:
+    name: Does a Mac test it before it lands?
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      mac: ${{ steps.which.outputs.mac }}
+    steps:
+      # A change is what its commit has and main doesn't, so in the merge line also the changes ahead of it.
+      - id: which
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MAC_PARTS: >-
+            ^(packaging/standalone/bromigos-mcp/|bin/bromigos-mcp$|lib/bromigos_(delegate|browser)\.py$|\.github/workflows/mcp-standalone\.yml$)
+        run: |
+          set -euo pipefail
+          mac=true
+          if [ "$GITHUB_REF" != refs/heads/main ] && [ "$GITHUB_EVENT_NAME" != workflow_dispatch ]; then
+            changed=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA" --jq '.files[] | .filename, .previous_filename // empty')
+            # The answer names at most 300 files: a change that large goes to a Mac.
+            if [ "$(wc -l <<<"$changed")" -lt 300 ] && ! grep -qE "$MAC_PARTS" <<<"$changed"; then mac=false; fi
+          fi
+          echo "mac=$mac" | tee -a "$GITHUB_OUTPUT"
 
   build:
     name: Build it on a Mac
+    needs: [linux, which]
+    if: needs.which.outputs.mac == 'true'
     runs-on: macos-latest
     timeout-minutes: 20
     outputs:

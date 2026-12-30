@@ -31,6 +31,7 @@ ARCH, ARCH_HERE = "ghcr.io/archlinux/archlinux:", "docker.io/archlinux/archlinux
 # (workflow, job): why it stays at GitHub, where it runs after the change has landed or by hand.
 MAC, KVM = "a Mac: ours has none", "starts whole installed systems in virtual machines, up to five hours: GitHub's machine, on main"
 LEFT = {
+    ("mcp-standalone", "which"): "no check: it says whether the two Mac jobs run before a change lands",
     ("mcp-standalone", "build"): MAC,
     ("mcp-standalone", "install"): MAC,
     ("iso", "plan"): KVM,

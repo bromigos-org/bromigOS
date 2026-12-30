@@ -2934,7 +2934,7 @@ jobs:
       run: eval "$SAY_MARK"
 
   mcp-standalone-linux:
-    # for: ["packaging/standalone/bromigos-mcp/**", "bin/bromigos-mcp", "lib/bromigos_mcp.py", "lib/bromigos_delegate.py", "lib/bromigos_ghosts.py", "lib/bromigos_ghostmail.py", "lib/bromigos_ghostwords.py", "lib/bromigos_seat.py", "tests/ghosts/test_vector_delegation.py"]
+    # for: ["packaging/standalone/bromigos-mcp/**", "bin/bromigos-mcp", "lib/bromigos_mcp.py", "lib/bromigos_delegate.py", "lib/bromigos_ghosts.py", "lib/bromigos_ghostmail.py", "lib/bromigos_ghostwords.py", "lib/bromigos_seat.py", "lib/bromigos_route.py", "lib/bromigos_login.py", "lib/bromigos_account.py", "lib/bromigos_browser.py", "lib/bromigos_localpage.py", "lib/bromigos_private.py", "tests/ghosts/test_vector_delegation.py"]
     name: The delegation and the plain program
     needs: which
     strategy:
@@ -2997,6 +2997,12 @@ jobs:
         . .venv/bin/activate
         PYTHONPATH=lib python tools/ci/tmpguard.py --no-skips discover -s tests/ghosts -p test_vector_delegation.py -v
         BROMIGOS_MCP="$PWD/bin/bromigos-mcp" python packaging/standalone/bromigos-mcp/test_installed.py
+    - name: Built as a Mac's is, and used end to end
+      run: |
+        . .venv/bin/activate
+        packaging/standalone/bromigos-mcp/build.sh dist
+        mkdir built && tar -C built -xzf dist/bromigos-mcp-*-linux-*.tar.gz
+        BROMIGOS_MCP="$PWD/built/bromigos-mcp/bromigos-mcp" python packaging/standalone/bromigos-mcp/test_installed.py
     - name: Say that it reached its end
       if: always()
       working-directory: /
