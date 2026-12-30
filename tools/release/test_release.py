@@ -105,6 +105,39 @@ class Files(unittest.TestCase):
         self.assertIn("### VECTOR\n\nVECTOR listens.\n\n#### Improved\n\n- VECTOR answers faster.", s)
         self.assertIn("### Known issues\n\nNone known.", s)
 
+    def test_a_known_issue_stays_until_somebody_takes_it_off_the_page(self):
+        """v0.1.10-rc4: the model left out rc3's warning, and the page said "None known."."""
+        d = self.enterContext(tempfile.TemporaryDirectory())
+        os.makedirs(f"{d}/manual/src")
+        notes = json.loads(json.dumps(NOTES))
+        notes["bromigos"]["known_issues"] = ["In a sandbox, prompts are no\n  security boundary.", "Some tools refuse the ISO."]
+        old = release.notes_section({**PLAN, "version": "0.1.1", "tag": "v0.1.1"}, {**notes, "bromigos": {**notes["bromigos"], "known_issues": ["Solved long ago."]}})
+        page = release.upsert("# What's new\n\n" + release.MARKER + "\n", "0.1.1", old)
+        page = release.upsert(page, "0.1.2", release.notes_section(PLAN, notes))
+
+        def standing(text):
+            with open(f"{d}/manual/src/whats-new.md", "w") as f:
+                f.write(text)
+            return release.standing_issues(d)
+        stands = ["In a sandbox, prompts are no security boundary.", "Some tools refuse the ISO."]
+        self.assertEqual(standing(page), stands, "the newest release's, not an older one's")
+        self.assertEqual(standing(page.replace("- Some tools refuse the ISO.\n", "")), stands[:1])
+        self.assertEqual(standing(release.upsert(page, "0.1.2", release.notes_section(PLAN, NOTES))), [])
+        self.assertEqual(standing("# What's new\n"), [])
+
+        # the whole step, with a model that leaves it out, and one that says it again
+        standing(page)
+        plan, out = f"{d}/plan.json", f"{d}/notes.json"
+        with open(plan, "w") as f:
+            json.dump(PLAN, f)
+        for said, want in (([], stands), ([stands[0], "A new one."], [*stands, "A new one."])):
+            model = {**NOTES["bromigos"], "known_issues": said}
+            with mock.patch.multiple(release, ROOT=d, commits=lambda *a: [], known_issues=lambda *a: [], changelog=lambda *a: "", draft=lambda *a: json.loads(json.dumps(model))), \
+                    mock.patch.object(release.guard, "rules", lambda *a: []), mock.patch.dict(os.environ, {"LITELLM_API_KEY": "x", "LITELLM_BASE_URL": "http://x.invalid"}):
+                release.notes_cmd(SimpleNamespace(plan=plan, vector=None, fallback=False, out=out))
+            with open(out) as f:
+                self.assertEqual(json.load(f)["bromigos"]["known_issues"], want)
+
     def test_upsert_inserts_then_replaces(self):
         page = "# What's new\n\nIntro.\n\n" + release.MARKER + "\n"
         one = release.upsert(page, "0.1.2", "## 0.1.2\n<!-- release: 0.1.2-rc1 -->\n\nFIRSTBODY\n")
