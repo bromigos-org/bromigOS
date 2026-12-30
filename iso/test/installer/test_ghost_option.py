@@ -41,6 +41,18 @@ class GhostOption(unittest.TestCase):
                 return enabled, disabled
 
         enabled, disabled = asyncio.run(choose())
+        self.assert_package_plans(enabled, disabled)
+
+    def test_desktop_package_plans_follow_ghost_choice(self):
+        a = common.defaults()
+        a.update(edition="desktop", disk="/dev/sda", user="alex", mode="erase")
+        a["password"] = "local test input"
+        enabled = common.backend_answers(a, None)
+        a["install_ghost"] = False
+        disabled = common.backend_answers(a, None)
+        self.assert_package_plans(enabled, disabled)
+
+    def assert_package_plans(self, enabled, disabled):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "answers.json"
             for doc, expected in ((enabled, True), (disabled, False)):
