@@ -72,9 +72,12 @@ When your lab says no to one of these, the tool says why in plain words. If your
 | `close_card` | close a ghost's ticket or a tracker item as done or not planned, with a one-line reason it carries (yours alone until you grant it to the seat; never a card that is running, or one that waits for you) |
 | `label_item`, `link_issue` | put a label on a tracker item, or link a GitHub issue or pull request to it, with a comment saying so (the seat's own; never an item only owners see, never a label that starts or holds work) |
 | `set_priority` | set a tracker item's priority, with why (the seat's own; a priority a person set stays, and the answer says who set it; Plane only) |
+| `comment` | say something on a tracker item, or on an open pull request of your own server (the seat's own; it decides nothing and starts nothing) |
+| `reword_ticket` | give a ticket the seat itself filed another text, with why (never one a person changed or said yes to, one in progress or one that is closed; Plane only) |
 | `file_ticket` | file a decision-ready ticket in your tracker directly, not through the lead; it never starts work by itself |
 | `answer_request` | answer a question on the system's behalf: never a reserved one, never a question for the founders |
 | `note_session`, `order_session` | leave a session a note; ask to stop, pause or resume it (your yes carries it out) |
+| `ask_start` | hand an existing ticket to the fleet to look at now, and hear whether it was taken, declined and why, or already runs |
 | `put_first` | put a ticket first in the fleet's line: only when you typed it yourself in your ghost, and your company turned that on |
 | `save_page`, `comment_page` | make or update a members' page or Dossier; comment on one |
 | `run_job` | run a scheduled job now, such as the shift doctor (yours alone until you grant it to the seat); it answers at once, and `task` says when the run ends and how |

@@ -87,6 +87,9 @@ by the store under the seat's own account:
     label_item       POST /v1/t/{c}/seat/tracker  label         put a tracker item's label (found, never made) on it
     set_priority     POST /v1/t/{c}/seat/tracker  priority      set a tracker item's priority, never over a person's
     link_issue       POST /v1/t/{c}/seat/tracker  link          link a GitHub issue or pull request to a tracker item
+    comment          POST /v1/t/{c}/seat/tracker  comment       say something on a tracker item, or on an open pull request
+                                                               of the company's own server
+    reword_ticket    POST /v1/t/{c}/seat/tracker  reword        another text for an item the seat itself filed
     file_ticket      POST /v1/t/{c}/seat/tracker  file          file a decision-ready ticket in the company's tracker
                                                                directly (Plane or Linear), not through the lead
     answer_request   POST /v1/t/{c}/requests/{id}/answer       only one the seat is eligible for, never reserved,
@@ -94,6 +97,7 @@ by the store under the seat's own account:
     note_session     POST /v1/t/{c}/sessions/{id}/messages     a note or an ask to a session
     order_session    POST /v1/t/{c}/sessions/{id}/orders       stop, pause or resume (a member's is an ask an
                                                                owner's yes carries out)
+    ask_start        POST /v1/t/{c}/vector/asks                hands an existing ticket over to be looked at now: asks, starts nothing
     put_first        POST /v1/t/{c}/tickets/{ref}/order        "this first" on a ticket: an owner's word alone, so
                                                                only with their ghost's signature
     save_page        POST /v1/t/{c}/pages                      a new page, or a page's next version
@@ -111,7 +115,7 @@ by the store under the seat's own account:
 decide_proposal, close_card and run_job are owners' choices in the store, which VECTOR's
 seat may also make once its member row says `seat: vector` (agents#2255); never for an
 owners-only job, an owners-only item or card, a founder's own card or anything a founder question
-is open on. A refusal says which. label_item, set_priority, link_issue and file_ticket are the seat's alone: the
+is open on. A refusal says which. label_item, set_priority, link_issue, comment, reword_ticket and file_ticket are the seat's alone: the
 store asks the company's broker, which writes through its own Plane or Linear client, keyed by the
 call's key (agents docs/sessions.md, "The seat's tracker writes"); never on an owners-only item or
 one a founder question is open on, never a label that starts or holds work.
@@ -500,6 +504,19 @@ WRITES = {
                         issue={"type": "string", "maxLength": 300,
                                "description": "https://github.com/org/repo/issues/34 (or /pull/34), or org/repo#34."},
                         reason=REASON, key=KEY), SETTLES),
+    "comment": ("Comment on a ticket or a change", "Say something on a tracker item, by its ref (PROJ-5), or on an open pull request of the "
+                "company's own server (org/repo#8): what you found, a measurement, a reason. It begins with whose it is. It decides nothing and "
+                "starts nothing: `answer_request`, `decide_proposal` and `ask_start` do. A pull request that lives elsewhere or is closed is "
+                "refused, and the refusal says to use its ticket. Never an owners-only item or one a founder question is open on. Keyed.",
+                _obj(["company", "ref", "text"], company=SLUG, ref={"type": "string", "maxLength": 160},
+                     text={"type": "string", "minLength": 1, "maxLength": 3000}, key=KEY), SETTLES),
+    "reword_ticket": ("Reword a ticket you filed", "Give a ticket the seat itself filed another text, whole: why, what done looks like, its "
+                      "size, and a `title` when that changes too. A comment on it says why (`reason`), and the tracker keeps the old text. "
+                      "`missing` is what would still keep it from starting. Refused for one somebody else filed, one a person changed or said "
+                      "yes to, one in progress and one that is closed: `comment` says there what should change. Plane only. Keyed.",
+                      _obj(["company", "ref", "why", "done_when", "reason"], company=SLUG, ref=ITEM, title={"type": "string", "minLength": 1, "maxLength": 200},
+                           why={"type": "string", "minLength": 1, "maxLength": 4000}, done_when={"type": "string", "minLength": 1, "maxLength": 3000},
+                           size={"type": "string", "enum": ["small", "medium", "large"]}, reason={**REASON, "minLength": 1}, key=KEY), SETTLES),
     "file_ticket": ("File a ticket", "File a decision-ready ticket in the company's tracker directly (not through the lead): "
                     "a plain title, why, what done looks like, its size. It lands as an ordinary item labelled agent-filed, "
                     "never ready for a ghost: starting work stays the tick's, once the company's lead said yes to it. `accept: true` "
@@ -531,6 +548,13 @@ WRITES = {
                       "(\"stop GS-12\"), give that `ref`: then it can be their own order (`as`).",
                       _obj(["company", "ref", "order"], company=SLUG, ref=REF, order={"type": "string", "enum": ["stop", "pause", "resume"]},
                            reason={"type": "string", "maxLength": 300}, key=KEY, owner_proof=OWNER_PROOF), STOPS),
+    "ask_start": ("Hand over a ticket", "Ask the fleet to look at one existing ticket now, and hear what came of it: the next planning round starts "
+                  "it if it is ready, the company's lead decides it if it waits for a yes or moves it if it stopped. `state` keeps apart: `asked` (the "
+                  "ask is there, nobody took it yet), `taken` (it stands in the planning round's line, as `number`), `running` (a `run` or a "
+                  "`builder` has it), `declined` (with why), or `answered`. It only asks: it sets no label and never goes before what the owner put first. "
+                  "Ask again with the same ticket for the answer. For new work use `file_ticket`, never the channel.",
+                  _obj(["company", "ref", "reason"], company=SLUG, ref=ITEM, reason={"type": "string", "minLength": 1, "maxLength": 300,
+                       "description": "One line: why it should be looked at now."}, key=KEY), SETTLES),
     "put_first": ("This ticket first", "Put a ticket first in the fleet's line, so its work starts next: an owner's word, never "
                   "yours. It works only when the person at ghost names the ticket and says so in their own message (\"start "
                   "PROJ-5 first\"), and the company has turned that on; then ghost signs it. Otherwise tell them to say it by name, or to "
@@ -599,12 +623,12 @@ READS = ("flow", "search", "seat", "runs", "run", "change", "why_waiting", "tick
 
 # What only VECTOR's seat may do in the store (`/seat/read`, `/seat/tracker`): never served over a person's
 # delegation. `file_ticket` is the seat's route too, and goes through the lead instead (t_file_ticket).
-SEAT_ONLY = ("label_item", "set_priority", "link_issue", *SEAT_READS)
+SEAT_ONLY = ("label_item", "set_priority", "link_issue", "comment", "reword_ticket", *SEAT_READS)
 # The asks of a company's builder host. Served over a person's delegation too since the owner's decision of 17 December:
 # the store takes a delegation's ask as the owner's own only with `evidence` from a device the bridge verified, and
 # refuses it otherwise (docs/builders.md, "Whose builders these are").
 BUILDER_ASKS = ("start_builder", "steer_builder", "stop_builder", "queue_pr")
-NOT_DELEGATED = (*SEAT_ONLY, "put_first")          # a person's own words come through their ghost, not a delegation
+NOT_DELEGATED = (*SEAT_ONLY, "put_first", "ask_start")          # a person's own words come through their ghost, not a delegation
 PERSON_FILES = ("File a decision-ready ticket in the company's tracker: a plain title, why, what done looks like, its size "
                 "(title, why and done when together at most 3,800 characters). Say the right company. It goes to the company's "
                 "lead, who files it within a few minutes as an ordinary item labelled agent-filed, never ready for a ghost: "
@@ -751,6 +775,9 @@ OUTPUTS = {
     "label_item": _out(["company", "ref", "result", "by"], company=_S, ref=_S, label=_S, tracker=_SN, project=_SN, result=_S, by=_S),
     "set_priority": _out(["company", "ref", "priority", "result", "by"], company=_S, ref=_S, priority=_S, tracker=_SN, project=_SN, result=_S, by=_S),
     "link_issue": _out(["company", "ref", "linked", "result", "by"], company=_S, ref=_S, linked=_S, tracker=_SN, project=_SN, result=_S, by=_S),
+    "comment": _out(["company", "ref", "result", "by"], company=_S, ref=_S, result=_S, by=_S),
+    "reword_ticket": _out(["company", "ref", "result", "by"], company=_S, ref=_S, title=_S, project=_SN, result=_S,
+                          missing={"type": "array", "items": _S}, by=_S),
     "file_ticket": _out(["company", "result", "by"], company=_S, ref=_SN, url=_SN, title=_S, tracker=_SN, project=_SN, result=_S,
                         direction_id=_SN, task_id=_S, owners_message=_B, accepted=_B, not_accepted=_S,
                         missing={"type": "array", "items": _S}, next=_S, by=_S),
@@ -758,6 +785,8 @@ OUTPUTS = {
     "note_session": _out(["company", "session_id", "status", "by"], company=_S, session_id=_S, status=_SN, message_id=_SN,
                          state=_SN, by=_S),
     "order_session": _out(["company", "session_id", "by"], company=_S, session_id=_S, status=_SN, not_as_them=_S, by=_S, **{"as": _O}),
+    "ask_start": _out(["company", "ref", "state", "says", "next", "by"], company=_S, ref=_S, state=_S, says=_S, next=_S, number=_I, run=_S, builder=_S, ask_id=_S,
+                      answered_by=_S, at=_SN, pr=_S, by=_S, key=_S),
     "put_first": _out(["company", "ref", "by"], company=_S, ref=_S, order=_S, by=_S, **{"as": _O}),
     "save_page": _out(["company", "by"], company=_S, page_id=_SN, version=_IN, status=_SN, by=_S),
     "comment_page": _out(["company", "page_id", "by"], company=_S, page_id=_S, by=_S),
@@ -833,6 +862,10 @@ PERSON_TOOLS = _for_person()
 
 class Refused(Exception):
     """A call this server won't make, in words."""
+
+
+def _ticket_text(why, done_when, size):
+    return f"Why: {why.strip()}\n\nDone when: {done_when.strip()}" + (f"\n\nSize: {size}" if size else "")
 
 
 class StoreRefused(Exception):
@@ -1009,7 +1042,7 @@ def _within(answer, most, *groups):
 MOVES = {
     "ghost": ("a ghost", "The ghost that is on it ends its run.", "Nothing: it goes on by itself."),
     "reviewer": ("a reviewer", "The reviewer's verdict.", "Nothing, unless a date is named that is too late; `change` shows what the reviews said."),
-    "queue": ("the planning round", "A free ghost, or the next round's look at it.", "Nothing: it goes on by itself. `put_first` moves a ticket to the front."),
+    "queue": ("the planning round", "A free ghost, or the next round's look at it.", "Nothing: it goes on by itself. `ask_start` has a ticket looked at now."),
     "ticket": ("what it waits for", "What it names happens.", "Look at what it names: `why_waiting` or `change` with that number. If nobody has that, it waits for ever."),
     "vector": ("the lead", "The lead's decision.", "Decide it: `run` shows the case; `close_card`, `decide_proposal` or `tell_lead` carry the answer."),
     "builder": ("a builder", "Someone gives it to a builder.", "`start_builder` with its ticket."),
@@ -1730,7 +1763,7 @@ class Tools:
             reason, then = f"Ready, but not among the first {len(queue)}" + (f" of {ready}" if ready else ""), MOVES["queue"][2]
         else:
             who, frees = "the lead", "The lead marks it ready, or someone gives it to a builder."
-            reason, then = "No run, no builder, and not marked ready to start", "Nothing, or `put_first` if it can't wait; `ticket` shows what it says."
+            reason, then = "No run, no builder, and not marked ready to start", "Nothing, or `ask_start` if it can't wait; `ticket` shows what it says."
         return {k: v for k, v in {"company": slug, "ref": ticket, "title": G.clean(item.get("title"), 200), "state": item.get("state"), "reason": reason, "who": who,
                                   "frees": frees, "next": then, "tried": {"runs": 0}, "url": item.get("url")}.items() if v is not None}
 
@@ -2168,6 +2201,42 @@ class Tools:
         return {"company": slug, "ref": item, "linked": linked, "tracker": got.get("tracker"), "project": got.get("project"),
                 "result": data.get("result") or "done", "key": body["key"]}
 
+    def _newer_write(self, company, what, body):
+        """A write an older store doesn't know: it answers 400 to the whole kind, which says nothing by itself."""
+        try:
+            return self._seat_write(company, what, body)
+        except StoreRefused as e:
+            if e.problem.status == 400 and not e.problem.body.get("say"):
+                e.hint = ". Nothing was written; a store from before this kind of write answers so"
+            raise
+
+    def t_comment(self, company, ref, text, key=None):
+        ref, text = ref.strip(), text.strip()
+        change = GITHUB_SHORT.fullmatch(ref)
+        if not text:
+            raise Refused("text: what to say")
+        if change and "<!--" in text:
+            raise Refused("text: no hidden line (<!--) on a pull request: leave it out")
+        named = ref if change else self._item(ref)
+        body = {"key": self._key("comment", [_slug(company), named, text], key), "op": "comment", "change" if change else "ref": named, "text": text}
+        slug, _got, data = self._newer_write(company, "commenting", body)
+        if data.get("result") not in ("posted", "present"):
+            raise Refused(f"the store's answer doesn't say the comment is on {named}: read it before you say it is")
+        return {"company": slug, "ref": named, "result": data["result"], "key": body["key"]}
+
+    def t_reword_ticket(self, company, ref, why, done_when, reason, title=None, size=None, key=None):
+        item, reason, title = self._item(ref), " ".join(reason.split()), " ".join(str(title or "").split())
+        if not (why.strip() and done_when.strip() and reason):
+            raise Refused("why, done_when and reason: what it says now, whole, and why it changes")
+        text = _ticket_text(why, done_when, size)
+        body = {"key": self._key("reword_ticket", [_slug(company), item, title, text], key), "op": "reword", "ref": item, "text": text, "reason": reason,
+                **({"title": title} if title else {})}
+        slug, got, data = self._newer_write(company, "rewording the ticket", body)
+        if data.get("result") not in ("posted", "present"):
+            raise Refused(f"the store's answer doesn't say {item} has its new text: read it before you say it has")
+        return {"company": slug, "ref": item, **({"title": title} if title else {}), "project": got.get("project"), "result": data["result"],
+                **({"missing": got["missing"]} if got.get("missing") else {}), "key": body["key"]}
+
     def t_file_ticket(self, company, title, why, done_when, size=None, project=None, labels=None, accept=False, key=None, evidence=_ABSENT):
         title = " ".join(str(title).split())
         if evidence is not _ABSENT and not self.person:
@@ -2182,7 +2251,7 @@ class Tools:
         for label in labels or []:
             if RESERVED_LABEL.fullmatch(str(label).strip()):
                 raise Refused(f"{G.clean(label, 50)!r} starts or holds work: the tick's and the founders' label, never the seat's")
-        text = f"Why: {why.strip()}\n\nDone when: {done_when.strip()}" + (f"\n\nSize: {size}" if size else "")
+        text = _ticket_text(why, done_when, size)
         body = {"key": self._key("file_ticket", [_slug(company), title, project], key), "op": "file", "title": title, "text": text}
         if project:
             body["project"] = project.upper()
@@ -2323,6 +2392,69 @@ class Tools:
             body["reason"] = reason
         got, whose = self._as_them("that order", f"/v1/t/{G.q(slug)}/sessions/{G.q(sid)}/orders", body, owner_proof)
         return {"company": slug, "session_id": sid, **{k: v for k, v in got.items() if k != "schema"}, **whose, "key": body["key"]}
+
+    def t_ask_start(self, company, ref, reason, key=None):
+        slug, bare = _slug(company), self._item(ref)
+        reason = " ".join(reason.split())
+        if not reason:
+            raise Refused("reason: why it should be looked at now, in one line")
+        built = self._its_builder(slug, bare)
+        if built:
+            return {"company": slug, "ref": bare, "state": "running", "says": f"A builder has it. {built.get('reason') or ''}".strip(), "next": built["next"],
+                    **({"pr": built["pr"]} if built.get("pr") else {})}
+        k = self._key("ask_start", [slug, bare, reason], key)
+        try:
+            got = self._refusing(f"asking for {bare}", lambda: self.store().send("POST", f"/v1/t/{G.q(slug)}/vector/asks", {"schema": 1, "key": k, "ref": bare, "reason": reason}))
+        except StoreRefused as e:
+            if e.problem.status != 404 or G.store_reason(e.problem.body):
+                raise
+            got = self._asked_before(slug, bare)            # a store from before it: nothing was asked now
+            if got is None:
+                e.hint = ". A company's store from before this ask knows no such route: nothing was asked. `why_waiting` says where the ticket stands"
+                raise
+        state, line = got.get("state") or "not_known", G.clean(got.get("line"), 300)
+        number = got.get("number") if state == "asked" else None
+        out = {"company": slug, "ref": bare, "key": k, "ask_id": got.get("ask"), "at": got.get("at"), "answered_by": got.get("by"), "number": number,
+               "run": got.get("session"), "builder": got.get("builder")}
+        whom = "the planning round" if got.get("of") == "the tick" else "the company's lead"
+        say = {
+            "asked": (f"Taken: ready, number {number} in the planning round's line." if number else f"Asked. {whom[0].upper()}{whom[1:]} has it to look at and hasn't answered yet.",
+                      "Nothing: it starts by itself when a ghost is free." if number else "Ask again with this ticket after the next round (about 20 minutes) for the answer. Don't tell anyone it was taken yet."),
+            "running": (f"It is worked on already{': ' + got['session'] if got.get('session') else ''}.", "`run` with that number shows it." if got.get("session") else "`builders` shows it."),
+            "declined": (line, self._after_a_no(line, got.get("by"))),
+            "answered": (f"It was asked before, and the answer was: {line or 'done'}", "`why_waiting` says where it stands now. An answer stands until the ticket changes."),
+            "merged": (line or "Its change is merged and waits to go live.", "Nothing: no ask hurries that."),
+            "not_open": (line or "No open ticket of that number.", "`tickets` with `open: false` shows a closed one."),
+        }.get(state, (line or "The store gave an answer this tool doesn't know.", "`why_waiting` says where it stands."))
+        out.update(state="taken" if number else state, says=say[0], next=say[1])
+        return {f: v for f, v in out.items() if v is not None}
+
+    @staticmethod
+    def _after_a_no(line, by):
+        """Whose step comes after this no: the answer's own words when it names one, else what is known of it here."""
+        if "own proposal" in line:      # a planning round from before it hands such a ticket to the lead by itself
+            return ("Nobody has judged it yet: neither the company's lead nor a person said yes or no, and its card takes no yes (`decide_proposal` refuses it). "
+                    "This company's planning round is from before it hands such a ticket to the lead, so nothing here hurries it: it is read when a ghost "
+                    "stands free. Don't send it to the channel or file it again.")
+        if by == "a rule":
+            return "The owner: `needs_you` shows whether they were asked; `put_first` is their word alone."
+        if "Next step" in line:
+            return "The step it names, by whom it names. Then ask again: an answer stands until the ticket changes."
+        return "Mend what it names, then ask again: an answer stands until the ticket changes. `why_waiting` says who moves it."
+
+    def _asked_before(self, slug, ref):
+        """What VECTOR's own rounds asked about this ticket and heard, while it stands as it did; None when they didn't."""
+        try:
+            asks = [a for a in self._get(f"/v1/t/{G.q(slug)}/vector").get("asks") or [] if isinstance(a, dict) and a.get("ref") == ref]
+        except G.Problem:
+            return None
+        last = max(asks, key=lambda a: str(a.get("asked_at") or ""), default=None)
+        if last and last.get("state") == "refused" and not last.get("moved"):
+            return {"state": "declined", "ask": last.get("id"), "line": last.get("line"), "at": last.get("closed_at"), "by": f"the {last.get('closed_by') or 'round'}"}
+        if last and last.get("state") == "open":
+            place = next((n for n, c in enumerate(self._get("/v1/command", {"companies": slug, "days": 7}).get("next") or [], 1) if isinstance(c, dict) and c.get("ref") == ref), None)
+            return {"state": "asked", "ask": last.get("id"), "of": "the tick" if last.get("move") == "start" else "the lead", "number": place}
+        return None
 
     def t_put_first(self, company, ref, key=None, owner_proof=_ABSENT):
         slug, bare = _slug(company), ref.split(":", 1)[-1].upper()

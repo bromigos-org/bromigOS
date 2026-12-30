@@ -202,8 +202,12 @@ class StoreState:
         self.keys = set()       # idempotency keys the writes carried
         self.role = "member"    # the seat's role in example-co
         self.seat = False       # its member row says `seat: vector`
+        self.asked = {"state": "asked", "ask": "vra_1", "of": "the tick", "again": False}     # what an ask from the seat hears; None: a store without the route
+        self.vector_asks = []      # the asks it was sent
+        self.rounds = None         # GET /v1/t/{c}/vector, when a test has one
         self.knows_change = True   # the store and its broker answer the seat's `change`
         self.takes_accept = True   # the store knows a yes that comes with a filing (agents, "Accepted when it is filed")
+        self.takes_comments = True          # a store that knows `comment` and `reword`
         self.job = {"job_id": "shift-doctor", "runs": [], "changes": []}     # GET /v1/t/{c}/schedules/shift-doctor's `job`
         self.lock = threading.Lock()
         self.down = False       # an outage: 503 to everything (2026-12-11, the store crash-looping)
@@ -311,6 +315,8 @@ class StoreHandler(BaseHTTPRequestHandler):
             if rest == ["sessions"]:
                 rows = [DOCTOR_ROW] if qs.get("kind") == "schedule" else [ROW, ROW2]
                 return self.send_json(200, {"schema": 1, "sessions": rows, "next": None})
+            if rest == ["vector"] and st.rounds:
+                return self.send_json(200, st.rounds)
             if rest == ["resolve"]:
                 return self.send_json(200, {"schema": 1, "session_id": SES}) if qs.get("ref") in ("GS-12", "example-co/widgets#34", "example-co/widgets#35", "plane:EXA-12") \
                     else self.send_json(404, {"schema": 1, "error": {"code": "not_found", "message": "not found"}})
@@ -482,8 +488,8 @@ class StoreHandler(BaseHTTPRequestHandler):
             return self.send_json(403, {"schema": 1, "error": {"code": "forbidden",
                                                                 "message": "VECTOR's seat's tracker writes; a person edits the tracker directly"}})
         op, key = body.get("op"), body.get("key")
-        if body.get("schema") != 1 or op not in ("label", "link", "file", "priority") or not re.fullmatch(r"[0-9a-f]{32}", str(key)) \
-                or set(body) - {"schema", "key", "op", "ref", "label", "url", "reason", "title", "text", "project", "labels", "priority",
+        if body.get("schema") != 1 or op not in ("label", "link", "file", "priority", *(["comment", "reword"] if st.takes_comments else [])) or not re.fullmatch(r"[0-9a-f]{32}", str(key)) \
+                or set(body) - {"schema", "key", "op", "ref", "label", "url", "reason", "title", "text", "project", "labels", "priority", "change",
                                 *(["accept"] if op == "file" and st.takes_accept else [])}:
             return self.send_json(400, {"schema": 1, "error": {"code": "bad_request", "message": "bad request"}})
         if body.get("ref") == "EXA-9":
@@ -493,7 +499,10 @@ class StoreHandler(BaseHTTPRequestHandler):
         if op == "label" and body.get("label") == "nope":
             return self.send_json(422, {"schema": 1, "error": {"code": "refused",
                                                                 "message": "no label named nope in EXA: labels are found, never made"}})
-        said = {}
+        if op == "reword" and body["ref"] == "EXA-7":
+            return self.send_json(422, {"schema": 1, "error": {"code": "refused", "message": "EXA-7 was not filed by VECTOR (the coordinator's seat): its text is its "
+                                                                                             "writer's. A comment can say what should change"}})
+        said = {"missing": ["It says no size."]} if op == "reword" and "Size:" not in body["text"] else {}
         if op == "file" and st.takes_accept:
             gaps = [] if any(name.startswith("repo:") for name in body.get("labels") or []) else ["It needs one `repo:` label, which says where the work is (repo:site)."]
             if body.get("accept") and gaps:
@@ -515,6 +524,10 @@ class StoreHandler(BaseHTTPRequestHandler):
             return self._seat_read(body)
         if rest == ["seat", "tracker"]:
             return self._seat_tracker(body)
+        if rest == ["vector", "asks"]:
+            st.vector_asks.append(body)
+            return self.send_json(200, dict({"schema": 1, "ref": body["ref"]}, **st.asked)) if st.asked else \
+                self.send_json(404, {"schema": 1, "error": {"code": "not_found", "message": "not found"}})
         act = rest == ["direction"] or (len(rest) == 3 and (rest[0], rest[2]) in (("sessions", "orders"), ("tickets", "order")))
         if act:
             signed = self.headers.get("Ghost-Owner")
