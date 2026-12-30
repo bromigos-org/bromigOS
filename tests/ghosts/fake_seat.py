@@ -124,7 +124,7 @@ def verdict(seq, by, said, sha, number=35, points=(), model="GPT"):
             "payload": {"repo": "widgets", "issue": number, "sha": sha, "ghost": by, "model": model, "verdict": said, "round": seq, "points": list(points)}}
 
 
-def line(entries=(), events=(), stale=False):
+def line(entries=(), events=(), stale=False):          # as the store shows it: agents docs/sessions.md, "The merge line"
     return {"schema": 1, "state": "ok", "repos": [{"repo": "example-co/widgets", "branch": "main", "stale": stale, "entries": list(entries), "events": list(events)}]}
 
 
@@ -320,8 +320,15 @@ class StoreHandler(BaseHTTPRequestHandler):
                 rows = [row for row in rows if q == row["short_id"] or q.lower() in row["title"].lower()]
                 return self.send_json(200, {"schema": 1, "sessions": rows, "next": None})
             if rest == ["since"] and st.since:
+                # Held to the store's contract (agents docs/sessions.md, "Since when", and the route in sessions/sessions.py): a cursor or
+                # minutes, never both and never neither; a limit of 1 to 50 (8 when none is sent), which cuts each list and no count.
                 st.since_asked.append(qs)
-                return self.send_json(200, st.since)
+                most = {"after": 2 ** 62, "minutes": 1440, "limit": 50}
+                if set(qs) - set(most) or ("after" in qs) == ("minutes" in qs) \
+                        or any(not v.isdigit() or not (0 if k == "after" else 1) <= int(v) <= most[k] for k, v in qs.items()):
+                    return self.send_json(400, {"schema": 1, "error": {"code": "bad_request", "message": "bad request"}})
+                limit = int(qs.get("limit", 8))
+                return self.send_json(200, {k: {**v, "items": v["items"][:limit]} if isinstance(v, dict) and "items" in v else v for k, v in st.since.items()})
             if rest == ["vector"] and st.rounds:
                 return self.send_json(200, st.rounds)
             if rest == ["resolve"]:
