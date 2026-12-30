@@ -524,9 +524,9 @@ class StoreHandler(BaseHTTPRequestHandler):
         if rest == ["vector", "asks"]:
             st.vector_asks.append(body)
             return self.send_json(200, dict({"schema": 1, "ref": body["ref"]}, **st.asked)) if st.asked else \
-                self.send_json(404, {"schema": 1, "error": {"code": "not_found", "message": "not found"}})
+                self.send_json(405, {"schema": 1, "error": {"code": "method_not_allowed", "message": "method not allowed"}})
         if rest == ["tracker", "search"]:
-            return self.send_json(200, st.search(body)) if st.search else self.send_json(404, {"schema": 1, "error": {"code": "not_found", "message": "not found"}})
+            return self.send_json(200, st.search(body)) if st.search else self.send_json(405, {"schema": 1, "error": {"code": "method_not_allowed", "message": "method not allowed"}})
         act = rest == ["direction"] or (len(rest) == 3 and (rest[0], rest[2]) in (("sessions", "orders"), ("tickets", "order")))
         if act:
             signed = self.headers.get("Ghost-Owner")
@@ -588,7 +588,7 @@ class StoreHandler(BaseHTTPRequestHandler):
             with st.lock:
                 st.job["changes"].append({"change_id": "chc_1", "job": rest[1], "action": "run", "state": "pending"})
             return self.send_json(202, {"schema": 1, "status": "duplicate" if dup else "queued", "choice_id": "chc_1", "change_id": "chc_1"})
-        return self.send_json(404, {"schema": 1, "error": {"code": "not_found", "message": "not found"}})
+        return self.send_json(405, {"schema": 1, "error": {"code": "method_not_allowed", "message": "method not allowed"}})       # as the real store says it of a route it doesn't know; only a read is 404
 
     def do_GET(self):  # noqa: N802
         self._route("GET")

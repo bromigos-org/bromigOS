@@ -13,6 +13,7 @@ import os
 import pathlib
 import shutil
 import stat
+import re
 import subprocess
 import sys
 import tempfile
@@ -31,6 +32,7 @@ import bromigos_ghosts as G  # noqa: E402
 import bromigos_mcp as T  # noqa: E402
 import bromigos_seat as S  # noqa: E402
 import fake_seat as F  # noqa: E402
+import test_refusals as R  # noqa: E402
 
 
 def load_bin():
@@ -723,7 +725,10 @@ class AskStart(Base):
 
     def test_a_store_that_takes_no_ask_yet_never_reads_as_asked(self):
         got = self.ask(None, ref="EXA-12", rounds={"asks": []})
-        self.assertIn("nothing was asked", got["error"])
+        self.assertEqual((got["failure"], got["status"]), ("not_served_yet", 405))
+        for words in ("no route for `ask_start` yet", "nothing was asked and nothing was started", "says nothing about what you named", "`start_builder`", "`tell_lead`"):
+            self.assertIn(words, got["error"])
+        self.assertNotIn("refused", got["error"], "it is no answer about the ticket")
         said = {"id": "vra_2", "ref": "EXA-12", "move": "start", "asked_at": "2026-12-09T09:00:00Z", "state": "refused", "line": "It waits on EXA-3.",
                 "closed_by": "tick", "moved": False}
         got = self.ask(None, ref="EXA-12", rounds={"asks": [said]})
@@ -732,6 +737,33 @@ class AskStart(Base):
         with unittest.mock.patch.dict(F.COMMAND, {"next": [{"ref": "EXA-12"}]}):
             got = self.ask(None, ref="EXA-12", rounds={"asks": [dict(said, state="open", line=None)]})
         self.assertEqual((got["state"], got["number"]), ("taken", 1))
+
+    def test_any_tool_ahead_of_its_store_says_so_in_plain_words(self):
+        said = set()
+        for name in T.WRITES:
+            with unittest.mock.patch.object(G.Store, "send", side_effect=G.Problem("error 405", 405, {"error": {"code": "method_not_allowed", "message": "method not allowed"}})):
+                failed, got = self.call(name, R.ARGS[name])
+            if got.get("failure") is None:
+                continue                # refused here, before any store was asked
+            with self.subTest(tool=name):
+                self.assertTrue(failed)
+                self.assertEqual((got["failure"], got["status"]), ("not_served_yet", 405), got)
+                self.assertIn(f"no route for `{name}` yet: nothing was", got["error"])
+                self.assertNotIn("method_not_allowed", got["error"])
+            said.add(name)
+        self.assertEqual(set(T.WRITES) - said, set(), "every one that writes")
+
+    def test_what_does_it_today_is_said_for_each_and_names_tools_there_are(self):
+        self.assertEqual({*T.WRITES, *T.SEAT_READS} - set(T.NOT_YET), set(), "a new tool that asks by a POST says it for itself")
+        for name, (done, today) in T.NOT_YET.items():
+            with self.subTest(tool=name):
+                self.assertRegex(done, r"^(nothing|the) ")
+                self.assertRegex(today, r"(?i)^(today |nothing )")
+                named = set(re.findall(r"`([a-z_]+)`", today)) - {"url"}
+                self.assertEqual(named - set(T.TOOLS), set())
+                self.assertNotIn(name, named, "not the tool itself")
+        with unittest.mock.patch.object(G.Store, "send", side_effect=G.Problem("error 405", 405, {})):
+            self.assertIn(T.NOT_YET["run_job"][1], self.call("run_job", R.ARGS["run_job"])[1]["error"])
 
     def test_a_ticket_a_builder_has_is_not_asked_for(self):
         with unittest.mock.patch.object(T.Tools, "_its_builder", return_value={"reason": "at work", "next": "Nothing.", "pr": "example-co/widgets#35"}):
@@ -951,6 +983,134 @@ class WhyWaiting(Base):
         with unittest.mock.patch.dict(F.ROW, row or {}), unittest.mock.patch.dict(F.COMMAND, command or {}), \
                 unittest.mock.patch.dict(F.TRACKER, tracker or {}):
             return self.call("why_waiting", {"company": F.COMPANY, **({"ref": ref} if ref else {})})
+
+    def test_several_in_one_call_and_one_that_fails_loses_the_others_nothing(self):
+        def item(ref, *labels):
+            return {"company": F.COMPANY, "ref": ref, "title": f"Title of {ref}", "state": "Backlog", "labels": list(labels)}
+        items = [item("EXA-21", "queued"), item("EXA-22"), item("EXA-24", "for:lead")]
+        before = len(self.asked())
+        with unittest.mock.patch.dict(F.TRACKER, {"items": items}):
+            failed, got = self.call("why_waiting", {"company": F.COMPANY, "refs": ["EXA-12", "EXA-21", "EXA-99", "EXA-22", "EXA-24"]})
+        self.assertFalse(failed, got)
+        self.assertEqual([(w["ref"], w.get("who")) for w in got["waits"]],
+                         [("EXA-12", self.ask("EXA-12")[1]["who"]), ("EXA-21", "the planning round"), ("EXA-99", None), ("EXA-22", "the lead"), ("EXA-24", "the lead")])
+        self.assertIn("not among", got["waits"][2]["error"])
+        self.assertNotIn("tip", got)
+        read = [p for _m, p, _q in self.asked()[before:]]
+        self.assertEqual((read.count("/v1/tracker"), read.count("/v1/command")), (1, 1), "each list is fetched once for all of them")
+
+    def test_a_list_of_one_is_answered_as_a_list(self):
+        failed, got = self.call("why_waiting", {"company": F.COMPANY, "refs": ["EXA-12"]})
+        self.assertFalse(failed, got)
+        self.assertEqual((set(got), [w["ref"] for w in got["waits"]]), ({"company", "waits"}, ["EXA-12"]))
+        failed, got = self.call("why_waiting", {"company": F.COMPANY, "refs": ["EXA-99"]})
+        self.assertFalse(failed, got)
+        self.assertIn("not among", got["waits"][0]["error"])
+        failed, got, _asked = self.each([G.Problem("no answer in time")])
+        self.assertTrue(failed, "a store that didn't answer is said as itself")
+
+    def each(self, answers, refs=None):
+        """`refs`, each answered or failed as `answers` says, and how many were asked."""
+        refs, asked = refs or [f"EXA-{n}" for n in range(100, 100 + len(answers))], []
+
+        def one(tools, slug, ref):
+            asked.append(ref)
+            got = answers[refs.index(ref)]
+            if isinstance(got, Exception):
+                raise got
+            return {"company": slug, "ref": ref, **got}
+        with unittest.mock.patch.object(T.Tools, "_why_one", one):
+            failed, got = self.call("why_waiting", {"company": F.COMPANY, "refs": refs})
+        return failed, got, len(asked)
+
+    def test_a_store_that_stops_answering_loses_no_answer_it_gave(self):
+        ok, away = {"reason": "It waits.", "who": "the lead"}, lambda: G.Problem("no answer in time")                       # noqa: E731
+        failed, got, asked = self.each([ok, away(), ok, away(), away(), ok, ok])
+        self.assertFalse(failed, got)
+        self.assertEqual([("reason" in w, w.get("error")) for w in got["waits"]],
+                         [(True, None), (False, "not read: no answer in time"), (True, None), (False, "not read: no answer in time"), (False, "not read: no answer in time"),
+                          (False, "not asked: the store stopped answering"), (False, "not asked: the store stopped answering")])
+        self.assertEqual(asked, 5, "one that doesn't answer is asked once more, and not for every one that is left")
+        failed, got, asked = self.each([away() for _ in range(6)])
+        self.assertEqual((failed, asked), (True, 2), "nothing of any could be read: that is the answer, and soon")
+        failed, got, asked = self.each([ok, G.Problem("sign in again", 401), ok])
+        self.assertEqual((failed, asked, got["waits"][2]["error"]), (False, 2, "not asked: nobody is signed in here any more"))
+        for known, words in ((G.NotFound("no such session"), "no open ticket or run of that number here"), (T.Refused("EXA-100 is not among the open tickets"), "is not among"),
+                             (G.Problem("error 500", 500), "error 500")):
+            for order in ([known, away(), away()], [away(), known], [away(), away(), known]):
+                failed, got, _asked = self.each(order)
+                with self.subTest(known=known, order=len(order), first=order[0] is known):
+                    if order[-1] is known and len(order) == 3:
+                        self.assertTrue(failed, "it was never asked for that one, and the store said nothing of the others")
+                        continue
+                    self.assertFalse(failed, got)
+                    self.assertIn(words, got["waits"][order.index(known)]["error"])
+                    self.assertTrue(all(w["error"].startswith("not read: ") for n, w in enumerate(got["waits"]) if order[n] is not known))
+        self.assertTrue(self.each([G.Problem("sign in again", 401), ok])[0], "nobody signed in")
+
+    def test_a_list_that_times_out_stops_nobody_who_does_not_need_it(self):
+        """Two tickets need the list of what comes next; two others have a run of their own to read."""
+        real, asked = G.Store.get, []
+
+        def get(store, path, params=None, **more):
+            if path == "/v1/command":
+                asked.append(path)
+                raise G.Problem("no answer in time")
+            return real(store, path, params, **more)
+        with unittest.mock.patch.object(G.Store, "get", get):
+            failed, got = self.call("why_waiting", {"company": F.COMPANY, "refs": ["EXA-21", "EXA-22", "EXA-24", "EXA-12", "GS-12"]})
+        self.assertFalse(failed, got)
+        self.assertEqual([w.get("error") for w in got["waits"]], ["not read: no answer in time"] * 3 + [None, None])
+        self.assertEqual(len(asked), 1)
+
+    def test_two_requests_that_fail_are_two_and_one_told_twice_is_one(self):
+        ok, first, second = {"reason": "It waits.", "who": "the lead"}, G.Problem("no answer in time"), G.Problem("no answer in time")
+        self.assertEqual(self.each([first, first, first, ok, ok])[2], 5)
+        failed, got, asked = self.each([first, first, second, ok, ok])
+        self.assertEqual((failed, asked), (True, 3), "two of the store's own failures in a row, and nothing read")
+        self.assertEqual(self.each([ok, first, first, second, ok])[2], 4)
+
+    def test_within_four_kilobytes_whatever_is_in_them(self):
+        wide = "\U0001f527"
+        whole = {"title": wide * 300, "state": wide * 40, "reason": wide * 700, "who": wide * 60, "frees": wide * 200, "next": wide * 300, "pr": "o" * 39 + "/" + "r" * 100 + "#123456789"}
+        plain = {"title": "t" * 200, "state": "waiting", "reason": "r" * 700, "who": "the lead", "frees": "f" * 200, "next": "n" * 300, "pr": "example-co/widgets#35"}
+        quoted = {**plain, "reason": '"\\' * 350, "who": '"' * 60}
+        for name, answers, refs in (("plain", [plain] * 12, None), ("wide", [whole] * 12, None), ("quoted", [quoted] * 12, None), ("wide refs", [whole] * 12, [f"{n:02}" + wide * 118 for n in range(12)]),
+                                    ("errors", [plain] + [G.Problem(wide * 500, 500)] * 11, None), ("mixed", [whole, T.Refused(wide * 500)] * 6, None)):
+            with self.subTest(name):
+                failed, got, _asked = self.each(answers, refs)
+                self.assertFalse(failed, got)
+                self.assertLessEqual(T._size(got), 4096)
+                self.assertEqual((len(got["waits"]), got["cut"]), (12, True))
+                self.assertTrue(all(w["ref"] and (w.get("who") or w.get("error")) for w in got["waits"]), "each still says who, or what went wrong")
+        self.assertTrue(all(w["reason"] for w in self.each([plain] * 12)[1]["waits"]), "the reason stays while there is room")
+        self.assertNotIn("cut", self.each([{"reason": "It waits.", "who": "the lead"}] * 3)[1])
+
+    def test_a_list_that_cannot_be_read_is_asked_for_once(self):
+        real, asked = G.Store.get, []
+
+        def get(store, path, params=None, **more):
+            if path == "/v1/command":
+                asked.append(path)
+                raise G.Problem("error 500", 500)
+            return real(store, path, params, **more)
+        with unittest.mock.patch.object(G.Store, "get", get):
+            failed, got = self.call("why_waiting", {"company": F.COMPANY, "refs": ["EXA-21", "EXA-22", "EXA-24", "EXA-12"]})
+        self.assertFalse(failed, got)
+        self.assertEqual((len(asked), ["error" in w for w in got["waits"]]), (1, [True, True, True, False]))
+
+    def test_one_by_one_is_told_of_the_batch(self):
+        tools, now = self.tools(), [1000.0]
+        tools.clock = lambda: now[0]
+        ask = lambda **a: tools.call("why_waiting", {"company": F.COMPANY, **a})[1]                       # noqa: E731
+        self.assertNotIn("tip", ask(ref="EXA-12"))
+        now[0] += 30
+        self.assertIn("`refs` takes up to 12", ask(ref="GS-12")["tip"])
+        now[0] += 61
+        self.assertNotIn("tip", ask(ref="EXA-12"), "not twice within a minute")
+        self.assertNotIn("tip", ask(refs=["EXA-12", "GS-12"]))
+        self.assertTrue(tools.call("why_waiting", {"company": F.COMPANY, "ref": "EXA-12", "refs": ["GS-12", "EXA-12"]})[0])
+        self.assertTrue(T.TOOLS["why_waiting"][1].startswith("Several at once: `refs`"), "the first thing it says")
 
     def test_a_tickets_own_number_finds_its_run(self):
         row = {"waits_for": "Lead is sorting this out", "mover": "vector", "card": {"checked": "A ghost tried 5 times."},

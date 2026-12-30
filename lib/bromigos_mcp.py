@@ -209,6 +209,8 @@ PULL = {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9.
 CHANGE = {"type": "string", "maxLength": 300, "description": "A pull request: org/repo#N, or its address. A ghost's issue does too: its newest pull request is meant."}
 CHANGE_ADDRESS = re.compile(r"https://[A-Za-z0-9.-]{1,200}(?::[0-9]{1,5})?/([A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100})/(?:pull|pulls|issues)/([1-9][0-9]{0,8})(?:[/?#].*)?")
 CHANGE_EVENTS = 500             # the newest events of its session read for its reviews: the most the store gives at once
+WHY_AWAY = 2                    # tickets in a row the store didn't answer for, and the rest are not asked: each would wait its time out
+WHY_REFS, WHY_SOON_S = 12, 60            # tickets of one `why_waiting`; and single ones within this many seconds are told of that
 CHANGE_BYTES = 3900             # what one change's answer is cut to, and `why_waiting`'s
 COMMIT = {"type": "string", "pattern": "^[0-9a-f]{40}$", "description": "The full commit (40 characters) you read."}
 EVIDENCE_SAYS = ("When the owner asked for this in a message, pass `evidence`: the room and event of the owner's message "
@@ -321,11 +323,11 @@ TOOLS = {
                       "version, its Done-when. Each step is true, false or null where nobody can say. Ask this before you send a write again or say that a "
                       "change is live.", _obj(["company"], company=SLUG, key={"type": "string", "minLength": 4, "maxLength": 120,
                       "description": "The write's key: yours, or the `key` its answer gave."}, pr=CHANGE), READ),
-    "why_waiting": ("Why it waits", "With `ref`: why one ticket or run waits, in the words of the newest planning round: the reason, `who` moves "
-                    "it, what `frees` it, how often it was tried, its pull request and what to do now. Without: everything open that waits, "
-                    "grouped by cause, the most first, each with its count, its oldest and two examples, and how many tickets are ready "
-                    "and which come next. The counts are the store's own, over its whole lists.",
-                    _obj(["company"], company=SLUG, ref=REF), READ),
+    "why_waiting": ("Why it waits", f"Several at once: `refs` takes up to {WHY_REFS} tickets or runs in one call, and with none you get everything that waits, by cause. "
+                    "Don't ask one by one. For each: the reason in the words of the newest planning round, `who` moves it, what `frees` it, its pull request "
+                    "and what to do now. By cause: the most first, each with its count, its oldest and two examples, and how many tickets are ready "
+                    "and which come next; the counts are the store's own, over its whole lists. `ref` alone says a little more of that one, such as how often it was tried.",
+                    _obj(["company"], company=SLUG, refs={"type": "array", "items": REF, "minItems": 1, "maxItems": WHY_REFS, "uniqueItems": True}, ref=REF), READ),
     "tickets": ("Tickets", "The companies' tracker items (Bromigos's Plane, each tenant's Linear) as the store indexes "
                 "them: ref, title, state, priority, labels, assignees, due date, cycle and modules, intake proposals, the "
                 "work session. Words in q narrow by title, ref or label. `synced` says how old each project's list is; "
@@ -733,7 +735,7 @@ OUTPUTS = {
                     results=_rows(about=_S, nothing_fits=_B, found=_I, say=_S, matches={"type": "array"})),
     "did_it_happen": _out(["company", "state", "says", "next", "not_known"], company=_S, key=_S, pr=_S, tool=_S, sent_at=_SN, about=_O, state=_S, says=_S, at=_SN,
                           steps=_rows(step=_S, done={"type": ["boolean", "null"]}, at=_SN, says=_SN), next=_S, not_known={"type": "array", "items": _S}),
-    "why_waiting": _out(["company", "who", "frees", "next"], company=_S, ref=_S, title=_SN, state=_SN, reason=_SN, who=_SN, frees=_S, next=_S, said_at=_SN,
+    "why_waiting": _out(["company"], waits=_rows(ref=_S, title=_SN, state=_SN, reason=_SN, who=_SN, frees=_S, next=_S, pr=_S, error=_S), tip=_S, company=_S, ref=_S, title=_SN, state=_SN, reason=_SN, who=_SN, frees=_S, next=_S, said_at=_SN,
                         tried=_O, pr=_S, question=_SN, url=_SN, waiting=_I, ready=_IN, comes_next=_rows(ref=_S, title=_SN, why=_SN),
                         causes=_rows(cause=_S, who=_S, count=_I, oldest=_SN, frees=_S, examples={"type": "array"}), as_of=_SN, cut=_B),
     "tickets": _out(["items", "count", "more", "synced"], items=_rows(company=_S, tracker=_S, ref=_S, title=_S, state=_S),
@@ -883,6 +885,36 @@ class StoreRefused(Exception):
 
 # What a status means by itself, and what to do next, when the store gives no reason (Tools.refusal). The meaning of
 # the number and a next step: never a cause, which nobody here knows.
+# A tool may be ahead of the company's store: this program is updated on a computer, the store when its engine is. The store answers a
+# route it doesn't know 405 (404 for a read), and says nothing of what was asked. That is no refusal of the ticket or the change that
+# was named, so it is said by itself: what did not happen, and what does it today.
+NOT_YET = {
+    "ask_start": ("nothing was asked and nothing was started", "Today `start_builder` gives the ticket to a builder, `tell_lead` asks the company's lead, who decides, "
+                                                               "and a person can label it in the tracker. `why_waiting` says where it stands."),
+    "tell_lead": ("nothing was said", "Today a person writes it in the company's channel."),
+    "propose_ticket": ("nothing was proposed", "Today `file_ticket` files it in the tracker directly."),
+    "file_ticket": ("nothing was filed", "Today `propose_ticket` asks the company's lead to file it, or a person files it in the tracker."),
+    "decide_proposal": ("nothing was decided", "Today an owner decides it on its card."),
+    "close_card": ("nothing was closed", "Today an owner closes it on its card, or a person in the tracker."),
+    "label_item": ("nothing was labelled", "Today a person labels it in the tracker."),
+    "set_priority": ("nothing was changed", "Today a person sets it in the tracker."),
+    "link_issue": ("nothing was linked", "Today a person links it in the tracker."),
+    "answer_request": ("nothing was answered", "Today a person answers it where their open questions are."),
+    "note_session": ("nothing was noted", "Today `tell_lead` can carry it to the company's lead."),
+    "order_session": ("nothing was ordered", "Today an owner stops, pauses or resumes it on its card."),
+    "put_first": ("nothing was moved", "Today an owner puts it first on its card."),
+    "save_page": ("nothing was saved", "Nothing does it from here today: a person makes or changes the page in the app."),
+    "comment_page": ("nothing was written", "Today a person comments on the page in the app."),
+    "start_builder": ("nothing was started", "Today `ask_start` hands the ticket to the fleet, or a person starts one at the computer the builders run on."),
+    "steer_builder": ("nothing was said to it", "Today a person writes to it at the computer it runs on."),
+    "stop_builder": ("nothing was stopped", "Today a person stops it at the computer it runs on."),
+    "queue_pr": ("nothing was queued", "Today a person asks for it on the pull request itself."),
+    "run_job": ("nothing was run", "Today an owner runs it on the schedules' screen; otherwise it runs at its next time."),
+    **{name: ("nothing was read", "Nothing reads it from here today: a person opens it in the company's Google account.")
+       for name in ("meetings", "meeting", "documents", "document", "files_report", "archive_plan")},
+    "ticket": ("nothing was read", "Today `tickets` lists it without its text, and its `url` opens it for a person."),
+    "lab": ("nothing was read", "Nothing reads it from here today: a person looks on the lab's own screens."),
+}
 BARE = {
     400: ("it didn't take the request as it was sent", ""),
     403: ("this account may not do that here", "`seat` says who this server is and its role in each company; an owner of the company can say what it may do."),
@@ -893,6 +925,12 @@ BARE = {
     422: ("it read the request and didn't accept it", ""),
     429: ("too many requests, or too much already waiting", "Wait a few minutes before another try."),
 }
+
+
+def _not_served(e):
+    """Did the store say that it has no such route, and nothing about what was asked? A method it doesn't allow is a route it doesn't know. A tool
+    that asks for a new kind on an old route hears 400 for it, and says so itself (`not_served`)."""
+    return e.status == 405 or getattr(e, "not_served", False)
 
 
 def given(name, arguments):
@@ -1398,6 +1436,8 @@ class Tools:
         self.lock = threading.RLock()       # one store call at a time: a call, and a task following its run
         self.tasks = Tasks(os.path.join(self.state_dir(), TASKS_DIR), clock)
         self.caller = None
+        self.once = None                    # while one call asks about several tickets: what it read, so that each list is fetched once
+        self.why_asked = 0.0                # when `why_waiting` was last asked for a single one
 
     def _thread(self, work):
         def run():
@@ -1452,6 +1492,10 @@ class Tools:
         the field, the limit and who, when it sends them. Without one, what is known and nothing else: the status and
         what it means, the fields given with their lengths, and a next step (docs/coordinator-mcp.md, "When the store
         says no"). A tool's own `hint` is that next step, and follows the store's reason when there is one."""
+        if _not_served(e):
+            done, today = NOT_YET[name] if name in NOT_YET else ("nothing was done", "Nothing else does it from here today: whoever runs the store can update it.")
+            return {"error": f"this company's store has no route for `{name}` yet: {done}. That says nothing about what you named. {today}",
+                    "failure": "not_served_yet", "status": e.status}
         body, status = e.body if isinstance(e.body, dict) else {}, e.status
         err = body.get("error") if isinstance(body.get("error"), dict) else {}
         what = what or f"`{name}`"
@@ -1572,7 +1616,17 @@ class Tools:
     # ------------------------------------------------------------------ helpers
 
     def _get(self, path, params=None):
-        return self.store().get(path, params, cached=False)
+        if self.once is None:
+            return self.store().get(path, params, cached=False)
+        key = json.dumps([path, params], sort_keys=True, default=str)
+        if key not in self.once:
+            try:
+                self.once[key] = self.store().get(path, params, cached=False)
+            except G.Problem as e:
+                self.once[key] = e              # a list that can't be read is asked for once too
+        if isinstance(self.once[key], G.Problem):
+            raise self.once[key]
+        return self.once[key]
 
     def _companies(self, given):
         if given:
@@ -1731,10 +1785,79 @@ class Tools:
                 "refs": [{k: r.get(k) for k in ("provider", "native_kind", "display", "url")} for r in s.get("provider_refs") or [] if isinstance(r, dict)],
                 "where": {k: {"state": (c or {}).get("state"), "open": (c or {}).get("open")} for k, c in caps.items() if isinstance(c, dict)}}
 
-    def t_why_waiting(self, company, ref=None):
+    def t_why_waiting(self, company, ref=None, refs=None):
         slug = _slug(company)
+        if ref is not None and refs is not None:
+            raise Refused("ref or refs, not both: `refs` takes several")
+        if refs is not None:                    # one alone too: whoever sends a list reads a list
+            return self._why_each(slug, refs)
         if ref is None:
             return self._all_waiting(slug)
+        now, before = self.clock(), self.why_asked
+        self.why_asked = now
+        out = self._why_one(slug, ref)
+        if 0 <= now - before <= WHY_SOON_S:
+            out["tip"] = f"One at a time, twice within a minute: `refs` takes up to {WHY_REFS} in one call, and without any you get everything that waits, by cause."
+        return out
+
+    def _why_each(self, slug, refs):
+        """Several at once, each in short; one that can't be read says so and loses the others nothing."""
+        self.once = {}
+        try:
+            return self._why_rows(slug, refs)
+        finally:
+            self.once = None
+
+    def _why_rows(self, slug, refs):
+        # `told`: tickets the store said something of, if only that they aren't there; `heard`: each request it didn't answer, once.
+        rows, told, away, heard = [], 0, 0, []
+        for ref in refs:
+            named = str(ref) if len(str(ref)) <= 40 else G.clean(ref, 40)
+            if away >= WHY_AWAY:
+                rows.append({"ref": named, "error": "not asked: " + ("nobody is signed in here any more" if heard[-1].status == 401 else "the store stopped answering")})
+                continue
+            try:
+                got = self._why_one(slug, ref)
+            except (Refused, G.Problem) as e:
+                gone = isinstance(e, G.Problem) and getattr(e, "status", None) in (None, 401) and not isinstance(e, G.NotFound)
+                # Nobody signed in is true of every one; a store that doesn't answer may answer the next, and is asked once more.
+                # A list that several need, and that failed for the first of them, is the same failure told again: no word about the store now.
+                if gone and not any(e is one for one in heard):
+                    away, heard = away + (WHY_AWAY if e.status == 401 else 1), [*heard, e]
+                elif not gone:
+                    away, told = 0, told + 1
+                rows.append({"ref": named, "error": "no open ticket or run of that number here" if isinstance(e, G.NotFound)
+                             else ("not read: " if gone else "") + G.clean(e.words if isinstance(e, G.Problem) else str(e), 120)})
+                continue
+            away, told = 0, told + 1
+            rows.append({"ref": named, **{k: got[k] for k in ("title", "state", "reason", "who", "frees", "next", "pr") if got.get(k) is not None}})
+        if heard and not told:
+            raise heard[-1]                          # the store said nothing of any of them: that is the answer
+        return self._why_fits({"company": slug, "waits": rows}, 240 if len(refs) <= 5 else 110)
+
+    @staticmethod
+    def _why_fits(out, most):
+        """The rows within CHANGE_BYTES, whatever is in them: first each text to `most` characters, then what says least goes, from all alike, and
+        then the rest is cut shorter. The last step is a number and who moves it: twelve of those always fit."""
+        rows = out["waits"]
+        for row in rows:
+            for k in ("title", "reason", "frees", "next", "error"):
+                if isinstance(row.get(k), str):
+                    row[k] = G.clean(row[k], most)
+        for step in ("title", "frees", "next", 60, 30, "pr", "state", 12):
+            if _size(out) <= CHANGE_BYTES:
+                return out
+            out["cut"] = True
+            for row in rows:
+                if isinstance(step, str):
+                    row.pop(step, None)
+                    continue
+                row.update({k: G.clean(v, step) for k, v in row.items() if k != "ref" and isinstance(v, str) and k != "pr"})
+                if step == 12:
+                    row["ref"] = G.clean(row["ref"], 24)
+        return out
+
+    def _why_one(self, slug, ref):
         ticket = ref.strip() if isinstance(ref, str) and TICKET_REF.fullmatch(ref.strip()) else None
         built = self._its_builder(slug, ticket) if ticket else None
         if built:
@@ -2114,7 +2237,7 @@ class Tools:
                 raise
             refused.append(e)
             if not isinstance(e, G.NotFound):
-                missing.append(f"{words}: " + ("this lab's store or broker can't be asked that yet" if e.status in (400, 404, 501) else G.clean(e.words, 160)))
+                missing.append(f"{words}: " + ("this lab's store or broker can't be asked that yet" if e.status in (400, 404, 405, 501) else G.clean(e.words, 160)))
             return None
 
     def t_change(self, company, pr):
@@ -2682,11 +2805,10 @@ class Tools:
         try:
             got = self._refusing(f"asking for {bare}", lambda: self.store().send("POST", f"/v1/t/{G.q(slug)}/vector/asks", {"schema": 1, "key": k, "ref": bare, "reason": reason}))
         except StoreRefused as e:
-            if e.problem.status != 404 or G.store_reason(e.problem.body):
+            if not _not_served(e.problem):
                 raise
             got = self._asked_before(slug, bare)            # a store from before it: nothing was asked now
             if got is None:
-                e.hint = ". A company's store from before this ask knows no such route: nothing was asked. `why_waiting` says where the ticket stands"
                 raise
         state, line = got.get("state") or "not_known", G.clean(got.get("line"), 300)
         number = got.get("number") if state == "asked" else None
