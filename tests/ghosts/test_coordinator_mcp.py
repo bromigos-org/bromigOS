@@ -1218,6 +1218,16 @@ class LabState(Base):
         self.assertIn(" and 15 more. ", got["says"])
         self.assertEqual((len(got["machines"]) + got.get("machines_left_out", 0), sum(a["count"] for a in got["alerts"]) + got.get("alerts_left_out", 0)), (20, 60))
 
+    def test_long_names_that_begin_alike_stay_two(self):
+        long = "a-very-long-name-" * 12
+        alerts = [{"alertname": name, "severity": "warning", "namespace": "mirror", "pod": f"{long}{n}", "value": float(n)} for n, name in enumerate((f"{long}A", f"{long}A", f"{long}B"))]
+        got = T._lab_state({"company": F.COMPANY, "machines": [], "alerts": alerts})
+        self.assertEqual([(a["alert"], a["count"], a["on"]) for a in got["alerts"]], [(f"{long}A", 2, [f"{long}0", f"{long}1"]), (f"{long}B", 1, [f"{long}2"])], "whole, where there is room")
+        many = [{**a, "alertname": f"{a['alertname']}-{n}", "pod": f"{a['pod']}-{n}"} for n in range(8) for a in alerts]
+        got = T._lab_state({"company": F.COMPANY, "machines": [], "alerts": many})
+        self.assertLessEqual(T._size(got), 4096)
+        self.assertEqual((len(got["alerts"]), len({a["alert"] for a in got["alerts"]}), len({a["on"][0] for a in got["alerts"]})), (16, 16, 16), "cut in the middle, where they are alike")
+
     def test_one_alert_at_two_severities_is_one_row_with_the_worse(self):
         alerts = [{"alertname": "DiskFull", "severity": severity, "namespace": "mirror", "pod": f"mirror-{n}", "value": 90.0 + n} for n, severity in enumerate(("warning", "critical", "warning"))]
         got = T._lab_state({"company": F.COMPANY, "machines": [], "alerts": [{"alertname": "Slow", "severity": "warning", "value": 1.0}, *alerts]})["alerts"]

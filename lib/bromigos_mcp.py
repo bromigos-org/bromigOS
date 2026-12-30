@@ -1267,12 +1267,17 @@ ALERT_PLACES = ("node", "pod", "deployment", "statefulset", "daemonset", "job_na
 
 def _alert_place(alert):
     labels = ("nodename", *ALERT_PARTS) if alert.get("nodename") else ALERT_PLACES
-    return G.clean(" ".join(str(alert[k]) for k in labels if alert.get(k)), 160)
+    return " ".join(str(alert[k]) for k in labels if alert.get(k))
+
+
+def _middle(words, most):
+    """`words` at most `most` characters, cut in the middle: names of one kind differ at their ends."""
+    return words if len(words) <= most else f"{words[:most // 2]}\u2026{words[len(words) - (most - most // 2 - 1):]}"
 
 
 def _lab_within(out, most):
-    """At most `most` bytes. What says most about the lab goes last: first what books the most on each machine, then the further places of an alert, then
-    every other word about an alert, then about a machine. Only then alerts are left out, the least severe first, and at last the machines with the
+    """At most `most` bytes. What says most about the lab goes last: first what books the most on each machine, then an alert's places after the third
+    and the middle of long names, then its places after the first and every other word about it, then about a machine. Only then alerts are left out, the least severe first, and at last the machines with the
     least room; each is counted (`alerts_left_out`, `machines_left_out`), and `says` counts them all."""
     def size():
         return _size(out) > most
@@ -1285,8 +1290,11 @@ def _lab_within(out, most):
     machines, alerts = out["machines"], out["alerts"]
     for _ in range(4):
         each([m for m in machines if m["most_on_it"]], lambda m: m["most_on_it"].pop())
-    for keep in (3, 1):
-        each([a for a in alerts if len(a.get("on") or []) > keep], lambda a: a.update(on=a["on"][:keep]))         # noqa: B023  (called at once)
+    def places(most):
+        each([a for a in alerts if len(a.get("on") or []) > most], lambda a: a.update(on=a["on"][:most]))
+    places(3)
+    each(alerts, lambda a: a.update(alert=_middle(a["alert"], 80), **({"on": [_middle(place, 80) for place in a["on"]]} if a.get("on") else {})))
+    places(1)
     each(alerts, lambda a: [a.pop(k) for k in list(a) if k not in ("alert", "count", "on", "severity")])
     each(machines, lambda m: [m.pop(k) for k in list(m) if k not in ("machine", "can_book_gib", "free_now_gib", "not_ready", "takes_no_work")])
     for rows, left in ((alerts, "alerts_left_out"), (machines, "machines_left_out")):
@@ -1311,7 +1319,7 @@ def _lab_state(got):
     room = next((m for m in machines if not shut(m) and m["can_book_gib"] is not None), None)
     alerts, rank = {}, lambda severity: {"critical": 0, "warning": 1}.get(severity, 2)         # noqa: E731
     for a in got.get("alerts") or []:
-        key = (G.clean(a.get("alertname"), 100), G.clean(a.get("namespace"), 63) or None)
+        key = (str(a.get("alertname") or "no name"), a.get("namespace") or None)
         had = alerts.setdefault(key, {"alert": key[0], "severity": None, "in": key[1], "count": 0, "since": a.get("since"), "value": a.get("value"), "on": []})
         had["severity"] = min((s for s in (had["severity"], G.clean(a.get("severity"), 20)) if s), key=rank, default=None)        # the worst of them
         if (place := _alert_place(a)) and place not in had["on"]:
