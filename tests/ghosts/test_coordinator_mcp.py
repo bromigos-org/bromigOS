@@ -773,6 +773,14 @@ class Related(Base):
         self.assertEqual(self.read.count("/v1/tracker"), 1)
         self.assertEqual(got["compared"], {"tickets": 44, "pages": 0})
 
+    def test_what_failed_is_found_where_it_is_called_an_error_and_a_closed_one_counts(self):
+        titles = [("Restore the nightly refresh after storage service errors", "started"), ("45 tickets wait while 31 of 40 work slots are free", "backlog"),
+                  ("Ready work is not being started", "completed"), ("Stop the report going out after every refresh", "backlog"), *self.TITLES]
+        failed, slots, started = self.ask("refresh failed", "slots free", "not being started", titles=titles)["results"]
+        self.assertEqual([m["ref"] for m in failed["matches"]], ["EXA-12"], "the other one has the refresh alone")
+        self.assertEqual(slots["matches"][0]["ref"], "EXA-13", "near the top with the closed ones counted")
+        self.assertEqual([(m["ref"], m["open"]) for m in started["matches"]], [("EXA-14", False)], "found because closed ones count")
+
     def test_joined_by_the_tickets_number_never_the_lists_session(self):
         got = self.ask("compare share picture", "rotate broker keys", titles=self.TITLES, builders=[{"card": "EXA-14", "pr": "example-co/widgets#40"}])
         first, second = got["results"][0]["matches"][0], got["results"][1]["matches"][0]

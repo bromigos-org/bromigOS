@@ -30,8 +30,8 @@ class Read(C.Base):
         for tool in [n for n in R.ARGS if T.only_reads(n)]:
             _failed, got = self.call("read", {"tool": tool, "arguments": R.ARGS[tool]})
             self.assertEqual(got.get("tool"), tool, got)
-        sent = {(m, p.rsplit("/seat/", 1)[-1] if m == "POST" else "") for m, p, _q in self.asked()}
-        self.assertEqual(sent, {("GET", ""), ("POST", "read")}, "a company's calls and documents are read by a POST; nothing else posts")
+        sent = {(m, p.rsplit("/seat/", 1)[-1].rsplit("/tracker/", 1)[-1] if m == "POST" else "") for m, p, _q in self.asked()}
+        self.assertEqual(sent, {("GET", ""), ("POST", "read"), ("POST", "search")}, "a company's calls, its documents and its tickets' texts are read by a POST; nothing else posts")
 
     def test_what_writes_is_refused_before_the_store_is_asked(self):
         for tool in T.WRITES:

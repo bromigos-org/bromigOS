@@ -1050,14 +1050,19 @@ RELATED_GENERAL = 100           # more matches than this say nothing: the descri
 _SAYS_NOTHING = frozenset("the a an of to for and or in on is it its with from by how what why that this when not no does do can be are was one at as into".split())
 
 
+# Said one way and written another: a failure is an error, a refusal or a crash in somebody else's title.
+_ONE_WORD = {said: family[0] for family in (("fail", "failure", "error", "broken", "broke", "break", "crash"), ("start", "begin", "began", "begun")) for said in family}
+
+
 def _words(text):
-    """The words of a text that say something, without their endings."""
+    """The words of a text that say something, without their endings, each by the first word of its family."""
     out = []
     for w in re.findall(r"[a-z0-9]+", str(text or "").lower()):
         if w not in _SAYS_NOTHING:
             end = next((e for e in ("ings", "ing", "ies", "ed", "es", "s") if w.endswith(e) and len(w) - len(e) >= 3), "")
             short = w[:-len(end)] + ("y" if end == "ies" else "") if end else w
-            out.append((short[:-1] if len(short) > 3 and short.endswith("e") else short, w))        # pages, page; shared, share
+            short = short[:-1] if len(short) > 3 and short.endswith("e") else short
+            out.append((_ONE_WORD.get(w) or _ONE_WORD.get(short, short), w))        # pages, page; shared, share
     return out
 
 
