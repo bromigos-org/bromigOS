@@ -782,7 +782,7 @@ OUTPUTS = {
                          accounts=_rows(account=_S, files=_I, synced_at=_SN), groups=_rows(name=_S, kind=_S, about=_SN, files=_I)),
     "lab": _out(["company", "what", "by"], company=_S, what=_S, by=_S, more=_B, apps=_rows(name=_S, sync=_S, health=_S, phase=_S, since=_S),
                 pods=_rows(name=_S, trouble=_B, phase=_S), events=_rows(reason=_S, kind=_S, count=_I), lines={"type": "array"}, cut=_B, masked=_I,
-                says=_S, machines=_rows(machine=_S, all_gib={}, can_book_gib={}, free_now_gib={}, most_on_it={"type": "array"}), alerts=_rows(alert=_S, count=_I), elsewhere=_IN),
+                says=_S, machines=_rows(machine=_S, all_gib={}, can_book_gib={}, free_now_gib={}, most_on_it={"type": "array"}), alerts=_rows(alert=_S, count=_I, on={"type": "array", "items": _S}), elsewhere=_IN, alerts_left_out=_I, machines_left_out=_I),
     "archive_plan": _out(["company", "archive_on", "would_move", "moved", "files", "by"], company=_S, archive_on=_B, grace_days=_I,
                          would_move=_I, moved=_I, by=_S, files=_rows(account=_S, name=_SN, folder=_S, why=_SN, would=_S, reason=_SN)),
     # The writes: each says `by: vector`, the store's `status` (queued, duplicate, …) and the handle of what it made.
@@ -1259,11 +1259,46 @@ def _tries(events):
 
 
 LAB_MACHINES = 20               # the most machines a broker sends (agents broker/labreads.py, MOST_MACHINES)
+# The labels that say where an alert is, beside its namespace (agents broker/labreads.py, ALERT_LABELS). On a machine, that machine and its part.
+ALERT_PARTS = ("mountpoint", "device")
+ALERT_PLACES = ("node", "pod", "deployment", "statefulset", "daemonset", "job_name", "cronjob", "persistentvolumeclaim", "horizontalpodautoscaler", "poddisruptionbudget",
+                "application", "pool", *ALERT_PARTS)
+
+
+def _alert_place(alert):
+    labels = ("nodename", *ALERT_PARTS) if alert.get("nodename") else ALERT_PLACES
+    return " ".join(str(alert[k]) for k in labels if alert.get(k))
+
+
+def _lab_within(out, most):
+    """At most `most` bytes. What says most about the lab goes last: first what books the most on each machine, then the further places of an alert, then
+    every other word about an alert, then about a machine. Only then alerts are left out, the least severe first, and at last the machines with the
+    least room; each is counted (`alerts_left_out`, `machines_left_out`), and `says` counts them all."""
+    def size():
+        return _size(out) > most
+
+    def each(rows, change):
+        for row in reversed(rows):
+            if size():
+                out["cut"] = True
+                change(row)
+    machines, alerts = out["machines"], out["alerts"]
+    for _ in range(4):
+        each([m for m in machines if m["most_on_it"]], lambda m: m["most_on_it"].pop())
+    for keep in (3, 1):
+        each([a for a in alerts if len(a.get("on") or []) > keep], lambda a: a.update(on=a["on"][:keep]))         # noqa: B023  (called at once)
+    each(alerts, lambda a: [a.pop(k) for k in list(a) if k not in ("alert", "count", "on", "severity")])
+    each(machines, lambda m: [m.pop(k) for k in list(m) if k not in ("machine", "can_book_gib", "free_now_gib", "not_ready", "takes_no_work")])
+    for rows, left in ((alerts, "alerts_left_out"), (machines, "machines_left_out")):
+        while size() and rows:
+            gone = rows.pop()
+            out[left], out["cut"] = out.get(left, 0) + gone.get("count", 1), True
+    return out
 
 
 def _lab_state(got):
-    """The lab's state for a reader: the machine with the most to book first, those that take no work last, the alerts that are the same but for
-    their pod once, and one line. What the answer leaves out is said to be not known."""
+    """The lab's state for a reader: the machine with the most to book first, those that take no work last, the alerts of one kind in one
+    namespace in one row that names every place (`on`), the critical ones first, and one line. What the answer leaves out is said to be not known."""
     machines = []
     for m in got.get("machines") or []:
         memory, cpu, gpus = (m.get(k) if isinstance(m.get(k), dict) else {} for k in ("memory_gib", "cpu", "gpus"))
@@ -1277,22 +1312,24 @@ def _lab_state(got):
     alerts = {}
     for a in got.get("alerts") or []:
         key = (a.get("alertname"), a.get("severity"), a.get("namespace"))
-        had = alerts.setdefault(key, {"alert": key[0], "severity": key[1], "in": key[2], "count": 0, "since": a.get("since"), "value": a.get("value"),
-                                      "on": next((a[k] for k in ("nodename", "node", "pod", "deployment", "job_name", "application") if a.get(k)), None)})
+        had = alerts.setdefault(key, {"alert": key[0], "severity": key[1], "in": key[2], "count": 0, "since": a.get("since"), "value": a.get("value"), "on": []})
+        if (place := _alert_place(a)) and place not in had["on"]:
+            had["on"].append(place)
         had["count"] += 1
         if None not in (a.get("value"), had["value"]) and a["value"] != had["value"]:         # one line for all of them: from the lowest to the highest
             had["value"], had["value_most"] = min(had["value"], a["value"]), max(had.get("value_most", had["value"]), had["value"], a["value"])
         elif had["value"] is None:
             had["value"] = a.get("value")
         had["since"] = min((t for t in (had["since"], a.get("since")) if _moment(t) is not None), key=_moment, default=None)
-    rows = [{k: v for k, v in a.items() if v is not None} for a in alerts.values()]
+    rank = {"critical": 0, "warning": 1}
+    rows = sorted(({k: v for k, v in a.items() if v not in (None, [])} for a in alerts.values()), key=lambda a: rank.get(a.get("severity"), 2))
     down = [m["machine"] for m in machines if m.get("not_ready")]
     says = (("How the machines are is not known" if not machines else f"{len(machines) - len(down)} of {len(machines)}{' shown' if got.get('more') and len(machines) >= LAB_MACHINES else ''} machines are ready" + (f", not {', '.join(map(str, down))}" if down else ""))
             + (f". The most a new pod may book on one that takes work is {room['can_book_gib']} GiB, on {room['machine']}" if room else ". No machine that takes work is known to have room" if machines else "")
             + (". Which alerts fire is not known" if not isinstance(got.get("alerts"), list) else f". {'At least ' if got.get('more') else ''}{sum(a['count'] for a in rows)} alerts fire here")
             + (f", {got['elsewhere']} elsewhere" if got.get("elsewhere") else "") + ".")
     out = {"company": got.get("company"), "what": "state", "says": says, "machines": machines, "alerts": rows, "elsewhere": got.get("elsewhere"), "more": got.get("more") is True}
-    return _within(out, CHANGE_BYTES - 40, lambda a: [m["most_on_it"] for m in a["machines"]], lambda a: [a["alerts"], a["machines"]])
+    return _lab_within(out, CHANGE_BYTES - 40)
 
 
 def _its_repo(payload, repo):

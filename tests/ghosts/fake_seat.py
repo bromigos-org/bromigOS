@@ -151,6 +151,10 @@ TRANSCRIPT = {"schema": 1, "lines": [{"n": 1, "role": "assistant", "text": "Read
 MESSAGES = {"schema": 1, "messages": [{"message_id": "msg_1", "kind": "note", "text": "tests are green", "state": "delivered"}], "next": None}
 
 
+# What each read of the lab takes, as the store holds it (agents docs/sessions.md, "The seat's reads", and sessions/seatqueue.py): anything else is a
+# 400. (all it takes, what it needs)
+LAB_ARGS = {"lab_state": (set(), set()), "lab_apps": (set(), set()), "lab_pods": ({"namespace"}, {"namespace"}), "lab_events": ({"namespace"}, {"namespace"}),
+            "lab_log": ({"namespace", "pod", "container", "previous", "since_minutes"}, {"namespace", "pod"})}
 CUSTOMER_FILE = "doc-cust-000001"
 NOTES = ["# Notes", "", "Decisions", "Ship the brief on Monday.", "", "# Transcript", "", "Founder A: we ship Monday."]
 
@@ -182,6 +186,7 @@ SEAT_READS = {
                                "customer_data": 1, "archive_candidates": 1,
                                "groups": [{"name": "Legal", "kind": "part", "about": None, "files": 2, "samples": [{"title": "Plan", "what": "The plan"}]}]},
     "change": lambda a: json.loads(json.dumps(CHANGES[a["pr"]])),
+    # The shape: agents docs/lab-reads.md, "One more: `lab_state`".
     "lab_state": lambda a: {"more": False, "elsewhere": 3, "machines": [
         {"machine": "one", "ready": True, "takes_work": True, "memory_gib": {"all": 64.0, "booked": 60.0, "can_book": 4.0, "free_now": 40.0}, "cpu": {"all": 8.0, "booked": 2.0},
          "gpus": {"all": 0.0, "booked": 0.0}, "pods": 12, "most_on_it": [{"namespace": "mirror", "pod": f"mirror-{n}", "booked_gib": 2.0} for n in range(4)]},
@@ -484,6 +489,8 @@ class StoreHandler(BaseHTTPRequestHandler):
             return self.send_json(403, {"schema": 1, "error": {"code": "forbidden", "message": "VECTOR's seat's reads"}})
         op, args = body.get("op"), body.get("args") or {}
         if body.get("schema") != 1 or op not in SEAT_READS:
+            return self.send_json(400, {"schema": 1, "error": {"code": "bad_request", "message": "bad request"}})
+        if op in LAB_ARGS and (set(args) - LAB_ARGS[op][0] or LAB_ARGS[op][1] - set(args)):
             return self.send_json(400, {"schema": 1, "error": {"code": "bad_request", "message": "bad request"}})
         if args.get("file_id") == CUSTOMER_FILE:
             return self.send_json(422, {"schema": 1, "error": {"code": "refused",

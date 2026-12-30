@@ -1188,8 +1188,31 @@ class LabState(Base):
         got = T._lab_state({"company": F.COMPANY, "more": True, "machines": [dict(machine, machine=name, memory_gib={"all": 64.0, "can_book": float(n), "free_now": 1.0}) for n, name in enumerate(names)],
                             "alerts": [{**a, "summary": "x"} for a in big["alerts"]]})
         self.assertLessEqual(T._size(got), 4096)
-        self.assertEqual((got["cut"], got["machines"][0]["machine"]), (True, names[-1]), "the one with the most room stays")
+        self.assertEqual([m["machine"] for m in got["machines"]], names[::-1], "every machine stays, the one with the most room first")
+        self.assertEqual({m["can_book_gib"] for m in got["machines"]}, {float(n) for n in range(20)}, "with what it has room for")
+        self.assertEqual((got["cut"], sum(a["count"] for a in got["alerts"]) + got.get("alerts_left_out", 0)), (True, 40), "and no alert goes uncounted")
         self.assertIn("20 of 20 shown machines are ready", got["says"])
+        self.assertIn("At least 40 alerts", got["says"])
+
+    def test_what_goes_first_when_it_is_too_much(self):
+        machine = F.SEAT_READS["lab_state"]({})["machines"][0]
+        alerts = [{"alertname": f"Alert{n}", "severity": severity, "namespace": "mirror", "pod": f"mirror-{n}-{k}", "since": "2026-12-22T10:00:00Z", "value": 1.0}
+                  for n, severity in enumerate(["info"] * 6 + ["warning"] * 6 + ["critical"] * 3) for k in range(6)]
+        whole = T._lab_state({"company": F.COMPANY, "machines": [dict(machine, machine=f"machine-{n}") for n in range(4)], "alerts": alerts})
+        self.assertNotIn("alerts_left_out", whole)
+        self.assertEqual(([a["severity"] for a in whole["alerts"][:4]], sum(a["count"] for a in whole["alerts"])), (["critical"] * 3 + ["warning"], 90))
+        self.assertTrue(all(a["on"] for a in whole["alerts"]), "each still names a place")
+        self.assertTrue(all(m["all_gib"] for m in whole["machines"]), "the words about a machine go after those about an alert")
+        many = [{**a, "alertname": f"{a['alertname']}-of-a-long-name-{n}"} for n, a in enumerate(alerts)]
+        got = T._lab_state({"company": F.COMPANY, "machines": [machine], "alerts": many})
+        self.assertLessEqual(T._size(got), 4096)
+        self.assertEqual((sum(a["severity"] == "critical" for a in got["alerts"]), len(got["machines"])), (18, 1), "the critical ones and the machine stay")
+        self.assertEqual(len(got["alerts"]) + got["alerts_left_out"], 90)
+
+    def test_one_alert_on_two_machines_names_both(self):
+        alerts = [{"alertname": "DiskFull", "severity": "critical", "nodename": name, "mountpoint": part, "since": "2026-12-22T10:00:00Z", "value": 97.0} for name, part in (("one", "/"), ("two", "/"), ("two", "/data"))]
+        got = T._lab_state({"company": F.COMPANY, "machines": [], "alerts": [*alerts, {"alertname": "DiskFull", "severity": "critical", "namespace": "mirror", "persistentvolumeclaim": "data"}]})["alerts"]
+        self.assertEqual([(a.get("in"), a["count"], a["on"]) for a in got], [(None, 3, ["one /", "two /", "two /data"]), ("mirror", 1, ["data"])])
 
     def test_alerts_of_one_kind_are_one_line_with_the_lowest_and_the_highest(self):
         alerts = [{"alertname": "DiskFull", "namespace": "mirror", "pod": f"mirror-{n}", "since": "2026-12-22T10:00:00Z", **({} if value is None else {"value": value})} for n, value in enumerate((None, 91.0, 97.5, 93.0))]
