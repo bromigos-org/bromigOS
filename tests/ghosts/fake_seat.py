@@ -314,8 +314,9 @@ class StoreHandler(BaseHTTPRequestHandler):
         if method == "GET":
             if rest == ["sessions"]:
                 rows = [DOCTOR_ROW] if qs.get("kind") == "schedule" else [ROW, ROW2]
-                if "-" in qs.get("q", "") or "#" in qs.get("q", ""):          # a number: only titles are searched, and none has one
-                    rows = []
+                # As the store does it (its docs, "GET /v1/t/{tenant}/sessions"): `q` is a part of the title, in any case, or a GS-n exactly.
+                q = (qs.get("q") or "").strip()
+                rows = [row for row in rows if q == row["short_id"] or q.lower() in row["title"].lower()]
                 return self.send_json(200, {"schema": 1, "sessions": rows, "next": None})
             if rest == ["vector"] and st.rounds:
                 return self.send_json(200, st.rounds)
