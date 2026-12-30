@@ -1149,6 +1149,62 @@ a missing picture fails the run. The renderer checks the whole selection before 
 the pictures. In a reused folder, take only the `rendered gui-STEP.png` lines from a
 successful run as the list of new pictures. Other files stay in place.
 
+**Compare the two installer styles.** Run the example below from the root of each
+checkout: `9b2bbf72^` (just before the rounded Ghost UI) and `main`. Use the same
+Geist and Geist Mono fonts in both. The example sets dark mode and 96 DPI. For the
+emblem on Welcome, use the Plymouth theme from `bromigos-settings`. Without its
+ring and flame, the installer draws a circle. Compare these pictures from each folder.
+The `done` and `server-role` prefixes also draw variants. Leave those out.
+
+| Step | Desktop (`probe-windows-uefi.json`) | Server (`probe-server.json`) |
+|---|---|---|
+| Welcome | `gui-welcome.png` | `gui-welcome.png` with Server selected |
+| Settings | `gui-keyboard.png` | `gui-server-role.png` |
+| Progress | `gui-install.png` | `gui-server-install.png` |
+| Finish | `gui-done.png` | `gui-server-done.png` |
+
+Welcome comes **before** the edition choice. The Server disk sample alone won't select
+Server. For that one picture, a temporary copy of the script reads a short Python
+program from its input. It gives the installer the Server boot option without changing
+the boot menu or the checkout.
+
+```bash
+(
+set -eu
+inst=iso/test/installer
+pics=$(mktemp -d)
+echo "Pictures: $pics"
+export XDG_CONFIG_HOME="$pics/config" ADW_DEBUG_COLOR_SCHEME=prefer-dark
+mkdir -p "$XDG_CONFIG_HOME/gtk-4.0"
+printf '[Settings]\ngtk-xft-dpi=98304\n' >"$XDG_CONFIG_HOME/gtk-4.0/settings.ini"
+for step in welcome keyboard install 'done'; do
+    BROMIGOS_INSTALLER_RENDER_ONLY=$step "$inst/render-gui.sh" "$pics/desktop" --size 1600x1000
+done
+probe=$inst/fixtures/probe-server.json
+for step in server-role server-install server-done; do
+    BROMIGOS_INSTALLER_RENDER_ONLY=$step "$inst/render-gui.sh" "$pics/server" --size 1600x1000 --probe "$probe"
+done
+sed -e 's|^here=.*|here=iso/test/installer|' -e 's|python3 -m bromigos_installer.gui|python3 -|' \
+    "$inst/render-gui.sh" >"$pics/welcome.sh"
+BROMIGOS_INSTALLER_RENDER_ONLY=welcome bash "$pics/welcome.sh" "$pics/server" \
+    --size 1600x1000 --probe "$probe" <<'PY'
+from unittest.mock import patch
+from bromigos_installer import common, gui
+with patch.object(common, "cmdline", autospec=True, return_value=["bromigos.edition=server"]):
+    assert common.defaults()["edition"] == "server"
+    raise SystemExit(gui.main())
+PY
+)
+```
+
+Check the Server Welcome step list for **Role** and **Keys**. On the medium, the
+Server boot entry opens the text installer, not this graphical preview.
+
+Compare the selected step, the settings rows and **Restart now**. On `main` the desktop
+uses rounded corners and sentence case for page headings. Server keeps square
+controls and upper-case headings. Compare the progress ring at the same point in each
+pair: 41% overall on the desktop and 57% on Server.
+
 `iso/test.sh` boots a medium in QEMU, headless. It saves screenshots through QEMU's
 monitor into `~/.cache/bromigos-isotest/shots/` and never opens a window. The VM has
 6 GB of memory, 4 CPUs, virtio-vga with Mesa's software renderer, a USB tablet so it can
