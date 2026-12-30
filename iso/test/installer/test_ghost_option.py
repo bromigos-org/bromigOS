@@ -25,7 +25,7 @@ class GhostOption(unittest.TestCase):
                 await settled(app, pilot)
                 await app.show("edition")
                 await settled(app, pilot)
-                self.assertTrue(app.query("#install-ghost"), "Kind offers the Ghost switch")
+                self.assertEqual(len(app.query("#install-ghost")), 1, "Kind offers the Ghost switch")
                 switch = app.query_one("#install-ghost")
                 self.assertTrue(app.query_one("#ghost-option").display and switch.value)
                 app.a.update(disk="/dev/sda", user="alex", mode="erase")
@@ -92,7 +92,7 @@ class GhostOption(unittest.TestCase):
                             server.set_roles(app.a, [role])
                             await app.show("services")
                             await settled(app, pilot)
-                            self.assertTrue(app.query("#ssvc-ghost"), "Run offers the Ghost switch")
+                            self.assertEqual(len(app.query("#ssvc-ghost")), 1, "Run offers the Ghost switch")
                             self.assertFalse(app.query_one("#ssvc-ghost").value)
                             self.assertEqual(bool(app.query("#ssvc-gpu")), gpu_visible)
 
