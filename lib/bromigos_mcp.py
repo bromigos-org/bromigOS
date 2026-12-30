@@ -215,9 +215,9 @@ CHANGE_EVENTS = 500             # the newest events of its session read for its 
 WHY_AWAY = 2                    # tickets in a row the store didn't answer for, and the rest are not asked: each would wait its time out
 WHY_REFS, WHY_SOON_S = 12, 60            # tickets of one `why_waiting`; and single ones within this many seconds are told of that
 _SINCE_AT = r"@[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z"
-# A place in the store's log (`+`: that log goes on, read further from there), the time the rest was read up to, and each merge line that was read
-# less far (`*`: all of them that aren't named).
-SINCE_CURSOR = re.compile(rf"^[0-9]{{1,19}}\+?{_SINCE_AT}(?:,(?:\*|[A-Za-z0-9-]{{1,39}}/[A-Za-z0-9._-]{{1,100}}){_SINCE_AT}){{0,20}}$")
+# A place in the store's log (`+`: that log goes on, read further from there), the time the rest was read up to, the moment of the answer, and each merge line that was read
+# less far (`*`: all of them that aren't named). `!`: from there it is read again, so an earlier answer may have said what comes.
+SINCE_CURSOR = re.compile(rf"^[0-9]{{1,19}}[+!]?{_SINCE_AT}(?:,(?:\*|[A-Za-z0-9-]{{1,39}}/[A-Za-z0-9._-]{{1,100}})!?{_SINCE_AT}){{0,20}}$")
 SINCE_NEAR_S = 300              # two lines that both step are at most this far apart (an older one is stale), and so are two times of one landing
 SINCE_LINES = 500               # characters of a cursor for the merge lines read less far, and of one list of names in `not_known`
 SINCE_MOST = 50                 # items of each kind the store is asked for, its most, whatever is shown: what the merge line adds is held against them
@@ -1238,19 +1238,19 @@ def _named_few(names):
     return ", ".join(few) + (f" and {len(names) - len(few)} more" if len(few) < len(names) else ""), len(few)
 
 
-def _since_line(kinds, line, begun, held, asked, everywhere, now, missing):
+def _since_line(kinds, line, begun, held, again, last, now, missing):
     """The merge line's events, put into the store's `landed` and `failed` (agents docs/sessions.md, "Since when", and docs/merge-queue.md,
-    `GET /line`). Those since `begun` are news, or since `held` says for a repository that was read less far. Gives the time the lines were
-    read up to, and each repository whose line was read less far, with its own.
+    `GET /line`). Those since `begun` are news, or since `held` says for a repository whose line was read less far. Gives the time the lines
+    were read up to, each repository whose line was read less far with its own, and which of those are read `again`.
 
-    `asked`: an earlier answer may have said some of it, which is then marked (`maybe_said`): what a line that was read less far tells
-    (`everywhere`: all of them were), and what the log names only after the line did. Nobody here knows whether it was said.
+    `last`: when the earlier answer was given, None for a first question. What that one may have said is marked (`maybe_said`), and nothing
+    is called a failure that it may have called landed: nobody here knows what it said.
 
     The two are one by pull request and time. One that both name is counted once; what was refused or put out and landed afterwards is made
     good, whichever of the two knows it and however long ago the line said so. The store lists its newest 50 and counts them all, so an older
     landing of the line's may be among those it only counts: it is named in `missing` and not added."""
     known, healthy, every, notes, gap = {}, [], [], {}, False         # `known`: up to when each line was read
-    since, keeps = {}, {}           # by owner and repository: from when on its events are news, and from when on it still has them
+    since, repeat = {}, set()       # by owner and repository: up to when the line may have said what it knows; and the lines to be read again
     repos = [r for r in line.get("repos") or [] if isinstance(r, dict) and r.get("repo")]
     for r in repos:
         name, start, heard = r["repo"], held.get(r["repo"], begun), _moment(r.get("stepped_at"))
@@ -1258,25 +1258,30 @@ def _since_line(kinds, line, begun, held, asked, everywhere, now, missing):
                 for e in r.get("events") or [] if isinstance(e, dict) and e.get("shadow") is not True]          # a shadow only says what it would have done
         # What a line shows is as old as its last step. One that never stepped, or names no time for an event, is read again from where it was.
         known[name] = now if heard is None and r.get("stale") is not True else min(now, max(start, heard or 0))
+        if known[name] == start and (name in again or name not in held and "*" in again):
+            repeat.add(name)            # no further than last time
         if r.get("stale") is True:
             notes.setdefault("what these merge lines did since they were last heard from: " if heard is not None else "what these merge lines did, never heard from here: ", []).append(
                 name + (f" ({r['stepped_at']})" if heard is not None else ""))
         if timeless := sum(e["when"] is None for e in mine):
             known[name] = start
+            repeat.add(name)
             notes.setdefault("when some events of these merge lines were, which name no time: ", []).append(f"{name} ({timeless})")
         elif r.get("stale") is not True and known[name] >= begun:
             healthy.append(known[name])
         times = [when for e in r.get("events") or [] if isinstance(e, dict) and (when := _moment(e.get("at"))) is not None]
         full = len(r.get("events") or []) >= LINE_KEEPS and bool(times)
         if whose := _change_key(f"{name}#1"):
-            since[whose[:2]], keeps[whose[:2]] = start, min(times) if full else -math.inf
+            since[whose[:2]] = max(start, last or 0) if name in again or name not in held and "*" in again else start
         if full and min(times) > start:
             gap = True
             notes.setdefault(f"what these merge lines did before the newest {LINE_KEEPS} events they keep: ", []).append(f"{name} (before {time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(min(times)))})")
-        maybe = asked and (everywhere or name in held)
-        every += [{**e, "new": e["when"] >= start, "maybe": maybe or asked and e["when"] <= start + SINCE_NEAR_S} for e in mine if e["when"] is not None and e["key"]]
+        # Said by the line before, or by the log, which tells a ghost's landing also while the line is behind (their times differ by seconds).
+        maybe = name in again or name not in held and "*" in again
+        every += [{**e, "new": e["when"] >= start, "maybe": last is not None and (maybe or e["when"] <= max(start + SINCE_NEAR_S, last + 5))} for e in mine if e["when"] is not None and e["key"]]
     for name in sorted(set(held) - {r["repo"] for r in repos}):
         known[name] = held[name]
+        repeat |= {name} & again
         notes.setdefault("what these merge lines did, which the store doesn't show now: ", []).append(name)
     missing += [words + _named_few(names)[0] for words, names in notes.items()]
     every.sort(key=lambda e: e["when"])
@@ -1302,19 +1307,19 @@ def _since_line(kinds, line, begun, held, asked, everywhere, now, missing):
         words, few = _named_few([f"{e['repo']}#{e['number']}" for e in events])
         for e in events[few:]:          # those not even named here are asked for again
             known[e["repo"]] = min(known[e["repo"]], held.get(e["repo"], begun))
+            repeat.add(e["repo"])
         missing.append(f"whether these {all_of} are among the {kinds[kind]['count']} {kind}, of which the store names {len(kinds[kind]['items'])}: {words}")
     landed, failed = kinds["landed"], kinds["failed"]
     unlisted = {kind: (kinds[kind]["count"] or 0) - len(kinds[kind]["items"]) for kind in ("landed", "failed")}
     merged = {e["key"]: e for e in every if e.get("what") == "merged"}
 
     def said_by_line(item):
-        """The log names it now, and the line may have in an earlier answer: the line shows it from then, or can't show that far back any more."""
+        """The log names it now, and the line may have in an earlier answer, whether it still shows it or not."""
         key = key_of(item)
-        if key in merged:
-            return merged[key]["maybe"] or not merged[key]["new"]
-        whose = key[:2] if key else None
-        return at(item) <= since.get(whose, begun) + SINCE_NEAR_S and at(item) <= keeps.get(whose, math.inf) + SINCE_NEAR_S
-    fresh = [{**i, "maybe_said": True} if asked and said_by_line(i) else i for i in landed["items"]]
+        if key in merged and merged[key]["new"]:
+            return merged[key]["maybe"]
+        return at(item) <= since.get(key[:2] if key else None, begun) + SINCE_NEAR_S
+    fresh = [{**i, "maybe_said": True} if last is not None and said_by_line(i) else i for i in landed["items"]]
     named = {key: at(i) for i in landed["items"] if (key := key_of(i))}         # a release has none
     new, unsure = [e for key, e in merged.items() if e["new"] and key not in named], []
     if unlisted["landed"] > 0:
@@ -1331,6 +1336,13 @@ def _since_line(kinds, line, begun, held, asked, everywhere, now, missing):
     kept = [i for i in failed["items"] if lands.get(key_of(i), -1) < at(i) and (key_of(i) not in out or at(i) > out[key_of(i)]["when"])]
     said = {key_of(i) for i in kept}
     added = [e for key, e in out.items() if key not in said]
+    if old := [e for e in added if last is not None and e["when"] <= last]:         # the log is past that time: a landing it told then isn't here
+        added = [e for e in added if e not in old]
+        words, few = _named_few([f"{e['repo']}#{e['number']}" for e in old])
+        for e in old[few:]:
+            known[e["repo"]] = min(known[e["repo"]], held.get(e["repo"], begun))
+            repeat.add(e["repo"])
+        missing.append(f"whether these, which the merge line put out before you last asked, have landed since (`change` tells): {words}")
     if unlisted["failed"] > 0:          # a review of the same pull request may be among those the store only counts
         listed = {key_of(i) for i in failed["items"]}
         among("failed", [e for e in added if e["key"] not in listed], "that the merge line put out")
@@ -1340,11 +1352,11 @@ def _since_line(kinds, line, begun, held, asked, everywhere, now, missing):
     if added or failed["count"] is not None:
         kinds["failed"] = {**failed, "count": (failed["count"] or 0) - (len(failed["items"]) - len(kept)) + len(added), "items": sorted([*map(row, added), *kept], key=at, reverse=True)}
     reached = min(healthy, default=now)
-    behind = {name: when for name, when in known.items() if when < reached}
+    behind = {name: when for name, when in known.items() if when < reached or name in repeat}
     if behind or gap:           # a line that may have more to tell, or did: none is not known to be none
         for kind in ("landed", "failed"):
             kinds[kind] = {**kinds[kind], "count": kinds[kind]["count"] or None}
-    return reached, behind
+    return reached, behind, repeat & set(behind)
 
 
 def _its_repo(payload, repo):
@@ -1950,12 +1962,13 @@ class Tools:
         stamp = lambda t: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t))          # noqa: E731
         first, *less = (cursor or "").split(",")
         place, _, moment = first.partition("@")
-        place, paging = place.rstrip("+"), place.endswith("+")          # `paging`: the log is read on from a time long before `moment`
+        place, paging, twice = place.rstrip("+!"), place.endswith("+"), place.endswith("!")          # `paging`: the log is read on from a time long before `moment`
         moment = moment or stamp(now - minutes * 60)
-        begun, held = _moment(moment), {repo: _moment(at) for repo, _, at in (one.partition("@") for one in less)}
+        begun, held = _moment(moment), {repo.rstrip("!"): _moment(at) for repo, _, at in (one.partition("@") for one in less)}
+        again = {one.partition("@")[0].rstrip("!") for one in less if "!" in one}
         if None in (begun, *held.values()):
             raise Refused("that cursor names no time: give the `cursor` of the last answer as it was, or `minutes`")
-        everywhere, lines = "*" in held, held.pop("*", begun)           # from when on the merge lines are news that `held` doesn't name
+        lines = held.pop("*", begun)            # from when on the merge lines are news that `held` doesn't name
         if place == "0":        # the last answer came from a store that kept no place in its log: this one is asked for the time since
             minutes = min(1440, max(1, math.ceil((now - begun) / 60)))
         try:
@@ -1970,7 +1983,7 @@ class Tools:
             if getattr(e, "status", None) != 404:
                 raise
             self._fresh_start()
-            kinds, whole = self._since_before(slug, begun, missing)
+            kinds, whole = self._since_before(slug, begun, missing, twice, bool(cursor))
             place, more, reached = 0, False, now if whole else begun
         # The merge line knows a builder's landings too; the log only the ghosts'.
         line = self._try("the merge line", missing, [], self._get, "/v1/line")
@@ -1986,32 +1999,30 @@ class Tools:
             if cursor:              # what the line said before it was away, and the log only now
                 kinds["landed"]["items"] = [{**i, "maybe_said": True} if (_moment(i.get("at")) or 0) <= max(lines, *held.values()) + SINCE_NEAR_S else i for i in kinds["landed"]["items"]]
         else:
-            until, held = _since_line(kinds, line, lines, held, bool(cursor), everywhere, now, missing)
-            if reached == now:
-                reached = until
-            else:                       # the rest is asked for again from `begun`, the lines are not
-                held.setdefault("*", until)
+            until, held, again = _since_line(kinds, line, lines, held, again, begun if cursor else None, now, missing)
+            if until != reached:
+                held["*"] = until
         kinds = {k: {**v, "items": v["items"][:limit]} for k, v in kinds.items()}
         total = sum(k["count"] or 0 for k in kinds.values())
         # What wasn't read whole is asked for again, each line from its own time: rather a landing twice than one nobody hears of.
         def behind(held):
-            return "".join(f",{repo}@{stamp(when)}" for repo, when in sorted(held.items()))
+            return "".join(f",{repo}{'!' if repo in again else ''}@{stamp(when)}" for repo, when in sorted(held.items()))
         if len(behind(held)) > SINCE_LINES or len(held) > 20:         # too many to name: all of them from the earliest
-            held = {"*": min(held.values())}
-        cursor = f"{place}{'+' if more else ''}@{moment if reached == begun else stamp(reached)}{behind(held)}"
+            held, again = {"*": min(held.values())}, {"*"}
+        cursor = f"{place}{'+' if more else '!' if reached == begun and not place else ''}@{moment if reached == begun else stamp(reached)}{behind(held)}"
         out = {"company": slug, "from": None if paging else moment, "cursor": cursor, "more": more,
                "says": ("Nothing changed" + (" that this store can tell." if missing else ".") if not total else ", ".join(f"{kinds[k]['count']} {k}" for k in SINCE_KINDS if kinds[k]["count"]))
                + (" There is more: ask again with this cursor." if more else ""), **kinds, "not_known": missing}
         return _within(out, CHANGE_BYTES, lambda a: [a[k]["items"] for k in ("started", "moved", "tickets", "alerts", "asked")], lambda a: [a[k]["items"] for k in SINCE_KINDS], lambda a: [a["not_known"]])
 
-    def _since_before(self, slug, begun, missing):
+    def _since_before(self, slug, begun, missing, twice, asked):
         """What a store from before the digest can still say of the time since: new questions, and answers in the channel; and whether both were read."""
         out = {k: {"count": None, "items": []} for k in SINCE_KINDS}        # None: not known, never "none"
 
         def put(kind, doc, rows):
             rows = sorted((r for r in rows if (_moment(r.get("at")) or 0) >= begun), key=lambda r: _moment(r["at"]), reverse=True)
             if doc is not None:
-                out[kind] = {"count": len(rows), "items": rows}
+                out[kind] = {"count": len(rows), "items": [{**r, "maybe_said": True} if asked and (twice or _moment(r["at"]) <= begun + 1) else r for r in rows]}
         command = self._try("what waits for a person", missing, [], self._get, "/v1/command", {"companies": slug, "days": 7})
         put("asked", command, [{"question": G.clean(c.get("title"), 160), "run": c.get("short_id"), "at": c.get("at")} for c in (command or {}).get("needs_you") or [] if isinstance(c, dict)])
         channel = self._try("the answers in the channel", missing, [], self._get, f"/v1/t/{G.q(slug)}/directions", {"company": "general"})

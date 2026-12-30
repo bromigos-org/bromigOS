@@ -1096,7 +1096,7 @@ class Since(Base):
         self.store_state.since = self.fold()
         with unittest.mock.patch.object(F, "LINE", {"schema": 1, "company": F.COMPANY, "repos": [repo]}):
             got = self.call("since", {"company": F.COMPANY})[1]
-            self.assertEqual(got["cursor"], f"90@{stepped}")
+            self.assertEqual(got["cursor"].split(",")[1:], [f"*@{stepped}"])
             repo["events"] = [{"at": landed, "what": "merged", "number": 36}]
             self.assertEqual(self.call("since", {"company": F.COMPANY, "cursor": got["cursor"]})[1]["landed"]["count"], 1)
 
@@ -1111,22 +1111,23 @@ class Since(Base):
             repos = [{"repo": "example-co/widgets", "stale": False, "stepped_at": ago(0), "events": []}, {"repo": "example-co/tools", "stale": False, "stepped_at": step, "events": list(events)}]
             with unittest.mock.patch.object(F, "LINE", {"schema": 1, "company": F.COMPANY, "repos": repos}):
                 got = self.call("since", {"company": F.COMPANY, "cursor": cursor})[1]
-            return got["cursor"], [i["what"] for i in got["landed"]["items"]]
+            return got["cursor"], [i["what"] for i in got["landed"]["items"]], [one for one in got["cursor"].split(",")[1:] if one[0] != "*"]
         self.store_state.since = self.fold()
         first, second, third = ({"at": ago(at), "what": "merged", "number": number} for at, number in ((3000, 1), (1500, 2), (30, 3)))
-        cursor, landed = ask(f"40@{ago(600)},example-co/tools@{ago(3600)}", ago(2400), first)
-        self.assertEqual((landed, cursor.split(",")[1:]), (["example-co/tools#1"], [f"example-co/tools@{ago(2400)}"]), "its own time, not the others'")
-        cursor, landed = ask(cursor, ago(1200), first, second)
-        self.assertEqual((landed, cursor.split(",")[1:]), (["example-co/tools#2"], [f"example-co/tools@{ago(1200)}"]))
-        cursor, landed = ask(cursor, ago(0), first, second, third)
-        self.assertEqual((landed, cursor.split(",")[1:]), (["example-co/tools#3"], []), "and then it goes with the others")
+        cursor, landed, behind = ask(f"40@{ago(600)},example-co/tools@{ago(3600)}", ago(2400), first)
+        self.assertEqual((landed, behind), (["example-co/tools#1"], [f"example-co/tools@{ago(2400)}"]), "its own time, not the others'")
+        cursor, landed, behind = ask(cursor, ago(1200), first, second)
+        self.assertEqual((landed, behind), (["example-co/tools#2"], [f"example-co/tools@{ago(1200)}"]))
+        cursor, landed, behind = ask(cursor, ago(0), first, second, third)
+        self.assertEqual((landed, behind), (["example-co/tools#3"], []), "and then it goes with the others")
 
     def test_what_may_have_been_said_is_marked_whoever_says_it(self):
         events = [{"at": "2026-12-09T12:00:00Z", "what": "merged", "number": 36}, {"at": "2026-12-09T12:10:00Z", "what": "dequeued", "number": 37}, {"at": "soon", "what": "merged", "number": 38}]
         first = self.ask(self.fold(), events, cursor="40@2026-12-09T10:00:00Z")
         self.assertNotIn("maybe_said", json.dumps(first), "nobody said it before")
         again = self.ask(self.fold(), events, cursor=first["cursor"])
-        self.assertEqual([again[kind]["items"][0]["maybe_said"] for kind in ("landed", "failed")], [True, True], "read again for the event without a time")
+        self.assertEqual([i["maybe_said"] for i in again["landed"]["items"]], [True], "read again for the event without a time")
+        self.assertIn("put out before you last asked, have landed since (`change` tells): example-co/widgets#37", " ".join(again["not_known"]), "that answer may have named its landing")
         self.assertNotIn("maybe_said", json.dumps(self.ask(self.fold(), events)), "a first question has no earlier answer")
 
     def test_what_the_log_names_late_is_marked_with_the_line_there_or_away(self):
@@ -1138,6 +1139,42 @@ class Since(Base):
             with unittest.mock.patch.object(F, "LINE", {"schema": 1, **line}):
                 got = self.call("since", {"company": F.COMPANY, "cursor": first["cursor"]})[1]
             self.assertEqual([(i["what"][-2:], i.get("maybe_said")) for i in got["landed"]["items"]], [("37", None), ("36", True)], line)
+
+    def test_a_landing_an_earlier_answer_told_is_not_called_a_failure(self):
+        """The log tells the landing while the line is away; the line comes back with the put-out before it, and has lost the landing."""
+        self.store_state.since = self.fold(landed=[{"what": "example-co/widgets#35", "at": "2026-12-09T11:30:00Z"}])
+        with unittest.mock.patch.object(F, "LINE", {"schema": 1, "state": "unavailable", "repos": []}):
+            first = self.call("since", {"company": F.COMPANY, "cursor": "40@2026-12-09T10:00:00Z"})[1]
+        got = self.ask(self.fold(), [{"at": "2026-12-09T11:00:00Z", "what": "dequeued", "number": 35}, {"at": self.at(1), "what": "dequeued", "number": 36}], cursor=first["cursor"])
+        self.assertEqual(([i["what"][-2:] for i in got["failed"]["items"]], got["failed"]["count"]), (["36"], 1), "one put out since then is one")
+        self.assertIn("(`change` tells): example-co/widgets#35", got["not_known"][0])
+
+    def test_a_restarted_line_forgets_and_the_mark_stays(self):
+        first = self.ask(self.fold(), [{"at": "2026-12-09T12:00:00Z", "what": "merged", "number": 36}], cursor="40@2026-12-09T10:00:00Z")
+        got = self.ask(self.fold(landed=[{"what": "example-co/widgets#36", "at": "2026-12-09T12:00:02Z"}]), cursor=first["cursor"])
+        self.assertIs(got["landed"]["items"][0]["maybe_said"], True)
+
+    def test_an_older_stores_answers_are_given_once(self):
+        """Its own time goes on by itself, however far the line is behind; when half of it wasn't read, all is given again and marked."""
+        now = T.time.time()
+        before, stepped = (T.time.strftime("%Y-%m-%dT%H:%M:%SZ", T.time.gmtime(now - ago)) for ago in (30, 60))
+        channel = {"schema": 1, "items": [{"id": "dir_1", "kind": "message", "state": "answered", "answers": [{"author": {"kind": "vector"}, "text": "On it", "at": before}]}]}
+        real = T.Tools._get
+
+        def half(tools, path, *rest, **more):
+            if path == "/v1/command":
+                raise G.Problem("error 503", 503, {})
+            return real(tools, path, *rest, **more)
+        with unittest.mock.patch.object(F, "LINE", {"schema": 1, "company": F.COMPANY, "repos": [{"repo": "example-co/widgets", "stepped_at": stepped, "events": []}]}), \
+                unittest.mock.patch.object(F, "CHANNEL", channel):
+            first = self.call("since", {"company": F.COMPANY})[1]
+            second = self.call("since", {"company": F.COMPANY, "cursor": first["cursor"]})[1]
+            with unittest.mock.patch.object(T.Tools, "_get", half):
+                third = self.call("since", {"company": F.COMPANY})[1]
+            fourth = self.call("since", {"company": F.COMPANY, "cursor": third["cursor"]})[1]
+        self.assertEqual([got["answers"]["count"] for got in (first, second, third, fourth)], [1, 0, 1, 1])
+        self.assertRegex(third["cursor"], "^0!@")
+        self.assertEqual([got["answers"]["items"][0].get("maybe_said") for got in (first, fourth)], [None, True])
 
     def test_a_put_out_that_the_store_may_count_already_is_named_and_not_added(self):
         reviews = [{"what": f"review of widgets#{100 + n}", "at": self.at(5, n)} for n in range(50)]
@@ -1162,7 +1199,7 @@ class Since(Base):
             failed, got = self.call("since", {"company": F.COMPANY, "limit": 20, "cursor": "40@2026-12-09T09:00:00Z"})
             self.assertFalse(failed, got)
             self.assertLessEqual(T._size(got), 4096)
-            self.assertRegex(got["cursor"], r"^90@.*,\*@2026-12-09T10:00:00Z$", "too many to name: all from the earliest")
+            self.assertRegex(got["cursor"], r"^90@.*,\*!@2026-12-09T10:00:00Z$", "too many to name: all from the earliest")
             self.assertRegex(" ".join(got["not_known"]), r"since they were last heard from: .* and [0-9]+ more")
             repos[-1].update(stale=False, stepped_at=None, events=[{"at": "2026-12-09T10:45:00Z", "what": "merged", "number": 7}])
             got = self.call("since", {"company": F.COMPANY, "limit": 20, "cursor": got["cursor"]})[1]
@@ -1224,7 +1261,7 @@ class Since(Base):
         many = [{"at": self.at(4, n), "what": "merged", "number": 1 + n} for n in range(30)]
         got = self.ask(self.fold(landed=(70, fifty)), many, cursor="40@2026-12-09T10:00:00Z")
         self.assertRegex(got["not_known"][0], r"widgets#1, .* and [0-9]+ more$")
-        self.assertRegex(got["cursor"], "^90@.*,example-co/widgets@2026-12-09T10:00:00Z$", "some were not even named: that line is read again")
+        self.assertRegex(got["cursor"], "^90@.*,example-co/widgets!@2026-12-09T10:00:00Z$", "some were not even named: that line is read again")
 
     def test_one_failure_is_one_whoever_tells_it_and_a_landing_ends_it(self):
         def review(number, hour):
@@ -1296,7 +1333,7 @@ class Since(Base):
         got = self.ask({"schema": 1, "from": 1, "cursor": 90, "whole": True, **self.EMPTY}, events, cursor="40@2026-12-09T10:00:00Z")
         self.assertEqual([i["what"][-2:] for i in got["landed"]["items"]], ["37", "36"])
         self.assertIn("which name no time: example-co/widgets (1)", got["not_known"][0])
-        self.assertRegex(got["cursor"], "^90@.*,example-co/widgets@2026-12-09T10:00:00Z$", "that line is asked for again")
+        self.assertRegex(got["cursor"], "^90@.*,example-co/widgets!@2026-12-09T10:00:00Z$", "that line is asked for again")
         events[-1]["at"] = "2026-12-09T10:00:05Z"
         got = self.ask({"schema": 1, "from": 90, "cursor": 95, "whole": True, **self.EMPTY}, events, cursor=got["cursor"])
         self.assertIn("example-co/widgets#39", [i["what"] for i in got["landed"]["items"]], "and there once its time is")
