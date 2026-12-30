@@ -128,7 +128,7 @@ A refusal (any 4xx) always says why, for every tool, in one place (`Tools.refusa
 | Tool | What it does |
 |---|---|
 | `flow` | below, in the reads |
-| `search` | `q` (words; `query` is the same), `companies`, `kinds` (tools, tickets, sessions, pages), `limit`: the detailed tools, and the things found with their handles, `use` and `with` |
+| `search` | `q` (words; `query` is the same), `companies`, `kinds` (tools, tickets, sessions, pages), `limit`: the detailed tools, and the things found with their handles, `use` and `with`; `more` names each company's list that `limit` cut |
 | `read` | `tool`, `arguments`, `describe`: a detailed tool that only reads, used or described |
 | `act` | `tool`, `arguments`, `describe`: any detailed tool used, or described |
 

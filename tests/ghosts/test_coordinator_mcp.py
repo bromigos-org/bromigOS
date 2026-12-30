@@ -178,7 +178,17 @@ class ReadTools(Base):
             self.assertEqual([r["short_id"] for r in self.call("sessions", {"company": "example-co", "q": "EXA-12"})[1]["sessions"]], ["GS-12", "GS-13"])
         with unittest.mock.patch.dict(F.ROW2, names):                                               # only the other one's does
             got = self.call("sessions", {"company": "example-co", "q": "EXA-12", "limit": 1})[1]
+            found = self.call("search", {"q": "EXA-12", "companies": ["example-co"], "kinds": ["sessions"], "limit": 1})[1]
+            whole = self.call("search", {"q": "EXA-12", "companies": ["example-co"], "kinds": ["sessions"], "limit": 2})[1]
         self.assertEqual(([r["short_id"] for r in got["sessions"]], got["more"]), (["GS-12"], True))
+        self.assertEqual(([i["ref"] for i in found["items"]], found["more"]), (["GS-12"], [{"company": "example-co", "kind": "sessions"}]))
+        self.assertEqual(([i["ref"] for i in whole["items"]], "more" in whole), (["GS-12", "GS-13"], False))
+
+    def test_search_names_every_list_it_cut(self):
+        items = [{"company": "example-co", "ref": f"EXA-{n}", "title": "importer", "state": "Todo", "labels": []} for n in (21, 22)]
+        with unittest.mock.patch.dict(F.TRACKER, {"items": items}):
+            got = self.call("search", {"q": "importer", "companies": ["example-co"], "kinds": ["tickets"], "limit": 1})[1]
+        self.assertEqual((len(got["items"]), got["more"]), (1, [{"company": "example-co", "kind": "tickets"}]))
 
     def test_one_run(self):
         failed, got = self.call("run", {"company": "example-co", "ref": "GS-12"})
