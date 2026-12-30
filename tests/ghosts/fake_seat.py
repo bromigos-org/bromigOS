@@ -182,6 +182,13 @@ SEAT_READS = {
                                "customer_data": 1, "archive_candidates": 1,
                                "groups": [{"name": "Legal", "kind": "part", "about": None, "files": 2, "samples": [{"title": "Plan", "what": "The plan"}]}]},
     "change": lambda a: json.loads(json.dumps(CHANGES[a["pr"]])),
+    "lab_state": lambda a: {"more": False, "elsewhere": 3, "machines": [
+        {"machine": "one", "ready": True, "takes_work": True, "memory_gib": {"all": 64.0, "booked": 60.0, "can_book": 4.0, "free_now": 40.0}, "cpu": {"all": 8.0, "booked": 2.0},
+         "gpus": {"all": 0.0, "booked": 0.0}, "pods": 12, "most_on_it": [{"namespace": "mirror", "pod": f"mirror-{n}", "booked_gib": 2.0} for n in range(4)]},
+        {"machine": "two", "ready": False, "takes_work": False, "memory_gib": {"all": 128.0, "booked": 28.0, "can_book": 100.0, "free_now": None}, "cpu": {"all": 20.0, "booked": 0.0},
+         "gpus": {"all": 1.0, "booked": 1.0}, "pods": 0, "most_on_it": []}],
+        "alerts": [{"alertname": "PodsWaiting", "severity": "warning", "namespace": "mirror", "pod": f"mirror-{n}", "since": f"2026-12-22T1{n}:00:00Z", "value": 7.0} for n in range(3)]
+        + [{"alertname": "PoolShut", "severity": "warning", "since": "2026-12-22T09:00:00Z", "value": 0.0}]},
     "lab_apps": lambda a: {"more": False, "apps": [{"name": "git-mirror", "sync": "Synced", "health": "Degraded", "phase": "Succeeded", "revision": "a1b2c3d4", "since": "2026-12-22T10:00:00Z"}]},
     "lab_pods": lambda a: {"more": False, "pods": [{"name": "mirror-7d9f-abcde", "trouble": True, "phase": "Running",
                                                     "containers": [{"name": "mirror", "ready": False, "restarts": 4, "reason": "CrashLoopBackOff", "exit_code": 1}]}]},

@@ -1141,6 +1141,51 @@ class Tries(Base):
         self.assertNotIn("tries", self.tries(self.event(1, "session.opened"), self.event(2, "review.verdict", verdict="approve")))
 
 
+class LabState(Base):
+    """The whole lab in one answer: where there is room, and what is wrong."""
+
+    def test_a_store_from_before_it_is_said_plainly(self):
+        self.store_state.seat = True
+        bare = G.Problem("bad request", 400, {"error": {"code": "bad_request", "message": "bad request"}})
+        for what, at, failure in (("state", {}, "not_served_yet"), ("pods", {"namespace": "mirror"}, "refused")):
+            with unittest.mock.patch.object(G.Store, "send", side_effect=G.Problem(bare.words, 400, bare.body)):
+                failed, got = self.call("lab", {"company": F.COMPANY, "what": what, **at})
+            self.assertEqual((failed, got["failure"]), (True, failure), what)
+            self.assertEqual("no route for `lab` with `what: state` yet" in got["error"] and "`what: apps`" in got["error"], what == "state")
+        with unittest.mock.patch.object(G.Store, "send", side_effect=G.Problem("error 405", 405, {})):
+            self.assertIn(T.NOT_YET["lab"][1], self.call("lab", {"company": F.COMPANY, "what": "state"})[1]["error"], "a store without any of it")
+
+    def test_room_and_alerts_in_one_answer(self):
+        self.store_state.seat = True
+        failed, got = self.call("lab", {"company": F.COMPANY, "what": "state"})
+        self.assertFalse(failed, got)
+        self.assertEqual([(m["machine"], m["can_book_gib"], m["free_now_gib"]) for m in got["machines"]], [("one", 4.0, 40.0), ("two", 100.0, None)], "room on a machine that is down is no room")
+        self.assertEqual((got["machines"][1]["not_ready"], "not_ready" in got["machines"][0], "gpus" in got["machines"][0]), (True, False, False))
+        self.assertEqual([(a["alert"], a["count"], a["since"][11:13], a["value"]) for a in got["alerts"]], [("PodsWaiting", 3, "10", 7.0), ("PoolShut", 1, "09", 0.0)])
+        self.assertEqual(got["says"], "1 of 2 machines are ready, not two. The most a new pod may book on one that takes work is 4.0 GiB, on one. 4 alerts fire here, 3 elsewhere.")
+        self.assertTrue(self.call("lab", {"company": F.COMPANY, "what": "state", "namespace": "mirror"})[0])
+
+    def test_the_machine_with_the_most_room_first(self):
+        machine = F.SEAT_READS["lab_state"]({})["machines"][0]
+        rooms = [dict(machine, machine=name, memory_gib={"all": 64.0, "can_book": room}) for name, room in (("small", 2.0), ("unknown", None), ("large", 30.0))]
+        got = T._lab_state({"company": F.COMPANY, "machines": rooms, "alerts": []})
+        self.assertEqual([m["machine"] for m in got["machines"]][0], "large")
+        self.assertIn("30.0 GiB, on large. 0 alerts", got["says"])
+
+    def test_what_the_answer_leaves_out_is_not_known_and_never_none(self):
+        self.assertEqual(T._lab_state({"company": F.COMPANY})["says"], "How the machines are is not known. Which alerts fire is not known.")
+        two = [{"alertname": "PodsWaiting", "since": at} for at in ("2026-12-22T10:00:00Z", "2026-12-22T11:30:00+02:00")]
+        got = T._lab_state({"company": F.COMPANY, "machines": [], "alerts": two, "more": True})
+        self.assertIn("At least 2 alerts", got["says"])
+        self.assertEqual(got["alerts"][0]["since"], "2026-12-22T11:30:00+02:00", "the earlier one, whatever its form")
+
+    def test_never_more_than_four_kilobytes(self):
+        machine = F.SEAT_READS["lab_state"]({})["machines"][0]
+        big = {"more": False, "elsewhere": 0, "machines": [dict(machine, machine=f"machine-{n}") for n in range(12)],
+               "alerts": [{"alertname": f"Alert{n}", "severity": "warning", "namespace": f"space-{n}", "since": "2026-12-22T10:00:00Z", "value": 1.0} for n in range(40)]}
+        self.assertLessEqual(T._size(T._lab_state({"company": F.COMPANY, **big})), 4096)
+
+
 class WhyWaiting(Base):
     """Why one ticket waits, and everything that waits by its cause: the newest planning round's words, and what frees it."""
 
