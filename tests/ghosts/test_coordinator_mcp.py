@@ -632,7 +632,7 @@ class WriteTools(Base):
         self.assertEqual(first["key"], self.posted("/direction")[0]["key"])
         self.assertEqual(self.audit()[0]["named"]["key"], "coord-2026-12-09-1")
         hints = {n: T.TOOLS[n][3]["idempotentHint"] for n in T.WRITES}
-        self.assertEqual(sorted(n for n, h in hints.items() if h), ["answer_request", "close_card", "decide_proposal", "label_item", "link_issue",
+        self.assertEqual(sorted(n for n, h in hints.items() if h), ["answer_request", "ask_start", "close_card", "decide_proposal", "label_item", "link_issue",
                                                                    "order_session", "put_first", "queue_pr", "set_priority", "stop_builder"])
 
     def test_a_job_run_now_is_a_task_followed_to_its_outcome(self):
@@ -683,6 +683,60 @@ class WriteTools(Base):
     def test_reads_are_not_audited(self):
         self.call("flow")
         self.assertFalse((self.root / "state" / "bromigos" / "mcp-audit.jsonl").exists())
+
+
+class AskStart(Base):
+    """An existing ticket handed over to be looked at now: asked, taken, running and declined are never one another."""
+
+    def setUp(self):
+        super().setUp()
+        self.store_state.seat = True
+
+    def ask(self, asked=None, ref="EXA-7", **store):
+        self.store_state.asked = asked
+        for name, value in store.items():
+            setattr(self.store_state, name, value)
+        failed, got = self.call("ask_start", {"company": F.COMPANY, "ref": ref, "reason": "It holds  the release"})
+        self.assertEqual(failed, "error" in got)
+        return got
+
+    def test_each_answer_is_its_own_state(self):
+        got = self.ask({"state": "asked", "ask": "vra_1", "of": "the tick", "again": False})
+        self.assertEqual((got["state"], got["ask_id"], got["by"]), ("asked", "vra_1", "vector"))
+        self.assertIn("hasn't answered yet", got["says"])
+        self.assertIn("Don't tell anyone it was taken", got["next"])
+        self.assertEqual({k: self.store_state.vector_asks[-1][k] for k in ("ref", "reason")}, {"ref": "EXA-7", "reason": "It holds the release"})
+        got = self.ask({"state": "asked", "ask": "vra_1", "of": "the tick", "again": True, "number": 3})
+        self.assertEqual((got["state"], got["number"]), ("taken", 3))
+        got = self.ask({"state": "asked", "ask": "vra_1", "of": "the Lead", "again": False})
+        self.assertIn("company's lead", got["says"])
+        got = self.ask({"state": "running", "session": "GS-9", "lane": "working"})
+        self.assertEqual((got["state"], got["run"]), ("running", "GS-9"))
+        got = self.ask({"state": "declined", "ask": "vra_1", "line": "It waits on EXA-3.", "by": "the tick", "at": "2026-12-09T10:00:00Z"})
+        self.assertEqual((got["state"], got["says"], got["answered_by"]), ("declined", "It waits on EXA-3.", "the tick"))
+        for line, by, step in (("It can't start now: is the system's own proposal (it follows its own path)", "the tick", "`decide_proposal`"),
+                               ("It can't start now: too long. Next step, the Lead: the lead narrows it.", "the tick", "by whom it names"),
+                               ("Only the owner decides it", "a rule", "The owner"), ("It waits on EXA-3.", "the tick", "`why_waiting`")):
+            self.assertIn(step, self.ask({"state": "declined", "line": line, "by": by})["next"], "a no is never the end of the way")
+        for state in ("merged", "not_open", "answered", "something new"):
+            self.assertEqual(self.ask({"state": state})["state"], state)
+
+    def test_a_store_that_takes_no_ask_yet_never_reads_as_asked(self):
+        got = self.ask(None, ref="EXA-12", rounds={"asks": []})
+        self.assertIn("nothing was asked", got["error"])
+        said = {"id": "vra_2", "ref": "EXA-12", "move": "start", "asked_at": "2026-12-09T09:00:00Z", "state": "refused", "line": "It waits on EXA-3.",
+                "closed_by": "tick", "moved": False}
+        got = self.ask(None, ref="EXA-12", rounds={"asks": [said]})
+        self.assertEqual((got["state"], got["says"], got["answered_by"]), ("declined", "It waits on EXA-3.", "the tick"), "the rounds asked already")
+        self.assertIn("error", self.ask(None, ref="EXA-12", rounds={"asks": [dict(said, moved=True)]}), "it changed since")
+        with unittest.mock.patch.dict(F.COMMAND, {"next": [{"ref": "EXA-12"}]}):
+            got = self.ask(None, ref="EXA-12", rounds={"asks": [dict(said, state="open", line=None)]})
+        self.assertEqual((got["state"], got["number"]), ("taken", 1))
+
+    def test_a_ticket_a_builder_has_is_not_asked_for(self):
+        with unittest.mock.patch.object(T.Tools, "_its_builder", return_value={"reason": "at work", "next": "Nothing.", "pr": "example-co/widgets#35"}):
+            got = self.ask()
+        self.assertEqual((got["state"], got["pr"], self.store_state.vector_asks), ("running", "example-co/widgets#35", []))
 
 
 class WhyWaiting(Base):

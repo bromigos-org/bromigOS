@@ -202,6 +202,9 @@ class StoreState:
         self.keys = set()       # idempotency keys the writes carried
         self.role = "member"    # the seat's role in example-co
         self.seat = False       # its member row says `seat: vector`
+        self.asked = {"state": "asked", "ask": "vra_1", "of": "the tick", "again": False}     # what an ask from the seat hears; None: a store without the route
+        self.vector_asks = []      # the asks it was sent
+        self.rounds = None         # GET /v1/t/{c}/vector, when a test has one
         self.knows_change = True   # the store and its broker answer the seat's `change`
         self.takes_accept = True   # the store knows a yes that comes with a filing (agents, "Accepted when it is filed")
         self.job = {"job_id": "shift-doctor", "runs": [], "changes": []}     # GET /v1/t/{c}/schedules/shift-doctor's `job`
@@ -311,6 +314,8 @@ class StoreHandler(BaseHTTPRequestHandler):
             if rest == ["sessions"]:
                 rows = [DOCTOR_ROW] if qs.get("kind") == "schedule" else [ROW, ROW2]
                 return self.send_json(200, {"schema": 1, "sessions": rows, "next": None})
+            if rest == ["vector"] and st.rounds:
+                return self.send_json(200, st.rounds)
             if rest == ["resolve"]:
                 return self.send_json(200, {"schema": 1, "session_id": SES}) if qs.get("ref") in ("GS-12", "example-co/widgets#34", "example-co/widgets#35", "plane:EXA-12") \
                     else self.send_json(404, {"schema": 1, "error": {"code": "not_found", "message": "not found"}})
@@ -515,6 +520,10 @@ class StoreHandler(BaseHTTPRequestHandler):
             return self._seat_read(body)
         if rest == ["seat", "tracker"]:
             return self._seat_tracker(body)
+        if rest == ["vector", "asks"]:
+            st.vector_asks.append(body)
+            return self.send_json(200, dict({"schema": 1, "ref": body["ref"]}, **st.asked)) if st.asked else \
+                self.send_json(404, {"schema": 1, "error": {"code": "not_found", "message": "not found"}})
         act = rest == ["direction"] or (len(rest) == 3 and (rest[0], rest[2]) in (("sessions", "orders"), ("tickets", "order")))
         if act:
             signed = self.headers.get("Ghost-Owner")
