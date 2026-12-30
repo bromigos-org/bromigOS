@@ -32,10 +32,10 @@ when it's cut.
 
 <!-- releases: tools/release/release.py adds each release below this line, newest first -->
 
-## [0.1.10] - 2026-12-28
-<!-- release: 0.1.10-rc3 -->
+## [0.1.10] - 2026-12-30
+<!-- release: 0.1.10-rc4 -->
 
-Release candidate v0.1.10-rc3.
+Release candidate v0.1.10-rc4.
 
 Since v0.1.9. In plain words: the manual's What's new (manual/src/whats-new.md).
 
@@ -310,6 +310,24 @@ Since v0.1.9. In plain words: the manual's What's new (manual/src/whats-new.md).
 - CI: the desktop's tests run when their stand-in store changes (#1007) ([8339472](https://github.com/bromigos-org/bromigOS/commit/8339472dab3150a625b2c124803571920c5febda))
 - The Lead's rules: work from another session or a ghost is taken on (#991) ([255eba3](https://github.com/bromigos-org/bromigOS/commit/255eba36516514c26abedeb055f8f8ae520c7895))
 - The OpenCode ghost runs comes as a package, installed by root (#966) ([91b101e](https://github.com/bromigos-org/bromigOS/commit/91b101e9a9fc20f373d1d742ea486b19e382c96f))
+- bromigos-ghost 0.1.37 (#1015) ([feb29b5](https://github.com/bromigos-org/bromigOS/commit/feb29b5fc169fbb2387d373e5a455ea65729649f))
+- VECTOR's tools answer everything about one pull request in one call (#1017) ([5e80445](https://github.com/bromigos-org/bromigOS/commit/5e80445d0a70c128d8397748c021453bcbf70ccf))
+- A builder's start waits in line, and it says which points are met (#1019) ([05b9d87](https://github.com/bromigos-org/bromigOS/commit/05b9d87fbf7eb49b4af0991af2708fa5118aa036))
+- bromigos-ghost 0.1.38 (#1021) ([622b0e5](https://github.com/bromigos-org/bromigOS/commit/622b0e5fa0b1c7b3c68b0687116fc6c73b560434))
+- VECTOR's tools say why a ticket waits, or everything that waits by cause (#1018) ([d96eccb](https://github.com/bromigos-org/bromigOS/commit/d96eccb960c86f0fd7c501ac0aa9599adaf60422))
+- bromigos-ghost 0.1.39 (#1024) ([4aecd10](https://github.com/bromigos-org/bromigOS/commit/4aecd104f7694f93d77733cb4b8ccd112230f573))
+- What a builder says and does reaches its session in the store (#1022) ([897171c](https://github.com/bromigos-org/bromigOS/commit/897171c42e8030c6b898ad27f2e9ebc875d7e614))
+- The watch on main names a push that never got a machine (#1026) ([c768a0f](https://github.com/bromigos-org/bromigOS/commit/c768a0faaea8a3ce86fbfee56716728936613114))
+- VECTOR's tools for a Mac are tested on one before landing only when the change has something special to it (#1023) ([60eaed8](https://github.com/bromigos-org/bromigOS/commit/60eaed8d10b9ac33728183a1a8facb4c0380cfae))
+- A builder is told that a commit lands nothing (#1027) ([7434c94](https://github.com/bromigos-org/bromigOS/commit/7434c941c78b9f903cfe7aeb37d5b7ef76f659df))
+- VECTOR's tools hand an existing ticket to the fleet and say what came of it (#1028) ([f84f9d0](https://github.com/bromigos-org/bromigOS/commit/f84f9d05b2ec259c842dc80886999900db5b67f5))
+- VECTOR's tools say whether something they sent or changed really happened (#1020) ([012fd89](https://github.com/bromigos-org/bromigOS/commit/012fd891968d4a7030b02bce54e3f6da300dc8e8))
+- VECTOR's tools find what is about the same thing, or say that nothing fits (#1029) ([6687b66](https://github.com/bromigos-org/bromigOS/commit/6687b668e878bb14f113d8efee3231a49359cb85))
+- bromigos mcp: a tool ahead of its store says so; why_waiting takes several at once (#1037) ([af0ad57](https://github.com/bromigos-org/bromigOS/commit/af0ad577b9dbe39e2eafb7457354bfbaf8efe318))
+- VECTOR's tools call a session that builds a builder session (#1030) ([44a8d3c](https://github.com/bromigos-org/bromigOS/commit/44a8d3c532ab64d43dea49abb57a263777e53a9e))
+- bromigos mcp: a ticket's exact number finds the run that carries it (#1036) ([c343aeb](https://github.com/bromigos-org/bromigOS/commit/c343aeba48ad1174c4d0dd7019cab511dc1d793e))
+- Release notes: a known issue stays until somebody takes it off the page (#1042) ([18280cc](https://github.com/bromigos-org/bromigOS/commit/18280cc53be5a156c27a7441f3f3fa4add66e2c9))
+- VECTOR's tools say of each try who was to write it and what refused it (#1032) ([19e03ac](https://github.com/bromigos-org/bromigOS/commit/19e03ac389ea3d33e46eac4a62d01b235404d16c))
 
 ### VECTOR (bromigos-vector)
 
