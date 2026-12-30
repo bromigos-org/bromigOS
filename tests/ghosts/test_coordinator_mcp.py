@@ -1059,6 +1059,16 @@ class Since(Base):
         got = self.ask({**answer, **self.EMPTY}, cursor=got["cursor"])
         self.assertEqual((got["says"], self.store_state.since_asked[-1]["after"]), ("Nothing changed.", "90"))
 
+    def test_starts_come_with_what_their_count_cannot_know(self):
+        one = {"ticket": "EXA-7", "issue": "widgets#34", "started_at": "2099-01-01T00:00:00Z", "run": "GS-12", "number": 1, "is": "first"}
+        started = {"count": 36, "items": [one], "kinds": {"first": 16, "again": 20}, "cant_rule_out": ["a start whose line reaches the store later"]}
+        got = self.ask({"schema": 1, "from": 1, "cursor": 2, "whole": True, **self.EMPTY, "started": started})
+        self.assertEqual((got["started"], got["says"], got["not_known"]), (started, "36 started", []))
+        got = self.ask({"schema": 1, "from": 1, "cursor": 2, "whole": True, **{k: v for k, v in self.EMPTY.items() if k != "started"}})
+        self.assertIsNone(got["started"]["count"], "a store that doesn't count them: not known is not none")
+        self.assertIn("doesn't count them yet", got["not_known"][-1])
+        self.assertEqual(got["says"], "Nothing changed that this store can tell.")
+
     def test_put_out_of_the_line_and_landed_later_is_no_failure(self):
         events = [{"at": "2099-01-01T00:00:00Z", "what": "dequeued", "number": 36}, {"at": "2099-01-01T01:00:00Z", "what": "merged", "number": 36},
                   {"at": "2099-01-01T02:00:00Z", "what": "dequeued", "number": 37}]

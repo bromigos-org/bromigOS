@@ -214,7 +214,7 @@ CHANGE_EVENTS = 500             # the newest events of its session read for its 
 WHY_AWAY = 2                    # tickets in a row the store didn't answer for, and the rest are not asked: each would wait its time out
 WHY_REFS, WHY_SOON_S = 12, 60            # tickets of one `why_waiting`; and single ones within this many seconds are told of that
 SINCE_CURSOR = re.compile(r"^[0-9]{1,18}@[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z$")
-SINCE_KINDS = ("landed", "failed", "moved", "tickets", "alerts", "answers", "asked")
+SINCE_KINDS = ("landed", "failed", "moved", "tickets", "alerts", "answers", "asked", "started")
 CHANGE_BYTES = 3900             # what one change's answer is cut to, and `why_waiting`'s
 COMMIT = {"type": "string", "pattern": "^[0-9a-f]{40}$", "description": "The full commit (40 characters) you read."}
 EVIDENCE_SAYS = ("When the owner asked for this in a message, pass `evidence`: the room and event of the owner's message "
@@ -313,7 +313,7 @@ TOOLS = {
                "reviews and the line one after another. What this store can't tell is in `not_known`, never guessed.",
                _obj(["company", "pr"], company=SLUG, pr=CHANGE), READ),
     "since": ("What is new", "Only what changed since you last asked: pull requests that `landed`, what `failed` and wasn't made good since, runs that `moved`, "
-              "`tickets` filed or closed, `alerts`, `answers` to your own messages and choices, questions `asked`. Each with its count (null: not known here) and the newest few. Give the "
+              "`tickets` filed or closed, `alerts`, `answers` to your own messages and choices, questions `asked`, and every start of a ghost (`started`: by its own time, `first` of its ticket or not, and `cant_rule_out`, what the count can't know). Each with its count (null: not known here) and the newest few. Give the "
               "`cursor` of the last answer; without one, the last `minutes` (60). Ask this instead of reading the lists again.",
               _obj(["company"], company=SLUG, cursor={"type": "string", "pattern": SINCE_CURSOR.pattern, "description": "The `cursor` of the last answer, as it was."},
                    minutes={"type": "integer", "minimum": 1, "maximum": 1440, "description": "The first time: how far back (default 60)."},
@@ -1810,7 +1810,9 @@ class Tools:
         moment = moment or stamp(now - minutes * 60)
         try:
             got = self._get(f"/v1/t/{G.q(slug)}/since", {"limit": limit, **({"after": at} if at and at != "0" else {"minutes": minutes})})
-            kinds, place, more = {k: got.get(k) or {"count": 0, "items": []} for k in SINCE_KINDS}, got.get("cursor") or 0, got.get("whole") is False
+            kinds, place, more = {k: got.get(k) or {"count": None if k == "started" else 0, "items": []} for k in SINCE_KINDS}, got.get("cursor") or 0, got.get("whole") is False
+            if "started" not in got:
+                missing.append("which ghosts started: this company's store doesn't count them yet")
         except G.Problem as e:
             if getattr(e, "status", None) != 404:
                 raise
@@ -1832,7 +1834,7 @@ class Tools:
         out = {"company": slug, "from": moment, "cursor": f"{place}@{stamp(now) if not more else moment}", "more": more,
                "says": ("Nothing changed" + (" that this store can tell." if missing else ".") if not total else ", ".join(f"{kinds[k]['count']} {k}" for k in SINCE_KINDS if kinds[k]["count"]))
                + (" There is more: ask again with this cursor." if more else ""), **kinds, "not_known": missing}
-        return _within(out, CHANGE_BYTES, lambda a: [a[k]["items"] for k in ("moved", "tickets", "alerts", "asked")], lambda a: [a[k]["items"] for k in SINCE_KINDS])
+        return _within(out, CHANGE_BYTES, lambda a: [a[k]["items"] for k in ("started", "moved", "tickets", "alerts", "asked")], lambda a: [a[k]["items"] for k in SINCE_KINDS])
 
     def _since_before(self, slug, moment, limit, missing):
         """What a store from before the digest can still say of the time since: its done list, new questions, answers in the channel."""
@@ -1846,7 +1848,7 @@ class Tools:
         channel = self._try("the answers in the channel", missing, [], self._get, f"/v1/t/{G.q(slug)}/directions", {"company": "general"}) or {}
         put("answers", [{"to": i.get("id"), "from": "the lead", "says": G.clean(a.get("text"), 200), "at": a.get("at")}
                         for i in channel.get("items") or [] if isinstance(i, dict) for a in i.get("answers") or [] if isinstance(a, dict)])
-        missing.append("runs that moved, tickets filed or closed, reviews and runs that failed, and alerts: this company's store doesn't fold them yet")
+        missing.append("runs that moved, tickets filed or closed, reviews and runs that failed, starts, and alerts: this company's store doesn't fold them yet")
         return out
 
     def t_why_waiting(self, company, ref=None, refs=None):
