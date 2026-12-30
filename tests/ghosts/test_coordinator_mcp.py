@@ -568,6 +568,44 @@ class WriteTools(Base):
         self.assertEqual(len(self.posted("/seat/tracker")), 3, "neither reached the store")
         self.assertNotIn("A stranger", json.dumps(self.audit()), "never the words")
 
+    def test_a_comment_on_a_ticket_or_a_change(self):
+        self.store_state.seat = True
+        for ref, field, named in (("plane:exa-8", "ref", "EXA-8"), ("example-co/widgets#34", "change", "example-co/widgets#34")):
+            args = {"company": "example-co", "ref": ref, "text": "The probe failed twice.", "key": f"probe-2026-12-29-{field}"}
+            self.assertEqual([self.call("comment", args)[1]["result"] for _ in range(2)], ["posted", "present"])
+            body = self.posted("/seat/tracker")[-1]
+            self.assertEqual({k: v for k, v in body.items() if k != "key"}, {"schema": 1, "op": "comment", field: named, "text": "The probe failed twice."})
+        sent = len(self.posted("/seat/tracker"))
+        for bad in ({"text": " "}, {"ref": "GS-12"}, {"ref": "example-co/widgets#34", "text": "Fine. <!-- verdict -->"}):
+            self.assertTrue(self.call("comment", {"company": "example-co", "ref": "EXA-8", "text": "x", **bad})[0], bad)
+        self.assertEqual(len(self.posted("/seat/tracker")), sent, "none of these reached the store")
+        self.assertNotIn("The probe", json.dumps(self.audit()), "never the words")
+
+    def test_reword_a_ticket_the_seat_filed(self):
+        self.store_state.seat = True
+        args = {"company": "example-co", "ref": "EXA-8", "title": "Another title", "why": "The old scope was wrong.", "done_when": "It covers one app.",
+                "reason": "Narrowed to one app."}
+        failed, got = self.call("reword_ticket", args)
+        self.assertFalse(failed, got)
+        self.assertEqual((got["ref"], got["title"], got["result"], got["missing"]), ("EXA-8", "Another title", "posted", ["It says no size."]))
+        body = self.posted("/seat/tracker")[-1]
+        self.assertEqual((body["op"], body["title"], body["text"], body["reason"]),
+                         ("reword", "Another title", "Why: The old scope was wrong.\n\nDone when: It covers one app.", "Narrowed to one app."))
+        failed, got = self.call("reword_ticket", {**{k: v for k, v in args.items() if k != "title"}, "size": "small"})
+        self.assertNotIn("missing", got)
+        self.assertNotIn("title", self.posted("/seat/tracker")[-1], "the title stays when none is sent")
+        failed, got = self.call("reword_ticket", {**args, "ref": "EXA-7"})
+        self.assertTrue(failed)
+        self.assertIn("A comment can say what should change", got["error"])
+        self.assertTrue(self.call("reword_ticket", {**args, "reason": " "})[0])
+
+    def test_a_store_that_does_not_take_words_yet_is_said_plainly(self):
+        self.store_state.seat, self.store_state.takes_comments = True, False
+        for tool, extra in (("comment", {"text": "x"}), ("reword_ticket", {"why": "x", "done_when": "y", "reason": "z"})):
+            failed, got = self.call(tool, {"company": "example-co", "ref": "EXA-8", **extra})
+            self.assertTrue(failed)
+            self.assertIn("a store from before this kind of write answers so", got["error"])
+
     def test_link_issue_links_a_github_issue_or_pull_request(self):
         self.store_state.seat = True
         failed, got = self.call("link_issue", {"company": "example-co", "ref": "EXA-8", "issue": "bromigos-org/agents#2482"})
@@ -632,8 +670,9 @@ class WriteTools(Base):
         self.assertEqual(first["key"], self.posted("/direction")[0]["key"])
         self.assertEqual(self.audit()[0]["named"]["key"], "coord-2026-12-09-1")
         hints = {n: T.TOOLS[n][3]["idempotentHint"] for n in T.WRITES}
-        self.assertEqual(sorted(n for n, h in hints.items() if h), ["answer_request", "ask_start", "close_card", "decide_proposal", "label_item", "link_issue",
-                                                                   "order_session", "put_first", "queue_pr", "set_priority", "stop_builder"])
+        self.assertEqual(sorted(n for n, h in hints.items() if h), ["answer_request", "ask_start", "close_card", "comment", "decide_proposal", "label_item", "link_issue",
+                                                                   "order_session", "put_first", "queue_pr", "reword_ticket", "set_priority",
+                                                                   "stop_builder"])
 
     def test_a_job_run_now_is_a_task_followed_to_its_outcome(self):
         self.store_state.seat = True

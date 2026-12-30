@@ -36,6 +36,7 @@ ARGS = {
     "decide_proposal": {**C, "ref": "EXA-7", "choice": "accept", "reason": TEXT},
     "close_card": {**C, "ref": "EXA-8", "outcome": "done", "reason": TEXT}, "label_item": {**C, "ref": "EXA-8", "label": "docs", "reason": TEXT},
     "set_priority": {**C, "ref": "EXA-8", "priority": "high", "reason": TEXT},
+    "comment": {**C, "ref": "EXA-8", "text": TEXT}, "reword_ticket": {**C, "ref": "EXA-8", "why": TEXT, "done_when": TEXT, "reason": TEXT},
     "link_issue": {**C, "ref": "EXA-8", "issue": "example-co/widgets#34", "reason": TEXT},
     "file_ticket": {**C, "title": TEXT, "why": TEXT, "done_when": TEXT},
     "answer_request": {**C, "ref": "Q-7", "choice": "main", "note": TEXT}, "note_session": {**C, "ref": "GS-12", "text": TEXT},

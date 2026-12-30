@@ -87,6 +87,9 @@ by the store under the seat's own account:
     label_item       POST /v1/t/{c}/seat/tracker  label         put a tracker item's label (found, never made) on it
     set_priority     POST /v1/t/{c}/seat/tracker  priority      set a tracker item's priority, never over a person's
     link_issue       POST /v1/t/{c}/seat/tracker  link          link a GitHub issue or pull request to a tracker item
+    comment          POST /v1/t/{c}/seat/tracker  comment       say something on a tracker item, or on an open pull request
+                                                               of the company's own server
+    reword_ticket    POST /v1/t/{c}/seat/tracker  reword        another text for an item the seat itself filed
     file_ticket      POST /v1/t/{c}/seat/tracker  file          file a decision-ready ticket in the company's tracker
                                                                directly (Plane or Linear), not through the lead
     answer_request   POST /v1/t/{c}/requests/{id}/answer       only one the seat is eligible for, never reserved,
@@ -112,7 +115,7 @@ by the store under the seat's own account:
 decide_proposal, close_card and run_job are owners' choices in the store, which VECTOR's
 seat may also make once its member row says `seat: vector` (agents#2255); never for an
 owners-only job, an owners-only item or card, a founder's own card or anything a founder question
-is open on. A refusal says which. label_item, set_priority, link_issue and file_ticket are the seat's alone: the
+is open on. A refusal says which. label_item, set_priority, link_issue, comment, reword_ticket and file_ticket are the seat's alone: the
 store asks the company's broker, which writes through its own Plane or Linear client, keyed by the
 call's key (agents docs/sessions.md, "The seat's tracker writes"); never on an owners-only item or
 one a founder question is open on, never a label that starts or holds work.
@@ -501,6 +504,19 @@ WRITES = {
                         issue={"type": "string", "maxLength": 300,
                                "description": "https://github.com/org/repo/issues/34 (or /pull/34), or org/repo#34."},
                         reason=REASON, key=KEY), SETTLES),
+    "comment": ("Comment on a ticket or a change", "Say something on a tracker item, by its ref (PROJ-5), or on an open pull request of the "
+                "company's own server (org/repo#8): what you found, a measurement, a reason. It begins with whose it is. It decides nothing and "
+                "starts nothing: `answer_request`, `decide_proposal` and `ask_start` do. A pull request that lives elsewhere or is closed is "
+                "refused, and the refusal says to use its ticket. Never an owners-only item or one a founder question is open on. Keyed.",
+                _obj(["company", "ref", "text"], company=SLUG, ref={"type": "string", "maxLength": 160},
+                     text={"type": "string", "minLength": 1, "maxLength": 3000}, key=KEY), SETTLES),
+    "reword_ticket": ("Reword a ticket you filed", "Give a ticket the seat itself filed another text, whole: why, what done looks like, its "
+                      "size, and a `title` when that changes too. A comment on it says why (`reason`), and the tracker keeps the old text. "
+                      "`missing` is what would still keep it from starting. Refused for one somebody else filed, one a person changed or said "
+                      "yes to, one in progress and one that is closed: `comment` says there what should change. Plane only. Keyed.",
+                      _obj(["company", "ref", "why", "done_when", "reason"], company=SLUG, ref=ITEM, title={"type": "string", "minLength": 1, "maxLength": 200},
+                           why={"type": "string", "minLength": 1, "maxLength": 4000}, done_when={"type": "string", "minLength": 1, "maxLength": 3000},
+                           size={"type": "string", "enum": ["small", "medium", "large"]}, reason={**REASON, "minLength": 1}, key=KEY), SETTLES),
     "file_ticket": ("File a ticket", "File a decision-ready ticket in the company's tracker directly (not through the lead): "
                     "a plain title, why, what done looks like, its size. It lands as an ordinary item labelled agent-filed, "
                     "never ready for a ghost: starting work stays the tick's, once the company's lead said yes to it. `accept: true` "
@@ -607,7 +623,7 @@ READS = ("flow", "search", "seat", "runs", "run", "change", "why_waiting", "tick
 
 # What only VECTOR's seat may do in the store (`/seat/read`, `/seat/tracker`): never served over a person's
 # delegation. `file_ticket` is the seat's route too, and goes through the lead instead (t_file_ticket).
-SEAT_ONLY = ("label_item", "set_priority", "link_issue", *SEAT_READS)
+SEAT_ONLY = ("label_item", "set_priority", "link_issue", "comment", "reword_ticket", *SEAT_READS)
 # The asks of a company's builder host. Served over a person's delegation too since the owner's decision of 17 December:
 # the store takes a delegation's ask as the owner's own only with `evidence` from a device the bridge verified, and
 # refuses it otherwise (docs/builders.md, "Whose builders these are").
@@ -759,6 +775,9 @@ OUTPUTS = {
     "label_item": _out(["company", "ref", "result", "by"], company=_S, ref=_S, label=_S, tracker=_SN, project=_SN, result=_S, by=_S),
     "set_priority": _out(["company", "ref", "priority", "result", "by"], company=_S, ref=_S, priority=_S, tracker=_SN, project=_SN, result=_S, by=_S),
     "link_issue": _out(["company", "ref", "linked", "result", "by"], company=_S, ref=_S, linked=_S, tracker=_SN, project=_SN, result=_S, by=_S),
+    "comment": _out(["company", "ref", "result", "by"], company=_S, ref=_S, result=_S, by=_S),
+    "reword_ticket": _out(["company", "ref", "result", "by"], company=_S, ref=_S, title=_S, project=_SN, result=_S,
+                          missing={"type": "array", "items": _S}, by=_S),
     "file_ticket": _out(["company", "result", "by"], company=_S, ref=_SN, url=_SN, title=_S, tracker=_SN, project=_SN, result=_S,
                         direction_id=_SN, task_id=_S, owners_message=_B, accepted=_B, not_accepted=_S,
                         missing={"type": "array", "items": _S}, next=_S, by=_S),
@@ -843,6 +862,10 @@ PERSON_TOOLS = _for_person()
 
 class Refused(Exception):
     """A call this server won't make, in words."""
+
+
+def _ticket_text(why, done_when, size):
+    return f"Why: {why.strip()}\n\nDone when: {done_when.strip()}" + (f"\n\nSize: {size}" if size else "")
 
 
 class StoreRefused(Exception):
@@ -2178,6 +2201,42 @@ class Tools:
         return {"company": slug, "ref": item, "linked": linked, "tracker": got.get("tracker"), "project": got.get("project"),
                 "result": data.get("result") or "done", "key": body["key"]}
 
+    def _newer_write(self, company, what, body):
+        """A write an older store doesn't know: it answers 400 to the whole kind, which says nothing by itself."""
+        try:
+            return self._seat_write(company, what, body)
+        except StoreRefused as e:
+            if e.problem.status == 400 and not e.problem.body.get("say"):
+                e.hint = ". Nothing was written; a store from before this kind of write answers so"
+            raise
+
+    def t_comment(self, company, ref, text, key=None):
+        ref, text = ref.strip(), text.strip()
+        change = GITHUB_SHORT.fullmatch(ref)
+        if not text:
+            raise Refused("text: what to say")
+        if change and "<!--" in text:
+            raise Refused("text: no hidden line (<!--) on a pull request: leave it out")
+        named = ref if change else self._item(ref)
+        body = {"key": self._key("comment", [_slug(company), named, text], key), "op": "comment", "change" if change else "ref": named, "text": text}
+        slug, _got, data = self._newer_write(company, "commenting", body)
+        if data.get("result") not in ("posted", "present"):
+            raise Refused(f"the store's answer doesn't say the comment is on {named}: read it before you say it is")
+        return {"company": slug, "ref": named, "result": data["result"], "key": body["key"]}
+
+    def t_reword_ticket(self, company, ref, why, done_when, reason, title=None, size=None, key=None):
+        item, reason, title = self._item(ref), " ".join(reason.split()), " ".join(str(title or "").split())
+        if not (why.strip() and done_when.strip() and reason):
+            raise Refused("why, done_when and reason: what it says now, whole, and why it changes")
+        text = _ticket_text(why, done_when, size)
+        body = {"key": self._key("reword_ticket", [_slug(company), item, title, text], key), "op": "reword", "ref": item, "text": text, "reason": reason,
+                **({"title": title} if title else {})}
+        slug, got, data = self._newer_write(company, "rewording the ticket", body)
+        if data.get("result") not in ("posted", "present"):
+            raise Refused(f"the store's answer doesn't say {item} has its new text: read it before you say it has")
+        return {"company": slug, "ref": item, **({"title": title} if title else {}), "project": got.get("project"), "result": data["result"],
+                **({"missing": got["missing"]} if got.get("missing") else {}), "key": body["key"]}
+
     def t_file_ticket(self, company, title, why, done_when, size=None, project=None, labels=None, accept=False, key=None, evidence=_ABSENT):
         title = " ".join(str(title).split())
         if evidence is not _ABSENT and not self.person:
@@ -2192,7 +2251,7 @@ class Tools:
         for label in labels or []:
             if RESERVED_LABEL.fullmatch(str(label).strip()):
                 raise Refused(f"{G.clean(label, 50)!r} starts or holds work: the tick's and the founders' label, never the seat's")
-        text = f"Why: {why.strip()}\n\nDone when: {done_when.strip()}" + (f"\n\nSize: {size}" if size else "")
+        text = _ticket_text(why, done_when, size)
         body = {"key": self._key("file_ticket", [_slug(company), title, project], key), "op": "file", "title": title, "text": text}
         if project:
             body["project"] = project.upper()
