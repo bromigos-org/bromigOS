@@ -1091,6 +1091,15 @@ class Tries(Base):
         self.assertEqual([t["number"] for t in got["tries"]], [2])
         self.assertIn("its first 200 events were not read, so earlier tries may be missing", got["tries_note"])
 
+    def test_a_run_that_grows_while_it_is_read_ends_at_the_limit(self):
+        with unittest.mock.patch.dict(F.ROW, {"last_seq": 900}), unittest.mock.patch.object(T, "TRIES_PAGES", 2):
+            before = len(self.asked())
+            got = self.tries(*self.long(1200))
+            pages = [q for _m, path, q in self.asked()[before:] if path.endswith("/events")]
+        self.assertEqual([q["after"] for q in pages], ["0", "500"], "two pages and no third")
+        self.assertEqual([t["number"] for t in got["tries"]], [1])
+        self.assertIn("what came after its event 1000, if anything: at most 1000 are read", got["tries_note"])
+
     def test_the_pages_before_one_that_fails_are_kept(self):
         real = T.Tools._get
 

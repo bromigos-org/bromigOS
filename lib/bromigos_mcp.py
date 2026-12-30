@@ -1851,7 +1851,7 @@ class Tools:
         if s.get("kind") == "fleet_task" and attempts:
             events, before = [], max(0, (s.get("last_seq") or 0) - TRIES_PAGES * CHANGE_EVENTS)
             after, words = before, "what came of each try"
-            for _page in range(TRIES_PAGES + 1):            # one more than its length asks for: it may grow meanwhile
+            for _page in range(TRIES_PAGES):
                 try:
                     page = self._try(words, missing, [], self._get, f"/v1/t/{G.q(slug)}/sessions/{G.q(sid)}/events", {"after": after, "limit": CHANGE_EVENTS}) or {}
                 except G.Problem as e:          # the run itself was read: it is not lost with its tries, nor the pages before
@@ -1862,8 +1862,8 @@ class Tools:
                 after, words = page.get("next"), f"what came after its event {page.get('next')}"
                 if not after:
                     break
-            else:
-                missing.append(words)
+            else:                   # it may have grown meanwhile
+                missing.append(f"what came after its event {after}, if anything: at most {TRIES_PAGES * CHANGE_EVENTS} are read")
             if before:
                 missing.append(f"its first {before} events were not read, so earlier tries may be missing")
             tries = _tries(events)
