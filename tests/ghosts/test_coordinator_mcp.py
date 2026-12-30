@@ -1034,7 +1034,18 @@ class WhyWaiting(Base):
         failed, got, asked = self.each([away() for _ in range(6)])
         self.assertEqual((failed, asked), (True, 2), "nothing of any could be read: that is the answer, and soon")
         failed, got, asked = self.each([ok, G.Problem("sign in again", 401), ok])
-        self.assertEqual((failed, asked, got["waits"][2]["error"]), (False, 2, "not asked: the store stopped answering"))
+        self.assertEqual((failed, asked, got["waits"][2]["error"]), (False, 2, "not asked: nobody is signed in here any more"))
+        for known, words in ((G.NotFound("no such session"), "no open ticket or run of that number here"), (T.Refused("EXA-100 is not among the open tickets"), "is not among"),
+                             (G.Problem("error 500", 500), "error 500")):
+            for order in ([known, away(), away()], [away(), known], [away(), away(), known]):
+                failed, got, _asked = self.each(order)
+                with self.subTest(known=known, order=len(order), first=order[0] is known):
+                    if order[-1] is known and len(order) == 3:
+                        self.assertTrue(failed, "it was never asked for that one, and the store said nothing of the others")
+                        continue
+                    self.assertFalse(failed, got)
+                    self.assertIn(words, got["waits"][order.index(known)]["error"])
+                    self.assertTrue(all(w["error"].startswith("not read: ") for n, w in enumerate(got["waits"]) if order[n] is not known))
         self.assertTrue(self.each([G.Problem("sign in again", 401), ok])[0], "nobody signed in")
 
     def test_a_list_that_times_out_stops_nobody_who_does_not_need_it(self):

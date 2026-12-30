@@ -1809,11 +1809,12 @@ class Tools:
             self.once = None
 
     def _why_rows(self, slug, refs):
-        rows, read, away, heard = [], 0, 0, []          # `heard`: each request the store didn't answer, once
+        # `told`: tickets the store said something of, if only that they aren't there; `heard`: each request it didn't answer, once.
+        rows, told, away, heard = [], 0, 0, []
         for ref in refs:
             named = str(ref) if len(str(ref)) <= 40 else G.clean(ref, 40)
             if away >= WHY_AWAY:
-                rows.append({"ref": named, "error": "not asked: the store stopped answering"})
+                rows.append({"ref": named, "error": "not asked: " + ("nobody is signed in here any more" if heard[-1].status == 401 else "the store stopped answering")})
                 continue
             try:
                 got = self._why_one(slug, ref)
@@ -1824,14 +1825,14 @@ class Tools:
                 if gone and not any(e is one for one in heard):
                     away, heard = away + (WHY_AWAY if e.status == 401 else 1), [*heard, e]
                 elif not gone:
-                    away = 0
+                    away, told = 0, told + 1
                 rows.append({"ref": named, "error": "no open ticket or run of that number here" if isinstance(e, G.NotFound)
                              else ("not read: " if gone else "") + G.clean(e.words if isinstance(e, G.Problem) else str(e), 120)})
                 continue
-            away, read = 0, read + 1
+            away, told = 0, told + 1
             rows.append({"ref": named, **{k: got[k] for k in ("title", "state", "reason", "who", "frees", "next", "pr") if got.get(k) is not None}})
-        if heard and not read:
-            raise heard[-1]                          # nothing could be read of any: that is the answer
+        if heard and not told:
+            raise heard[-1]                          # the store said nothing of any of them: that is the answer
         return self._why_fits({"company": slug, "waits": rows}, 240 if len(refs) <= 5 else 110)
 
     @staticmethod
