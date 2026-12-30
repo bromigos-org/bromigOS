@@ -669,7 +669,7 @@ def _entry_tools(left_out=()):
                         query={"type": "string", "maxLength": 80, "description": "The same as `q`."}, companies=COMPANIES,
                         kinds={"type": "array", "items": {"type": "string", "enum": list(KINDS)}, "uniqueItems": True,
                                "description": "What to look in (default: tools alone with no words, else all)."},
-                        limit={"type": "integer", "minimum": 1, "maximum": 50, "description": "Most per kind and company (default 10)."}),
+                        limit={"type": "integer", "minimum": 1, "maximum": 50, "description": "Most per kind and company (default 10); `more` names the lists that go on."}),
                    READ),
         "read": ("Read with a tool", "Use one of this server's detailed tools that only read, by name: `tool` and its `arguments`, such "
                  "as `tool`: \"runs\", `arguments`: {\"company\": \"example-co\"}. `search` lists them (`with`: `read`), and each thing it "
@@ -720,7 +720,7 @@ OUTPUTS = {
     "search": _out(["q", "tools", "items", "unreadable"], q=_S,
                    tools=_rows(name=_S, title=_S, summary=_S, writes=_B, **{"with": _S}),
                    items=_rows(kind=_S, company=_S, ref=_S, page_id=_S, title=_SN, state=_SN, use=_O, **{"with": _S}),
-                   unreadable=_rows(company=_S, kind=_S, error=_S)),
+                   unreadable=_rows(company=_S, kind=_S, error=_S), more=_rows(company=_S, kind=_S)),
     "read": _out(["tool"], tool=_S, answer=_O, definition=_O),
     "act": _out(["tool"], tool=_S, answer=_O, definition=_O),
     "runs": _out(["company", "runs", "more"], company=_S, runs=_rows(**_SESSION_ROW), more=_B),
@@ -1753,7 +1753,7 @@ class Tools:
             rows = [G.detail(self.store(), slug, sid)]
         else:
             page = self._get(f"/v1/t/{G.q(slug)}/sessions", {"kind": "fleet_task", "lane": lane, "q": q, "limit": 200 if (ghost or model) else limit})
-            rows = G.rows_of(page)
+            rows = self._carrying(slug, q, G.rows_of(page), "fleet_task", lane)
         out = []
         # The store gives a run's ghost as {id, roster, assigned_by, ...}; an older store or a fixture as a word.
         # A person names it by id, handle, job, name or "Job · Name" (W.ghost_id), or an old lore callsign.
@@ -2371,10 +2371,25 @@ class Tools:
         return {"company": slug, "ref": ref, "request": rec, "reserved": reserved, "founder_question": founders,
                 "system_may_answer": bool(rec.get("eligible_me")) and not reserved and not founders and rec.get("state") == "open"}
 
+    def _carrying(self, slug, q, rows, kind, lane):
+        """`rows`, with the session that carries the exact number `q` (PROJ-5, org/repo#8) first, once, whether a search of the titles found it or not."""
+        q = (q or "").strip()
+        if not (TICKET_REF.fullmatch(q) or GITHUB_SHORT.fullmatch(q)):
+            return rows
+        try:
+            one = G.detail(self.store(), *self._session(slug, q))
+        except G.Problem as e:
+            if e.status == 404 or isinstance(e, G.NotFound):
+                return rows
+            raise
+        fits = (kind is None or one.get("kind") == kind) and (lane is None or (one.get("snapshot") or {}).get("lane") == lane)
+        return [one, *(r for r in rows if r.get("session_id") != one.get("session_id"))] if fits else rows
+
     def t_sessions(self, company, kind=None, lane=None, q=None, limit=30):
         slug = _slug(company)
         page = self._get(f"/v1/t/{G.q(slug)}/sessions", {"kind": kind, "lane": lane, "q": q, "limit": limit})
-        return {"company": slug, "sessions": [_short(r) for r in G.rows_of(page)], "more": bool(G.cursor_of(page))}
+        rows = self._carrying(slug, q, G.rows_of(page), kind, lane)
+        return {"company": slug, "sessions": [_short(r) for r in rows[:limit]], "more": bool(G.cursor_of(page)) or len(rows) > limit}
 
     def t_session(self, company, ref, events=20):
         slug, sid = self._session(company, ref)
@@ -3091,6 +3106,12 @@ class Tools:
             raise Refused(f"kinds are {', '.join(KINDS)}")
         out = {"q": q, "tools": [], "items": [], "unreadable": []}
 
+        def cut(kind, slug, rows, more=False):
+            """The first `limit` of a list; `more` names the lists that go on."""
+            if more or len(rows) > limit:
+                out.setdefault("more", []).append({"company": slug, "kind": kind})
+            return rows[:limit]
+
         def through(tool):
             """Which entry tool takes it; nothing where a named set is served, each tool by its own name."""
             return {} if self.only is not None else {"with": "read" if only_reads(tool) else "act"}
@@ -3114,7 +3135,7 @@ class Tools:
                 found = [it for it in doc.get("items") or [] if isinstance(it, dict)
                          and hit(it.get("ref"), it.get("title"), " ".join(map(str, it.get("labels") or [])))]
                 for slug in slugs:
-                    for it in [i for i in found if i.get("company") == slug][:limit]:
+                    for it in cut("tickets", slug, [i for i in found if i.get("company") == slug]):
                         ref = str(it.get("ref") or "")
                         use = ({"tool": "run", "arguments": {"company": slug, "ref": f"{it.get('tracker')}:{ref}"}} if it.get("session")
                                else {"tool": "tickets", "arguments": {"companies": [slug], "q": ref}})
@@ -3126,7 +3147,7 @@ class Tools:
             if "sessions" in data:
                 try:
                     page = self._get(f"/v1/t/{G.q(slug)}/sessions", {"q": q or None, "limit": limit})
-                    for row in G.rows_of(page)[:limit]:
+                    for row in cut("sessions", slug, self._carrying(slug, q, G.rows_of(page), None, None), bool(G.cursor_of(page))):
                         short = _short(row)
                         out["items"].append({"kind": "session", "company": slug, "ref": short.get("ref"), "title": short.get("title"),
                                              "state": short.get("lane"), "session_kind": short.get("kind"),
@@ -3136,7 +3157,7 @@ class Tools:
                     out["unreadable"].append({"company": slug, "kind": "sessions", "error": e.words})
             if "pages" in data:
                 try:
-                    for pg in self.t_pages(slug, q=q or None)["pages"][:limit]:
+                    for pg in cut("pages", slug, self.t_pages(slug, q=q or None)["pages"]):
                         out["items"].append({"kind": "page", "company": slug, "page_id": pg.get("page_id"), "title": pg.get("title"),
                                              "use": {"tool": "page", "arguments": {"company": slug, "page_id": pg.get("page_id")}}, **through("page")})
                 except G.Problem as e:

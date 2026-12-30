@@ -162,6 +162,34 @@ class ReadTools(Base):
         self.assertEqual([r["short_id"] for r in got["runs"]], ["GS-12"])
         self.assertIn(("GET", "/v1/t/example-co/sessions", {"kind": "fleet_task", "limit": "20"}), self.asked())
 
+    def test_an_exact_number_finds_the_run_that_carries_it_and_does_not_say_so_in_its_title(self):
+        for q in ("EXA-12", "example-co/widgets#34"):
+            self.assertEqual([r["short_id"] for r in self.call("runs", {"company": "example-co", "q": q})[1]["runs"]], ["GS-12"], q)
+            self.assertEqual([r["short_id"] for r in self.call("sessions", {"company": "example-co", "q": q})[1]["sessions"]], ["GS-12"], q)
+        got = self.call("search", {"q": "EXA-12", "companies": ["example-co"], "kinds": ["sessions"]})[1]
+        self.assertEqual([(i["ref"], i["use"]["tool"]) for i in got["items"]], [("GS-12", "run")])
+        self.assertEqual(self.call("runs", {"company": "example-co", "q": "EXA-120"})[1]["runs"], [], "a longer number is another ticket")
+        self.assertEqual(self.call("sessions", {"company": "example-co", "q": "EXA-12", "kind": "schedule"})[1]["sessions"], [], "the other filters hold")
+        self.assertEqual(self.call("runs", {"company": "example-co", "q": "EXA-12", "lane": "done"})[1]["runs"], [])
+
+    def test_the_run_of_an_exact_number_comes_first_and_once_and_what_it_pushes_out_is_said(self):
+        carries, names = {"title": "EXA-12: fix the preview"}, {"title": "What EXA-12 left over"}
+        with unittest.mock.patch.dict(F.ROW, carries), unittest.mock.patch.dict(F.ROW2, names):      # both titles name the number
+            self.assertEqual([r["short_id"] for r in self.call("sessions", {"company": "example-co", "q": "EXA-12"})[1]["sessions"]], ["GS-12", "GS-13"])
+        with unittest.mock.patch.dict(F.ROW2, names):                                               # only the other one's does
+            got = self.call("sessions", {"company": "example-co", "q": "EXA-12", "limit": 1})[1]
+            found = self.call("search", {"q": "EXA-12", "companies": ["example-co"], "kinds": ["sessions"], "limit": 1})[1]
+            whole = self.call("search", {"q": "EXA-12", "companies": ["example-co"], "kinds": ["sessions"], "limit": 2})[1]
+        self.assertEqual(([r["short_id"] for r in got["sessions"]], got["more"]), (["GS-12"], True))
+        self.assertEqual(([i["ref"] for i in found["items"]], found["more"]), (["GS-12"], [{"company": "example-co", "kind": "sessions"}]))
+        self.assertEqual(([i["ref"] for i in whole["items"]], "more" in whole), (["GS-12", "GS-13"], False))
+
+    def test_search_names_every_list_it_cut(self):
+        items = [{"company": "example-co", "ref": f"EXA-{n}", "title": "importer", "state": "Todo", "labels": []} for n in (21, 22)]
+        with unittest.mock.patch.dict(F.TRACKER, {"items": items}):
+            got = self.call("search", {"q": "importer", "companies": ["example-co"], "kinds": ["tickets"], "limit": 1})[1]
+        self.assertEqual((len(got["items"]), got["more"]), (1, [{"company": "example-co", "kind": "tickets"}]))
+
     def test_one_run(self):
         failed, got = self.call("run", {"company": "example-co", "ref": "GS-12"})
         self.assertFalse(failed, got)
