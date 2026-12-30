@@ -31,7 +31,8 @@ class Read(C.Base):
             _failed, got = self.call("read", {"tool": tool, "arguments": R.ARGS[tool]})
             self.assertEqual(got.get("tool"), tool, got)
         sent = {(m, p.rsplit("/seat/", 1)[-1] if m == "POST" else "") for m, p, _q in self.asked()}
-        self.assertEqual(sent, {("GET", ""), ("POST", "read")}, "a company's calls and documents are read by a POST; nothing else posts")
+        self.assertEqual(sent, {("GET", ""), ("POST", "read"), ("POST", "memory")}, "a company's calls, its documents and what it knows are asked for by a POST; nothing else posts")
+        self.assertEqual({a["op"] for a in self.store_state.memory_asks}, {"recall"}, "and never kept through here")
 
     def test_what_writes_is_refused_before_the_store_is_asked(self):
         for tool in T.WRITES:

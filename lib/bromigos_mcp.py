@@ -803,7 +803,7 @@ OUTPUTS = {
     "label_item": _out(["company", "ref", "result", "by"], company=_S, ref=_S, label=_S, tracker=_SN, project=_SN, result=_S, by=_S),
     "set_priority": _out(["company", "ref", "priority", "result", "by"], company=_S, ref=_S, priority=_S, tracker=_SN, project=_SN, result=_S, by=_S),
     "link_issue": _out(["company", "ref", "linked", "result", "by"], company=_S, ref=_S, linked=_S, tracker=_SN, project=_SN, result=_S, by=_S),
-    "remember": _out(["company", "id", "result", "state", "by"], company=_S, id=_S, result=_S, state=_S, why=_S, by=_S),
+    "remember": _out(["company", "id", "result", "state", "by"], company=_S, id=_S, result=_S, state=_S, why=_S, cut=_B, by=_S),
     "comment": _out(["company", "ref", "result", "by"], company=_S, ref=_S, result=_S, by=_S),
     "reword_ticket": _out(["company", "ref", "result", "by"], company=_S, ref=_S, title=_S, project=_SN, result=_S,
                           missing={"type": "array", "items": _S}, by=_S),
@@ -1965,7 +1965,7 @@ class Tools:
         if got.get("result") not in ("kept", "present") or got.get("state") not in ("proposed", "verified"):
             raise Refused("the store's answer doesn't say the note is kept: `recall` shows whether it is")
         return {"company": slug, "id": got.get("id"), "result": got["result"], "state": got["state"], **({"why": got["why"]} if got.get("why") else {}),
-                "key": body["key"]}
+                **({"cut": True} if got.get("cut") is True else {}), "key": body["key"]}
 
     def t_channel(self, company, line=None, goal=None, before=None):
         slug = _slug(company)

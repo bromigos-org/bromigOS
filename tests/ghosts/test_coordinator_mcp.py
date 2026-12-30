@@ -635,6 +635,9 @@ class WriteTools(Base):
         self.assertEqual((got["result"], got["state"]), ("kept", "proposed"))
         self.assertIn("proof", got["why"])
         self.assertEqual(self.call("remember", {**self.NOTE, "key": "note-2026-12-29"})[1]["result"], "present")
+        self.assertNotIn("cut", got)
+        with unittest.mock.patch.object(G.Store, "send", return_value={"id": "rpn_1", "result": "kept", "state": "proposed", "why": "w\u2026", "cut": True}):
+            self.assertIs(self.call("remember", self.NOTE)[1]["cut"], True, "a shortened reason says so here too")
         got = self.call("remember", {**self.NOTE, "alternative": "Skip it.", "proof": {"kind": "check", "change": "example-co/widgets#8"}})[1]
         self.assertEqual(got["state"], "verified")
         sent = len(self.store_state.memory_asks)
