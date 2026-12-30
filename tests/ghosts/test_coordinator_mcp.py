@@ -1184,6 +1184,21 @@ class LabState(Base):
         big = {"more": False, "elsewhere": 0, "machines": [dict(machine, machine=f"machine-{n}") for n in range(12)],
                "alerts": [{"alertname": f"Alert{n}", "severity": "warning", "namespace": f"space-{n}", "since": "2026-12-22T10:00:00Z", "value": 1.0} for n in range(40)]}
         self.assertLessEqual(T._size(T._lab_state({"company": F.COMPANY, **big})), 4096)
+        names = [f"a-machine-with-a-long-name-{n:02}" for n in range(20)]
+        got = T._lab_state({"company": F.COMPANY, "more": True, "machines": [dict(machine, machine=name, memory_gib={"all": 64.0, "can_book": float(n), "free_now": 1.0}) for n, name in enumerate(names)],
+                            "alerts": [{**a, "summary": "x"} for a in big["alerts"]]})
+        self.assertLessEqual(T._size(got), 4096)
+        self.assertEqual((got["cut"], got["machines"][0]["machine"]), (True, names[-1]), "the one with the most room stays")
+        self.assertIn("20 of 20 shown machines are ready", got["says"])
+
+    def test_alerts_of_one_kind_are_one_line_with_the_lowest_and_the_highest(self):
+        alerts = [{"alertname": "DiskFull", "namespace": "mirror", "pod": f"mirror-{n}", "since": "2026-12-22T10:00:00Z", **({} if value is None else {"value": value})} for n, value in enumerate((None, 91.0, 97.5, 93.0))]
+        got = T._lab_state({"company": F.COMPANY, "machines": [], "alerts": alerts})["alerts"]
+        self.assertEqual([(a["count"], a["value"], a["value_most"]) for a in got], [(4, 91.0, 97.5)])
+
+    def test_processors_nobody_counted_are_left_out(self):
+        got = T._lab_state({"company": F.COMPANY, "machines": [{"machine": "one", "ready": True, "takes_work": True, "memory_gib": {"all": 8.0, "can_book": 1.0}, "cpu": {"all": None, "booked": 0.0}}]})
+        self.assertNotIn("cpu", got["machines"][0])
 
 
 class WhyWaiting(Base):
