@@ -891,6 +891,29 @@ class StoreRefused(Exception):
 NOT_YET = {
     "ask_start": ("nothing was asked and nothing was started", "Today `start_builder` gives the ticket to a builder, `tell_lead` asks the company's lead, who decides, "
                                                                "and a person can label it in the tracker. `why_waiting` says where it stands."),
+    "tell_lead": ("nothing was said", "Today a person writes it in the company's channel."),
+    "propose_ticket": ("nothing was proposed", "Today `file_ticket` files it in the tracker directly."),
+    "file_ticket": ("nothing was filed", "Today `propose_ticket` asks the company's lead to file it, or a person files it in the tracker."),
+    "decide_proposal": ("nothing was decided", "Today an owner decides it on its card."),
+    "close_card": ("nothing was closed", "Today an owner closes it on its card, or a person in the tracker."),
+    "label_item": ("nothing was labelled", "Today a person labels it in the tracker."),
+    "set_priority": ("nothing was changed", "Today a person sets it in the tracker."),
+    "link_issue": ("nothing was linked", "Today a person links it in the tracker."),
+    "answer_request": ("nothing was answered", "Today a person answers it where their open questions are."),
+    "note_session": ("nothing was noted", "Today `tell_lead` can carry it to the company's lead."),
+    "order_session": ("nothing was ordered", "Today an owner stops, pauses or resumes it on its card."),
+    "put_first": ("nothing was moved", "Today an owner puts it first on its card."),
+    "save_page": ("nothing was saved", "Nothing does it from here today: a person makes or changes the page in the app."),
+    "comment_page": ("nothing was written", "Today a person comments on the page in the app."),
+    "start_builder": ("nothing was started", "Today `ask_start` hands the ticket to the fleet, or a person starts one at the computer the builders run on."),
+    "steer_builder": ("nothing was said to it", "Today a person writes to it at the computer it runs on."),
+    "stop_builder": ("nothing was stopped", "Today a person stops it at the computer it runs on."),
+    "queue_pr": ("nothing was queued", "Today a person asks for it on the pull request itself."),
+    "run_job": ("nothing was run", "Today an owner runs it on the schedules' screen; otherwise it runs at its next time."),
+    **{name: ("nothing was read", "Nothing reads it from here today: a person opens it in the company's Google account.")
+       for name in ("meetings", "meeting", "documents", "document", "files_report", "archive_plan")},
+    "ticket": ("nothing was read", "Today `tickets` lists it without its text, and its `url` opens it for a person."),
+    "lab": ("nothing was read", "Nothing reads it from here today: a person looks on the lab's own screens."),
 }
 BARE = {
     400: ("it didn't take the request as it was sent", ""),
@@ -1470,7 +1493,7 @@ class Tools:
         what it means, the fields given with their lengths, and a next step (docs/coordinator-mcp.md, "When the store
         says no"). A tool's own `hint` is that next step, and follows the store's reason when there is one."""
         if _not_served(e):
-            done, today = NOT_YET.get(name, ("nothing was done", "`seat` says which companies this program reads; whoever runs the store can update it."))
+            done, today = NOT_YET[name] if name in NOT_YET else ("nothing was done", "Nothing else does it from here today: whoever runs the store can update it.")
             return {"error": f"this company's store has no route for `{name}` yet: {done}. That says nothing about what you named. {today}",
                     "failure": "not_served_yet", "status": e.status}
         body, status = e.body if isinstance(e.body, dict) else {}, e.status
@@ -1766,9 +1789,8 @@ class Tools:
         slug = _slug(company)
         if ref is not None and refs is not None:
             raise Refused("ref or refs, not both: `refs` takes several")
-        if refs is not None and len(refs) > 1:
+        if refs is not None:                    # one alone too: whoever sends a list reads a list
             return self._why_each(slug, refs)
-        ref = refs[0] if refs else ref
         if ref is None:
             return self._all_waiting(slug)
         now, before = self.clock(), self.why_asked

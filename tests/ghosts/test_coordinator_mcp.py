@@ -13,6 +13,7 @@ import os
 import pathlib
 import shutil
 import stat
+import re
 import subprocess
 import sys
 import tempfile
@@ -752,6 +753,18 @@ class AskStart(Base):
             said.add(name)
         self.assertEqual(set(T.WRITES) - said, set(), "every one that writes")
 
+    def test_what_does_it_today_is_said_for_each_and_names_tools_there_are(self):
+        self.assertEqual({*T.WRITES, *T.SEAT_READS} - set(T.NOT_YET), set(), "a new tool that asks by a POST says it for itself")
+        for name, (done, today) in T.NOT_YET.items():
+            with self.subTest(tool=name):
+                self.assertRegex(done, r"^(nothing|the) ")
+                self.assertRegex(today, r"(?i)^(today |nothing )")
+                named = set(re.findall(r"`([a-z_]+)`", today)) - {"url"}
+                self.assertEqual(named - set(T.TOOLS), set())
+                self.assertNotIn(name, named, "not the tool itself")
+        with unittest.mock.patch.object(G.Store, "send", side_effect=G.Problem("error 405", 405, {})):
+            self.assertIn(T.NOT_YET["run_job"][1], self.call("run_job", R.ARGS["run_job"])[1]["error"])
+
     def test_a_ticket_a_builder_has_is_not_asked_for(self):
         with unittest.mock.patch.object(T.Tools, "_its_builder", return_value={"reason": "at work", "next": "Nothing.", "pr": "example-co/widgets#35"}):
             got = self.ask()
@@ -985,6 +998,16 @@ class WhyWaiting(Base):
         self.assertNotIn("tip", got)
         read = [p for _m, p, _q in self.asked()[before:]]
         self.assertEqual((read.count("/v1/tracker"), read.count("/v1/command")), (1, 1), "each list is fetched once for all of them")
+
+    def test_a_list_of_one_is_answered_as_a_list(self):
+        failed, got = self.call("why_waiting", {"company": F.COMPANY, "refs": ["EXA-12"]})
+        self.assertFalse(failed, got)
+        self.assertEqual((set(got), [w["ref"] for w in got["waits"]]), ({"company", "waits"}, ["EXA-12"]))
+        failed, got = self.call("why_waiting", {"company": F.COMPANY, "refs": ["EXA-99"]})
+        self.assertFalse(failed, got)
+        self.assertIn("not among", got["waits"][0]["error"])
+        failed, got, _asked = self.each([G.Problem("no answer in time")])
+        self.assertTrue(failed, "a store that didn't answer is said as itself")
 
     def each(self, answers, refs=None):
         """`refs`, each answered or failed as `answers` says, and how many were asked."""
