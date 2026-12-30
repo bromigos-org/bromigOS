@@ -1267,7 +1267,7 @@ ALERT_PLACES = ("node", "pod", "deployment", "statefulset", "daemonset", "job_na
 
 def _alert_place(alert):
     labels = ("nodename", *ALERT_PARTS) if alert.get("nodename") else ALERT_PLACES
-    return " ".join(str(alert[k]) for k in labels if alert.get(k))
+    return G.clean(" ".join(str(alert[k]) for k in labels if alert.get(k)), 160)
 
 
 def _lab_within(out, most):
@@ -1302,17 +1302,18 @@ def _lab_state(got):
     machines = []
     for m in got.get("machines") or []:
         memory, cpu, gpus = (m.get(k) if isinstance(m.get(k), dict) else {} for k in ("memory_gib", "cpu", "gpus"))
-        machines.append({"machine": m.get("machine"), "all_gib": memory.get("all"), "can_book_gib": memory.get("can_book"), "free_now_gib": memory.get("free_now"),
+        machines.append({"machine": G.clean(m.get("machine"), 63), "all_gib": memory.get("all"), "can_book_gib": memory.get("can_book"), "free_now_gib": memory.get("free_now"),
                          **({"cpu": f"{cpu.get('booked')} of {cpu['all']} booked"} if cpu.get("all") is not None else {}), **({"gpus": f"{gpus.get('booked')} of {gpus.get('all')} booked"} if gpus.get("all") else {}),
                          "pods": m.get("pods"), "most_on_it": [f"{p.get('namespace')}/{p.get('pod')} {p.get('booked_gib')}" for p in m.get("most_on_it") or []],
                          **({"not_ready": True} if m.get("ready") is False else {}), **({"takes_no_work": True} if m.get("takes_work") is False else {})})
     shut = lambda m: bool(m.get("not_ready") or m.get("takes_no_work"))         # noqa: E731
     machines.sort(key=lambda m: (shut(m), -(m["can_book_gib"] or 0)))
     room = next((m for m in machines if not shut(m) and m["can_book_gib"] is not None), None)
-    alerts = {}
+    alerts, rank = {}, lambda severity: {"critical": 0, "warning": 1}.get(severity, 2)         # noqa: E731
     for a in got.get("alerts") or []:
-        key = (a.get("alertname"), a.get("severity"), a.get("namespace"))
-        had = alerts.setdefault(key, {"alert": key[0], "severity": key[1], "in": key[2], "count": 0, "since": a.get("since"), "value": a.get("value"), "on": []})
+        key = (G.clean(a.get("alertname"), 100), G.clean(a.get("namespace"), 63) or None)
+        had = alerts.setdefault(key, {"alert": key[0], "severity": None, "in": key[1], "count": 0, "since": a.get("since"), "value": a.get("value"), "on": []})
+        had["severity"] = min((s for s in (had["severity"], G.clean(a.get("severity"), 20)) if s), key=rank, default=None)        # the worst of them
         if (place := _alert_place(a)) and place not in had["on"]:
             had["on"].append(place)
         had["count"] += 1
@@ -1321,10 +1322,9 @@ def _lab_state(got):
         elif had["value"] is None:
             had["value"] = a.get("value")
         had["since"] = min((t for t in (had["since"], a.get("since")) if _moment(t) is not None), key=_moment, default=None)
-    rank = {"critical": 0, "warning": 1}
-    rows = sorted(({k: v for k, v in a.items() if v not in (None, [])} for a in alerts.values()), key=lambda a: rank.get(a.get("severity"), 2))
+    rows = sorted(({k: v for k, v in a.items() if v not in (None, [])} for a in alerts.values()), key=lambda a: rank(a.get("severity")))
     down = [m["machine"] for m in machines if m.get("not_ready")]
-    says = (("How the machines are is not known" if not machines else f"{len(machines) - len(down)} of {len(machines)}{' shown' if got.get('more') and len(machines) >= LAB_MACHINES else ''} machines are ready" + (f", not {', '.join(map(str, down))}" if down else ""))
+    says = (("How the machines are is not known" if not machines else f"{len(machines) - len(down)} of {len(machines)}{' shown' if got.get('more') and len(machines) >= LAB_MACHINES else ''} machines are ready" + (f", not {', '.join(down[:5])}" + (f" and {len(down) - 5} more" if len(down) > 5 else "") if down else ""))
             + (f". The most a new pod may book on one that takes work is {room['can_book_gib']} GiB, on {room['machine']}" if room else ". No machine that takes work is known to have room" if machines else "")
             + (". Which alerts fire is not known" if not isinstance(got.get("alerts"), list) else f". {'At least ' if got.get('more') else ''}{sum(a['count'] for a in rows)} alerts fire here")
             + (f", {got['elsewhere']} elsewhere" if got.get("elsewhere") else "") + ".")

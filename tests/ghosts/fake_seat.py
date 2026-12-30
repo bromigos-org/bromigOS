@@ -155,6 +155,9 @@ MESSAGES = {"schema": 1, "messages": [{"message_id": "msg_1", "kind": "note", "t
 # 400. (all it takes, what it needs)
 LAB_ARGS = {"lab_state": (set(), set()), "lab_apps": (set(), set()), "lab_pods": ({"namespace"}, {"namespace"}), "lab_events": ({"namespace"}, {"namespace"}),
             "lab_log": ({"namespace", "pod", "container", "previous", "since_minutes"}, {"namespace", "pod"})}
+LAB_VALUES = {"namespace": lambda v: isinstance(v, str) and re.fullmatch(r"[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?", v), "container": lambda v: LAB_VALUES["namespace"](v),
+              "pod": lambda v: isinstance(v, str) and re.fullmatch(r"[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?", v), "previous": lambda v: isinstance(v, bool),
+              "since_minutes": lambda v: isinstance(v, int) and not isinstance(v, bool) and 1 <= v <= 60}
 CUSTOMER_FILE = "doc-cust-000001"
 NOTES = ["# Notes", "", "Decisions", "Ship the brief on Monday.", "", "# Transcript", "", "Founder A: we ship Monday."]
 
@@ -490,7 +493,7 @@ class StoreHandler(BaseHTTPRequestHandler):
         op, args = body.get("op"), body.get("args") or {}
         if body.get("schema") != 1 or op not in SEAT_READS:
             return self.send_json(400, {"schema": 1, "error": {"code": "bad_request", "message": "bad request"}})
-        if op in LAB_ARGS and (set(args) - LAB_ARGS[op][0] or LAB_ARGS[op][1] - set(args)):
+        if op in LAB_ARGS and (set(args) - LAB_ARGS[op][0] or LAB_ARGS[op][1] - set(args) or not all(LAB_VALUES[k](v) for k, v in args.items())):
             return self.send_json(400, {"schema": 1, "error": {"code": "bad_request", "message": "bad request"}})
         if args.get("file_id") == CUSTOMER_FILE:
             return self.send_json(422, {"schema": 1, "error": {"code": "refused",

@@ -1209,6 +1209,35 @@ class LabState(Base):
         self.assertEqual((sum(a["severity"] == "critical" for a in got["alerts"]), len(got["machines"])), (18, 1), "the critical ones and the machine stay")
         self.assertEqual(len(got["alerts"]) + got["alerts_left_out"], 90)
 
+    def test_twenty_machines_down_with_the_longest_names_fit(self):
+        machine = F.SEAT_READS["lab_state"]({})["machines"][1]
+        got = T._lab_state({"company": F.COMPANY, "machines": [dict(machine, machine=f"{n:02}-{'x' * 60}") for n in range(20)], "alerts": [
+            {"alertname": "A" * 300, "severity": "critical", "namespace": "n" * 63, "pod": f"{n}-{'p' * 250}", "value": 1.0} for n in range(60)]})
+        self.assertLessEqual(T._size(got), 4096)
+        self.assertIn("0 of 20 machines are ready, not ", got["says"])
+        self.assertIn(" and 15 more. ", got["says"])
+        self.assertEqual((len(got["machines"]) + got.get("machines_left_out", 0), sum(a["count"] for a in got["alerts"]) + got.get("alerts_left_out", 0)), (20, 60))
+
+    def test_one_alert_at_two_severities_is_one_row_with_the_worse(self):
+        alerts = [{"alertname": "DiskFull", "severity": severity, "namespace": "mirror", "pod": f"mirror-{n}", "value": 90.0 + n} for n, severity in enumerate(("warning", "critical", "warning"))]
+        got = T._lab_state({"company": F.COMPANY, "machines": [], "alerts": [{"alertname": "Slow", "severity": "warning", "value": 1.0}, *alerts]})["alerts"]
+        self.assertEqual([(a["alert"], a["severity"], a["count"]) for a in got], [("DiskFull", "critical", 3), ("Slow", "warning", 1)])
+
+    def test_the_stand_in_takes_what_the_store_takes_and_no_more(self):
+        self.store_state.seat = True
+        store = self.tools().store()
+
+        def ask(op, **args):
+            try:
+                return store.send("POST", f"/v1/t/{F.COMPANY}/seat/read", {"schema": 1, "op": op, "args": args}) and 200
+            except G.Problem as e:
+                return e.status
+        log = {"namespace": "mirror", "pod": "mirror-1"}
+        self.assertEqual([ask("lab_state"), ask("lab_pods", namespace="mirror"), ask("lab_log", **log, previous=True, since_minutes=60)], [200, 200, 200])
+        for op, args in (("lab_state", {"namespace": "mirror"}), ("lab_pods", {}), ("lab_pods", {"namespace": "Not One"}), ("lab_events", {"namespace": 5}), ("lab_log", {"namespace": "mirror"}),
+                         ("lab_log", {**log, "previous": "yes"}), ("lab_log", {**log, "since_minutes": 61}), ("lab_log", {**log, "since_minutes": True}), ("lab_log", {**log, "container": "a b"})):
+            self.assertEqual(ask(op, **args), 400, (op, args))
+
     def test_one_alert_on_two_machines_names_both(self):
         alerts = [{"alertname": "DiskFull", "severity": "critical", "nodename": name, "mountpoint": part, "since": "2026-12-22T10:00:00Z", "value": 97.0} for name, part in (("one", "/"), ("two", "/"), ("two", "/data"))]
         got = T._lab_state({"company": F.COMPANY, "machines": [], "alerts": [*alerts, {"alertname": "DiskFull", "severity": "critical", "namespace": "mirror", "persistentvolumeclaim": "data"}]})["alerts"]
