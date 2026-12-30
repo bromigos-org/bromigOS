@@ -84,7 +84,6 @@ class Starting(unittest.TestCase):
         self.enterContext(mock.patch.object(C.subprocess, "Popen",
                                             lambda argv, **kw: self.started.append((argv, kw.get("cwd")))))
 
-    @unittest.skipUnless(os.path.exists(START_GHOST), "bromigos-ghost-start (bromigos-desktop) isn't in this checkout")
     def test_start_ghosts_own_command_takes_what_the_panel_sends(self):
         with mock.patch.object(C.shutil, "which", lambda n: "/usr/bin/" + n):
             C.start("/tmp")
@@ -103,6 +102,21 @@ class Starting(unittest.TestCase):
         with mock.patch.object(C.shutil, "which", lambda n: None):
             C.start("/tmp")
         self.assertEqual(self.started, [(["bromigos", "terminal", "--keep", "--", "bromigos", "code"], "/tmp")])
+        with open(os.path.join(ROOT, "bin", "bromigos-terminal")) as f:
+            self.assertIn("--keep)", f.read())
+
+    def test_without_start_ghost_other_folder_asks_for_one(self):
+        asked = []
+        with mock.patch.object(C.shutil, "which", lambda n: None), \
+                mock.patch.object(C, "pick_folder", lambda: asked.append(1) or "/srv"):
+            self.assertTrue(C.start(None))
+        self.assertEqual(asked, [1])
+        self.assertEqual(self.started, [(["bromigos", "terminal", "--keep", "--", "bromigos", "code"], "/srv")])
+
+    def test_without_start_ghost_a_cancelled_pick_starts_nothing(self):
+        with mock.patch.object(C.shutil, "which", lambda n: None), mock.patch.object(C, "pick_folder", lambda: None):
+            self.assertFalse(C.start(None))
+        self.assertEqual(self.started, [], "never home without asking")
 
 
 class Panel(unittest.TestCase):
@@ -142,12 +156,10 @@ class Panel(unittest.TestCase):
         self.assertEqual(ran, [["bromigos", "terminal", "--hold", "--title", "Install ghost", "--",
                                 "sudo", "pacman", "-S", "bromigos-ghost"]])
         # bin/bromigos-terminal takes it: its options, then -- and the command
-        script = os.path.join(ROOT, "bin", "bromigos-terminal")
-        if os.path.exists(script):
-            with open(script) as f:
-                opts = f.read()
-            for opt in ("--hold)", "--title)", "--) shift; break"):
-                self.assertIn(opt, opts)
+        with open(os.path.join(ROOT, "bin", "bromigos-terminal")) as f:
+            opts = f.read()
+        for opt in ("--hold)", "--title)", "--) shift; break"):
+            self.assertIn(opt, opts)
 
     def test_no_made_up_version(self):
         p = self.panel({"ghost": "/usr/bin/ghost", "version": None, "folders": []})

@@ -78,13 +78,35 @@ def read():
     return {"ghost": ghost, "version": version(ghost), "folders": folders() if ghost else []}
 
 
+def pick_folder():
+    """A folder chosen in GTK's folder chooser (the panels are a GTK process), or None when
+    it was cancelled or GTK can't open it. Start ghost's own picker needs bromigos-desktop."""
+    try:
+        import gi
+        gi.require_version("Gtk", "3.0")
+        from gi.repository import Gtk
+        dlg = Gtk.FileChooserDialog(title="Start ghost in…", action=Gtk.FileChooserAction.SELECT_FOLDER)
+    except (ImportError, ValueError, RuntimeError) as e:
+        print(f"ghost panel: no folder chooser: {e}", file=sys.stderr)
+        return None
+    dlg.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "Start ghost", Gtk.ResponseType.OK)
+    dlg.set_current_folder(os.path.expanduser("~"))
+    try:
+        return dlg.get_filename() if dlg.run() == Gtk.ResponseType.OK else None
+    finally:
+        dlg.destroy()
+
+
 def start(folder):
-    """ghost in `folder`, in your terminal: Start ghost's own command (bromigos-desktop),
-    else `bromigos code` in a terminal opened there."""
+    """ghost in `folder`, in your terminal: Start ghost's own command (bromigos-desktop;
+    no folder: its picker), else `bromigos code` in a terminal opened there (no folder:
+    GTK's folder chooser first; cancelled, nothing starts)."""
     if shutil.which("bromigos-ghost-start"):
         argv, cwd = ["bromigos-ghost-start"] + ([folder] if folder else []), None
     else:
-        folder = folder or os.path.expanduser("~")
+        folder = folder or pick_folder()
+        if not folder:
+            return False
         argv, cwd = ["bromigos", "terminal", "--keep", "--", "bromigos", "code"], folder
     try:
         subprocess.Popen(argv, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,

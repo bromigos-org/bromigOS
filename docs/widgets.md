@@ -881,7 +881,10 @@ A project's **Start**, or a click on its row, starts ghost there. It runs the sa
 as the menu's LAUNCH › Start ghost, `bromigos-ghost-start <folder>`, which runs `bromigos
 code` in your terminal. **Other folder** opens Start ghost's folder list, where you can
 also type a path. **Home** starts ghost in your home folder. At the compact size, **Start**
-opens the folder list, and the last project is one click away.
+opens the folder list, and the last project is one click away. Without
+`bromigos-ghost-start` (it comes with bromigos-desktop), the panel runs `bromigos terminal
+--keep -- bromigos code` in the folder, and **Other folder** opens a folder chooser
+instead. Cancel it and nothing starts.
 
 Without ghost, the panel says so. **Install** runs `sudo pacman -S bromigos-ghost` in a
 terminal, which asks before it installs anything. Then connect ghost to your models with
