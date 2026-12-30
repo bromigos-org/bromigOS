@@ -1047,7 +1047,7 @@ def _short(row):
     ghost, ghost_id = _ghost_words(row.get("ghost"))
     return {k: v for k, v in {
         "ref": row.get("short_id") or row.get("session_id"), "short_id": row.get("short_id"), "session_id": row.get("session_id"), "kind": row.get("kind"), "title": row.get("title"),
-        "lane": snap.get("lane"), "phrase": snap.get("phrase"), "ghost": ghost, "ghost_id": ghost_id, "waits_for": row.get("waits_for") and _named(row["waits_for"]),
+        "lane": snap.get("lane"), "phrase": snap.get("phrase") and _named(snap["phrase"]), "ghost": ghost, "ghost_id": ghost_id, "waits_for": row.get("waits_for") and _named(row["waits_for"]),
         "mover": row.get("mover"), "writer": row.get("writer"), "reviewer": row.get("reviewer"),
         "updated_at": row.get("updated_at"), "closed_at": row.get("closed_at")}.items() if v is not None}
 
@@ -1171,7 +1171,7 @@ def _moves(mover, words):
 
 def _named(words):
     """The store's words for a reader: its cards still call a Claude Code session, or a session of a builder, "the coordinator"."""
-    return re.sub(r"\b[Tt]he coordinator\b", "a builder session", str(words or ""))
+    return re.sub(r"\b([Tt])he coordinator\b", lambda the: ("A" if the[1] == "T" else "a") + " builder session", str(words or ""))
 
 
 def _cause(words):
@@ -1687,7 +1687,7 @@ class Tools:
                 for card in command.get(section) or []:
                     if not isinstance(card, dict):
                         continue
-                    key = (card.get("company"), section, card.get("mover") or "unknown", card.get("waits_for") or card.get("plain") or "")
+                    key = (card.get("company"), section, card.get("mover") or "unknown", _named(card.get("waits_for") or card.get("plain")))
                     holds[key] = holds.get(key, 0) + 1
         needs = {}
         for card in command.get("needs_you") or []:

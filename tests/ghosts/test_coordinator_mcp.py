@@ -981,17 +981,26 @@ class NobodyIsTheCoordinator(Base):
 
     def test_no_tool_text_says_it(self):
         said = json.dumps({n: [title, words, schema] for n, (title, words, schema, _hints) in T.TOOLS.items()}) + json.dumps([T.MOVES, T.CAUSE_MOVES])
-        self.assertNotRegex(said, r"\b[Cc]oordinator\b(?!`)")
+        self.assertNotRegex(said.replace("`for:coordinator`", ""), r"(?i)\bcoordinator\b")
 
     def test_a_card_of_the_stores_is_said_in_these_words(self):
-        row = {"waits_for": "Waits for the coordinator to answer a ghost's question", "mover": "builder", "snapshot": {"lane": "waiting"}}
+        row = {"waits_for": "Waits for the coordinator to answer a ghost's question", "mover": "builder", "snapshot": {"lane": "waiting", "phrase": "The coordinator has it", "plain": "It waits until the coordinator has read it"}}
         counts = [{"company": F.COMPANY, "section": "others", "mover": "builder", "waits_for": row["waits_for"], "count": 5}]
         with unittest.mock.patch.dict(F.ROW, row), unittest.mock.patch.dict(F.COMMAND, {"held_counts": counts}):
             for name, arguments in (("why_waiting", {"ref": "GS-12"}), ("why_waiting", {}), ("run", {"ref": "GS-12"}), ("flow", None), ("change", {"pr": "example-co/widgets#35"})):
                 failed, got = self.call(name, {} if arguments is None else {"company": F.COMPANY, **arguments})
                 self.assertFalse(failed, got)
-                self.assertNotIn("the coordinator", json.dumps(got), name)
+                self.assertNotIn("the coordinator", json.dumps(got).lower(), name)
                 self.assertIn("builder session", json.dumps(got), name)
+            self.assertEqual(self.call("run", {"company": F.COMPANY, "ref": "GS-12"})[1]["phrase"], "A builder session has it")
+        with unittest.mock.patch.dict(F.COMMAND, {"now": [{"company": F.COMPANY, **row}]}):         # a store that sends no counts
+            self.assertIn({"company": F.COMPANY, "section": "now", "mover": "builder", "waits_for": "Waits for a builder session to answer a ghost's question", "count": 1},
+                          self.call("flow", {})[1]["held"])
+
+    def test_what_a_reviewer_wrote_stays_as_they_wrote_it(self):
+        events = [{"type": "review.verdict", "payload": {"issue": 35, "repo": "widgets", "verdict": "request_changes", "sha": "a" * 40, "ghost": "max",
+                                                         "points": [{"severity": "blocking", "detail": "the coordinator is named in line 3"}]}}]
+        self.assertIn("the coordinator is named in line 3", json.dumps(T._reviews(events, "example-co/widgets", {35}, "a" * 40)))
 
 
 class WhyWaiting(Base):
