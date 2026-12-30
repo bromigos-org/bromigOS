@@ -2,12 +2,14 @@
 import asyncio
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import tomllib
 import unittest
+from unittest.mock import patch
 
 import test_tui
 from bromigos_installer import common, server
@@ -61,13 +63,25 @@ class GhostOption(unittest.TestCase):
             ["bash", "-c", 'source "$1"; printf "%s\\n" "${depends[@]}"', "pkgbuild", str(pkgbuild)],
             text=True,
         )
-        self.assertNotIn("bromigos-ghost", deps.splitlines())
+        self.assertNotIn("bromigos-ghost", [re.split(r"[<>=]", dep, maxsplit=1)[0] for dep in deps.splitlines()])
 
-    def test_server_ghost_passes_run_step_filters_for_every_role(self):
-        for role in server.roles():
-            with self.subTest(role=role["id"]):
-                visible = [
-                    service["id"] for service in server.services_for_roles([role["id"]])
-                    if not service.get("locked") and server.service_shown(service)
-                ]
-                self.assertIn("ghost", visible)
+    @unittest.skipUnless(test_tui.HAVE, "textual isn't installed")
+    def test_server_run_offers_ghost_and_filters_the_gpu_switch(self):
+        async def check():
+            app = test_tui.tui.Installer()
+            async with app.run_test(size=(120, 42)) as pilot:
+                await settled(app, pilot)
+                app.a.update(edition="server", disk="/dev/nvme0n1", mode="erase")
+                cases = [(role["id"], "0", False) for role in server.roles()]
+                cases += [("home", "1", False), ("lab", "1", True)]
+                for role, nvidia, gpu_visible in cases:
+                    with self.subTest(role=role, nvidia=nvidia):
+                        with patch.dict(os.environ, {"BROMIGOS_INSTALLER_NVIDIA": nvidia}):
+                            server.set_roles(app.a, [role])
+                            await app.show("services")
+                            await settled(app, pilot)
+                            self.assertTrue(app.query("#ssvc-ghost"), "Run offers the Ghost switch")
+                            self.assertFalse(app.query_one("#ssvc-ghost").value)
+                            self.assertEqual(bool(app.query("#ssvc-gpu")), gpu_visible)
+
+        asyncio.run(check())
