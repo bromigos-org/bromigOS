@@ -132,6 +132,7 @@ and pictures. The ones that sign in to an account use `lib/bromigos_account.py`.
 |---|---|---|---|
 | GPU | `gpu.py` | NVML (NVIDIA), or `/sys/class/drm` (AMD, Intel); processes through NVML | 2 s; processes 4 s |
 | UPDATES | `updates.py` | `bromigos update --check --json`, cached in `~/.cache/bromigos/widgets/` | 3 h, and when pacman's database changes |
+| GHOST | `ghost.py` | Where `bromigos code` finds ghost, its package's `package.json`, `lib/bromigos_projects.py` | 1 min |
 | VECTOR | `vector.py` | His state file, his audit log, `gh search prs` | 2 s; PRs 5 min |
 | CI & PRS | `ci.py` | One `gh api graphql` query | 3 min |
 | GITHUB | `github.py` | GitHub's REST and GraphQL APIs, with ETags | 4 min; the graph hourly |
