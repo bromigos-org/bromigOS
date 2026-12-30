@@ -2,6 +2,10 @@
 # hasn't been made good by a later pass, and closes it when all of them are. A failed package build publishes
 # nothing and says nothing: this is where it shows.
 #
+# A push whose newest run was cancelled an hour ago and more counts too, when a job of it never got a machine
+# (GitHub's Macs, December 2026): rerun-stopped.yml asks again for hours, and when it gives up nothing tested
+# that commit. While it still asks, the run isn't over and nothing is said.
+#
 # A workflow that only runs when another calls it (`workflow_call`, perhaps also by hand) is
 # skipped: its results are jobs inside the calling run, which this watches already, and its own
 # run list keeps whatever ran back when it had triggers of its own (brodec's "Phone engine"
@@ -66,6 +70,7 @@ jobs:
             local runs="repos/$REPO/actions/workflows/$1/runs?branch=$branch" page more="" how
             some() { gh api "$runs&$1" -q '.workflow_runs[] | {event, conclusion, created_at, id, html_url}'; }
             page=$(some "status=completed&per_page=100")
+            printf '%s' "$page" > "$RUNNER_TEMP/page"
             how=$(jq -rs --arg timed "$2" --arg on "$3" '
               ($on | split(" ")) as $on |
               def failed: (.conclusion | IN("failure", "timed_out", "startup_failure")) and ($on == [] or (.event | IN($on[])));
@@ -91,6 +96,22 @@ jobs:
               | map(select((.bad | at) > (.good | at))) | max_by(.bad | at) // empty
               | "\(.bad.created_at)\t\(.bad.html_url)\t\(.what)"' <<<"$page"$'\n'"$more"
           }
+          # The newest run of a push of workflow $1, when it ended cancelled over an hour ago and a job of it never
+          # got a machine: "when<TAB>address<TAB>what", or nothing. A newer run, over or not, counts instead.
+          waited() {
+            local run id when url jobs
+            # one call more only where the newest push that is over was cancelled
+            [ "$(jq -rs 'map(select(.event == "push")) | max_by([.created_at, .id]) | .conclusion' "$RUNNER_TEMP/page")" = cancelled ] || return 0
+            run=$(gh api "repos/$REPO/actions/workflows/$1/runs?branch=$branch&event=push&per_page=1" -q '.workflow_runs[0] // empty
+              | select(.conclusion == "cancelled" and ((.updated_at // .created_at) | fromdateiso8601) < now - 3600)
+              | "\(.id)\t\(.created_at)\t\(.html_url)"')
+            [ -z "$run" ] && return 0
+            IFS=$'\t' read -r id when url <<<"$run"
+            jobs=$(gh api "repos/$REPO/actions/runs/$id/jobs?filter=latest&per_page=100" \
+              -q '[.jobs[] | select(.conclusion == "cancelled" and (.runner_name // "") == "") | .name] | join(", ")')
+            [ -z "$jobs" ] && return 0
+            printf '%s\t%s\t%s' "$when" "$url" "nothing tested it, no machine came for: $jobs;"
+          }
           workflows=$(gh api --paginate "repos/$REPO/actions/workflows" -q '.workflows[] | select(.state == "active") | "\(.id)\t\(.name)\t\(.path)"')
           while IFS=$'\t' read -r id name path; do
             [ "$name" = "$SELF" ] && continue
@@ -107,6 +128,7 @@ jobs:
             timed=no
             if [[ -z $on || " $on " == *" schedule "* ]]; then timed=yes; fi
             line=$(red "$id" "$timed" "$on")
+            if [[ -z $line && ( -z $on || " $on " == *" push "* ) ]]; then line=$(waited "$id"); fi
             [ -z "$line" ] && continue
             IFS=$'\t' read -r when url what <<<"$line"
             since=$(gh api "repos/$REPO/actions/workflows/$id/runs?branch=$branch&status=success&per_page=1" \
@@ -118,7 +140,7 @@ jobs:
             --description "A workflow failed on the default branch and hasn't passed since" --force >/dev/null
           issue=$(gh issue list --repo "$REPO" --label main-broken --state open --json number -q '.[0].number // empty')
           if [ -n "$broken" ]; then
-            body="These workflows failed on \`$branch\` and nothing since has made it good (a skipped run doesn't, nor a push after a failed scheduled run). Until they pass, what they build or publish is stale."$'\n\n'"$broken"$'\n'"This issue is kept by the \`main watch\` workflow and closes itself when they all pass."
+            body="These workflows failed on \`$branch\`, or got no machine to run on, and nothing since has made it good (a skipped run doesn't, nor a push after a failed scheduled run). Until they pass, what they build or publish is stale."$'\n\n'"$broken"$'\n'"This issue is kept by the \`main watch\` workflow and closes itself when they all pass."
             if [ -z "$issue" ]; then
               gh issue create --repo "$REPO" --label main-broken --title "$branch is broken: a workflow failed and hasn't passed since" --body "$body"
             else
