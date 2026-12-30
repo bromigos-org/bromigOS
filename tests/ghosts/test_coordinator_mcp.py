@@ -1075,6 +1075,41 @@ class Tries(Base):
         self.assertEqual((first["role"], first["rounds"][0]["check"], "fingerprint" in first["rounds"][0]), ("writer", "the review", False), "two refusals without words aren't one failure")
         self.assertEqual((second["role"], second["outcome"], second["stopped"]), ("reviewer", "cancelled", "An owner stopped it"))
 
+    def long(self, events):
+        """A run of `events` events: its first start is the oldest of them, the second one of the last."""
+        between = [{**self.event(1, "state.changed", lane="working"), "seq": seq} for seq in range(3, events - 1)]
+        return [self.event(1, "attempt.started", number=1, mode="new"), self.event(2, "review.verdict", verdict="approve", sha="a" * 40), *between,
+                {**self.event(30, "attempt.started", number=2, mode="fix"), "seq": events - 1}, {**self.event(31, "review.verdict", verdict="approve", sha="b" * 40), "seq": events}]
+
+    def test_a_long_session_is_read_page_by_page(self):
+        with unittest.mock.patch.dict(F.ROW, {"last_seq": 1200}):
+            got = self.tries(*self.long(1200))
+        self.assertEqual([(t["number"], t["rounds"][0]["commit"][0]) for t in got["tries"]], [(1, "a"), (2, "b")])
+        self.assertNotIn("not read", got["tries_note"])
+        with unittest.mock.patch.dict(F.ROW, {"last_seq": 1200}), unittest.mock.patch.object(T, "TRIES_PAGES", 2):
+            got = self.tries(*self.long(1200))
+        self.assertEqual([t["number"] for t in got["tries"]], [2])
+        self.assertIn("its first 200 events were not read, so earlier tries may be missing", got["tries_note"])
+
+    def test_the_pages_before_one_that_fails_are_kept(self):
+        real = T.Tools._get
+
+        def first_page(tools, path, params=None, **more):
+            if path.endswith("/events") and params["after"]:
+                raise G.Problem("no answer in time")
+            return real(tools, path, params, **more)
+        with unittest.mock.patch.dict(F.ROW, {"last_seq": 1200}), unittest.mock.patch.object(T.Tools, "_get", first_page):
+            got = self.tries(*self.long(1200))
+        self.assertEqual([t["number"] for t in got["tries"]], [1])
+        self.assertIn("what came after its event 500: no answer in time", got["tries_note"])
+
+    def test_one_failure_has_one_fingerprint_however_long_its_numbers_are(self):
+        words = "failed after {} s with {}, because " + "the importer read an empty line and " * 5 + "stopped at the very end"
+        prints = [T._tries([self.event(1, "attempt.started"), self.event(2, "review.verdict", verdict="request_changes", points=[{"plain": words.format(*said)}])])[0]["rounds"][0]
+                  for said in (("3", "a" * 7), ("300000000", "b" * 40))]
+        self.assertEqual(prints[0]["fingerprint"], prints[1]["fingerprint"])
+        self.assertNotEqual(prints[0]["says"], prints[1]["says"], "its words are cut at another place")
+
     def test_the_run_is_not_lost_with_its_tries(self):
         real = T.Tools._get
 

@@ -209,6 +209,7 @@ PULL = {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9.
 # A pull request as people paste it: org/repo#N, or its address on GitHub or on the company's own Git server.
 CHANGE = {"type": "string", "maxLength": 300, "description": "A pull request: org/repo#N, or its address. A ghost's issue does too: its newest pull request is meant."}
 CHANGE_ADDRESS = re.compile(r"https://[A-Za-z0-9.-]{1,200}(?::[0-9]{1,5})?/([A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100})/(?:pull|pulls|issues)/([1-9][0-9]{0,8})(?:[/?#].*)?")
+TRIES_PAGES = 10                # pages of its session's events read for a run's tries: the longest real one had two (928 events, 2026-12-30)
 CHANGE_EVENTS = 500             # the newest events of its session read for its reviews: the most the store gives at once
 WHY_AWAY = 2                    # tickets in a row the store didn't answer for, and the rest are not asked: each would wait its time out
 WHY_REFS, WHY_SOON_S = 12, 60            # tickets of one `why_waiting`; and single ones within this many seconds are told of that
@@ -1234,10 +1235,11 @@ def _tries(events):
         elif kind == "review.verdict":
             passed, error = p.get("verdict") == "approve", p.get("error")
             points = [q for q in p.get("points") or [] if isinstance(q, dict)]
-            said = G.clean(next((q.get("detail") or q.get("plain") for q in points if q.get("severity") in (None, "blocking")), None) or str(p.get("reasons") or "").split("\n", 1)[0].lstrip("- "), 220)
+            whole = next((q.get("detail") or q.get("plain") for q in points if q.get("severity") in (None, "blocking")), None) or str(p.get("reasons") or "").split("\n", 1)[0].lstrip("- ")
+            said = G.clean(whole, 220)
             check = None if passed else REFUSED_BY.get(error, G.clean(error, 40)) if error else "the review"
             tries[-1]["rounds"].append({k: v for k, v in {"run": p.get("run_id"), "commit": p.get("sha"), "at": e.get("occurred_at"), "outcome": "passed" if passed else "refused",
-                                                          "check": check, "fingerprint": _fingerprint(error or "review", said) if said and not passed else None, "says": None if passed else said or None,
+                                                          "check": check, "fingerprint": _fingerprint(error or "review", whole) if said and not passed else None, "says": None if passed else said or None,
                                                           "reviewer": G.clean(p.get("model"), 60) or None}.items() if v is not None})
             tries[-1]["outcome"] = "passed" if passed else "refused"
         elif kind == "attempt.cancelled":
@@ -1847,16 +1849,25 @@ class Tools:
         caps = s.get("capabilities") if isinstance(s.get("capabilities"), dict) else {}
         missing, tries = [], []
         if s.get("kind") == "fleet_task" and attempts:
-            try:
-                page = self._try("what came of each try", missing, [], self._get, f"/v1/t/{G.q(slug)}/sessions/{G.q(sid)}/events",
-                                 {"after": max(0, (s.get("last_seq") or 0) - CHANGE_EVENTS), "limit": CHANGE_EVENTS}) or {}
-            except G.Problem as e:          # the run itself was read: it is not lost with its tries
-                self._fresh_start()
-                page = {}
-                missing.append(f"what came of each try: {G.clean(e.words, 160)}")
-            tries = _tries(page.get("events") or [])
-        note = "; ".join([*missing, *(["a start and what came of it are matched by their times: with two at once, one may have the other's"] if len(tries) > 1 else []), *(["`wrote` is null: the store has who was planned to write, not who did after a fallback"] if any(t["wrote"] is None for t in tries) else []),
-                          *(["only its newest 500 events were read, so earlier tries may be missing"] if (s.get("last_seq") or 0) > CHANGE_EVENTS else [])])
+            events, before = [], max(0, (s.get("last_seq") or 0) - TRIES_PAGES * CHANGE_EVENTS)
+            after, words = before, "what came of each try"
+            for _page in range(TRIES_PAGES + 1):            # one more than its length asks for: it may grow meanwhile
+                try:
+                    page = self._try(words, missing, [], self._get, f"/v1/t/{G.q(slug)}/sessions/{G.q(sid)}/events", {"after": after, "limit": CHANGE_EVENTS}) or {}
+                except G.Problem as e:          # the run itself was read: it is not lost with its tries, nor the pages before
+                    self._fresh_start()
+                    page = {}
+                    missing.append(f"{words}: {G.clean(e.words, 160)}")
+                events += page.get("events") or []
+                after, words = page.get("next"), f"what came after its event {page.get('next')}"
+                if not after:
+                    break
+            else:
+                missing.append(words)
+            if before:
+                missing.append(f"its first {before} events were not read, so earlier tries may be missing")
+            tries = _tries(events)
+        note = "; ".join([*missing, *(["a start and what came of it are matched by their times: with two at once, one may have the other's"] if len(tries) > 1 else []), *(["`wrote` is null: the store has who was planned to write, not who did after a fallback"] if any(t["wrote"] is None for t in tries) else [])])
         return {"company": slug, "ref": ref, **_short(s), "session_id": sid, "work": s.get("work"), "attempts": attempts,
                 **({"tries": tries} if tries else {}), **({"tries_note": note} if note else {}),
                 "tokens_note": None if any("tokens" in a for a in attempts) else "this run's attempts reported no token counts to the store",
