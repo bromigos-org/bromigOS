@@ -314,6 +314,8 @@ class StoreHandler(BaseHTTPRequestHandler):
         if method == "GET":
             if rest == ["sessions"]:
                 rows = [DOCTOR_ROW] if qs.get("kind") == "schedule" else [ROW, ROW2]
+                if "-" in qs.get("q", "") or "#" in qs.get("q", ""):          # a number: only titles are searched, and none has one
+                    rows = []
                 return self.send_json(200, {"schema": 1, "sessions": rows, "next": None})
             if rest == ["vector"] and st.rounds:
                 return self.send_json(200, st.rounds)

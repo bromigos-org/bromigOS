@@ -162,6 +162,16 @@ class ReadTools(Base):
         self.assertEqual([r["short_id"] for r in got["runs"]], ["GS-12"])
         self.assertIn(("GET", "/v1/t/example-co/sessions", {"kind": "fleet_task", "limit": "20"}), self.asked())
 
+    def test_an_exact_number_finds_the_run_that_carries_it_and_does_not_say_so_in_its_title(self):
+        for q in ("EXA-12", "example-co/widgets#34"):
+            self.assertEqual([r["short_id"] for r in self.call("runs", {"company": "example-co", "q": q})[1]["runs"]], ["GS-12"], q)
+            self.assertEqual([r["short_id"] for r in self.call("sessions", {"company": "example-co", "q": q})[1]["sessions"]], ["GS-12"], q)
+        got = self.call("search", {"q": "EXA-12", "companies": ["example-co"], "kinds": ["sessions"]})[1]
+        self.assertEqual([(i["ref"], i["use"]["tool"]) for i in got["items"]], [("GS-12", "run")])
+        self.assertEqual(self.call("runs", {"company": "example-co", "q": "EXA-120"})[1]["runs"], [], "a longer number is another ticket")
+        self.assertEqual(self.call("sessions", {"company": "example-co", "q": "EXA-12", "kind": "schedule"})[1]["sessions"], [], "the other filters hold")
+        self.assertEqual(self.call("runs", {"company": "example-co", "q": "EXA-12", "lane": "done"})[1]["runs"], [])
+
     def test_one_run(self):
         failed, got = self.call("run", {"company": "example-co", "ref": "GS-12"})
         self.assertFalse(failed, got)
