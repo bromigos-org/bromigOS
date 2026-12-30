@@ -209,6 +209,7 @@ PULL = {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9.
 CHANGE = {"type": "string", "maxLength": 300, "description": "A pull request: org/repo#N, or its address. A ghost's issue does too: its newest pull request is meant."}
 CHANGE_ADDRESS = re.compile(r"https://[A-Za-z0-9.-]{1,200}(?::[0-9]{1,5})?/([A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100})/(?:pull|pulls|issues)/([1-9][0-9]{0,8})(?:[/?#].*)?")
 CHANGE_EVENTS = 500             # the newest events of its session read for its reviews: the most the store gives at once
+WHY_AWAY = 2                    # tickets in a row the store didn't answer for, and the rest are not asked: each would wait its time out
 WHY_REFS, WHY_SOON_S = 12, 60            # tickets of one `why_waiting`; and single ones within this many seconds are told of that
 CHANGE_BYTES = 3900             # what one change's answer is cut to, and `why_waiting`'s
 COMMIT = {"type": "string", "pattern": "^[0-9a-f]{40}$", "description": "The full commit (40 characters) you read."}
@@ -1596,7 +1597,12 @@ class Tools:
             return self.store().get(path, params, cached=False)
         key = json.dumps([path, params], sort_keys=True, default=str)
         if key not in self.once:
-            self.once[key] = self.store().get(path, params, cached=False)
+            try:
+                self.once[key] = self.store().get(path, params, cached=False)
+            except G.Problem as e:
+                self.once[key] = e              # a list that can't be read is asked for once too
+        if isinstance(self.once[key], G.Problem):
+            raise self.once[key]
         return self.once[key]
 
     def _companies(self, given):
@@ -1781,33 +1787,47 @@ class Tools:
             self.once = None
 
     def _why_rows(self, slug, refs):
-        rows, most = [], 240 if len(refs) <= 5 else 110
+        rows, read, away, last = [], 0, 0, None
         for ref in refs:
+            named = str(ref) if len(str(ref)) <= 40 else G.clean(ref, 40)
+            if away >= WHY_AWAY:
+                rows.append({"ref": named, "error": "not asked: the store stopped answering"})
+                continue
             try:
                 got = self._why_one(slug, ref)
-            except G.NotFound:
-                rows.append({"ref": str(ref), "error": "no open ticket or run of that number here"})
+            except (Refused, G.Problem) as e:
+                gone = isinstance(e, G.Problem) and getattr(e, "status", None) in (None, 401) and not isinstance(e, G.NotFound)
+                # Nobody signed in is true of every one; a store that doesn't answer may answer the next, and is asked once more.
+                away, last = (away + (WHY_AWAY if e.status == 401 else 1), e) if gone else (0, last)
+                rows.append({"ref": named, "error": "no open ticket or run of that number here" if isinstance(e, G.NotFound)
+                             else ("not read: " if gone else "") + G.clean(e.words if isinstance(e, G.Problem) else str(e), 120)})
                 continue
-            except Refused as e:
-                rows.append({"ref": str(ref), "error": G.clean(str(e), 120)})
-                continue
-            except G.Problem as e:
-                if getattr(e, "status", None) in (None, 401):
-                    raise                       # no store to ask, or nobody signed in: true of every one
-                rows.append({"ref": str(ref), "error": G.clean(e.words, 120)})
-                continue
-            rows.append({k: G.clean(v, most) if isinstance(v, str) and k in ("title", "reason", "frees", "next") else v
-                         for k, v in got.items() if k in ("ref", "title", "state", "reason", "who", "frees", "next", "pr") and v is not None})
-        out = {"company": slug, "waits": rows}
-        for field in ("title", "frees", "next", "reason"):          # what says least goes first, from all alike
+            away, read = 0, read + 1
+            rows.append({"ref": named, **{k: got[k] for k in ("title", "state", "reason", "who", "frees", "next", "pr") if got.get(k) is not None}})
+        if last is not None and not read:
+            raise last                          # nothing could be read of any: that is the answer
+        return self._why_fits({"company": slug, "waits": rows}, 240 if len(refs) <= 5 else 110)
+
+    @staticmethod
+    def _why_fits(out, most):
+        """The rows within CHANGE_BYTES, whatever is in them: first each text to `most` characters, then what says least goes, from all alike, and
+        then the rest is cut shorter. The last step is a number and who moves it: twelve of those always fit."""
+        rows = out["waits"]
+        for row in rows:
+            for k in ("title", "reason", "frees", "next", "error"):
+                if isinstance(row.get(k), str):
+                    row[k] = G.clean(row[k], most)
+        for step in ("title", "frees", "next", 60, 30, "pr", "state", 12):
             if _size(out) <= CHANGE_BYTES:
-                break
+                return out
             out["cut"] = True
             for row in rows:
-                if field == "reason" and field in row:
-                    row[field] = G.clean(row[field], 60)
-                else:
-                    row.pop(field, None)
+                if isinstance(step, str):
+                    row.pop(step, None)
+                    continue
+                row.update({k: G.clean(v, step) for k, v in row.items() if k != "ref" and isinstance(v, str) and k != "pr"})
+                if step == 12:
+                    row["ref"] = G.clean(row["ref"], 24)
         return out
 
     def _why_one(self, slug, ref):
