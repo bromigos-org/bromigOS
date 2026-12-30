@@ -27,6 +27,8 @@ Tools that read, and what each reads:
                                                               by who moves it; the runner queue; ghost merges
     runs          GET /v1/t/{c}/sessions (or resolve)         work sessions, by ticket, ghost, model, lane
     run           GET /v1/t/{c}/sessions/{id}                 one run: attempts, model, account, outcome, logs
+    related       GET /v1/tracker, …/pages, …/builders;      tickets and pages about the same thing, from descriptions, each
+                  the best tickets' sessions                 with its pull request; or that nothing fits
     did_it_happen this computer's audit log and the route     what became of an earlier write, by its key; or how far a change
                   that follows that write; or as `change`     got: merged, pinned, running
     why_waiting   GET /v1/command; one ticket: its builder    why a ticket waits and what frees it, or everything by cause
@@ -137,8 +139,10 @@ store can't know is null with its reason, never a zero.
 """
 from __future__ import annotations
 
+import collections
 import hashlib
 import json
+import math
 import os
 import re
 import secrets
@@ -243,7 +247,7 @@ DATE = {"type": "string", "pattern": "^20[0-9]{2}-[0-9]{2}-[0-9]{2}$", "descript
 OFFSET = {"type": "integer", "minimum": 1, "maximum": 1000000, "description": "The first line of the part (default 1)."}
 # The company's calls and documents and one ticket's description, through its broker (t_meetings and the rest): the store waits up to 50 seconds for it.
 SEAT_READS = ("meetings", "meeting", "documents", "document", "files_report", "archive_plan", "ticket", "lab")
-BROKER_READS = (*SEAT_READS, "change", "did_it_happen")     # these ask the broker; the last two go on without it, so they are a person's too, and aren't audited
+BROKER_READS = (*SEAT_READS, "change", "did_it_happen", "related")     # these ask by a POST that changes nothing; the last three go on without it, so they are a person's too, and aren't audited
 LAB_READS = {"apps": "lab_apps", "pods": "lab_pods", "events": "lab_events", "log": "lab_log"}        # `lab`'s `what`, and the store's op
 SEAT_READ_TIMEOUT_S = 60
 # A builder's start: the store may first look a new card up, then read the ticket's description, up to 12 seconds each. The
@@ -302,6 +306,14 @@ TOOLS = {
                "`waits_for`, `who` moves it and `next`, what to do now. Use this instead of asking for its state, its checks, its "
                "reviews and the line one after another. What this store can't tell is in `not_known`, never guessed.",
                _obj(["company", "pr"], company=SLUG, pr=CHANGE), READ),
+    "related": ("About the same thing", "Tickets (open and closed) and pages about the same thing as a plain description. Give several "
+                "descriptions in one call: all are held against one reading of the lists. Each match says which of your words it has and how well it fits, and the best "
+                "ones their pull request and run; closed ones count as much as open ones. `found` is how many fit in all, `as_of` how old the list is, `requests` how many times "
+                "the store was asked. `nothing_fits` is true when no match is good enough: that is an answer, not a failure. Where the "
+                "store knows what tickets say, that is searched too, and `says` shows the passage; `not_known` tells when only titles were. Ask this before you file a ticket.",
+                _obj(["company", "about"], company=SLUG, limit={"type": "integer", "minimum": 1, "maximum": 5, "description": "Matches for each description (default 3)."},
+                     about={"type": "array", "minItems": 1, "maxItems": 15, "items": {"type": "string", "minLength": 2, "maxLength": 300},
+                     "description": "What you look for, in plain words: one entry for each thing."}), READ),
     "did_it_happen": ("Did it happen", "Whether something sent or changed earlier really happened. With `key`: an earlier write of this computer's, by the key "
                       "you gave it or the one it answered: `accepted` (the store has it, not done yet), `carried_out`, `refused`, `not_sent`, or `not_known`; a message is `delivered` or "
                       "`answered`, and neither says that anyone took it on as work. "
@@ -612,7 +624,7 @@ KINDS = ("tools", "tickets", "sessions", "pages")
 # The reads alone (`bromigos mcp serve --tools reads`): what VECTOR's brain in the lab is served
 # (docs/coordinator-mcp.md, "VECTOR's reads in the lab"). Listed flat, each callable by its name, and
 # nothing else is: no write, no `act`, and not a company's calls or Drive documents.
-READS = ("flow", "search", "seat", "runs", "run", "change", "did_it_happen", "why_waiting", "tickets", "channel", "needs_you", "request", "sessions", "session",
+READS = ("flow", "search", "seat", "runs", "run", "change", "related", "did_it_happen", "why_waiting", "tickets", "channel", "needs_you", "request", "sessions", "session",
          "notes", "pages", "page", "usage", "doctor", "rounds", "builders",
          "evaluation")
 
@@ -717,6 +729,8 @@ OUTPUTS = {
                    head=_SN, author=_SN, merged_at=_SN, landed=_ON, run=_ON, checks=_ON, line=_ON, waits_for=_SN, who=_SN, next=_S,
                    reviews=_rows(by=_S, verdict=_S, commit=_SN, at=_SN, of_this_commit=_B, why=_S, points={"type": "array"}),
                    not_known={"type": "array", "items": _S}, cut=_B),
+    "related": _out(["company", "results", "compared", "not_known"], company=_S, compared=_O, as_of=_SN, requests=_I, not_known={"type": "array", "items": _S}, cut=_B,
+                    results=_rows(about=_S, nothing_fits=_B, found=_I, say=_S, matches={"type": "array"})),
     "did_it_happen": _out(["company", "state", "says", "next", "not_known"], company=_S, key=_S, pr=_S, tool=_S, sent_at=_SN, about=_O, state=_S, says=_S, at=_SN,
                           steps=_rows(step=_S, done={"type": ["boolean", "null"]}, at=_SN, says=_SN), next=_S, not_known={"type": "array", "items": _S}),
     "why_waiting": _out(["company", "who", "frees", "next"], company=_S, ref=_S, title=_SN, state=_SN, reason=_SN, who=_SN, frees=_S, next=_S, said_at=_SN,
@@ -1027,6 +1041,54 @@ def _within(answer, most, *groups):
             longest.pop()
             answer["cut"] = True
     return answer
+
+
+# `related`: a match has at least RELATED_WORDS of the description's words (all, of a shorter one) and RELATED_FLOOR of their weight, a
+# rare word weighing more. Under that it is chance: measured on real tickets, 2026-12-29.
+RELATED_FLOOR, RELATED_WORDS, RELATED_SHOWN, RELATED_JOINED = 0.5, 2, 3, 6
+RELATED_GENERAL = 100           # more matches than this say nothing: the description is too general
+_SAYS_NOTHING = frozenset("the a an of to for and or in on is it its with from by how what why that this when not no does do can be are was one at as into".split())
+
+
+# Said one way and written another: a failure is an error, a refusal or a crash in somebody else's title.
+_ONE_WORD = {said: family[0] for family in (("fail", "failure", "error", "broken", "broke", "break", "crash"), ("start", "begin", "began", "begun")) for said in family}
+
+
+def _words(text):
+    """The words of a text that say something, without their endings, each by the first word of its family."""
+    out = []
+    for w in re.findall(r"[a-z0-9]+", str(text or "").lower()):
+        if w not in _SAYS_NOTHING:
+            end = next((e for e in ("ings", "ing", "ies", "ed", "es", "s") if w.endswith(e) and len(w) - len(e) >= 3), "")
+            short = w[:-len(end)] + ("y" if end == "ies" else "") if end else w
+            short = short[:-1] if len(short) > 3 and short.endswith("e") else short
+            out.append((_ONE_WORD.get(w) or _ONE_WORD.get(short, short), w))        # pages, page; shared, share
+    return out
+
+
+class _Lists:
+    """One reading of a company's lists, held against several descriptions."""
+
+    def __init__(self, things):
+        self.things = [(thing, {w for w, _ in _words(title)}, {w for w, _ in _words(labels)}) for thing, title, labels in things]
+        self.seen = collections.Counter(w for _, title, _ in self.things for w in title)
+
+    def _weight(self, word):
+        return math.log(1 + len(self.things) / (1 + self.seen[word]))
+
+    def fits(self, about):
+        """[(how well, how much of the title it is, the words it has, thing)], the best first."""
+        asked = dict(_words(about))
+        whole = sum(map(self._weight, asked))
+        found = []
+        for thing, title, labels in self.things:
+            has = [w for w in asked if w in title or w in labels]
+            if len(has) >= min(RELATED_WORDS, len(asked)) and has:
+                fit = sum(self._weight(w) * (1 if w in title else 0.5) for w in has) / whole
+                if fit >= RELATED_FLOOR:
+                    found.append((round(fit, 2), sum(self._weight(w) for w in has if w in title) / (sum(map(self._weight, title)) or 1), [asked[w] for w in has], thing))
+        # As good: the one that says little else, then the newest. Closed or open is no reason: a closed one is often the answer.
+        return sorted(found, key=lambda f: (f[0], round(f[1], 1), f[3].get("number", 0)), reverse=True)
 
 
 # Who moves a waiting card next, by the store's word for it: (their name, what frees it, what to do now).
@@ -1759,6 +1821,90 @@ class Tools:
             reason, then = "No run, no builder, and not marked ready to start", "Nothing, or `ask_start` if it can't wait; `ticket` shows what it says."
         return {k: v for k, v in {"company": slug, "ref": ticket, "title": G.clean(item.get("title"), 200), "state": item.get("state"), "reason": reason, "who": who,
                                   "frees": frees, "next": then, "tried": {"runs": 0}, "url": item.get("url")}.items() if v is not None}
+
+    def t_related(self, company, about, limit=RELATED_SHOWN):
+        slug = _slug(company)
+        missing, refused, before, most = [], [], self.store().asked, 110 if len(about) <= 6 else 52
+        short = len(about) > 6          # many at once: each match says only what picks it out
+        texts = self._by_text(slug, about, limit)
+        doc = self._get("/v1/tracker", {"companies": slug, "open": "false"}) if texts is None else {}
+        if texts is None:
+            missing.append("what the tickets say: this company's store searches their titles and labels alone")
+        elif texts.get("with_text", 0) < texts.get("items", 0):
+            missing.append(f"what {texts['items'] - texts['with_text']} of its {texts['items']} tickets say: their text isn't there yet, so only their titles were compared")
+        things = []
+        for it in doc.get("items") or []:
+            if isinstance(it, dict) and it.get("ref"):
+                things.append(({"kind": "ticket", "ref": it["ref"], "number": int(re.sub(r"\D", "", str(it["ref"])[-9:]) or 0), "title": G.clean(it.get("title"), most), "state": it.get("state"),
+                                "open": it.get("group") not in ("completed", "cancelled")}, it.get("title"), " ".join(map(str, it.get("labels") or []))))
+        tickets = len(things)
+        pages = (self._try("its pages", missing, refused, self._get, f"/v1/t/{G.q(slug)}/pages", {"limit": 100}) or {}).get("pages") or []
+        things += [({"kind": "page", "page_id": p.get("page_id") or p.get("id"), "title": G.clean(p.get("title"), most)}, p.get("title"), "") for p in pages if isinstance(p, dict)]
+        if len(pages) >= 100:
+            missing.append("its older pages: only the newest 100 were compared")
+        lists, results = _Lists(things), []
+        for place, text in enumerate(about):
+            fit, said = lists.fits(text), (texts or {}).get("results") or []
+            said = said[place] if place < len(said) else {}
+            fit = sorted([*fit, *((m.get("fit") or 0, 1, m.get("has") or [], {"kind": "ticket", "ref": m.get("ref"), "title": G.clean(m.get("title"), most), "state": m.get("state"),
+                                                                              "open": m.get("group") not in ("completed", "cancelled"),
+                                                                              **({"says": G.clean(m["says"], 160)} if m.get("says") and not short else {})}) for m in said.get("matches") or [])],
+                         key=lambda f: f[0], reverse=True)
+            total = len(fit) - len(said.get("matches") or []) + (said.get("found") or 0)
+            matches = [{"rank": n, **{k: v for k, v in thing.items() if k != "number"}, "fit": how, "has": has} for n, (how, _, has, thing) in enumerate(fit[:limit], 1)]
+            results.append({"about": G.clean(text, 300 if len(about) <= 6 else 80), "nothing_fits": not matches, "found": total, "matches": matches,
+                            **({"say": f"Nothing fits among the {'titles' if texts is None else 'titles and texts'} compared. Say it in other words once, before you take it as new."} if not matches and not short
+                               else {"say": "Too general: add a word."} if total > RELATED_GENERAL else {})})
+        best = {}                       # each description's best first, until as many as are followed
+        for place in range(limit):
+            for r in results:
+                m = r["matches"][place] if place < len(r["matches"]) else {}
+                if m.get("kind") == "ticket" and len(best) < RELATED_JOINED:
+                    best.setdefault(m["ref"], None)
+        if best:
+            rows = (self._try("which of them a builder has", missing, refused, self._get, f"/v1/t/{G.q(slug)}/builders", {"open": "false", "limit": 50}) or {}).get("builders") or []
+            built = {b.get("card"): b for b in reversed(rows) if isinstance(b, dict)}
+            for ref in best:
+                best[ref] = self._joined(slug, ref, built.get(ref), missing)
+            for m in (m for r in results for m in r["matches"]):
+                m.update(best.get(m.get("ref")) or {})
+        if short:
+            for r in results:
+                r["matches"] = [{k: v for k, v in m.items() if k in ("ref", "page_id", "title", "state", "fit", "pr", "run")} for m in r["matches"]]
+                if r["matches"] or "say" in r:
+                    del r["nothing_fits"]
+        as_of = texts.get("as_of") if texts is not None else min((str(p["synced_at"]) for p in doc.get("projects") or [] if isinstance(p, dict) and p.get("synced_at")), default=None)
+        return _within({"company": slug, "results": results, "compared": {"tickets": tickets if texts is None else texts.get("items"), **({} if texts is None else {"with_their_text": texts.get("with_text")}), "pages": len(pages)}, "as_of": as_of, "requests": self.store().asked - before, "not_known": list(dict.fromkeys(missing))},
+                       CHANGE_BYTES, lambda a: [r["matches"] for r in a["results"]])
+
+    def _by_text(self, slug, about, limit):
+        """The store's own search over what the tickets say, or None from a store that has none for this account."""
+        if self.person:
+            return None
+        try:
+            return self.store().send("POST", f"/v1/t/{G.q(slug)}/tracker/search", {"schema": 1, "queries": list(about), "limit": limit})
+        except G.Problem as e:
+            if getattr(e, "status", None) in (403, 404, 405):
+                self._fresh_start()
+                return None
+            raise
+
+    def _joined(self, slug, ref, builder, missing):
+        """A ticket's pull request and run, by its number. The list's own `session_id` is its project's, the same for every ticket."""
+        out = {"pr": builder["pr"]} if builder and builder.get("pr") else {}
+        try:
+            s = G.detail(self.store(), *self._session(slug, ref))
+        except G.NotFound:
+            return out
+        except G.Problem as e:
+            if getattr(e, "status", None) in (None, 401):
+                raise
+            missing.append("the pull requests and runs of some of them")
+            return out
+        pulls = sorted((e for e in s.get("edges") or [] if isinstance(e, dict) and (e.get("to") or {}).get("kind") == "pr"), key=lambda e: str(e.get("since") or ""))
+        if pulls:
+            out.setdefault("pr", pulls[-1]["to"].get("ref"))
+        return {**out, "run": s.get("short_id")}
 
     def t_did_it_happen(self, company, key=None, pr=None):
         slug = _slug(company)

@@ -205,6 +205,7 @@ class StoreState:
         self.asked = {"state": "asked", "ask": "vra_1", "of": "the tick", "again": False}     # what an ask from the seat hears; None: a store without the route
         self.vector_asks = []      # the asks it was sent
         self.rounds = None         # GET /v1/t/{c}/vector, when a test has one
+        self.search = None         # what the store's search over the tickets' texts answers, given the ask; None: a store without it
         self.knows_change = True   # the store and its broker answer the seat's `change`
         self.takes_accept = True   # the store knows a yes that comes with a filing (agents, "Accepted when it is filed")
         self.job = {"job_id": "shift-doctor", "runs": [], "changes": []}     # GET /v1/t/{c}/schedules/shift-doctor's `job`
@@ -524,6 +525,8 @@ class StoreHandler(BaseHTTPRequestHandler):
             st.vector_asks.append(body)
             return self.send_json(200, dict({"schema": 1, "ref": body["ref"]}, **st.asked)) if st.asked else \
                 self.send_json(404, {"schema": 1, "error": {"code": "not_found", "message": "not found"}})
+        if rest == ["tracker", "search"]:
+            return self.send_json(200, st.search(body)) if st.search else self.send_json(404, {"schema": 1, "error": {"code": "not_found", "message": "not found"}})
         act = rest == ["direction"] or (len(rest) == 3 and (rest[0], rest[2]) in (("sessions", "orders"), ("tickets", "order")))
         if act:
             signed = self.headers.get("Ghost-Owner")
