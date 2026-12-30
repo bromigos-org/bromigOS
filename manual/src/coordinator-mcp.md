@@ -45,7 +45,7 @@ The session sees four tools first: `flow` (is work flowing), `search` (find a to
 | `change` | one pull request, whole: its state and exact commit, what failed and why, what the reviewers asked for, its place in the merge line, and who moves it next |
 | `related` | tickets and pages about the same thing as your description, several at once, or that nothing fits |
 | `did_it_happen` | whether something you sent earlier was carried out, or how far a pull request got: merged, running and with which version |
-| `why_waiting` | why a ticket waits, who moves it and what frees it; or everything that waits, by cause |
+| `why_waiting` | why a ticket waits, or up to twelve at once, who moves it and what frees it; or everything that waits, by cause |
 | `tickets` | your trackers' items, as your lab indexes them |
 | `channel` | a channel: messages to the lead, its answers and what came of them |
 | `needs_you`, `request` | the open questions, each marked whether the system may answer it (never a reserved one) |

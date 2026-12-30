@@ -971,6 +971,42 @@ class WhyWaiting(Base):
                 unittest.mock.patch.dict(F.TRACKER, tracker or {}):
             return self.call("why_waiting", {"company": F.COMPANY, **({"ref": ref} if ref else {})})
 
+    def test_several_in_one_call_and_one_that_fails_loses_the_others_nothing(self):
+        def item(ref, *labels):
+            return {"company": F.COMPANY, "ref": ref, "title": f"Title of {ref}", "state": "Backlog", "labels": list(labels)}
+        items = [item("EXA-21", "queued"), item("EXA-22"), item("EXA-24", "for:lead")]
+        before = len(self.asked())
+        with unittest.mock.patch.dict(F.TRACKER, {"items": items}):
+            failed, got = self.call("why_waiting", {"company": F.COMPANY, "refs": ["EXA-12", "EXA-21", "EXA-99", "EXA-22", "EXA-24"]})
+        self.assertFalse(failed, got)
+        self.assertEqual([(w["ref"], w.get("who")) for w in got["waits"]],
+                         [("EXA-12", self.ask("EXA-12")[1]["who"]), ("EXA-21", "the planning round"), ("EXA-99", None), ("EXA-22", "the lead"), ("EXA-24", "the lead")])
+        self.assertIn("not among", got["waits"][2]["error"])
+        self.assertNotIn("tip", got)
+        read = [p for _m, p, _q in self.asked()[before:]]
+        self.assertEqual((read.count("/v1/tracker"), read.count("/v1/command")), (1, 1), "each list is fetched once for all of them")
+
+    def test_twelve_in_under_four_kilobytes_and_the_reason_stays(self):
+        with unittest.mock.patch.object(T.Tools, "_why_one", lambda tools, slug, ref: {"company": slug, "ref": ref, "title": "t" * 200, "state": "waiting", "reason": "r" * 700,
+                                                                                    "who": "the lead", "frees": "f" * 200, "next": "n" * 300, "pr": "example-co/widgets#35"}):
+            failed, got = self.call("why_waiting", {"company": F.COMPANY, "refs": [f"EXA-{n}" for n in range(100, 112)]})
+        self.assertFalse(failed, got)
+        self.assertLessEqual(T._size(got), 4096)
+        self.assertEqual((len(got["waits"]), got["cut"], all(w["reason"] and w["who"] for w in got["waits"])), (12, True, True))
+
+    def test_one_by_one_is_told_of_the_batch(self):
+        tools, now = self.tools(), [1000.0]
+        tools.clock = lambda: now[0]
+        ask = lambda **a: tools.call("why_waiting", {"company": F.COMPANY, **a})[1]                       # noqa: E731
+        self.assertNotIn("tip", ask(ref="EXA-12"))
+        now[0] += 30
+        self.assertIn("`refs` takes up to 12", ask(ref="GS-12")["tip"])
+        now[0] += 61
+        self.assertNotIn("tip", ask(ref="EXA-12"), "not twice within a minute")
+        self.assertNotIn("tip", ask(refs=["EXA-12", "GS-12"]))
+        self.assertTrue(tools.call("why_waiting", {"company": F.COMPANY, "ref": "EXA-12", "refs": ["GS-12", "EXA-12"]})[0])
+        self.assertTrue(T.TOOLS["why_waiting"][1].startswith("Several at once: `refs`"), "the first thing it says")
+
     def test_a_tickets_own_number_finds_its_run(self):
         row = {"waits_for": "Lead is sorting this out", "mover": "vector", "card": {"checked": "A ghost tried 5 times."},
                "snapshot": {"lane": "lead", "plain": "Stopped: two runs ended without a change.", "updated_at": "2026-12-08T10:00:00Z", "ask": {"question": "What now?"}}}

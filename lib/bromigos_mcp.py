@@ -209,6 +209,7 @@ PULL = {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9.
 CHANGE = {"type": "string", "maxLength": 300, "description": "A pull request: org/repo#N, or its address. A ghost's issue does too: its newest pull request is meant."}
 CHANGE_ADDRESS = re.compile(r"https://[A-Za-z0-9.-]{1,200}(?::[0-9]{1,5})?/([A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100})/(?:pull|pulls|issues)/([1-9][0-9]{0,8})(?:[/?#].*)?")
 CHANGE_EVENTS = 500             # the newest events of its session read for its reviews: the most the store gives at once
+WHY_REFS, WHY_SOON_S = 12, 60            # tickets of one `why_waiting`; and single ones within this many seconds are told of that
 CHANGE_BYTES = 3900             # what one change's answer is cut to, and `why_waiting`'s
 COMMIT = {"type": "string", "pattern": "^[0-9a-f]{40}$", "description": "The full commit (40 characters) you read."}
 EVIDENCE_SAYS = ("When the owner asked for this in a message, pass `evidence`: the room and event of the owner's message "
@@ -321,11 +322,11 @@ TOOLS = {
                       "version, its Done-when. Each step is true, false or null where nobody can say. Ask this before you send a write again or say that a "
                       "change is live.", _obj(["company"], company=SLUG, key={"type": "string", "minLength": 4, "maxLength": 120,
                       "description": "The write's key: yours, or the `key` its answer gave."}, pr=CHANGE), READ),
-    "why_waiting": ("Why it waits", "With `ref`: why one ticket or run waits, in the words of the newest planning round: the reason, `who` moves "
-                    "it, what `frees` it, how often it was tried, its pull request and what to do now. Without: everything open that waits, "
-                    "grouped by cause, the most first, each with its count, its oldest and two examples, and how many tickets are ready "
-                    "and which come next. The counts are the store's own, over its whole lists.",
-                    _obj(["company"], company=SLUG, ref=REF), READ),
+    "why_waiting": ("Why it waits", f"Several at once: `refs` takes up to {WHY_REFS} tickets or runs in one call, and with none you get everything that waits, by cause. "
+                    "Don't ask one by one. For each: the reason in the words of the newest planning round, `who` moves it, what `frees` it, its pull request "
+                    "and what to do now. By cause: the most first, each with its count, its oldest and two examples, and how many tickets are ready "
+                    "and which come next; the counts are the store's own, over its whole lists. `ref` alone says a little more of that one, such as how often it was tried.",
+                    _obj(["company"], company=SLUG, refs={"type": "array", "items": REF, "minItems": 1, "maxItems": WHY_REFS, "uniqueItems": True}, ref=REF), READ),
     "tickets": ("Tickets", "The companies' tracker items (Bromigos's Plane, each tenant's Linear) as the store indexes "
                 "them: ref, title, state, priority, labels, assignees, due date, cycle and modules, intake proposals, the "
                 "work session. Words in q narrow by title, ref or label. `synced` says how old each project's list is; "
@@ -733,7 +734,7 @@ OUTPUTS = {
                     results=_rows(about=_S, nothing_fits=_B, found=_I, say=_S, matches={"type": "array"})),
     "did_it_happen": _out(["company", "state", "says", "next", "not_known"], company=_S, key=_S, pr=_S, tool=_S, sent_at=_SN, about=_O, state=_S, says=_S, at=_SN,
                           steps=_rows(step=_S, done={"type": ["boolean", "null"]}, at=_SN, says=_SN), next=_S, not_known={"type": "array", "items": _S}),
-    "why_waiting": _out(["company", "who", "frees", "next"], company=_S, ref=_S, title=_SN, state=_SN, reason=_SN, who=_SN, frees=_S, next=_S, said_at=_SN,
+    "why_waiting": _out(["company"], waits=_rows(ref=_S, title=_SN, state=_SN, reason=_SN, who=_SN, frees=_S, next=_S, pr=_S, error=_S), tip=_S, company=_S, ref=_S, title=_SN, state=_SN, reason=_SN, who=_SN, frees=_S, next=_S, said_at=_SN,
                         tried=_O, pr=_S, question=_SN, url=_SN, waiting=_I, ready=_IN, comes_next=_rows(ref=_S, title=_SN, why=_SN),
                         causes=_rows(cause=_S, who=_S, count=_I, oldest=_SN, frees=_S, examples={"type": "array"}), as_of=_SN, cut=_B),
     "tickets": _out(["items", "count", "more", "synced"], items=_rows(company=_S, tracker=_S, ref=_S, title=_S, state=_S),
@@ -1411,6 +1412,8 @@ class Tools:
         self.lock = threading.RLock()       # one store call at a time: a call, and a task following its run
         self.tasks = Tasks(os.path.join(self.state_dir(), TASKS_DIR), clock)
         self.caller = None
+        self.once = None                    # while one call asks about several tickets: what it read, so that each list is fetched once
+        self.why_asked = 0.0                # when `why_waiting` was last asked for a single one
 
     def _thread(self, work):
         def run():
@@ -1589,7 +1592,12 @@ class Tools:
     # ------------------------------------------------------------------ helpers
 
     def _get(self, path, params=None):
-        return self.store().get(path, params, cached=False)
+        if self.once is None:
+            return self.store().get(path, params, cached=False)
+        key = json.dumps([path, params], sort_keys=True, default=str)
+        if key not in self.once:
+            self.once[key] = self.store().get(path, params, cached=False)
+        return self.once[key]
 
     def _companies(self, given):
         if given:
@@ -1748,10 +1756,61 @@ class Tools:
                 "refs": [{k: r.get(k) for k in ("provider", "native_kind", "display", "url")} for r in s.get("provider_refs") or [] if isinstance(r, dict)],
                 "where": {k: {"state": (c or {}).get("state"), "open": (c or {}).get("open")} for k, c in caps.items() if isinstance(c, dict)}}
 
-    def t_why_waiting(self, company, ref=None):
+    def t_why_waiting(self, company, ref=None, refs=None):
         slug = _slug(company)
+        if ref is not None and refs is not None:
+            raise Refused("ref or refs, not both: `refs` takes several")
+        if refs is not None and len(refs) > 1:
+            return self._why_each(slug, refs)
+        ref = refs[0] if refs else ref
         if ref is None:
             return self._all_waiting(slug)
+        now, before = self.clock(), self.why_asked
+        self.why_asked = now
+        out = self._why_one(slug, ref)
+        if 0 <= now - before <= WHY_SOON_S:
+            out["tip"] = f"One at a time, twice within a minute: `refs` takes up to {WHY_REFS} in one call, and without any you get everything that waits, by cause."
+        return out
+
+    def _why_each(self, slug, refs):
+        """Several at once, each in short; one that can't be read says so and loses the others nothing."""
+        self.once = {}
+        try:
+            return self._why_rows(slug, refs)
+        finally:
+            self.once = None
+
+    def _why_rows(self, slug, refs):
+        rows, most = [], 240 if len(refs) <= 5 else 110
+        for ref in refs:
+            try:
+                got = self._why_one(slug, ref)
+            except G.NotFound:
+                rows.append({"ref": str(ref), "error": "no open ticket or run of that number here"})
+                continue
+            except Refused as e:
+                rows.append({"ref": str(ref), "error": G.clean(str(e), 120)})
+                continue
+            except G.Problem as e:
+                if getattr(e, "status", None) in (None, 401):
+                    raise                       # no store to ask, or nobody signed in: true of every one
+                rows.append({"ref": str(ref), "error": G.clean(e.words, 120)})
+                continue
+            rows.append({k: G.clean(v, most) if isinstance(v, str) and k in ("title", "reason", "frees", "next") else v
+                         for k, v in got.items() if k in ("ref", "title", "state", "reason", "who", "frees", "next", "pr") and v is not None})
+        out = {"company": slug, "waits": rows}
+        for field in ("title", "frees", "next", "reason"):          # what says least goes first, from all alike
+            if _size(out) <= CHANGE_BYTES:
+                break
+            out["cut"] = True
+            for row in rows:
+                if field == "reason" and field in row:
+                    row[field] = G.clean(row[field], 60)
+                else:
+                    row.pop(field, None)
+        return out
+
+    def _why_one(self, slug, ref):
         ticket = ref.strip() if isinstance(ref, str) and TICKET_REF.fullmatch(ref.strip()) else None
         built = self._its_builder(slug, ticket) if ticket else None
         if built:
