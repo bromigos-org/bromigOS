@@ -1787,7 +1787,7 @@ class Tools:
             self.once = None
 
     def _why_rows(self, slug, refs):
-        rows, read, away, last = [], 0, 0, None
+        rows, read, away, heard = [], 0, 0, []          # `heard`: each request the store didn't answer, once
         for ref in refs:
             named = str(ref) if len(str(ref)) <= 40 else G.clean(ref, 40)
             if away >= WHY_AWAY:
@@ -1798,14 +1798,18 @@ class Tools:
             except (Refused, G.Problem) as e:
                 gone = isinstance(e, G.Problem) and getattr(e, "status", None) in (None, 401) and not isinstance(e, G.NotFound)
                 # Nobody signed in is true of every one; a store that doesn't answer may answer the next, and is asked once more.
-                away, last = (away + (WHY_AWAY if e.status == 401 else 1), e) if gone else (0, last)
+                # A list that several need, and that failed for the first of them, is the same failure told again: no word about the store now.
+                if gone and not any(e is one for one in heard):
+                    away, heard = away + (WHY_AWAY if e.status == 401 else 1), [*heard, e]
+                elif not gone:
+                    away = 0
                 rows.append({"ref": named, "error": "no open ticket or run of that number here" if isinstance(e, G.NotFound)
                              else ("not read: " if gone else "") + G.clean(e.words if isinstance(e, G.Problem) else str(e), 120)})
                 continue
             away, read = 0, read + 1
             rows.append({"ref": named, **{k: got[k] for k in ("title", "state", "reason", "who", "frees", "next", "pr") if got.get(k) is not None}})
-        if last is not None and not read:
-            raise last                          # nothing could be read of any: that is the answer
+        if heard and not read:
+            raise heard[-1]                          # nothing could be read of any: that is the answer
         return self._why_fits({"company": slug, "waits": rows}, 240 if len(refs) <= 5 else 110)
 
     @staticmethod

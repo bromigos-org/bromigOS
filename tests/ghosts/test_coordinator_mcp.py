@@ -1014,6 +1014,28 @@ class WhyWaiting(Base):
         self.assertEqual((failed, asked, got["waits"][2]["error"]), (False, 2, "not asked: the store stopped answering"))
         self.assertTrue(self.each([G.Problem("sign in again", 401), ok])[0], "nobody signed in")
 
+    def test_a_list_that_times_out_stops_nobody_who_does_not_need_it(self):
+        """Two tickets need the list of what comes next; two others have a run of their own to read."""
+        real, asked = G.Store.get, []
+
+        def get(store, path, params=None, **more):
+            if path == "/v1/command":
+                asked.append(path)
+                raise G.Problem("no answer in time")
+            return real(store, path, params, **more)
+        with unittest.mock.patch.object(G.Store, "get", get):
+            failed, got = self.call("why_waiting", {"company": F.COMPANY, "refs": ["EXA-21", "EXA-22", "EXA-24", "EXA-12", "GS-12"]})
+        self.assertFalse(failed, got)
+        self.assertEqual([w.get("error") for w in got["waits"]], ["not read: no answer in time"] * 3 + [None, None])
+        self.assertEqual(len(asked), 1)
+
+    def test_two_requests_that_fail_are_two_and_one_told_twice_is_one(self):
+        ok, first, second = {"reason": "It waits.", "who": "the lead"}, G.Problem("no answer in time"), G.Problem("no answer in time")
+        self.assertEqual(self.each([first, first, first, ok, ok])[2], 5)
+        failed, got, asked = self.each([first, first, second, ok, ok])
+        self.assertEqual((failed, asked), (True, 3), "two of the store's own failures in a row, and nothing read")
+        self.assertEqual(self.each([ok, first, first, second, ok])[2], 4)
+
     def test_within_four_kilobytes_whatever_is_in_them(self):
         wide = "\U0001f527"
         whole = {"title": wide * 300, "state": wide * 40, "reason": wide * 700, "who": wide * 60, "frees": wide * 200, "next": wide * 300, "pr": "o" * 39 + "/" + "r" * 100 + "#123456789"}
