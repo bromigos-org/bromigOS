@@ -1144,13 +1144,23 @@ class Since(Base):
         self.assertIn("before 2099-01-01T04:00:00Z: it keeps its newest 40", got["not_known"][0])
         self.assertEqual(self.ask(self.fold(), events[:39])["not_known"], [])
         self.store_state.since = self.fold()
-        for line, words, kept in (({"company": "other-co", "repos": []}, "another company's", False),
-                                  ({"company": F.COMPANY, "repos": [{"repo": "example-co/widgets", "stale": True, "events": []}]}, "has not been heard from", True)):
+        now = T.time.time()
+
+        def stamp(ago):
+            return T.time.strftime("%Y-%m-%dT%H:%M:%SZ", T.time.gmtime(now - ago))
+
+        def silent(stepped):
+            return {"company": F.COMPANY, "repos": [{"repo": "example-co/widgets", "stale": True, "stepped_at": stepped, "events": []}]}
+        week, hour, longer = stamp(7 * 86400), stamp(3600), stamp(2 * 86400)
+        for line, words, goes_on, landed in (({"company": "other-co", "repos": []}, "another company's", None, None), (silent(None), "never been heard from", None, 0),
+                                             (silent(hour), f"since {hour}", hour, 0), (silent(longer), f"since {longer}", None, 0)):
             with unittest.mock.patch.object(F, "LINE", {"schema": 1, **line}):
-                got = self.call("since", {"company": F.COMPANY, "cursor": "40@2026-12-09T10:00:00Z"})[1]
+                got = self.call("since", {"company": F.COMPANY, "cursor": f"40@{week}"})[1]
             self.assertIn(words, got["not_known"][0])
-            self.assertEqual(got["cursor"].endswith("@2026-12-09T10:00:00Z"), kept)
-            self.assertEqual(got["landed"]["count"], 0 if kept else None, "nobody told of a builder's landings: not known")
+            place, _, moment = got["cursor"].partition("@")
+            self.assertEqual(place, "90")
+            self.assertTrue(moment == goes_on if goes_on else T._moment(moment) >= int(now), (words, moment, "a line that says nothing for good holds nobody's time"))
+            self.assertEqual(got["landed"]["count"], landed)
 
     def test_a_kind_the_store_leaves_out_is_not_known(self):
         got = self.ask({k: v for k, v in self.fold().items() if k not in ("alerts", "moved")})

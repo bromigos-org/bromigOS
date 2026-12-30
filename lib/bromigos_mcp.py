@@ -1223,22 +1223,24 @@ def _change_key(words):
     return (found[1].lower(), int(found[2])) if found else None
 
 
-def _since_line(kinds, line, begun, missing):
+def _since_line(kinds, line, begun, now, missing):
     """The merge line's events since `begun`, put into the store's `landed` and `failed` (agents docs/sessions.md, "Since when", and
-    docs/merge-queue.md, `GET /line`). True when the line was read whole, so that the next question may begin after it.
+    docs/merge-queue.md, `GET /line`). Gives the time up to which the line was read whole: the next question begins there.
 
     The two are one by pull request and time. One that both name is counted once; what was refused or put out and landed afterwards is made
     good, whichever of the two knows it. The store lists its newest 50 and counts them all, so an older landing of the line's may be among
     those it only counts: it is named in `missing` and not added."""
-    whole, events = True, []
+    reached, events = now, []
     for r in (r for r in line.get("repos") or [] if isinstance(r, dict) and r.get("repo")):
         mine = [{**e, "repo": r["repo"], "key": _change_key(f"{r['repo']}#{e.get('number')}"), "when": _moment(e.get("at"))}
                 for e in r.get("events") or [] if isinstance(e, dict) and e.get("shadow") is not True]          # a shadow only says what it would have done
         if r.get("stale") is True:
-            whole = False
-            missing.append(f"what the merge line of {r['repo']} did lately: it has not been heard from")
+            heard = _moment(r.get("stepped_at"))
+            missing.append(f"what the merge line of {r['repo']} did" + (f" since {r['stepped_at']}: it was last heard from then" if heard is not None else ": it has never been heard from here"))
+            if heard is not None and now - heard < 86400:           # it may still tell; one silent for longer holds nobody's time
+                reached = min(reached, max(begun, heard))
         if timeless := sum(e["when"] is None for e in mine):
-            whole = False
+            reached = begun
             missing.append(f"when {timeless} of the events of {r['repo']}'s merge line were: they name no time")
         times = [e["when"] for e in mine if e["when"] is not None]
         if len(r.get("events") or []) >= LINE_KEEPS and times and min(times) > begun:
@@ -1260,7 +1262,7 @@ def _since_line(kinds, line, begun, missing):
         unsure = [e for e in new if e["when"] <= oldest]
         new = [e for e in new if e["when"] > oldest]
     if unsure:
-        whole = whole and len(unsure) <= 10         # those not even named here are asked for again
+        reached = reached if len(unsure) <= 10 else begun           # those not even named here are asked for again
         missing.append(f"whether these are among the {landed['count']} landed, of which the store names {len(landed['items'])}: "
                        + ", ".join(f"{e['repo']}#{e['number']}" for e in unsure[:10]) + (f" and {len(unsure) - 10} more" if len(unsure) > 10 else ""))
     if new or landed["count"] is not None:
@@ -1278,7 +1280,7 @@ def _since_line(kinds, line, begun, missing):
     added = [row(e) for key, e in out.items() if key not in said]
     if out or failed["count"] is not None:
         kinds["failed"] = {**failed, "count": (failed["count"] or 0) - good - (len(stands) - len(kept)) + len(added), "items": newest([*added, *kept])}
-    return whole
+    return reached
 
 
 def _its_repo(payload, repo):
@@ -1896,28 +1898,29 @@ class Tools:
                 missing.append(f"{', '.join(unsaid)}: this company's store doesn't count them yet")
             if place == "0" and now - begun > 86400:
                 missing.append("what the store's log had more than a day ago: it is asked for a day at most without a place of its own")
-            place, more, whole = got.get("cursor") or 0, got.get("whole") is False, True
+            place, more = got.get("cursor") or 0, got.get("whole") is False
+            reached = begun if more else now
         except G.Problem as e:
             if getattr(e, "status", None) != 404:
                 raise
             self._fresh_start()
             kinds, whole = self._since_before(slug, begun, missing)
-            place, more = 0, False
+            place, more, reached = 0, False, now if whole else begun
         # The merge line knows a builder's landings too; the log only the ghosts'.
         line = self._try("the merge line", missing, [], self._get, "/v1/line")
         if line is None or line.get("company", slug) != slug:
             if line is not None:
                 missing.append("what builders landed, and what a merge line put out: the line this store shows is another company's")
             else:
-                whole = False
+                reached = begun
             for name in ("landed", "failed"):       # what the log has is the least there is, and none there is not none
                 kinds[name] = {**kinds[name], "count": kinds[name]["count"] or None}
         else:
-            whole = _since_line(kinds, line, begun, missing) and whole
+            reached = min(reached, _since_line(kinds, line, begun, now, missing))
         kinds = {k: {**v, "items": v["items"][:limit]} for k, v in kinds.items()}
         total = sum(k["count"] or 0 for k in kinds.values())
         # A time that wasn't read whole is asked for again: rather a landing twice than one nobody hears of.
-        out = {"company": slug, "from": moment, "cursor": f"{place}@{stamp(now) if whole and not more else moment}", "more": more,
+        out = {"company": slug, "from": moment, "cursor": f"{place}@{moment if reached <= begun else stamp(reached)}", "more": more,
                "says": ("Nothing changed" + (" that this store can tell." if missing else ".") if not total else ", ".join(f"{kinds[k]['count']} {k}" for k in SINCE_KINDS if kinds[k]["count"]))
                + (" There is more: ask again with this cursor." if more else ""), **kinds, "not_known": missing}
         return _within(out, CHANGE_BYTES, lambda a: [a[k]["items"] for k in ("started", "moved", "tickets", "alerts", "asked")], lambda a: [a[k]["items"] for k in SINCE_KINDS])
