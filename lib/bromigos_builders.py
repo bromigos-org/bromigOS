@@ -176,8 +176,32 @@ DEFAULTS = {
 
 # The founders' matters: never a builder for them (the store refuses them too).
 RESERVED_LABELS = {"needs-owner", "needs-founder", "owners-only", "owner-only", "reserved"}
-RESERVED_WORDS = re.compile(r"(?i)\b(money|arming|arm the|funds?|payments?|billing|legal|contracts?|secrets?|credentials?|"
-                            r"passwords?|send(?:ing)? as (?:a person|him|her|the owner|the founder))\b")
+# The founders' matters by their words. A secret, a credential or a password stops a start by the word alone, but for the harmless ways of
+# naming one below, which are taken out first; a contract only when it is one between people, not an interface's. Group 1 is what is said back.
+_SECRET = r"(?:secrets?|credentials?|passwords?)"
+_SECRETS = rf"{_SECRET}(?:(?:,| and| or|, and|, or) {_SECRET})*"
+_ACT = r"(?:us|read|need|touch|stor|print|logg?|send|expos|writ|includ|leak|committ?)(?:ing|e|es|s)?"
+HARMLESS = re.compile(
+    rf"(?i)\b(?:no (?:\w+ )?{_SECRETS}"                                                   # "use no credentials", "needs no real secrets"
+    rf"|without (?:{_ACT} )?(?:a |an |any |the )?{_SECRETS}"
+    rf"|(?:do not|don't|does not|doesn't|must not|mustn't|never) {_ACT} (?:a |an |any |the )?{_SECRETS}"
+    rf"|(?:leav(?:e|es|ing)|keep(?:s|ing)?) {_SECRETS} out|(?:exclud|omitt?)(?:e|es|ing|s)? {_SECRETS}"
+    rf"|{_SECRET} (?:scans?|scanners?|scanning))\b")
+_NO_TEST = r"(?! (?:test|check|suite|run|file|schema|fixture)s?\b)"
+RESERVED_WORDS = re.compile(
+    rf"(?i)\b(money|arming|arm the|funds?|payments?|billing|legal|{_SECRET}"
+    r"|(?:customer|vendor|supplier|employment|employee|contractor|sales|purchase|lease|commercial|freelance|consulting|partnership)(?:'s|s')? contracts?"
+    rf"|(?:(?:counter)?sign(?:s|ed|ing)?|(?:negotiat|terminat|breach|renew|cancel|accept)\w*) (?:[\w'-]+ ){{0,3}}contracts?{_NO_TEST}"
+    r"|contracts? (?:with|for) (?:[\w'-]+ ){0,2}(?:customer|vendor|supplier|employee|contractor|freelancer|lawyer|agency)s?"
+    r"|send(?:ing)? as (?:a person|him|her|the owner|the founder))\b")
+
+
+def reserved_words(text):
+    """What of the founders' matters a text speaks of, as it says it, or None."""
+    m = RESERVED_WORDS.search(HARMLESS.sub("-", str(text or "")))
+    return m.group(1) if m else None
+
+
 _CARD = re.compile(r"(?:(?:plane|linear):)?[A-Za-z][A-Za-z0-9]{0,11}-[0-9]{1,9}|[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}#[0-9]{1,9}")
 _REVIEW = re.compile(r"<!-- agent-review ([^<>]{1,600}) -->")          # what the review writes on a pull request
 _QUEUE = re.compile(r"<!-- merge-queue (\{.*?\}) -->")                  # and the merge queue
@@ -506,9 +530,9 @@ def reserved(ask):
     if hit:
         return f"the card is labelled {hit[0]}: it is the founders'"
     for field in ("card_title", "text", "why"):
-        m = RESERVED_WORDS.search(str(ask.get(field) or ""))
-        if m:
-            return f"the card's words are reserved ({m.group(1).lower()}): money, arming, funds, legal, secrets and sending as a person are the founders'"
+        said = reserved_words(ask.get(field))
+        if said:
+            return f"the card's words are reserved ({said.lower()}): money, arming, funds, legal, secrets and sending as a person are the founders'"
     return None
 
 

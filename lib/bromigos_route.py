@@ -31,7 +31,7 @@ import re
 from dataclasses import dataclass, field
 
 from bromigos_activity import redact
-from bromigos_builders import RESERVED_WORDS
+from bromigos_builders import HARMLESS, RESERVED_WORDS, reserved_words
 
 ROUTES = ("fleet", "local", "owner")
 
@@ -129,7 +129,8 @@ def route(needs=(), words="", repo=None, fleet=("unknown", "")):
     owner = [n for n in needs if n in OWNER_NEEDS]
     if owner:
         return Route("owner", "; ".join(OWNER_NEEDS[n] for n in owner), notes=notes)
-    hits = sorted({m.group(1).lower() for pattern in (OWNER_WORDS, MONEY_WORDS, PRICE_WORDS, SEND_AS_WORDS, SIGN_IN_WORDS) for m in pattern.finditer(words or "")})
+    hits = sorted({m.group(1).lower() for pattern in (OWNER_WORDS, MONEY_WORDS, PRICE_WORDS, SEND_AS_WORDS, SIGN_IN_WORDS)
+                   for m in pattern.finditer(HARMLESS.sub("-", words or ""))})
     # Secrets kept on this computer are a builder's to use, not the owner's to give; the builder host still
     # refuses a card that speaks of them, so the ticket says it without those words.
     if hits and "local_secret" in needs and all(SECRET_WORDS.match(h) for h in hits):
@@ -201,8 +202,8 @@ def plan(r, company, title, why, done_when, asked, date, repo=None, size=None, t
         steps.append({"tool": "file_ticket", "arguments": args})
     if r.route == "local":
         asks = f"{title}\n{done_when}\n{r.reason}"
-        if RESERVED_WORDS.search(asks):
-            r.notes.append(f"the builder host refuses an ask whose words say {RESERVED_WORDS.search(asks).group(1).lower()}: "
+        if reserved_words(asks):
+            r.notes.append(f"the builder host refuses an ask whose words say {reserved_words(asks).lower()}: "
                            "word the title and done-when without it")
         args = {"company": company, "card": ref, "text": f"{' '.join(title.split())}. Done when: {done_when.strip()}",
                 "why": r.reason[:300], "key": key_of(company, f"{title}\n{tracked or ''}", date, repo).replace("ask/", "build/", 1)}
