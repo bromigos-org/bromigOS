@@ -214,7 +214,9 @@ CHANGE_ADDRESS = re.compile(r"https://[A-Za-z0-9.-]{1,200}(?::[0-9]{1,5})?/([A-Z
 CHANGE_EVENTS = 500             # the newest events of its session read for its reviews: the most the store gives at once
 WHY_AWAY = 2                    # tickets in a row the store didn't answer for, and the rest are not asked: each would wait its time out
 WHY_REFS, WHY_SOON_S = 12, 60            # tickets of one `why_waiting`; and single ones within this many seconds are told of that
-SINCE_CURSOR = re.compile(r"^[0-9]{1,18}@[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z$")
+_SINCE_AT = r"@[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z"
+# A place in the store's log (`+`: that log goes on, read further from there), the time the rest was read up to, and each merge line that was read less far.
+SINCE_CURSOR = re.compile(rf"^[0-9]{{1,19}}\+?{_SINCE_AT}(?:,[A-Za-z0-9-]{{1,39}}/[A-Za-z0-9._-]{{1,100}}{_SINCE_AT}){{0,20}}$")
 SINCE_MOST = 50                 # items of each kind the store is asked for, its most, whatever is shown: what the merge line adds is held against them
 LINE_KEEPS = 40                 # events a repository's merge line keeps (agents docs/merge-queue.md, `GET /line`)
 SINCE_KINDS = ("landed", "failed", "moved", "tickets", "alerts", "answers", "asked", "started")
@@ -1218,69 +1220,86 @@ def _by_cause(cards):
 
 
 def _change_key(words):
-    """(repository, number) of the pull request or issue a line of `since` ends in ("review of widgets#34", "example-co/widgets#34"), or None."""
-    found = re.search(r"(?:^|[ /])([A-Za-z0-9._-]+)#([1-9][0-9]{0,8})$", str(words or ""))
-    return (found[1].lower(), int(found[2])) if found else None
+    """(owner or None, repository, number) of the pull request or issue a line of `since` ends in ("review of widgets#34", "example-co/widgets#34"), or None."""
+    found = re.search(r"(?:^|\s)(?:([A-Za-z0-9-]+)/)?([A-Za-z0-9._-]+)#([1-9][0-9]{0,8})$", str(words or ""))
+    return ((found[1] or "").lower() or None, found[2].lower(), int(found[3])) if found else None
 
 
-def _since_line(kinds, line, begun, now, missing):
-    """The merge line's events since `begun`, put into the store's `landed` and `failed` (agents docs/sessions.md, "Since when", and
-    docs/merge-queue.md, `GET /line`). Gives the time up to which the line was read whole: the next question begins there.
+def _since_line(kinds, line, begun, held, told, now, missing):
+    """The merge line's events, put into the store's `landed` and `failed` (agents docs/sessions.md, "Since when", and docs/merge-queue.md,
+    `GET /line`). Those since `begun` are news, or since `held` says for a repository that was read less far; `told`: what is older was
+    said in an earlier answer. Gives each repository that isn't read up to now, with the time the next question begins at for it.
 
     The two are one by pull request and time. One that both name is counted once; what was refused or put out and landed afterwards is made
-    good, whichever of the two knows it. The store lists its newest 50 and counts them all, so an older landing of the line's may be among
-    those it only counts: it is named in `missing` and not added."""
-    reached, events = now, []
-    for r in (r for r in line.get("repos") or [] if isinstance(r, dict) and r.get("repo")):
-        mine = [{**e, "repo": r["repo"], "key": _change_key(f"{r['repo']}#{e.get('number')}"), "when": _moment(e.get("at"))}
+    good, whichever of the two knows it and however long ago the line said so. The store lists its newest 50 and counts them all, so an older
+    landing of the line's may be among those it only counts: it is named in `missing` and not added."""
+    behind, every = {}, []
+    repos = [r for r in line.get("repos") or [] if isinstance(r, dict) and r.get("repo")]
+    for r in repos:
+        name, start = r["repo"], held.get(r["repo"], begun)
+        mine = [{**e, "repo": name, "key": _change_key(f"{name}#{e.get('number')}"), "when": _moment(e.get("at"))}
                 for e in r.get("events") or [] if isinstance(e, dict) and e.get("shadow") is not True]          # a shadow only says what it would have done
         if r.get("stale") is True:
             heard = _moment(r.get("stepped_at"))
-            missing.append(f"what the merge line of {r['repo']} did" + (f" since {r['stepped_at']}: it was last heard from then" if heard is not None else ": it has never been heard from here"))
-            if heard is not None and now - heard < 86400:           # it may still tell; one silent for longer holds nobody's time
-                reached = min(reached, max(begun, heard))
+            behind[name] = max(start, heard or 0)
+            missing.append(f"what the merge line of {name} did" + (f" since {r['stepped_at']}: it was last heard from then" if heard is not None else ": it has never been heard from here"))
         if timeless := sum(e["when"] is None for e in mine):
-            reached = begun
-            missing.append(f"when {timeless} of the events of {r['repo']}'s merge line were: they name no time")
+            behind[name] = start
+            missing.append(f"when {timeless} of the events of {name}'s merge line were: they name no time")
         times = [e["when"] for e in mine if e["when"] is not None]
-        if len(r.get("events") or []) >= LINE_KEEPS and times and min(times) > begun:
-            missing.append(f"what the merge line of {r['repo']} did before {time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(min(times)))}: it keeps its newest {LINE_KEEPS}")
-        events += [e for e in mine if e["when"] is not None and e["when"] >= begun and e["key"]]
-    events.sort(key=lambda e: e["when"])
+        if len(r.get("events") or []) >= LINE_KEEPS and times and min(times) > start:
+            missing.append(f"what the merge line of {name} did before {time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(min(times)))}: it keeps its newest {LINE_KEEPS}")
+        every += [{**e, "new": e["when"] >= start} for e in mine if e["when"] is not None and e["key"]]
+    for name in set(held) - {r["repo"] for r in repos}:
+        behind[name] = held[name]
+        missing.append(f"what the merge line of {name} did: the store doesn't show it now")
+    every.sort(key=lambda e: e["when"])
+    owners = {}             # the log names most by the repository alone: that is one we know when only one owner has such a repository here
+    for key in [*(_change_key(f"{r['repo']}#1") for r in repos), *(_change_key(i.get("what")) for i in kinds["landed"]["items"])]:
+        if key and key[0]:
+            owners.setdefault(key[1], set()).add(key[0])
+
+    def key_of(item):
+        key = _change_key(item.get("what"))
+        return (next(iter(owners[key[1]])), *key[1:]) if key and not key[0] and len(owners.get(key[1], ())) == 1 else key
+
+    def at(item):
+        return _moment(item.get("at")) or 0
 
     def row(e):
         return {k: v for k, v in {"what": f"{e['repo']}#{e['number']}", "title": G.clean(e.get("title"), 110), "says": G.clean(e.get("why"), 160) or None, "at": e["at"]}.items() if v}
-
-    def newest(rows):
-        return sorted(rows, key=lambda i: _moment(i.get("at")) or 0, reverse=True)
     landed, failed = kinds["landed"], kinds["failed"]
-    named = {key: _moment(i.get("at")) or 0 for i in landed["items"] if (key := _change_key(i.get("what")))}         # a release has none
-    merged = {e["key"]: e for e in events if e.get("what") == "merged"}
-    new, unsure = [e for key, e in merged.items() if key not in named], []
-    if (landed["count"] or 0) > len(landed["items"]):
-        oldest = min((_moment(i.get("at")) or 0 for i in landed["items"]), default=math.inf)
+    unlisted = {kind: (kinds[kind]["count"] or 0) - len(kinds[kind]["items"]) for kind in ("landed", "failed")}
+    merged = {e["key"]: e for e in every if e.get("what") == "merged"}
+    fresh = [i for i in landed["items"] if not told or merged.get(key_of(i), {"new": True})["new"]]          # said last time by the line, and only now in the log
+    named = {key: at(i) for i in landed["items"] if (key := key_of(i))}         # a release has none
+    new, unsure = [e for key, e in merged.items() if e["new"] and key not in named], []
+    if unlisted["landed"] > 0:
+        oldest = min(map(at, landed["items"]), default=math.inf)
         unsure = [e for e in new if e["when"] <= oldest]
         new = [e for e in new if e["when"] > oldest]
     if unsure:
-        reached = reached if len(unsure) <= 10 else begun           # those not even named here are asked for again
+        for e in unsure[10:]:           # those not even named here are asked for again
+            behind[e["repo"]] = min(behind.get(e["repo"], math.inf), held.get(e["repo"], begun))
         missing.append(f"whether these are among the {landed['count']} landed, of which the store names {len(landed['items'])}: "
                        + ", ".join(f"{e['repo']}#{e['number']}" for e in unsure[:10]) + (f" and {len(unsure) - 10} more" if len(unsure) > 10 else ""))
     if new or landed["count"] is not None:
-        kinds["landed"] = {**landed, "count": (landed["count"] or 0) + len(new), "items": newest([*map(row, new), *landed["items"]])}
+        kinds["landed"] = {**landed, "count": (landed["count"] or 0) - (len(landed["items"]) - len(fresh)) + len(new), "items": sorted([*map(row, new), *fresh], key=at, reverse=True)}
 
     lands = {**named, **{key: max(e["when"], named.get(key, 0)) for key, e in merged.items()}}
-    stands = [i for i in failed["items"] if lands.get(_change_key(i.get("what")), -1) < (_moment(i.get("at")) or 0)]
-    good = len(failed["items"]) - len(stands)
-    out = {e["key"]: e for e in events if e.get("what") in ("dequeued", "lost") and lands.get(e["key"], -1) < e["when"]}
-    if (failed["count"] or 0) > len(failed["items"]) and (merged or out):
-        missing.append(f"which of the {failed['count'] - len(failed['items'])} failures the store counts and doesn't name have landed since, or are the merge line's too")
+    out = {e["key"]: e for e in every if e["new"] and e.get("what") in ("dequeued", "lost") and lands.get(e["key"], -1) < e["when"]}
     # One pull request that a reviewer refused and the line put out is one failure: the newer of the two is said.
-    kept = [i for i in stands if (key := _change_key(i.get("what"))) not in out or (_moment(i.get("at")) or 0) > out[key]["when"]]
-    said = {_change_key(i.get("what")) for i in kept}
+    kept = [i for i in failed["items"] if lands.get(key_of(i), -1) < at(i) and (key_of(i) not in out or at(i) > out[key_of(i)]["when"])]
+    said = {key_of(i) for i in kept}
     added = [row(e) for key, e in out.items() if key not in said]
-    if out or failed["count"] is not None:
-        kinds["failed"] = {**failed, "count": (failed["count"] or 0) - good - (len(stands) - len(kept)) + len(added), "items": newest([*added, *kept])}
-    return reached
+    if unlisted["failed"] > 0 and (merged or out):
+        missing.append(f"which of the {unlisted['failed']} failures the store counts and doesn't name have landed since, or are the merge line's too")
+    if added or failed["count"] is not None:
+        kinds["failed"] = {**failed, "count": (failed["count"] or 0) - (len(failed["items"]) - len(kept)) + len(added), "items": sorted([*added, *kept], key=at, reverse=True)}
+    if behind:                  # a line that may have more to tell: none is not known to be none
+        for kind in ("landed", "failed"):
+            kinds[kind] = {**kinds[kind], "count": kinds[kind]["count"] or None}
+    return behind
 
 
 def _its_repo(payload, repo):
@@ -1884,10 +1903,12 @@ class Tools:
         slug, missing = _slug(company), []
         now = self.clock()
         stamp = lambda t: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t))          # noqa: E731
-        place, _, moment = (cursor or "").partition("@")
+        first, *less = (cursor or "").split(",")
+        place, _, moment = first.partition("@")
+        place, paging = place.rstrip("+"), place.endswith("+")          # `paging`: the log is read on from a time long before `moment`
         moment = moment or stamp(now - minutes * 60)
-        begun = _moment(moment)
-        if begun is None:
+        begun, held = _moment(moment), {repo: _moment(at) for repo, _, at in (one.partition("@") for one in less)}
+        if None in (begun, *held.values()):
             raise Refused("that cursor names no time: give the `cursor` of the last answer as it was, or `minutes`")
         if place == "0":        # the last answer came from a store that kept no place in its log: this one is asked for the time since
             minutes = min(1440, max(1, math.ceil((now - begun) / 60)))
@@ -1898,8 +1919,7 @@ class Tools:
                 missing.append(f"{', '.join(unsaid)}: this company's store doesn't count them yet")
             if place == "0" and now - begun > 86400:
                 missing.append("what the store's log had more than a day ago: it is asked for a day at most without a place of its own")
-            place, more = got.get("cursor") or 0, got.get("whole") is False
-            reached = begun if more else now
+            place, more, reached = got.get("cursor") or 0, got.get("whole") is False, now
         except G.Problem as e:
             if getattr(e, "status", None) != 404:
                 raise
@@ -1916,11 +1936,14 @@ class Tools:
             for name in ("landed", "failed"):       # what the log has is the least there is, and none there is not none
                 kinds[name] = {**kinds[name], "count": kinds[name]["count"] or None}
         else:
-            reached = min(reached, _since_line(kinds, line, begun, now, missing))
+            held = _since_line(kinds, line, begun, held, bool(cursor), now, missing)
+            if len(held) > 20:
+                reached, held = min([begun, *held.values()]), {}
         kinds = {k: {**v, "items": v["items"][:limit]} for k, v in kinds.items()}
         total = sum(k["count"] or 0 for k in kinds.values())
-        # A time that wasn't read whole is asked for again: rather a landing twice than one nobody hears of.
-        out = {"company": slug, "from": moment, "cursor": f"{place}@{moment if reached <= begun else stamp(reached)}", "more": more,
+        # What wasn't read whole is asked for again, each line from its own time: rather a landing twice than one nobody hears of.
+        cursor = f"{place}{'+' if more else ''}@{moment if reached == begun else stamp(reached)}" + "".join(f",{repo}@{stamp(when)}" for repo, when in sorted(held.items()))
+        out = {"company": slug, "from": None if paging else moment, "cursor": cursor, "more": more,
                "says": ("Nothing changed" + (" that this store can tell." if missing else ".") if not total else ", ".join(f"{kinds[k]['count']} {k}" for k in SINCE_KINDS if kinds[k]["count"]))
                + (" There is more: ask again with this cursor." if more else ""), **kinds, "not_known": missing}
         return _within(out, CHANGE_BYTES, lambda a: [a[k]["items"] for k in ("started", "moved", "tickets", "alerts", "asked")], lambda a: [a[k]["items"] for k in SINCE_KINDS])
