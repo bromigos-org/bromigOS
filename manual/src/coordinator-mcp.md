@@ -44,6 +44,7 @@ The session sees four tools first: `flow` (is work flowing), `search` (find a to
 | `runs`, `run` | the runs, by ticket, ghost, model or lane; one run's attempts, model, account, outcome and logs |
 | `change` | one pull request, whole: its state and exact commit, what failed and why, what the reviewers asked for, its place in the merge line, and who moves it next |
 | `why_waiting` | why a ticket waits, who moves it and what frees it; or everything that waits, by cause |
+| `recall` | what your company already knows about a failure or a question, from its own notes and its memory service in one answer |
 | `tickets` | your trackers' items, as your lab indexes them |
 | `channel` | a channel: messages to the lead, its answers and what came of them |
 | `needs_you`, `request` | the open questions, each marked whether the system may answer it (never a reserved one) |
@@ -72,6 +73,7 @@ When your lab says no to one of these, the tool says why in plain words. If your
 | `close_card` | close a ghost's ticket or a tracker item as done or not planned, with a one-line reason it carries (yours alone until you grant it to the seat; never a card that is running, or one that waits for you) |
 | `label_item`, `link_issue` | put a label on a tracker item, or link a GitHub issue or pull request to it, with a comment saying so (the seat's own; never an item only owners see, never a label that starts or holds work) |
 | `set_priority` | set a tracker item's priority, with why (the seat's own; a priority a person set stays, and the answer says who set it; Plane only) |
+| `remember` | keep what a failed check taught, with what worked instead and its proof (the seat's own) |
 | `comment` | say something on a tracker item, or on an open pull request of your own server (the seat's own; it decides nothing and starts nothing) |
 | `reword_ticket` | give a ticket the seat itself filed another text, with why (never one a person changed or said yes to, one in progress or one that is closed; Plane only) |
 | `file_ticket` | file a decision-ready ticket in your tracker directly, not through the lead; it never starts work by itself |

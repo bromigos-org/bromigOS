@@ -207,6 +207,7 @@ class StoreState:
         self.rounds = None         # GET /v1/t/{c}/vector, when a test has one
         self.knows_change = True   # the store and its broker answer the seat's `change`
         self.takes_accept = True   # the store knows a yes that comes with a filing (agents, "Accepted when it is filed")
+        self.memory_asks = []
         self.takes_comments = True          # a store that knows `comment` and `reword`
         self.job = {"job_id": "shift-doctor", "runs": [], "changes": []}     # GET /v1/t/{c}/schedules/shift-doctor's `job`
         self.lock = threading.Lock()
@@ -517,6 +518,21 @@ class StoreHandler(BaseHTTPRequestHandler):
         return self.send_json(200, {"schema": 1, "op": op, "by": "vector", "tracker": "plane", "project": "EXA",
                                     **({"ref": body["ref"]} if body.get("ref") else {}), "data": data, **said})
 
+    def _seat_memory(self, body):
+        """`remember` and `recall`, as the store answers its seat (agents sessions/repairnotes.py)."""
+        st = self.state
+        with st.lock:
+            st.memory_asks.append(body)
+            dup = ("memory", body.get("key")) in st.keys
+            st.keys.add(("memory", body.get("key")))
+        if body["op"] == "remember":
+            state = {"state": "verified"} if "proof" in body else {"state": "proposed", "why": "it needs `alternative` and `proof`"}
+            return self.send_json(200, {"schema": 1, "op": "remember", "id": "rpn_1", "result": "present" if dup else "kept", **state})
+        note = {"id": "rpn_1", "from": "repair notes", "state": "verified", "failure": "IndexError on an empty line.", "still_so": "same commit"}
+        where = body.get("repository")
+        notes = {"state": "not_asked", "found": []} if not where else {"state": "denied", "found": []} if where.startswith("other-co/") else {"state": "found", "found": [note]}
+        return self.send_json(200, {"schema": 1, "op": "recall", "treat_as": "x", "notes": notes, "memory": {"state": "unavailable", "found": [], "why": "not set up"}})
+
     def _write(self, rest, body):
         """The writes, as the store answers a member: an owner's thing is refused; a key seen before is `duplicate`."""
         st = self.state
@@ -524,6 +540,8 @@ class StoreHandler(BaseHTTPRequestHandler):
             return self._seat_read(body)
         if rest == ["seat", "tracker"]:
             return self._seat_tracker(body)
+        if rest == ["seat", "memory"]:
+            return self._seat_memory(body)
         if rest == ["vector", "asks"]:
             st.vector_asks.append(body)
             return self.send_json(200, dict({"schema": 1, "ref": body["ref"]}, **st.asked)) if st.asked else \

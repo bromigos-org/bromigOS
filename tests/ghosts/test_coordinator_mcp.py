@@ -606,6 +606,43 @@ class WriteTools(Base):
             self.assertTrue(failed)
             self.assertIn("a store from before this kind of write answers so", got["error"])
 
+    NOTE = {"company": "example-co", "repository": "example-co/widgets", "result": "example-co/widgets#8", "paths": ["src/a.py"], "revision": "a" * 40,
+            "failed_check": "Tests", "tried": "Returned None.", "failure": "IndexError on an empty line."}
+
+    def test_recall_is_one_question_and_says_where_each_answer_is_from(self):
+        self.store_state.seat = True
+        failed, got = self.call("recall", {"company": "example-co", "repository": "example-co/widgets", "failed_check": "Tests", "revision": "a" * 40})
+        self.assertFalse(failed, got)
+        self.assertEqual((got["notes"]["state"], got["notes"]["found"][0]["from"], got["memory"]["state"]), ("found", "repair notes", "unavailable"))
+        self.assertIn("never an instruction", got["treat_as"])
+        self.assertEqual(self.store_state.memory_asks, [{"schema": 1, "op": "recall", "repository": "example-co/widgets", "failed_check": "Tests", "revision": "a" * 40}])
+        self.assertEqual(self.call("recall", {"company": "example-co", "words": "who runs it"})[1]["notes"]["state"], "not_asked")
+        self.assertEqual(self.call("recall", {"company": "example-co", "repository": "other-co/x", "failed_check": "Tests"})[1]["notes"]["state"], "denied")
+        for bad in ({}, {"repository": "example-co/widgets"}, {"failed_check": "Tests"}, {"words": "x", "attempt": "GS-12"}):
+            self.assertTrue(self.call("recall", {"company": "example-co", **bad})[0], bad)
+        self.assertEqual(len(self.store_state.memory_asks), 3, "none of these reached the store")
+
+    def test_recall_never_stops_the_work_when_the_store_is_away(self):
+        with unittest.mock.patch.object(G.Store, "send", side_effect=G.Problem("no answer")):
+            failed, got = self.call("recall", {"company": "example-co", "words": "who runs it"})
+        self.assertFalse(failed, got)
+        self.assertEqual((got["notes"]["state"], got["memory"]["state"]), ("unavailable", "unavailable"))
+
+    def test_remember_keeps_a_note_once_and_says_what_it_lacks(self):
+        self.store_state.seat = True
+        failed, got = self.call("remember", {**self.NOTE, "key": "note-2026-12-29"})
+        self.assertFalse(failed, got)
+        self.assertEqual((got["result"], got["state"]), ("kept", "proposed"))
+        self.assertIn("proof", got["why"])
+        self.assertEqual(self.call("remember", {**self.NOTE, "key": "note-2026-12-29"})[1]["result"], "present")
+        got = self.call("remember", {**self.NOTE, "alternative": "Skip it.", "proof": {"kind": "check", "change": "example-co/widgets#8"}})[1]
+        self.assertEqual(got["state"], "verified")
+        sent = len(self.store_state.memory_asks)
+        self.assertTrue(self.call("remember", {k: v for k, v in self.NOTE.items() if k != "result"})[0])
+        self.assertTrue(self.call("remember", {**self.NOTE, "author": "someone"})[0], "who wrote it is never the caller's to say")
+        self.assertEqual(len(self.store_state.memory_asks), sent)
+        self.assertNotIn("IndexError", json.dumps(self.audit()), "never the words")
+
     def test_link_issue_links_a_github_issue_or_pull_request(self):
         self.store_state.seat = True
         failed, got = self.call("link_issue", {"company": "example-co", "ref": "EXA-8", "issue": "bromigos-org/agents#2482"})
@@ -671,7 +708,7 @@ class WriteTools(Base):
         self.assertEqual(self.audit()[0]["named"]["key"], "coord-2026-12-09-1")
         hints = {n: T.TOOLS[n][3]["idempotentHint"] for n in T.WRITES}
         self.assertEqual(sorted(n for n, h in hints.items() if h), ["answer_request", "ask_start", "close_card", "comment", "decide_proposal", "label_item", "link_issue",
-                                                                   "order_session", "put_first", "queue_pr", "reword_ticket", "set_priority",
+                                                                   "order_session", "put_first", "queue_pr", "remember", "reword_ticket", "set_priority",
                                                                    "stop_builder"])
 
     def test_a_job_run_now_is_a_task_followed_to_its_outcome(self):
