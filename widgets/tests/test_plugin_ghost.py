@@ -136,10 +136,18 @@ class Panel(unittest.TestCase):
         self.assertFalse(any(h.startswith("Start ghost in") for h in hints), hints)
         btn = next(r for r in p.regions if "sudo pacman -S bromigos-ghost" in r[4] and r[5])
         ran = []
-        with mock.patch.object(C.K, "spawn", ran.append):
+        # only the process start is stood in: the kit's own terminal() and spawn() run
+        with mock.patch.object(C.K.subprocess, "Popen", lambda argv, **kw: ran.append(argv)):
             btn[5]()
         self.assertEqual(ran, [["bromigos", "terminal", "--hold", "--title", "Install ghost", "--",
                                 "sudo", "pacman", "-S", "bromigos-ghost"]])
+        # bin/bromigos-terminal takes it: its options, then -- and the command
+        script = os.path.join(ROOT, "bin", "bromigos-terminal")
+        if os.path.exists(script):
+            with open(script) as f:
+                opts = f.read()
+            for opt in ("--hold)", "--title)", "--) shift; break"):
+                self.assertIn(opt, opts)
 
     def test_no_made_up_version(self):
         p = self.panel({"ghost": "/usr/bin/ghost", "version": None, "folders": []})
