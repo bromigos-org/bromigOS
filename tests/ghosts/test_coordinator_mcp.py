@@ -1100,6 +1100,42 @@ class Since(Base):
             repo["events"] = [{"at": landed, "what": "merged", "number": 36}]
             self.assertEqual(self.call("since", {"company": F.COMPANY, "cursor": got["cursor"]})[1]["landed"]["count"], 1)
 
+    def test_a_line_that_catches_up_over_several_questions_loses_nothing(self):
+        """Two lines: one is read up to now, the other comes back with a last step still behind that."""
+        now = T.time.time()
+
+        def ago(seconds):
+            return T.time.strftime("%Y-%m-%dT%H:%M:%SZ", T.time.gmtime(now - seconds))
+
+        def ask(cursor, step, *events):
+            repos = [{"repo": "example-co/widgets", "stale": False, "stepped_at": ago(0), "events": []}, {"repo": "example-co/tools", "stale": False, "stepped_at": step, "events": list(events)}]
+            with unittest.mock.patch.object(F, "LINE", {"schema": 1, "company": F.COMPANY, "repos": repos}):
+                got = self.call("since", {"company": F.COMPANY, "cursor": cursor})[1]
+            return got["cursor"], [i["what"] for i in got["landed"]["items"]]
+        self.store_state.since = self.fold()
+        first, second, third = ({"at": ago(at), "what": "merged", "number": number} for at, number in ((3000, 1), (1500, 2), (30, 3)))
+        cursor, landed = ask(f"40@{ago(600)},example-co/tools@{ago(3600)}", ago(2400), first)
+        self.assertEqual((landed, cursor.split(",")[1:]), (["example-co/tools#1"], [f"example-co/tools@{ago(2400)}"]), "its own time, not the others'")
+        cursor, landed = ask(cursor, ago(1200), first, second)
+        self.assertEqual((landed, cursor.split(",")[1:]), (["example-co/tools#2"], [f"example-co/tools@{ago(1200)}"]))
+        cursor, landed = ask(cursor, ago(0), first, second, third)
+        self.assertEqual((landed, cursor.split(",")[1:]), (["example-co/tools#3"], []), "and then it goes with the others")
+
+    def test_what_may_have_been_said_is_marked_whoever_says_it(self):
+        events = [{"at": "2026-12-09T12:00:00Z", "what": "merged", "number": 36}, {"at": "2026-12-09T12:10:00Z", "what": "dequeued", "number": 37}, {"at": "soon", "what": "merged", "number": 38}]
+        first = self.ask(self.fold(), events, cursor="40@2026-12-09T10:00:00Z")
+        self.assertNotIn("maybe_said", json.dumps(first), "nobody said it before")
+        again = self.ask(self.fold(), events, cursor=first["cursor"])
+        self.assertEqual([again[kind]["items"][0]["maybe_said"] for kind in ("landed", "failed")], [True, True], "read again for the event without a time")
+        self.assertNotIn("maybe_said", json.dumps(self.ask(self.fold(), events)), "a first question has no earlier answer")
+
+    def test_a_put_out_that_the_store_may_count_already_is_named_and_not_added(self):
+        reviews = [{"what": f"review of widgets#{100 + n}", "at": self.at(5, n)} for n in range(50)]
+        put_out = [{"at": self.at(6), "what": "dequeued", "number": number} for number in (34, 149)]
+        got = self.ask(self.fold(failed=(53, reviews)), put_out, limit=2)
+        self.assertEqual((got["failed"]["count"], got["failed"]["items"][0]["what"]), (53, "example-co/widgets#149"), "149's review and its put-out are one")
+        self.assertIn("that the merge line put out are among the 53 failed, of which the store names 50: example-co/widgets#34", got["not_known"][0])
+
     def test_another_companys_line_and_then_the_right_one(self):
         self.store_state.since = self.fold()
         with unittest.mock.patch.object(F, "LINE", {"schema": 1, "company": "other-co", "repos": []}):
