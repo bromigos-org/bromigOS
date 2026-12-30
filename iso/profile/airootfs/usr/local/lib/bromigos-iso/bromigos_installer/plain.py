@@ -88,6 +88,9 @@ def main():
                 say(common.network_words(True, False))
                 raise SystemExit(1)
     ed = common.edition(a["edition"])
+    if ed["id"] == "desktop":
+        say(common.GHOST_HINT)
+        a["install_ghost"] = yes(common.GHOST_OPTION + "?")
     if a["edition"] == "server" and server.nvidia_driver_later():
         say(server.nvidia_words(common.online()))
     heading("keyboard")

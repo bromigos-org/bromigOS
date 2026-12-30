@@ -77,8 +77,6 @@ def steps_for(answers):
             if answers.get("auto"):
                 return ["auto", "install", "done"]
             continue
-        if s[0] == "edition" and len(editions()) < 2:
-            continue
         if s[0] == "checks" and not answers.get("checks"):
             continue
         if s[0] == "bitlocker" and not answers.get("bitlocker"):
@@ -96,7 +94,7 @@ def steps_for(answers):
 # ── editions ────────────────────────────────────────────────────────────────────────────
 DESKTOP_EDITION = {
     "id": "desktop", "title": "bromigOS (desktop)", "desktop": True, "default": True,
-    "summary": "The full desktop: apps, games, VECTOR, ghost the coding agent, the live wallpaper and the widgets.",
+    "summary": "The full desktop: apps, games, VECTOR, the live wallpaper and the widgets.",
     "hint": "For a computer you sit at, with a screen. This is the usual choice.",
     "check_packages": ["bromigos", "bromigos-desktop"], "download_size": "2 GB",   # 822 packages, 1.94 GB (2026-11-01)
 }
@@ -650,10 +648,11 @@ def writable_usb(where=None):
 # ── answer files (unattended installs) ──────────────────────────────────────────────────
 ANSWER_KEYS = ["edition", "locale", "timezone", "keyboard", "disk", "mode", "bromigos_bytes", "full_name", "user",
                "hostname", "encrypt", "separate_passphrase", "ssh", "ssh_password", "ssh_keys", "firewall", "auto_updates",
-               "password", "passphrase", "disk_model", "cpu_model", "restart"]
+               "password", "passphrase", "disk_model", "cpu_model", "restart", "install_ghost"]
 
-# The desktop's coding agent (packaging/bromigos-ghost; the bromigos package depends on it), as the
-# summary says it. A server offers it on its Run step instead (presets.toml's "ghost" service).
+# Desktop's Kind step and the plain questions use the same label and hint.
+GHOST_OPTION = "Install Ghost, the coding agent"
+GHOST_HINT = "Use Ghost in your terminal to work on code."
 GHOST_WORDS = "ghost, in your terminal: included. Sign in with ghost login to see its sessions in BRODEC"
 
 # An answer file's [install.advanced] (the Advanced box's choices): each key's allowed values
@@ -758,6 +757,8 @@ def read_answer_file(path):
                         "for example disk_model = \"Samsung*990*PRO*\".")
     if "restart" in got and not isinstance(got["restart"], bool):
         problems.append("restart is true or false: whether the computer restarts by itself when the install is done.")
+    if "install_ghost" in got and not isinstance(got["install_ghost"], bool):
+        problems.append("install_ghost is true or false: whether to install Ghost on the desktop.")
     for key in ("disk_model", "cpu_model"):
         if key in got and (not isinstance(got[key], str) or not got[key].strip()):
             problems.append(f"{key} is a model's name, or a pattern with * in it, in quotes.")
@@ -907,7 +908,7 @@ def defaults():
             "disk": None, "mode": None, "bromigos_bytes": None, "full_name": "", "user": "",
             "password": "", "hostname": "", "encrypt": True, "separate_passphrase": False,
             "passphrase": "", "ssh": False, "ssh_password": False, "ssh_keys": [], "firewall": True,
-            "auto_updates": True}
+            "auto_updates": True, "install_ghost": True}
 
 
 def backend_answers(a, disk):
@@ -936,6 +937,8 @@ def backend_answers(a, disk):
         ("graphical.target" if ed.get("desktop", True) else "multi-user.target"),
         "other_os": a["mode"] == "alongside" or bool(a.get("other_os")),
     }
+    if ed["id"] == "desktop":
+        out["install_ghost"] = a.get("install_ghost", True)
     voice, acc = guidance_files(a.get("guidance"))
     out["guidance"] = {"voice_guide": voice, "accessibility": acc}
     if a["mode"] == "alongside" and opt.get("mode") == "shrink":
@@ -1000,8 +1003,8 @@ def summary(a, disk):
             rows.append(("Remote access (SSH)", "Off"))
         rows.append(("Firewall", "On" if a.get("firewall", True) else "Off"))
         rows.append(("Automatic updates", "On, with a snapshot before each" if a.get("auto_updates", True) else "Off"))
-    if ed.get("desktop", True):
-        rows.append(("Coding agent", GHOST_WORDS))
+    if ed["id"] == "desktop":
+        rows.append(("Coding agent", GHOST_WORDS if a.get("install_ghost", True) else "Ghost will be skipped"))
     rows.append(("Packages", f"Downloaded from the internet (about {ed.get('download_size', '2 GB')})" if needs_download(ed)
                  else "From this USB stick (no internet needed)"))
     return rows, warn

@@ -233,6 +233,7 @@ the reader: nothing is shown. The warning never stops the install.
    failing disk needs **Install on it anyway** on the next step.
 4. **What kind of computer is this?** **bromigOS (desktop)**, the default, or **bromigOS
    Server**: no desktop, for servers and lab machines ([Editions](#editions)).
+   On desktop, **Install Ghost, the coding agent** is on by default. Turn it off to skip Ghost.
 5. **Keyboard.** The layout changes at once, so the box under it tries it.
 6. **Where to install.** Every disk, with its size, model and what's on it: Windows, another
    system, files, or empty. The USB stick bromigOS started from is shown but can't be
@@ -253,9 +254,8 @@ the reader: nothing is shown. The warning never stops the install.
 10. **bromigOS Server's own steps**, in place of About you, Encryption and Remote access:
    Role and Keys (right after the edition), then Network, Access, Reach, Storage,
    Encryption, Updates and Run after Where ([bromigOS Server's steps](#bromigos-servers-steps)).
-11. **Summary.** Every choice in plain words, and what the disk loses. A desktop's also says ghost,
-    the coding agent, is included (`common.GHOST_WORDS`; the `bromigos` package depends on
-    `bromigos-ghost`). The button says
+11. **Summary.** Every choice in plain words, and what the disk loses. On desktop, the
+    **Coding agent** row shows whether the installer will add `bromigos-ghost`. The button says
     **Erase disk and install** when the disk is erased.
 12. **Installing.** A progress bar and one plain status line (Making room, Encrypting the
     disk, Copying bromigOS onto the disk with a package count, Installing the boot menu,
@@ -707,7 +707,10 @@ auto_updates = true
 countdown = 10
 ```
 
-Three keys keep one file to one machine and one disk, for an install nobody watches:
+Set `install_ghost = false` under `[install]` to skip Ghost on a desktop. The default is
+`true`. On Server, use `ghost` in the Server service choices.
+
+These keys set the disk, machine and storage choices for an install nobody watches:
 
 - `disk_model` names the disk by its model instead of `disk`'s path (they go alone). It's a
   pattern: `*` and `?` as in a shell, letter case ignored. The installer installs only when

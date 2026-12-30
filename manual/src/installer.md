@@ -58,6 +58,8 @@ itself. See [The text installer](#the-text-installer).
 
 4. **What kind of computer is this?** **bromigOS (desktop)** for a computer you sit at.
    **bromigOS Server** has no desktop, for servers and lab machines.
+   For desktop, leave **Install Ghost, the coding agent** on to use Ghost in your terminal.
+   Turn it off to skip Ghost. On Server, look for Ghost on **Run** instead.
 
    ![What kind of computer is this? Two cards with a hologram each: bromigOS (desktop),
    chosen, and bromigOS Server](images/installer-kind-of-computer.webp)
@@ -418,6 +420,7 @@ Flat YAML (`install.yaml`, one `key: value` per line) works too.
 | Key | Type | Default | What it is |
 |---|---|---|---|
 | `edition` | text | `desktop` | `desktop` or `server` |
+| `install_ghost` | true/false | `true` | Install the Ghost coding agent on desktop |
 | `locale` | text | `en_US` | The system's language, for example `de_DE` |
 | `timezone` | text | from the locale | `Region/City`, for example `Europe/Berlin` |
 | `keyboard` | text | from the locale | A layout id: `us`, `us-intl`, `gb`, `de`, `fr`, `es`, `it`, `br`, `dvorak`, `colemak` and more |
