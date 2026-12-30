@@ -1321,14 +1321,31 @@ def _newer(of_session, of_broker, head):
 
 
 def _line_place(doc, repo, number):
-    """(its place in the merge line now, the newest thing the line did with it, whether the line's own word is old)."""
+    """(its place in the merge line now, the newest thing the line did with it, whether the line's own word is old). A shadow's line only says what it
+    would have done (agents docs/merge-queue.md, `GET /line`): nothing of it is a place, a landing or a removal."""
     for r in doc.get("repos") or []:
         if not isinstance(r, dict) or str(r.get("repo") or "").lower() != repo.lower():
             continue
+        if r.get("shadow") is True:
+            break
         entry = next((e for e in r.get("entries") or [] if isinstance(e, dict) and e.get("number") == number), None)
-        event = next((e for e in r.get("events") or [] if isinstance(e, dict) and e.get("number") == number), None)
+        event = next((e for e in r.get("events") or [] if isinstance(e, dict) and e.get("number") == number and e.get("shadow") is not True), None)
         return entry, event, bool(r.get("stale"))
     return None, None, False
+
+
+def _line_unknown(doc, slug, repo):
+    """Why the merge line can't say where a pull request of `repo` stands, or None. No place in it means something only when it can."""
+    if doc.get("state", "ok") != "ok":
+        return f"its place in the merge line: {G.clean(doc.get('reason'), 160) or 'the store has no line to show now'}"
+    if doc.get("company", slug) != slug:
+        return "its place in the merge line: the line this store shows is another company's"
+    r = next((r for r in doc.get("repos") or [] if isinstance(r, dict) and str(r.get("repo") or "").lower() == repo.lower()), None)
+    if r is not None and r.get("shadow") is True:
+        return "its place in the merge line: that repository's line is a shadow, which says what it would do and does nothing"
+    if r is not None and r.get("stale") is True:
+        return "its place in the merge line: " + (f"it was last heard from {r['stepped_at']}" if r.get("stepped_at") else "it has never been heard from here")
+    return None
 
 
 def _minutes(seconds):
@@ -2364,6 +2381,8 @@ class Tools:
             if not self.person and not live:
                 missing[:] = [m for m in missing if not m.startswith("its checks")]
                 live = self._try("its checks and its commit as the Git server has them now", missing, [], self._seat_read, slug, "change", {"pr": name}) or {}
+        if line and (unknown := _line_unknown(line, slug, repo)):
+            missing.append(unknown)
         if not live and not entry and not event and not found:
             if refused and len(refused) == 2 + (not self.person):       # not one read was answered: the store's own no, not "nothing found"
                 raise refused[-1]

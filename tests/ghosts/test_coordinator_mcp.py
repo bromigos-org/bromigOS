@@ -1377,6 +1377,36 @@ class Change(Base):
     LIVE = {"state": "open", "title": "Handle an empty list", "head": F.HEAD, "author": "max", "url": "https://github.com/example-co/widgets/pull/35",
             "checks": {"green": 11, "running": 0, "failing": [{"name": "unit", "lines": ["FAIL test_empty: IndexError"]}]}}
 
+    def test_what_a_shadow_would_have_done_is_not_done(self):
+        """The line says also what a shadow would have merged or put out (agents docs/merge-queue.md)."""
+        live = {"pr": self.PR, "state": "open", "head": "a" * 40, "title": "The importer"}
+        for what in ("merged", "dequeued"):
+            real, shadow = ({"at": "2026-12-08T10:00:00Z", "what": what, "number": 35, "why": "unit failed", "shadow": is_one} for is_one in (False, True))
+            failed, got = self.ask(live={k: v for k, v in live.items() if k != "state"}, line=F.line(events=[shadow]))
+            self.assertFalse(failed, got)
+            self.assertEqual((got["state"], "line" in got, "merged_at" in got), (None, False, False), what)
+            got = self.ask(live={k: v for k, v in live.items() if k != "state"}, line=F.line(events=[real]))[1]
+            self.assertTrue(got["state"] == "merged" if what == "merged" else got["line"]["what"] == "dequeued", got)
+        entry = {"number": 35, "position": 1, "doing": "testing"}
+        line = F.line(entries=[entry])
+        line["repos"][0]["shadow"] = True
+        got = self.ask(live=live, line=line)[1]
+        self.assertNotIn("line", got)
+        self.assertIn("is a shadow", " ".join(got["not_known"]))
+
+    def test_a_line_that_cannot_say_where_it_stands_is_said(self):
+        """"Not in the line" and "nobody knows" are two."""
+        live = {"pr": self.PR, "state": "open", "head": "a" * 40, "title": "The importer"}
+        silent, never = F.line(stale=True), F.line(stale=True)
+        silent["repos"][0]["stepped_at"] = "2026-12-08T09:00:00Z"
+        for line, words in (({"schema": 1, "state": "unavailable", "reason": "the merge queue has not answered yet", "repos": []}, "the merge queue has not answered yet"),
+                            ({"schema": 1, "state": "ok", "company": "other-co", "repos": []}, "another company's"),
+                            (silent, "last heard from 2026-12-08T09:00:00Z"), (never, "never been heard from here")):
+            failed, got = self.ask(live=live, line=line)
+            self.assertFalse(failed, got)
+            self.assertIn(words, " ".join(got["not_known"]))
+        self.assertNotIn("its place in the merge line", " ".join(self.ask(live=live)[1]["not_known"]), "one that is heard and doesn't have it says it isn't there")
+
     def test_what_failed_and_why_in_one_call(self):
         failed, got = self.ask(live=self.LIVE, events=[F.verdict(1, "gatekeeper", "approve", F.HEAD)])
         self.assertFalse(failed, got)
