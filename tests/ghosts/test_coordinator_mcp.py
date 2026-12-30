@@ -1031,6 +1031,116 @@ class NobodyIsTheCoordinator(Base):
         self.assertIn("the coordinator is named in line 3", json.dumps(T._reviews(events, "example-co/widgets", {35}, "a" * 40)))
 
 
+class Tries(Base):
+    """Who was planned to write each try of a run, what refused it, and never a guess at who really wrote."""
+
+    @staticmethod
+    def event(seq, type_, **payload):
+        return {"seq": seq, "type": type_, "occurred_at": f"2026-12-08T{9 + seq // 60:02d}:{seq % 60:02d}:00Z", "attempt_id": f"att_{seq}", "actor": {"kind": "system"}, "payload": payload}
+
+    def tries(self, *events):
+        with unittest.mock.patch.object(F, "EVENTS", list(events)):
+            failed, got = self.call("run", {"company": F.COMPANY, "ref": "GS-12"})
+        self.assertFalse(failed, got)
+        return got
+
+    def test_a_try_that_failed_and_another_models_that_passed(self):
+        lab = {"family": "lab", "model": "Qwen", "plan": "lab-model", "why": "lane:lab"}
+        got = self.tries(self.event(1, "attempt.started", number=1, mode="new", task="t" * 32, run_id=5, writer=lab),
+                         self.event(2, "review.verdict", run_id=11, sha="a" * 40, verdict="request_changes", error="tests", points=[{"plain": "Test 14 failed at 1a2b3c4d5e"}]),
+                         self.event(3, "attempt.finished", run_id=11, outcome="tests"),
+                         self.event(4, "attempt.started", number=2, mode="fix", run_id=6, writer={"family": "claude", "model": "Claude"}),
+                         self.event(5, "review.verdict", run_id=12, sha="b" * 40, verdict="request_changes", error="tests", points=[{"plain": "Test 15 failed at 99aabbccdd"}]),
+                         self.event(6, "review.verdict", run_id=13, sha="c" * 40, verdict="approve", model="gate-model"), self.event(7, "attempt.finished", run_id=13, outcome="published", wrote="opus"))
+        first, second = got["tries"]
+        self.assertEqual((first["role"], first["planned"]["model"], first["wrote"], first["outcome"]), ("writer", "Qwen", None, "refused"))
+        self.assertEqual((first["rounds"][0]["commit"], first["rounds"][0]["check"]), ("a" * 40, "the repository's tests"))
+        self.assertEqual((second["role"], second["wrote"], second["outcome"], [r["outcome"] for r in second["rounds"]]), ("fixer", "opus", "passed", ["refused", "passed"]))
+        self.assertEqual(first["rounds"][0]["fingerprint"], second["rounds"][0]["fingerprint"], "the same failure but for its numbers")
+        self.assertNotIn("fingerprint", second["rounds"][1])
+        self.assertIn("not who did", got["tries_note"])
+
+    def test_a_try_nobody_judged_is_not_known_or_says_how_it_ended(self):
+        got = self.tries(self.event(1, "attempt.started", number=1, mode="new"), self.event(2, "review.verdict", verdict="unavailable", run_id=9, sha="a" * 40),
+                         self.event(3, "attempt.started", number=2, mode="new"), self.event(4, "attempt.finished", outcome="blocked", stop_reason="it asked a question"))
+        self.assertEqual([(t["outcome"], t["rounds"]) for t in got["tries"]], [("not known", []), ("blocked", [])])
+        self.assertEqual(got["tries"][1]["stopped"], "it asked a question")
+        self.assertEqual([t.get("not_judged") for t in got["tries"]], [1, None])
+        self.assertIn("matched by their times", got["tries_note"])
+
+    def test_a_review_alone_a_cancelled_start_and_a_no_without_words(self):
+        got = self.tries(self.event(1, "attempt.started", number=1, mode="restart"), self.event(2, "review.verdict", verdict="request_changes", run_id=9, sha="a" * 40),
+                         self.event(3, "attempt.started", number=2, mode="review"), self.event(4, "attempt.cancelled", reason="An owner stopped it"))
+        first, second = got["tries"]
+        self.assertEqual((first["role"], first["rounds"][0]["check"], "fingerprint" in first["rounds"][0]), ("writer", "the review", False), "two refusals without words aren't one failure")
+        self.assertEqual((second["role"], second["outcome"], second["stopped"]), ("reviewer", "cancelled", "An owner stopped it"))
+
+    def long(self, events):
+        """A run of `events` events: its first start is the oldest of them, the second one of the last."""
+        between = [{**self.event(1, "state.changed", lane="working"), "seq": seq} for seq in range(3, events - 1)]
+        return [self.event(1, "attempt.started", number=1, mode="new"), self.event(2, "review.verdict", verdict="approve", sha="a" * 40), *between,
+                {**self.event(30, "attempt.started", number=2, mode="fix"), "seq": events - 1}, {**self.event(31, "review.verdict", verdict="approve", sha="b" * 40), "seq": events}]
+
+    def test_a_long_session_is_read_page_by_page(self):
+        with unittest.mock.patch.dict(F.ROW, {"last_seq": 1200}):
+            got = self.tries(*self.long(1200))
+        self.assertEqual([(t["number"], t["rounds"][0]["commit"][0]) for t in got["tries"]], [(1, "a"), (2, "b")])
+        self.assertNotIn("not read", got["tries_note"])
+        with unittest.mock.patch.dict(F.ROW, {"last_seq": 1200}), unittest.mock.patch.object(T, "TRIES_PAGES", 2):
+            got = self.tries(*self.long(1200))
+        self.assertEqual([t["number"] for t in got["tries"]], [2])
+        self.assertIn("its first 200 events were not read, so earlier tries may be missing", got["tries_note"])
+
+    def test_a_run_that_grows_while_it_is_read_ends_at_the_limit(self):
+        with unittest.mock.patch.dict(F.ROW, {"last_seq": 900}), unittest.mock.patch.object(T, "TRIES_PAGES", 2):
+            before = len(self.asked())
+            got = self.tries(*self.long(1200))
+            pages = [q for _m, path, q in self.asked()[before:] if path.endswith("/events")]
+        self.assertEqual([q["after"] for q in pages], ["0", "500"], "two pages and no third")
+        self.assertEqual([t["number"] for t in got["tries"]], [1])
+        self.assertIn("what came after its event 1000, if anything: at most 1000 are read", got["tries_note"])
+
+    def test_the_pages_before_one_that_fails_are_kept(self):
+        real = T.Tools._get
+
+        def first_page(tools, path, params=None, **more):
+            if path.endswith("/events") and params["after"]:
+                raise G.Problem("no answer in time")
+            return real(tools, path, params, **more)
+        with unittest.mock.patch.dict(F.ROW, {"last_seq": 1200}), unittest.mock.patch.object(T.Tools, "_get", first_page):
+            got = self.tries(*self.long(1200))
+        self.assertEqual([t["number"] for t in got["tries"]], [1])
+        self.assertIn("what came after its event 500: no answer in time", got["tries_note"])
+
+    def test_one_failure_has_one_fingerprint_however_long_its_numbers_are(self):
+        words = "failed after {} s with {}, because " + "the importer read an empty line and " * 5 + "stopped at the very end"
+        prints = [T._tries([self.event(1, "attempt.started"), self.event(2, "review.verdict", verdict="request_changes", points=[{"plain": words.format(*said)}])])[0]["rounds"][0]
+                  for said in (("3", "a" * 7), ("300000000", "b" * 40))]
+        self.assertEqual(prints[0]["fingerprint"], prints[1]["fingerprint"])
+        self.assertNotEqual(prints[0]["says"], prints[1]["says"], "its words are cut at another place")
+
+    def test_the_run_is_not_lost_with_its_tries(self):
+        real = T.Tools._get
+
+        def no_events(tools, path, *rest, **more):
+            if path.endswith("/events"):
+                raise G.Problem("no answer in time")
+            return real(tools, path, *rest, **more)
+        with unittest.mock.patch.object(T.Tools, "_get", no_events):
+            failed, got = self.call("run", {"company": F.COMPANY, "ref": "GS-12"})
+        self.assertFalse(failed, got)
+        self.assertEqual((got["short_id"], "tries" in got), ("GS-12", False))
+        self.assertIn("what came of each try: no answer in time", got["tries_note"])
+
+    def test_tries_go_by_their_time_whatever_its_form(self):
+        later, sooner = self.event(1, "attempt.started", number=2, mode="new"), self.event(2, "attempt.started", number=1, mode="new")
+        later["occurred_at"], sooner["occurred_at"] = "2026-12-08T10:00:00Z", "2026-12-08T11:30:00+02:00"
+        self.assertEqual([t["number"] for t in self.tries(later, sooner)["tries"]], [1, 2])
+
+    def test_a_run_without_such_events_is_as_before(self):
+        self.assertNotIn("tries", self.tries(self.event(1, "session.opened"), self.event(2, "review.verdict", verdict="approve")))
+
+
 class WhyWaiting(Base):
     """Why one ticket waits, and everything that waits by its cause: the newest planning round's words, and what frees it."""
 

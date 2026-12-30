@@ -148,6 +148,7 @@ import re
 import secrets
 import threading
 import time
+from datetime import datetime, timezone
 
 import bromigos_ghostmail as M
 import bromigos_ghosts as G
@@ -208,6 +209,7 @@ PULL = {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9.
 # A pull request as people paste it: org/repo#N, or its address on GitHub or on the company's own Git server.
 CHANGE = {"type": "string", "maxLength": 300, "description": "A pull request: org/repo#N, or its address. A ghost's issue does too: its newest pull request is meant."}
 CHANGE_ADDRESS = re.compile(r"https://[A-Za-z0-9.-]{1,200}(?::[0-9]{1,5})?/([A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100})/(?:pull|pulls|issues)/([1-9][0-9]{0,8})(?:[/?#].*)?")
+TRIES_PAGES = 10                # pages of its session's events read for a run's tries: the longest real one had two (928 events, 2026-12-30)
 CHANGE_EVENTS = 500             # the newest events of its session read for its reviews: the most the store gives at once
 WHY_AWAY = 2                    # tickets in a row the store didn't answer for, and the rest are not asked: each would wait its time out
 WHY_REFS, WHY_SOON_S = 12, 60            # tickets of one `why_waiting`; and single ones within this many seconds are told of that
@@ -301,7 +303,9 @@ TOOLS = {
                   lane={"type": "string", "maxLength": 20}, q={"type": "string", "maxLength": 80}, limit=LIMIT), READ),
     "run": ("One run", "One work session in full: the work and where it came from, every attempt (engine, model, account, "
             "outcome, times, the GitHub run), its references (issue, pull request, tracker item) and where its log, diff "
-            "and transcript are. Token counts are given when the run reported them.", _obj(["company", "ref"], company=SLUG, ref=REF), READ),
+            "and transcript are. Token counts are given when the run reported them. `tries` says of each start who was planned to write it, in what role, and of each "
+            "of its rounds the commit, whether it passed, and for one that didn't the failing check with a `fingerprint` that is the same for the same failure. `wrote`, the "
+            "model that really wrote, is null where nobody recorded it: the planned one is no proof.", _obj(["company", "ref"], company=SLUG, ref=REF), READ),
     "change": ("One change, whole", "Everything about one pull request in one answer: `state` (open, draft, merged, closed), its exact "
                "`head`, `checks` (the failing ones with the lines that say why), `reviews` (each reviewer's newest verdict, the commit it "
                "is about, and its points), `line` (its place in the merge line, what is tested, or why the line put it out), and then "
@@ -726,7 +730,7 @@ OUTPUTS = {
     "runs": _out(["company", "runs", "more"], company=_S, runs=_rows(**_SESSION_ROW), more=_B),
     "run": _out(["company", "ref", "session_id", "attempts", "refs", "where"], company=_S, ref=_S, session_id=_S, work=_ON,
                 attempts=_rows(attempt_id=_S, engine=_S, model=_S, account=_S, outcome=_S, github_run=_S),
-                tokens_note=_SN, refs=_rows(provider=_SN, display=_SN, url=_SN), where=_O),
+                tries=_rows(number=_IN, role=_S, planned=_O, wrote=_SN, outcome=_S, not_judged=_I, rounds={"type": "array"}), tries_note=_S, tokens_note=_SN, refs=_rows(provider=_SN, display=_SN, url=_SN), where=_O),
     "change": _out(["company", "pr", "state", "waits_for", "who", "next", "not_known"], company=_S, pr=_S, asked_as=_S, title=_SN, url=_SN, state=_SN,
                    head=_SN, author=_SN, merged_at=_SN, landed=_ON, run=_ON, checks=_ON, line=_ON, waits_for=_SN, who=_SN, next=_S,
                    reviews=_rows(by=_S, verdict=_S, commit=_SN, at=_SN, of_this_commit=_B, why=_S, points={"type": "array"}),
@@ -869,6 +873,15 @@ def listed(catalogue="entry", person=False):
 
 
 PERSON_TOOLS = _for_person()
+
+
+def _moment(words):
+    """A time as the store or the merge line writes it, in seconds; None for what is no time. Two of them are never compared as words."""
+    try:
+        at = datetime.fromisoformat(str(words).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return (at if at.tzinfo else at.replace(tzinfo=timezone.utc)).timestamp()
 
 
 class Refused(Exception):
@@ -1191,6 +1204,55 @@ def _by_cause(cards):
             count, oldest = causes.get(key, (0, None))
             causes[key] = (count + row["count"], min(filter(None, (oldest, row.get("oldest"))), default=None))
     return causes
+
+
+# What refused a commit before or beside the reviewer, by the ledger's code for it.
+REFUSED_BY = {"checks": "the system's own checks", "tests": "the repository's tests", "standins": "the stand-in check", "engine": "the engine gate", "copied": "the copied-code check",
+              "coverage": "the review's coverage"}
+
+
+def _fingerprint(check, words):
+    """The same twelve letters for the same failure: numbers, commits and spaces in its words don't count."""
+    plain = re.sub(r"\b[0-9a-f]{7,40}\b|\d+", "#", " ".join(str(words or "").lower().split()))[:400]
+    return hashlib.sha256(f"{check}\n{plain}".encode()).hexdigest()[:12]
+
+
+def _tries(events):
+    """Each start of a ghost's work with what came of it, the oldest first. A start is logged under the planner's run and a finish under the
+    work's own, so they are joined by time: what ended between one start and the next is the first one's."""
+    tries = []
+    for e in sorted((e for e in events if isinstance(e, dict)), key=lambda e: (_moment(e.get("occurred_at")) or 0, e.get("seq") or 0)):
+        p, kind = e.get("payload") if isinstance(e.get("payload"), dict) else {}, e.get("type")
+        if kind == "attempt.started":
+            writer = p.get("writer") if isinstance(p.get("writer"), dict) else {}
+            tries.append({"number": p.get("number"), "attempt_id": e.get("attempt_id"), "work": p.get("task"), "started_at": e.get("occurred_at"),
+                          "role": {"fix": "fixer", "review": "reviewer"}.get(p.get("mode"), "writer"), "planned": {k: writer.get(k) for k in ("model", "family", "plan", "why") if writer.get(k)},
+                          "wrote": G.clean(p.get("wrote"), 60) or None, "outcome": "not known", "rounds": []})
+        elif not tries:
+            continue
+        elif kind == "review.verdict" and p.get("verdict") == "unavailable":
+            tries[-1]["not_judged"] = tries[-1].get("not_judged", 0) + 1            # no reviewer could answer: that says nothing of the commit
+        elif kind == "review.verdict":
+            passed, error = p.get("verdict") == "approve", p.get("error")
+            points = [q for q in p.get("points") or [] if isinstance(q, dict)]
+            whole = next((q.get("detail") or q.get("plain") for q in points if q.get("severity") in (None, "blocking")), None) or str(p.get("reasons") or "").split("\n", 1)[0].lstrip("- ")
+            said = G.clean(whole, 220)
+            check = None if passed else REFUSED_BY.get(error, G.clean(error, 40)) if error else "the review"
+            tries[-1]["rounds"].append({k: v for k, v in {"run": p.get("run_id"), "commit": p.get("sha"), "at": e.get("occurred_at"), "outcome": "passed" if passed else "refused",
+                                                          "check": check, "fingerprint": _fingerprint(error or "review", whole) if said and not passed else None, "says": None if passed else said or None,
+                                                          "reviewer": G.clean(p.get("model"), 60) or None}.items() if v is not None})
+            tries[-1]["outcome"] = "passed" if passed else "refused"
+        elif kind == "attempt.cancelled":
+            tries[-1].update(ended_at=e.get("occurred_at"), outcome="cancelled", stopped=G.clean(p.get("reason"), 160) or None)
+        elif kind == "attempt.finished":
+            last = tries[-1]
+            last["ended_at"] = e.get("occurred_at")
+            if p.get("wrote"):
+                last["wrote"] = G.clean(p["wrote"], 60)
+            if not last["rounds"] or p.get("outcome") not in ("published", "review", "checks", "tests", None):
+                last["outcome"] = G.clean(p.get("outcome"), 40) or last["outcome"]
+                last["stopped"] = G.clean(p.get("stop_reason"), 160) or None
+    return [{k: v for k, v in t.items() if v is not None or k in ("wrote", "number")} for t in tries]
 
 
 def _its_repo(payload, repo):
@@ -1785,7 +1847,29 @@ class Tools:
                 "github_run": native[6:] if native.startswith("ghrun:") else None,
                 "tokens": a.get("usage") or a.get("tokens")}.items() if v is not None})
         caps = s.get("capabilities") if isinstance(s.get("capabilities"), dict) else {}
+        missing, tries = [], []
+        if s.get("kind") == "fleet_task" and attempts:
+            events, before = [], max(0, (s.get("last_seq") or 0) - TRIES_PAGES * CHANGE_EVENTS)
+            after, words = before, "what came of each try"
+            for _page in range(TRIES_PAGES):
+                try:
+                    page = self._try(words, missing, [], self._get, f"/v1/t/{G.q(slug)}/sessions/{G.q(sid)}/events", {"after": after, "limit": CHANGE_EVENTS}) or {}
+                except G.Problem as e:          # the run itself was read: it is not lost with its tries, nor the pages before
+                    self._fresh_start()
+                    page = {}
+                    missing.append(f"{words}: {G.clean(e.words, 160)}")
+                events += page.get("events") or []
+                after, words = page.get("next"), f"what came after its event {page.get('next')}"
+                if not after:
+                    break
+            else:                   # it may have grown meanwhile
+                missing.append(f"what came after its event {after}, if anything: at most {TRIES_PAGES * CHANGE_EVENTS} are read")
+            if before:
+                missing.append(f"its first {before} events were not read, so earlier tries may be missing")
+            tries = _tries(events)
+        note = "; ".join([*missing, *(["a start and what came of it are matched by their times: with two at once, one may have the other's"] if len(tries) > 1 else []), *(["`wrote` is null: the store has who was planned to write, not who did after a fallback"] if any(t["wrote"] is None for t in tries) else [])])
         return {"company": slug, "ref": ref, **_short(s), "session_id": sid, "work": s.get("work"), "attempts": attempts,
+                **({"tries": tries} if tries else {}), **({"tries_note": note} if note else {}),
                 "tokens_note": None if any("tokens" in a for a in attempts) else "this run's attempts reported no token counts to the store",
                 "refs": [{k: r.get(k) for k in ("provider", "native_kind", "display", "url")} for r in s.get("provider_refs") or [] if isinstance(r, dict)],
                 "where": {k: {"state": (c or {}).get("state"), "open": (c or {}).get("open")} for k, c in caps.items() if isinstance(c, dict)}}
