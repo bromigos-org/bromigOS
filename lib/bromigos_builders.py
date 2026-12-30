@@ -119,8 +119,10 @@ HELD = ("Not pushed: this repository is public, and your commits hold what may n
         "you may rewrite them (`git reset --soft` to the last pushed commit, or `git commit --amend`). Then end your turn. The host looks again.")
 # A turn that ended with changes and no commit: what its builder is told, once until a commit or a steer.
 REMIND = ("Your turn ended with changes you didn't commit, so nobody can see your work: the host hands in commits only. If it does what was "
-          "asked, or a part of it, commit it now. A check that couldn't run here is no reason to wait: run the same tests without a wrapper, "
-          "and say under `Done when:` what is met and what isn't. If the changes shouldn't go in, or only a person can decide something, leave "
+          "asked, or a part of it, commit it now. A commit lands nothing: it only lets the host show your work for review, so an order to hold the "
+          "submission, or to deliver a preview first, doesn't forbid it. A check that couldn't run here is no reason to wait: run the same tests "
+          "without the wrapper that seals them off (`sealed.sh` can't work here), and say under `Done when:` what is met and what isn't. "
+          "If the changes shouldn't go in, or only a person can decide something, leave "
           "them and say so in one sentence.")
 NO_COMMIT, LEFT = "finished its turn with no commit", " (it left changes it didn't commit)"
 HELD_MOST = 3
@@ -214,7 +216,8 @@ RULES = (
     "Nothing you run may open a window on this computer's screen.",
     "End your last commit's message with a line `Done when:` and under it one line for each point of what the work is done by (the "
     "order's or the card's \"Done when\"): `- met: <the point>: <the test or run that shows it>`, or `- not met: <the point>: <why>`. A point "
-    "nobody saw working is not met, and a check that can't run here is no reason to hold back the commit: say it there. Do less than was asked only when you must, and say it here: the reviewer reads this, not the "
+    "nobody saw working is not met. A commit lands nothing, it only lets the host show the work for review: an order to hold the submission "
+    "or to deliver a preview first doesn't forbid it; put the preview's file or what is missing into those lines. A check that can't run here is no reason to hold back the commit: say it there. Do less than was asked only when you must, and say it here: the reviewer reads this, not the "
     "card. If you couldn't read the points, say that.",
 )
 
