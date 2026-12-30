@@ -1,40 +1,33 @@
-"""bromigos-widgets' check() runs these tests with only its makedepends and checkdepends
-installed: the packages workflow reads them from `makepkg --printsrcinfo` and builds with
---nodeps (.github/workflows/packages.yml, "makepkg the changed packages"), so gtk3 and the
-font it brings (adwaita-fonts) are not there. The panels' font, Geist Mono, is the AUR's.
-With no font at all Pango draws missing-glyph boxes, wider than any letter, and
-test_fit_content, test_storage_names and test_plugin_media failed on bromigOS#1039 with text
-"past the panel's edge". So a font from Arch's repositories must be a checkdepend."""
-import os
-import re
+"""The panels' tests measure text, so they need a font that draws it. bromigos-widgets' check()
+runs with only its makedepends and checkdepends installed: the packages workflow builds with
+makepkg --nodeps (.github/workflows/packages.yml, "makepkg the changed packages"), so gtk3 and
+the font it brings are not there, and the panels' font, Geist Mono, is the AUR's. With no font
+Pango draws a missing-glyph box for every letter, wider than the letter, and on bromigOS#1039
+test_fit_content, test_storage_names and test_plugin_media failed with text "past the panel's
+edge". This test fails first, and says why: Pango finds no glyph for the panels' words."""
 import unittest
 
-WIDGETS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PKGBUILD = os.path.join(os.path.dirname(WIDGETS), "packaging", "bromigos-widgets", "PKGBUILD")
+import cairo
+
+import plugintest  # noqa: F401  (the import path)
+import draw as D  # noqa: E402
+
+# what those tests drew past the edges with no font, as the panels write it
+WORDS = ["3.2 TB / 5.5 TB USED", "NVME0N1P2 · BTRFS · 702.0 GB OF 1.8 TB", "WAITING ON YOUR REVIEW · 20",
+         "FINISHED · 11 · 7 OK · 2 FAILED", "GUIDE", "abcdefghijklmnopqrstuvwxyz 0123456789 %:()-"]
 
 
-def array(text, name):
-    """The quoted words of a bash array `name=(...)` in a PKGBUILD, comments left out."""
-    text = "\n".join(line.split("#", 1)[0] for line in text.splitlines())
-    m = re.search(rf"^{name}=\((.*?)\)", text, re.M | re.S)
-    if not m:
-        return []
-    return [a or b for a, b in re.findall(r"'([^']*)'|\"([^\"]*)\"", m.group(1))]
-
-
-class CheckDepends(unittest.TestCase):
-    def setUp(self):
-        with open(PKGBUILD) as f:
-            self.text = f.read()
-
-    def test_the_reader_reads_the_arrays(self):
-        self.assertIn("python", array(self.text, "makedepends"))
-        self.assertIn("pango", array(self.text, "checkdepends"))
-
-    def test_a_font_is_there_for_the_tests_to_measure(self):
-        self.assertIn("adwaita-fonts", array(self.text, "checkdepends"))
-        # it is gtk3's own font, so check() measures what an install without Geist Mono shows
-        self.assertIn("gtk3", array(self.text, "depends"))
+class AFontDrawsThePanelsWords(unittest.TestCase):
+    def test_every_letter_has_a_glyph(self):
+        cr = cairo.Context(cairo.ImageSurface(cairo.FORMAT_ARGB32, 8, 8))
+        for weight in ("regular", "medium", "bold"):
+            for s in WORDS:
+                lay = D.layout(cr, s, size=12, weight=weight)
+                self.assertEqual(lay.get_unknown_glyphs_count(), 0,
+                                 f"no font draws {s!r} ({weight}): Pango finds no glyph for it, so every "
+                                 "panel's text is measured as missing-glyph boxes. In check(), a font from "
+                                 "Arch's repositories must be in packaging/bromigos-widgets/PKGBUILD's "
+                                 "checkdepends (adwaita-fonts, gtk3's own)")
 
 
 if __name__ == "__main__":
