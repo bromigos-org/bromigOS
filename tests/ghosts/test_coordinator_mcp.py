@@ -1129,6 +1129,16 @@ class Since(Base):
         self.assertEqual([again[kind]["items"][0]["maybe_said"] for kind in ("landed", "failed")], [True, True], "read again for the event without a time")
         self.assertNotIn("maybe_said", json.dumps(self.ask(self.fold(), events)), "a first question has no earlier answer")
 
+    def test_what_the_log_names_late_is_marked_with_the_line_there_or_away(self):
+        merged = {"at": "2026-12-09T12:00:00Z", "what": "merged", "number": 36}
+        first = self.ask(self.fold(), [merged], cursor="40@2026-12-09T10:00:00Z")
+        late = self.fold(landed=[{"what": "example-co/widgets#37", "at": self.at(1)}, {"what": "example-co/widgets#36", "at": "2026-12-09T12:00:02Z"}])
+        self.store_state.since = late
+        for line in ({"state": "unavailable", "repos": []}, {"company": F.COMPANY, "repos": [{"repo": "example-co/widgets", "events": [merged]}]}):
+            with unittest.mock.patch.object(F, "LINE", {"schema": 1, **line}):
+                got = self.call("since", {"company": F.COMPANY, "cursor": first["cursor"]})[1]
+            self.assertEqual([(i["what"][-2:], i.get("maybe_said")) for i in got["landed"]["items"]], [("37", None), ("36", True)], line)
+
     def test_a_put_out_that_the_store_may_count_already_is_named_and_not_added(self):
         reviews = [{"what": f"review of widgets#{100 + n}", "at": self.at(5, n)} for n in range(50)]
         put_out = [{"at": self.at(6), "what": "dequeued", "number": number} for number in (34, 149)]
