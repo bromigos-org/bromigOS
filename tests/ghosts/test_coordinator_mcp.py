@@ -31,6 +31,7 @@ import bromigos_ghosts as G  # noqa: E402
 import bromigos_mcp as T  # noqa: E402
 import bromigos_seat as S  # noqa: E402
 import fake_seat as F  # noqa: E402
+import test_refusals as R  # noqa: E402
 
 
 def load_bin():
@@ -723,7 +724,10 @@ class AskStart(Base):
 
     def test_a_store_that_takes_no_ask_yet_never_reads_as_asked(self):
         got = self.ask(None, ref="EXA-12", rounds={"asks": []})
-        self.assertIn("nothing was asked", got["error"])
+        self.assertEqual((got["failure"], got["status"]), ("not_served_yet", 405))
+        for words in ("no route for `ask_start` yet", "nothing was asked and nothing was started", "says nothing about what you named", "`start_builder`", "`tell_lead`"):
+            self.assertIn(words, got["error"])
+        self.assertNotIn("refused", got["error"], "it is no answer about the ticket")
         said = {"id": "vra_2", "ref": "EXA-12", "move": "start", "asked_at": "2026-12-09T09:00:00Z", "state": "refused", "line": "It waits on EXA-3.",
                 "closed_by": "tick", "moved": False}
         got = self.ask(None, ref="EXA-12", rounds={"asks": [said]})
@@ -732,6 +736,21 @@ class AskStart(Base):
         with unittest.mock.patch.dict(F.COMMAND, {"next": [{"ref": "EXA-12"}]}):
             got = self.ask(None, ref="EXA-12", rounds={"asks": [dict(said, state="open", line=None)]})
         self.assertEqual((got["state"], got["number"]), ("taken", 1))
+
+    def test_any_tool_ahead_of_its_store_says_so_in_plain_words(self):
+        said = set()
+        for name in T.WRITES:
+            with unittest.mock.patch.object(G.Store, "send", side_effect=G.Problem("error 405", 405, {"error": {"code": "method_not_allowed", "message": "method not allowed"}})):
+                failed, got = self.call(name, R.ARGS[name])
+            if got.get("failure") is None:
+                continue                # refused here, before any store was asked
+            with self.subTest(tool=name):
+                self.assertTrue(failed)
+                self.assertEqual((got["failure"], got["status"]), ("not_served_yet", 405), got)
+                self.assertIn(f"no route for `{name}` yet: nothing was", got["error"])
+                self.assertNotIn("method_not_allowed", got["error"])
+            said.add(name)
+        self.assertEqual(set(T.WRITES) - said, set(), "every one that writes")
 
     def test_a_ticket_a_builder_has_is_not_asked_for(self):
         with unittest.mock.patch.object(T.Tools, "_its_builder", return_value={"reason": "at work", "next": "Nothing.", "pr": "example-co/widgets#35"}):

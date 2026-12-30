@@ -883,6 +883,13 @@ class StoreRefused(Exception):
 
 # What a status means by itself, and what to do next, when the store gives no reason (Tools.refusal). The meaning of
 # the number and a next step: never a cause, which nobody here knows.
+# A tool may be ahead of the company's store: this program is updated on a computer, the store when its engine is. The store answers a
+# route it doesn't know 405 (404 for a read), and says nothing of what was asked. That is no refusal of the ticket or the change that
+# was named, so it is said by itself: what did not happen, and what does it today.
+NOT_YET = {
+    "ask_start": ("nothing was asked and nothing was started", "Today `start_builder` gives the ticket to a builder, `tell_lead` asks the company's lead, who decides, "
+                                                               "and a person can label it in the tracker. `why_waiting` says where it stands."),
+}
 BARE = {
     400: ("it didn't take the request as it was sent", ""),
     403: ("this account may not do that here", "`seat` says who this server is and its role in each company; an owner of the company can say what it may do."),
@@ -893,6 +900,12 @@ BARE = {
     422: ("it read the request and didn't accept it", ""),
     429: ("too many requests, or too much already waiting", "Wait a few minutes before another try."),
 }
+
+
+def _not_served(e):
+    """Did the store say that it has no such route, and nothing about what was asked? A method it doesn't allow is a route it doesn't know. A tool
+    that asks for a new kind on an old route hears 400 for it, and says so itself (`not_served`)."""
+    return e.status == 405 or getattr(e, "not_served", False)
 
 
 def given(name, arguments):
@@ -1452,6 +1465,10 @@ class Tools:
         the field, the limit and who, when it sends them. Without one, what is known and nothing else: the status and
         what it means, the fields given with their lengths, and a next step (docs/coordinator-mcp.md, "When the store
         says no"). A tool's own `hint` is that next step, and follows the store's reason when there is one."""
+        if _not_served(e):
+            done, today = NOT_YET.get(name, ("nothing was done", "`seat` says which companies this program reads; whoever runs the store can update it."))
+            return {"error": f"this company's store has no route for `{name}` yet: {done}. That says nothing about what you named. {today}",
+                    "failure": "not_served_yet", "status": e.status}
         body, status = e.body if isinstance(e.body, dict) else {}, e.status
         err = body.get("error") if isinstance(body.get("error"), dict) else {}
         what = what or f"`{name}`"
@@ -2114,7 +2131,7 @@ class Tools:
                 raise
             refused.append(e)
             if not isinstance(e, G.NotFound):
-                missing.append(f"{words}: " + ("this lab's store or broker can't be asked that yet" if e.status in (400, 404, 501) else G.clean(e.words, 160)))
+                missing.append(f"{words}: " + ("this lab's store or broker can't be asked that yet" if e.status in (400, 404, 405, 501) else G.clean(e.words, 160)))
             return None
 
     def t_change(self, company, pr):
@@ -2682,11 +2699,10 @@ class Tools:
         try:
             got = self._refusing(f"asking for {bare}", lambda: self.store().send("POST", f"/v1/t/{G.q(slug)}/vector/asks", {"schema": 1, "key": k, "ref": bare, "reason": reason}))
         except StoreRefused as e:
-            if e.problem.status != 404 or G.store_reason(e.problem.body):
+            if not _not_served(e.problem):
                 raise
             got = self._asked_before(slug, bare)            # a store from before it: nothing was asked now
             if got is None:
-                e.hint = ". A company's store from before this ask knows no such route: nothing was asked. `why_waiting` says where the ticket stands"
                 raise
         state, line = got.get("state") or "not_known", G.clean(got.get("line"), 300)
         number = got.get("number") if state == "asked" else None

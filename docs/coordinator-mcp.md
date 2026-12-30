@@ -119,6 +119,8 @@ A refusal (any 4xx) always says why, for every tool, in one place (`Tools.refusa
 1. the store's own words: its `say` when it sends one, else its error's `message`, with `field`, `limit` and `who` (who can do it instead) named when they come with it. The answer carries `status`, `code`, `field`, `limit` and `who` beside `error`, and the store's `say` as it sent it;
 2. when the store gives no reason (no body, or only the status again in words, such as "bad request", as older stores do), that is what the tool says. It then adds what it knows: the status and what that number means, the fields it was given with their lengths against the tool's own limits, and a next step. It never repeats the words given, and never offers a guess as the cause. The tool's limits are its own, and an older store's may be lower: a note to `answer_request` may have 500 characters, where an older store takes 300.
 
+**A tool ahead of its store** is no refusal. This program is updated on a computer and the store with its engine, so a new tool can be there before its route is. The store answers a `POST` it doesn't know `405 method_not_allowed`. The tool then says `failure: "not_served_yet"` and in plain words that the company's store has no route for it yet, that nothing was done, that this says nothing about the ticket or change that was named, and what does it today (`NOT_YET`).
+
 `tests/ghosts/test_refusals.py` holds every tool that writes or asks to this, for each 4xx. A tool added without a line there fails the test.
 
 ### The entry set
