@@ -210,6 +210,7 @@ class StoreState:
         self.seat = False       # its member row says `seat: vector`
         self.asked = {"state": "asked", "ask": "vra_1", "of": "the tick", "again": False}     # what an ask from the seat hears; None: a store without the route
         self.vector_asks = []      # the asks it was sent
+        self.members = [COMPANY]   # the companies the caller is a member of
         self.line_of = None        # (company, line) where the merge line is another company's
         self.rounds = None         # GET /v1/t/{c}/vector, when a test has one
         self.search = None         # what the store's search over the tickets' texts answers, given the ask; None: a store without it
@@ -299,7 +300,7 @@ class StoreHandler(BaseHTTPRequestHandler):
             return self.send_json(400, {"schema": 1, "error": {"code": "bad_request", "message": "bad request"}})
         parts = [urllib.parse.unquote(p) for p in u.path.split("/") if p]
         if parts == ["v1", "me"]:
-            return self.send_json(200, {"schema": 1, "sub": "seat-uid-1", "tenants": [{"slug": COMPANY, "role": st.role}]})
+            return self.send_json(200, {"schema": 1, "sub": "seat-uid-1", "tenants": [{"slug": slug, "role": st.role} for slug in st.members]})
         if parts == ["v1", "stats"]:
             return self.send_json(200, STATS)
         if parts == ["v1", "evaluation"] and EVALUATION:
@@ -310,7 +311,8 @@ class StoreHandler(BaseHTTPRequestHandler):
             return self.send_json(200, TRACKER)
         if parts == ["v1", "line"]:
             whose, line = st.line_of or (COMPANY, LINE)
-            if whose not in ([c for c in (qs.get("companies") or "").split(",") if c] or [COMPANY, "other-co"]):
+            asked = [c for c in (qs.get("companies") or "").split(",") if c] or st.members
+            if whose not in asked or whose not in st.members:
                 return self.send_json(200, LINE_NOT_THEIRS)
             return self.send_json(200, {**line, "company": whose})
         if parts[:3] != ["v1", "t", COMPANY]:

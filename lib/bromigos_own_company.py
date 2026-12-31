@@ -52,13 +52,15 @@ def _repository(folder, environ):
     """`folder`, in a worktree ghost made for a job, as the same folder of the repository it was made from; else as it is. The
     worktree's .git file names the repository, and counts only when that repository names the worktree too. Where the person has no
     checkout, that is ghost's own copy of the repository (`mirror.git` in the copy's folder). A worktree whose repository can't be read,
-    is gone or names another one is said (Unreadable): whose it is isn't guessed, nor is a default company taken for it."""
+    is gone, isn't named in a form known here or names another one is said (Unreadable): whose it is isn't guessed, nor is a default
+    company taken for it. (A repository inside a worktree, such as a submodule, has a .git file of its own: the worktree around it counts.)"""
     top = os.path.realpath(os.path.join(environ.get("XDG_STATE_HOME") or os.path.join(_home(environ), ".local", "state"), "ghost-shift", "worktrees"))
-    at = folder
+    at, other = folder, ""
     while at != top and _within(at, top):
         try:
             with open(os.path.join(at, ".git"), encoding="utf-8") as f:
                 kept = re.fullmatch(r"gitdir: ((.+)/(?:\.git|mirror\.git)/worktrees/[^/]+)", f.read().strip())
+            other = other or at
         except (FileNotFoundError, NotADirectoryError, IsADirectoryError):
             kept = None                     # no worktree's top
         except (OSError, ValueError) as e:
@@ -73,13 +75,16 @@ def _repository(folder, environ):
                 raise Unreadable(f"the repository {at} says it is of doesn't name it, so the company of this folder isn't known")
             return os.path.realpath(os.path.join(kept[2], os.path.relpath(folder, at)))
         at = os.path.dirname(at)
+    if other:
+        raise Unreadable(f"{other}/.git names no repository in a form known here, so the company of this folder isn't known")
     return folder
 
 
 def company_of(folder, environ=os.environ):
     """The company of a session in `folder`, or None where nothing names one: the copy of a repository it is in, the longest
-    of `companyFolders` that holds it (both as they really are; of two for one real folder the one that is written as `folder`
-    is; when none does, as they are written), GHOST_COMPANY, then ghost.json's own `company`."""
+    of `companyFolders` that holds it (both as they really are; when none does, as they are written), GHOST_COMPANY, then ghost.json's own
+    `company`. Where two entries name different companies for one real folder, ghost goes by how the session's folder was written. A server
+    isn't told that, only where it really is, so it says so (Unreadable) and takes neither."""
     config, real, home, written = _config(environ), _repository(os.path.realpath(folder), environ), _home(environ), os.path.abspath(folder)
 
     def named(name):
@@ -93,8 +98,11 @@ def company_of(folder, environ=os.environ):
         folders = config.get("companyFolders") if isinstance(config.get("companyFolders"), dict) else {}
         rows = [(os.path.abspath(os.path.join(home, key[2:]) if key.startswith("~/") else home if key == "~" else key), name) for key, name in folders.items() if named(name)]
         rows.sort(key=lambda row: -len(row[0]))
-        holds = [(-len(top), not _within(written, key), name) for key, name in rows if _within(real, top := os.path.realpath(key))]
-        found = min(holds, key=lambda row: row[:2])[2] if holds else next((name for key, name in rows if _within(written, key)), None)
+        holds = [(os.path.realpath(key), name) for key, name in rows if _within(real, os.path.realpath(key))]
+        nearest = {name for top, name in holds if top == max((h[0] for h in holds), key=len)}
+        if len(nearest) > 1:
+            raise Unreadable(f"ghost.json names {' and '.join(sorted(nearest))} for one folder, so the company of this folder isn't known")
+        found = nearest.pop() if nearest else next((name for key, name in rows if _within(written, key)), None)
     found = found or named(environ.get("GHOST_COMPANY")) or named(config.get("company"))
     return None if found == PERSONAL else found
 

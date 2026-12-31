@@ -50,13 +50,16 @@ class Folders(Home):
         self.assertEqual(W.company_of(other, {**self.env, "GHOST_COMPANY": "example-co"}), "example-co")
         self.config({"company": "example-co", "companyFolders": {"~/mine": "personal"}})
         self.assertEqual([W.company_of(f, self.env) for f in (other, mine)], ["example-co", None])
-        # Two entries for one real folder: the one that is written as the session's folder is, as ghost takes it.
+        # Two entries for one real folder: a server knows only where it really is, so neither is taken, and nor is the default.
         for first, last in (("~/work", "~/way"), ("~/way", "~/work")):
             if not (self.root / "way").is_symlink():
                 os.symlink(work, self.root / "way")
             names = {"~/work": "example-co", "~/way": "other-co"}
-            self.config({"companyFolders": {first: names[first], last: names[last]}})
-            self.assertEqual([W.company_of(f, self.env) for f in (work, self.root / "way")], ["example-co", "other-co"])
+            self.config({"company": "third-co", "companyFolders": {first: names[first], last: names[last]}})
+            for f in (work, self.root / "way"):
+                self.assertRaisesRegex(W.Unreadable, "names example-co and other-co for one folder", W.company_of, f, self.env)
+            self.config({"companyFolders": {first: "example-co", last: "example-co", "~/work/third": "third-co"}})
+            self.assertEqual([W.company_of(f, self.env) for f in (work, self.root / "way", inner)], ["example-co", "example-co", "third-co"])
         # What is no map of folders to companies' short names counts for nothing, and no company is guessed from it. (ghost takes a number
         # for a name; no company has one.) "/" holds no folder but itself, as in ghost.
         for folders in (["~/work"], {"~/work": "Example-Co"}, {"~/work": 1}, {"/": "example-co"}):
@@ -91,6 +94,14 @@ class Folders(Home):
         self.assertRaises(W.Unreadable, W.company_of, false, self.env)
         (false / ".git").unlink()
         self.assertEqual(W.company_of(false, self.env), "other-co", "there is none")
+        for text in ("", "gitdir: ", "gitdir: ../shop/.git/worktrees", f"gitdir: {shop}/.git/modules/sub", "what is this"):
+            (false / ".git").write_text(text)
+            for f in (false, self.folder(".local", "state", "ghost-shift", "worktrees", "job2", "src")):
+                self.assertRaisesRegex(W.Unreadable, "in a form known here", W.company_of, f, self.env)
+        # A submodule in a worktree has such a file too: the worktree around it says whose it is.
+        (job / "sub").mkdir()
+        (job / "sub" / ".git").write_text(f"gitdir: {shop}/.git/worktrees/job1/modules/sub\n")
+        self.assertEqual(W.company_of(job / "sub", self.env), "example-co")
 
     def test_a_worktree_of_ghosts_own_copy_is_that_repositorys(self):
         """Where the person has no checkout of it, ghost makes a job's worktree from the copy's mirror.git."""
@@ -134,6 +145,10 @@ class Wall(Home):
                 self.assertIn("this session belongs to example-co", got["error"])
                 self.assertIn("bromigos mcp open", got["error"])
         self.assertTrue(self.call("search", {"q": "importer", "companies": ["other-co"]})[0])
+        for given in ("x; rm -rf ~", "$(id)", "`id`", "other-co\nand more"):        # never in a command somebody may copy
+            failed, got = self.call("pages", {"company": given})
+            self.assertTrue(failed)
+            self.assertNotIn("bromigos mcp open", got["error"])
         self.assertEqual(self.asked(), [])
         lines = [json.loads(line) for line in (self.root / "state" / T.AUDIT_FILE).read_text().splitlines()]
         self.assertIn("tell_lead", {line["tool"] for line in lines}, "a write that was stopped is kept, as any refused one")
@@ -185,6 +200,7 @@ class Wall(Home):
 
     def test_a_pull_request_of_another_company_is_not_told_of(self):
         entry = lambda n, title: {"number": n, "title": title, "author": "them", "url": f"https://git.example/{n}", "place": 1}  # noqa: E731
+        self.store_state.members = ["example-co", "other-co"]
         self.store_state.line_of = ("other-co", {**F.LINE, "repos": [{"repo": "other-org/secret", "entries": [entry(8, "Their plan")], "events": []}]})
         for own in ("example-co", None):
             got = json.dumps(self.tools(own=own).call("change", {"company": "example-co", "pr": "other-org/secret#8"})[1])

@@ -1737,6 +1737,10 @@ class Tools:
                 name = G.clean(company.strip(), 40)
                 if name.lower() in PRIVATE:
                     return {"error": f"{name} is a person's private space: it is opened only in a session of that space", "failure": "another_company", "company": self.own}
+                if not re.fullmatch(SLUG["pattern"], name.lower()):         # no company has such a name, and a command never carries it
+                    return {"error": f"this session belongs to {self.own}, and what was given is no company's short name: nothing was read or done",
+                            "failure": "another_company", "company": self.own}
+                name = name.lower()
                 return {"error": f"this session belongs to {self.own}, and {name} is another company: nothing was read or done. Ask the person to open {name}: "
                                  f"they type `bromigos mcp open {name}` in a terminal of their own, and it stays open for 12 hours. Don't type it for them.{trouble}",
                         "failure": "another_company", "company": self.own}
