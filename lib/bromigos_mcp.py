@@ -3212,6 +3212,12 @@ class Tools:
         data = [k for k in kinds if k != "tools"]
         if not data:
             return out
+        # As `read` does: a personal space is searched only in a session of that space. Without the two entry tools (a named set, whose
+        # tools are each called by their own name) there is no `read`, and nothing changes.
+        if self.only is None:
+            companies = self._shared("tickets", {"companies": companies})[0]["companies"]
+            if not companies:
+                return out          # nothing is left to search, and no company named would mean all of them
         slugs = self._companies(companies)
         if "tickets" in data:
             try:
@@ -3249,12 +3255,12 @@ class Tools:
         return out
 
     def _shared(self, tool, arguments):
-        """A `read`'s arguments without anybody's private space (PRIVATE), but for a session of that space itself."""
+        """A `read`'s arguments, or a `search`'s companies, without anybody's private space (PRIVATE), but for a session of that space itself."""
         closed = [c for c in PRIVATE if c != self.environ.get("BROMIGOS_MCP_COMPANY", "").strip()]
         named = arguments.get("companies")
         for company in [arguments.get("company"), *(named if isinstance(named, list) else [named])]:
             if isinstance(company, str) and company.strip().lower() in closed:
-                raise Refused(f"{G.clean(company, 40)} is a person's private space: `read` opens it only in a session of that space")
+                raise Refused(f"{G.clean(company, 40)} is a person's private space: it is opened only in a session of that space")
         if "companies" in TOOLS[tool][2]["properties"] and not named:
             return {**arguments, "companies": [c for c in self._companies(None) if c not in closed]}, closed
         return arguments, closed
