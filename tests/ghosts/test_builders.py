@@ -1679,6 +1679,7 @@ class HostOverGhost(Base):
                     self.assertEqual(self.later(host), [], "once for each commit")
                     rec = host.registry.get(bid)
                     self.assertEqual((rec["state"], rec["line"]), ("queued", f"example-co/widgets#35: {why}; its builder was told"))
+                    self.assertEqual({k: self.st.states[-1][1][k] for k in ("state", "line")}, {"state": "pr_open", "line": rec["line"]}, "nobody reads that it is in the queue")
 
         # Without the Apps' names nobody's word is taken.
         host.registry.put({k: v for k, v in host.registry.get(bid).items() if k != "told"})

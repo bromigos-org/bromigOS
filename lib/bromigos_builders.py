@@ -1588,7 +1588,9 @@ class Host:
         return [a for a in got.get("asks") or [] if isinstance(a, dict) and isinstance(a.get("ask_id"), str)]
 
     def _builder_fields(self, rec):
-        out = {"state": rec["state"], "host": self.host_name}
+        # One that was queued and then refused (or red, or in conflict) at its newest commit waits for its builder, not for the queue.
+        waits = rec["state"] == "queued" and rec.get("pushed") and rec.get("told") == rec["pushed"]
+        out = {"state": "pr_open" if waits else rec["state"], "host": self.host_name}
         for key in ("runner", "ghost_session", "branch", "pr"):
             if rec.get(key):
                 out[key] = rec[key]
