@@ -140,8 +140,24 @@ class PrivateSpace(C.Base):
         self.assertEqual(self.companies()[-1], "personal")
 
     def test_a_named_set_is_as_before(self):
-        self.assertFalse(self.search(only=T.READS)[0])
-        self.assertEqual(self.companies(), ["example-co,personal"])
+        for n, given in enumerate(({}, {"companies": None}, {"companies": []})):
+            failed, got = self.search(only=T.READS, **given)
+            self.assertFalse(failed, got)
+            self.assertEqual(self.companies()[n:], ["example-co,personal"], "no company named is every one, an empty list too")
+            self.assertIn("ticket", {i["kind"] for i in got["items"]})
+        self.assertFalse(self.search(only=T.READS, companies=["personal"])[0])
+        self.assertEqual(self.companies()[-1], "personal")
+
+    def test_no_company_named_is_every_one_but_the_space(self):
+        for n, given in enumerate(({}, {"companies": None}, {"companies": []})):
+            self.assertFalse(self.search(**given)[0])
+            self.assertEqual(self.companies()[n:], ["example-co"])
+
+    def test_one_who_has_the_space_alone_finds_no_companys_things(self):
+        with unittest.mock.patch.object(T.Tools, "_companies", lambda tools, given: list(given or ["personal"])):
+            failed, got = self.search()
+        self.assertEqual((failed, got["items"], got["unreadable"]), (False, [], []))
+        self.assertEqual(self.asked(), [])
 
     def test_the_tools_alone_ask_for_no_company(self):
         asked = len(self.asked())

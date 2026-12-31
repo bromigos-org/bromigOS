@@ -3214,11 +3214,12 @@ class Tools:
             return out
         # As `read` does: a personal space is searched only in a session of that space. Without the two entry tools (a named set, whose
         # tools are each called by their own name) there is no `read`, and nothing changes.
-        given_ = {"companies": companies}
         if self.only is None:
-            given_, _closed = self._shared("tickets", given_)
-        slugs = self._companies(given_["companies"]) if given_["companies"] != [] else []
-        if "tickets" in data and slugs:
+            companies = self._shared("tickets", {"companies": companies})[0]["companies"]
+            if not companies:
+                return out          # nothing is left to search, and no company named would mean all of them
+        slugs = self._companies(companies)
+        if "tickets" in data:
             try:
                 doc = self._get("/v1/tracker", {"companies": ",".join(slugs), "open": "true"})
                 found = [it for it in doc.get("items") or [] if isinstance(it, dict)
