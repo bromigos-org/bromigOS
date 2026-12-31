@@ -1036,6 +1036,14 @@ def _owner_proof_header(proof):
     return {"Ghost-Owner": proof}
 
 
+NO_LIST = "`companies` is a list of short names, such as [\"NAME\"]"
+
+
+def _no_list(given):
+    """Whether `companies` was given as something else than a list."""
+    return given is not None and not isinstance(given, (list, tuple))
+
+
 def _slug(value):
     if not isinstance(value, str) or not G._SLUG.fullmatch(value):
         raise Refused(f"{G.clean(value, 40)!r} isn't a company's short name")
@@ -1388,6 +1396,7 @@ class Tasks:
         self.dir = directory
         self.clock = clock
         self.lock = threading.Lock()
+        self.begun = set()                  # the ids of those this process began itself
 
     def _path(self, task_id):
         if not isinstance(task_id, str) or not re.fullmatch(r"task_[0-9a-z]{26}", task_id):
@@ -1415,6 +1424,7 @@ class Tasks:
         with self.lock:
             self._sweep(now)
             self._write(rec)
+            self.begun.add(rec["task_id"])
         return rec
 
     def get(self, task_id):
@@ -1707,7 +1717,12 @@ class Tools:
         return self.once[key]
 
     def _another(self, names):
-        """The refusal when `names` (a call's arguments) has a company that isn't this session's and that nobody opened, or None."""
+        """The refusal when `names` (a call's arguments) has a company that isn't this session's and that nobody opened, or None. For every
+        session: a `companies` that is empty but no list names nothing, and isn't "all of them" for that."""
+        inner = names.get("arguments")
+        for given in (names.get("companies"), inner.get("companies") if isinstance(inner, dict) else None):
+            if not given and _no_list(given):
+                return {"error": NO_LIST}
         if self.own is None:
             return None
         given = names.get("companies")
@@ -1721,10 +1736,18 @@ class Tools:
                         "failure": "another_company", "company": self.own}
         return None
 
+    def _others_task(self, rec):
+        """The refusal of a task, asked for by its id alone, that is another company's, or None. Where the session's company isn't known
+        that is every task but the ones this server began for it."""
+        if self.must_name and rec["task_id"] not in self.tasks.begun:
+            return {"error": "that task wasn't begun in this session, and nothing says which company the folder of this session belongs to, so it is neither "
+                             "shown nor ended here. A session in a folder of its company can read it.", "failure": "another_company"}
+        return self._another(rec)
+
     def _companies(self, given):
+        if _no_list(given):
+            raise Refused(NO_LIST)
         if given:
-            if not isinstance(given, (list, tuple)):
-                raise Refused("`companies` is a list of short names, such as [\"NAME\"]")
             return [_slug(c) for c in given]
         if self.own is not None:
             return [self.own]
@@ -3170,7 +3193,7 @@ class Tools:
         rec = self.tasks.get(task_id)
         if rec is None:
             raise Refused(f"no task {G.clean(task_id, 40)} on this computer (tasks are kept {TASK_KEEP_S // 3600} hours)")
-        if other := self._another(rec):         # it is asked for by its id alone
+        if other := self._others_task(rec):         # it is asked for by its id alone
             raise Failed(other)
         return {k: rec.get(k) for k in ("task_id", "status", "status_message", "tool", "company", "created_at", "updated_at",
                                         "poll_interval_s", "result", "error")}

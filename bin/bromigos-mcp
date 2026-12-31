@@ -346,7 +346,7 @@ def server(tools, catalogue="entry", text="short", person=False, renewal=None):
             raise MCPError(code=types.INVALID_PARAMS, message=str(e)) from None
         if rec is None:
             raise MCPError(code=types.INVALID_PARAMS, message=f"no task {params.task_id}")
-        if other := tools._another(rec):
+        if other := tools._others_task(rec):
             raise MCPError(code=types.INVALID_PARAMS, message=other["error"])
         return rec
 

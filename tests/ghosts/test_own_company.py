@@ -55,8 +55,9 @@ class Folders(Home):
             names = {"~/work": "example-co", "~/way": "other-co"}
             self.config({"companyFolders": {first: names[first], last: names[last]}})
             self.assertEqual([W.company_of(f, self.env) for f in (work, self.root / "way")], ["example-co", "other-co"])
-        # Nothing ghost takes for a map or a name counts, and no company is guessed from it.
-        for folders in (["~/work"], {"~/work": "Example-Co"}, {"~/work": 1}):
+        # What is no map of folders to companies' short names counts for nothing, and no company is guessed from it. (ghost takes a number
+        # for a name; no company has one.) "/" holds no folder but itself, as in ghost.
+        for folders in (["~/work"], {"~/work": "Example-Co"}, {"~/work": 1}, {"/": "example-co"}):
             self.config({"companyFolders": folders})
             self.assertIsNone(W.company_of(work, self.env), folders)
         self.config("{")
@@ -124,12 +125,16 @@ class Wall(Home):
         self.assertEqual(W.opened(self.env), {})
 
     def test_companies_is_a_list_or_nothing_is_read(self):
-        for given in ({"other-co": 1}, "other-co", 7):
-            for own in ("example-co", None):
+        # One name that isn't in a list may be taken for a list of one, but never past the wall.
+        # An empty one that is no list names nothing, and isn't "all" for that.
+        both = ("example-co", None)
+        for given, owns in (({"other-co": 1}, both), (7, both), ("other-co", ("example-co",)), ({}, both), ("", both), (0, both), (False, both)):
+            for own in owns:
                 for tool, args in (("flow", {}), ("search", {"q": "importer"}), ("tickets", {}), ("read", {"tool": "tickets"})):
                     whole = {**args, "arguments": {"companies": given}} if tool == "read" else {**args, "companies": given}
                     self.assertTrue(self.tools(own=own).call(tool, whole)[0], (tool, given, own))
         self.assertEqual(self.asked(), [])
+        self.assertEqual([self.tools(own=None).call("tickets", {"companies": given})[0] for given in (None, [])], [False, False], "neither names any")
 
     def test_where_no_company_is_known_each_call_names_one(self):
         tools = self.tools(own=None)
@@ -160,6 +165,13 @@ class Wall(Home):
         ours, theirs = (tools.tasks.new("run_job", company, "started")["task_id"] for company in ("example-co", "other-co"))
         self.assertFalse(tools.call("task", {"task_id": ours})[0])
         self.assertEqual(tools.call("task", {"task_id": theirs})[1]["failure"], "another_company")
+        # In a folder nothing names: only what this server began itself.
+        lost = self.tools(own=None)
+        lost.must_name = True
+        begun = lost.tasks.new("run_job", "example-co", "started")["task_id"]
+        self.assertFalse(lost.call("task", {"task_id": begun})[0])
+        for task in (ours, theirs):
+            self.assertIn("wasn't begun in this session", lost.call("task", {"task_id": task})[1]["error"])
 
     def test_without_it_nothing_changes(self):
         self.assertIsNone(T.Tools(lambda: None).own)
@@ -189,17 +201,21 @@ class Command(Home):
         ids = [board.new("run_job", company, "asked")["task_id"] for company in ("example-co", "other-co")]
         meta = {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientInfo": {"name": "t", "version": "1"},
                 "io.modelcontextprotocol/clientCapabilities": {"extensions": {T.TASKS_EXTENSION: {}}}}
-        asks = [(method, task) for task in ids for method in ("tasks/get", "tasks/cancel")]
-        got, p = [], subprocess.Popen([*self.BIN[:2], "serve", "--folder-company"], cwd=work, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
-        try:
-            for n, (method, task) in enumerate(asks, 1):
-                p.stdin.write(json.dumps({"jsonrpc": "2.0", "id": n, "method": method, "params": {"taskId": task, "_meta": meta}}) + "\n")
-                p.stdin.flush()
-                got.append(json.loads(p.stdout.readline()))
-        finally:
-            p.stdin.close()
-            p.wait(timeout=30)
-            p.stdout.close()
+        def said(folder, *tasks):
+            got, p = [], subprocess.Popen([*self.BIN[:2], "serve", "--folder-company"], cwd=folder, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+            try:
+                for n, (method, task) in enumerate([(m, t) for t in tasks for m in ("tasks/get", "tasks/cancel")], 1):
+                    p.stdin.write(json.dumps({"jsonrpc": "2.0", "id": n, "method": method, "params": {"taskId": task, "_meta": meta}}) + "\n")
+                    p.stdin.flush()
+                    got.append(json.loads(p.stdout.readline()))
+            finally:
+                p.stdin.close()
+                p.wait(timeout=30)
+                p.stdout.close()
+            return got
+        for r in said(self.folder("elsewhere"), ids[1]):
+            self.assertIn("wasn't begun in this session", r["error"]["message"])
+        got = said(work, *ids)
         self.assertEqual([r["result"]["status"] for r in got[:2]], ["working", "cancelled"])
         for r in got[2:]:
             self.assertIn("other-co is another company", r["error"]["message"])

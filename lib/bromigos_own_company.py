@@ -45,7 +45,7 @@ def _config(environ):
 
 
 def _within(folder, top):
-    return folder == top or folder.startswith(top.rstrip(os.sep) + os.sep)
+    return folder == top or folder.startswith(top + os.sep)          # as ghost: "/" holds nothing but itself
 
 
 def _repository(folder, environ):

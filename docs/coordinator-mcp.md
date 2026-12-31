@@ -93,7 +93,7 @@ VECTOR works across the companies it is a member of. A session that works for on
 
 - **With no company named**, each tool reads that one alone.
 - **Another company named** in `company` or `companies` is refused, by a tool's own name, in `read`, `act` and `search`, before the store is asked: whose the session is, and that a person can open the other one. A task of another company is neither shown nor ended by its id.
-- **A folder nothing names** (a clone somewhere else, or no ghost.json) belongs to no company the server could know: nothing is read by itself there, and each call has to name its company.
+- **A folder nothing names** (a clone somewhere else, or no ghost.json) belongs to no company the server could know: nothing is read by itself there, and each call has to name its company. A task is shown there, and ended, only by the server that began it.
 - **A thing of another company named in one's own** is not this wall's to know. `change` reads the merge line and the store of the company named alone. `document` opens what that company's own Google connection reaches. `queue_pr` is taken by the store as asked, and the builder host refuses a pull request outside its own `org`.
 - **A person opens it** with `bromigos mcp open COMPANY` in a terminal, for 12 hours and for every session on that computer. It is then read where it is named, and never by itself.
 
