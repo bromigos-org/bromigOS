@@ -39,7 +39,7 @@ HOLD_HOURS = 48                 # a candidate is out this long before it may bec
 # From the morning's run to a published candidate (notes, the pull request's checks, the landing, the packages): one cut
 # later than this before Friday's 48 hours begin would be too young on Friday, and would replace the one that isn't.
 CUT_HOURS = 12
-# Friday's stable run, in UTC (release-schedule.yml: 30 18 * * 5): 10:30 PST, 11:30 PDT
+# Friday's stable run, in UTC (the lab's timer starts release-schedule then): 10:30 PST, 11:30 PDT
 STABLE_WEEKDAY, STABLE_HOUR, STABLE_MINUTE = 4, 18, 30
 STATUS_LABEL = "release-schedule"
 BLOCKER_LABEL = "release-blocker"
