@@ -163,6 +163,7 @@ DEFAULTS = {
     "forge_tool": "",                             # the builders' tool for the company's own Git server (none: everything is on GitHub)
     "repos": {"engine": "", "lab": ""},           # the repository for a card with no repo:<name> label
     "max_running": 3,
+    "place": "computer",                          # where this host is: the owner's "computer", or the "lab"'s machine for builders
     "ghost": "ghost",                             # the ghost command
     "job": "builder",                             # ghost's job a builder runs as
     "vault_config": "",                           # VAULT_CONFIG_PATH for the builders' narrow Vault token
@@ -176,6 +177,7 @@ DEFAULTS = {
 }
 
 # The founders' matters: never a builder for them (the store refuses them too).
+PLACES = ("computer", "lab")
 RESERVED_LABELS = {"needs-owner", "needs-founder", "owners-only", "owner-only", "reserved"}
 RESERVED_WORDS = re.compile(r"(?i)\b(money|arming|arm the|funds?|payments?|billing|legal|contracts?|secrets?|credentials?|"
                             r"passwords?|send(?:ing)? as (?:a person|him|her|the owner|the founder))\b")
@@ -449,6 +451,8 @@ def load_config(environ=os.environ, path=None):
         raise BuilderError("boards is a folder's whole path, from / or ~ on")
     if not isinstance(cfg["max_running"], int) or not 1 <= cfg["max_running"] <= 12:
         raise BuilderError("max_running is a whole number from 1 to 12")
+    if cfg["place"] not in PLACES:
+        raise BuilderError(f"place is {' or '.join(PLACES)}")
     return cfg
 
 
@@ -1586,7 +1590,9 @@ class Host:
         # The store holds this request up to `wait` seconds while nothing is pending: the read waits that long, then the
         # usual time. Until 2026-12-19 it waited the usual 10 s for a 20 s hold, so every quiet pass "failed" (The read
         # operation timed out), the host backed off to five minutes, and an owner's ask waited for its next pass.
-        got = self.store.get(f"/v1/t/{self._q(company)}/builders/asks", {"wait": wait}, cached=False,
+        # The store gives each place's host its own asks alone; the computer's is what one that names none gets.
+        place = self.cfg.get("place") or "computer"
+        got = self.store.get(f"/v1/t/{self._q(company)}/builders/asks", {"wait": wait, **({"place": place} if place != "computer" else {})}, cached=False,
                              timeout=wait + getattr(self.store, "timeout", 10))
         return [a for a in got.get("asks") or [] if isinstance(a, dict) and isinstance(a.get("ask_id"), str)]
 

@@ -154,6 +154,8 @@ def install(args):
     kept["vault_config"] = kept.get("vault_config") or before.get("VAULT_CONFIG_PATH") or setup.get("vault_config")
     for key in ("reviewer", "merge_queue", "forge_tool", "boards", "vault_config"):
         values[key] = getattr(args, key) if getattr(args, key) is not None else kept.get(key)
+    if kept.get("place") == "lab":
+        values["place"] = "lab"         # the lab's machine says so in its own builders.toml; `computer` is the default, so it isn't written
     # As it is read back, else the next install sees a change; and without links, which the host follows none of.
     values["boards"] = os.path.realpath(os.path.expanduser(values["boards"])) if values["boards"] else ""
     given = {k: v for k, v in values.items() if v not in (None, "")}
