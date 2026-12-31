@@ -132,7 +132,7 @@ A refusal (any 4xx) always says why, for every tool, in one place (`Tools.refusa
 | `read` | `tool`, `arguments`, `describe`: a detailed tool that only reads, used or described |
 | `act` | `tool`, `arguments`, `describe`: any detailed tool used, or described |
 
-`act` writes too, so a client that gives a helper only read-only tools can't give it `act`. `read` is for that helper. Whether a tool only reads is asked of the tool itself at each call (its `readOnlyHint`, true and nothing else), so a tool with no mark, or one that starts to write, is refused there. A person's private space (`personal` in the store) is no company: `read` leaves it out and refuses it by name, except in a session of that space, where the server is started with `BROMIGOS_MCP_COMPANY=personal`.
+`act` writes too, so a client that gives a helper only read-only tools can't give it `act`. `read` is for that helper. Whether a tool only reads is asked of the tool itself at each call (its `readOnlyHint`, true and nothing else), so a tool with no mark, or one that starts to write, is refused there. A person's private space (`personal` in the store) is no company: `read` and `search` leave it out and refuse it by name, except in a session of that space, where the server is started with `BROMIGOS_MCP_COMPANY=personal`.
 
 ### Reads
 

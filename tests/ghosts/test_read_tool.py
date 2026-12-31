@@ -116,6 +116,38 @@ class PrivateSpace(C.Base):
         self.assertEqual(self.companies(), ["example-co"], "with no company named it is left out")
         self.assertEqual([c["company"] for c in self.read("seat", {})[1]["answer"]["companies"]], ["example-co"])
 
+    def search(self, company=None, only=None, **args):
+        env = {"XDG_STATE_HOME": str(self.root / "state"), **({"BROMIGOS_MCP_COMPANY": company} if company else {})}
+        return T.Tools(self.tools()._store_for, environ=env, person=True, only=only).call("search", {"q": "importer", **args})
+
+    def test_search_applies_the_same_space_filter_as_read(self):
+        failed, got = self.search()
+        self.assertFalse(failed, got)
+        self.assertEqual(self.companies(), ["example-co"])
+        self.assertNotIn("personal", " ".join(p for _m, p, _q in self.asked()))
+        self.assertEqual({i["company"] for i in got["items"]}, {"example-co"})
+        asked = len(self.asked())
+        for named in (["personal"], ["example-co", "personal"], ["Personal "]):
+            failed, got = self.search(companies=named)
+            self.assertTrue(failed, named)
+            self.assertIn("private space", got["error"])
+        self.assertEqual(len(self.asked()), asked, "refused before anything is asked")
+
+    def test_a_session_of_that_space_still_searches_it(self):
+        self.assertFalse(self.search(company="personal")[0])
+        self.assertEqual(self.companies(), ["example-co,personal"])
+        self.assertFalse(self.search(company="personal", companies=["personal"])[0])
+        self.assertEqual(self.companies()[-1], "personal")
+
+    def test_a_named_set_is_as_before(self):
+        self.assertFalse(self.search(only=T.READS)[0])
+        self.assertEqual(self.companies(), ["example-co,personal"])
+
+    def test_the_tools_alone_ask_for_no_company(self):
+        asked = len(self.asked())
+        self.assertTrue(self.search(kinds=["tools"], q="runs")[1]["tools"])
+        self.assertEqual(len(self.asked()), asked)
+
     def test_its_own_session_does(self):
         self.read("tickets", {}, company="personal")
         self.assertEqual(self.companies(), ["example-co,personal"])
