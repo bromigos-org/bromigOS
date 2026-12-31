@@ -1489,6 +1489,15 @@ class HostOverGhost(Base):
         host.tick()
         self.assertEqual([x["text"] for x in self.st.words[bid].values()], ["Half of it is done."])
 
+    def test_a_second_try_runs_in_the_lane_with_another_model(self):
+        for n, (said, lane) in enumerate(((None, None), (2, "deep"), (3, None), ("2", None))):
+            state, line, _rec = self.host().carry("example-co", {"ask_id": f"a{n}", "op": "start", "card": f"EXA-{70 + n}", "card_title": "Work stands still", "kind": "lab",
+                                                                "by": "doctor", "asked_by": None, **({} if said is None else {"attempt": said})})
+            self.assertEqual(state, "done", line)
+            self.assertEqual(self.ghost.started[-1].get("lane"), lane, said)
+            self.ghost.finish(f"ses_ghost{n + 1}")
+            self.host().follow()
+
     def test_start_follow_push_pull_request_and_queue_without_a_merge(self):
         failed, got = self.call("start_builder", {"company": "example-co", "card": "EXA-7", "kind": "lab", "text": "Make the importer read CSV"})
         self.assertFalse(failed, got)

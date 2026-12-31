@@ -7,6 +7,8 @@ A **builder** is a coding session that does one card's work on your computer: wo
 
 The lab's lead and the shift doctor ask through the same path, so a card waiting for "a builder" starts without anyone's chat.
 
+When work stands still in the lab, the store asks for a builder itself, and for a second one when the first didn't get it going. Such an ask says `attempt: 2`, and the host starts it in ghost's `deep` lane, whose first model is another company's than the usual one's.
+
 | File | What |
 |---|---|
 | `lib/bromigos_area.py` | a builder's own area: its processes, what it can reach, its limits, its `/tmp` |
