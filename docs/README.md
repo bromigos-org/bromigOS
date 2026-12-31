@@ -8,6 +8,7 @@ contributors, and for anyone writing a theme, a panel, a deck or a homelab adapt
   including the [pull request guidance](../CONTRIBUTING.md#send-a-change).
 - To **write or edit these pages**, follow [WRITING.md](WRITING.md).
 - The [manual coverage audit](manual-audit.md) lists checked commands, keys and fixed gaps.
+- [Why the scene digests counted 0 of 3](scene-digests-2026-12.md) is a research note on goal O7's count, December 2026.
 
 ## The pictures
 
