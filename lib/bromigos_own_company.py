@@ -1,0 +1,111 @@
+"""Which one company a session's tools are for (docs/coordinator-mcp.md, "One company to a session").
+
+ghost starts one tool server for each folder a session or one of its jobs works in, and ghost.json says which company a
+folder belongs to. So the server asks nobody: `bromigos mcp serve --folder-company` reads it there, the way ghost does
+(ghost packages/transfer/src/mirror.js, `companyNamed`), and its tools then stay in that company.
+
+A person opens another one for a while with `bromigos mcp open COMPANY`, at a terminal. That is a wall against
+mistakes, not against intent: a program that makes itself a terminal gets through. What an account may read at all is
+the store's to say, by its members.
+"""
+import json
+import os
+import re
+import tempfile
+import time
+
+COMPANY = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
+PERSONAL = "personal"                 # a folder of the person's own: no company
+OPEN_S = 12 * 3600                    # how long an opened company stays open
+OPEN_FILE = "bromigos-mcp-open.json"
+
+
+class Unreadable(Exception):
+    """ghost.json is there and can't be read: whose the folder is can't be told, and isn't guessed."""
+
+
+def _home(environ):
+    return environ.get("HOME") or os.path.expanduser("~")
+
+
+def _config(environ):
+    path = os.path.join(environ.get("XDG_CONFIG_HOME") or os.path.join(_home(environ), ".config"), "ghost-shift", "ghost.json")
+    try:
+        with open(path, encoding="utf-8") as f:
+            config = json.load(f)
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError) as e:
+        raise Unreadable(f"{path} couldn't be read ({type(e).__name__}), so the company of this folder isn't known") from None
+    if not isinstance(config, dict):
+        raise Unreadable(f"{path} isn't one JSON object, so the company of this folder isn't known")
+    return config
+
+
+def _within(folder, top):
+    return folder == top or folder.startswith(top.rstrip(os.sep) + os.sep)
+
+
+def _repository(folder, environ):
+    """`folder`, in a worktree ghost made for a job, as the same folder of the repository it was made from; else as it is. The
+    worktree's .git file names the repository, and counts only when that repository names the worktree too."""
+    top = os.path.realpath(os.path.join(environ.get("XDG_STATE_HOME") or os.path.join(_home(environ), ".local", "state"), "ghost-shift", "worktrees"))
+    at = folder
+    while at != top and _within(at, top):
+        try:
+            with open(os.path.join(at, ".git"), encoding="utf-8") as f:
+                kept = re.fullmatch(r"gitdir: ((.+)/\.git/worktrees/[^/]+)", f.read().strip())
+            if kept:
+                with open(os.path.join(kept[1], "gitdir"), encoding="utf-8") as f:
+                    if os.path.realpath(f.read().strip()) == os.path.realpath(os.path.join(at, ".git")):
+                        return os.path.realpath(os.path.join(kept[2], os.path.relpath(folder, at)))
+        except (OSError, ValueError):
+            pass
+        at = os.path.dirname(at)
+    return folder
+
+
+def company_of(folder, environ=os.environ):
+    """The company of a session in `folder`, or None where nothing names one: the copy of a repository it is in, the longest
+    of `companyFolders` that holds it, GHOST_COMPANY, then ghost.json's own `company`."""
+    config, real = _config(environ), os.path.realpath(folder)
+
+    def named(name):
+        return name if isinstance(name, str) and COMPANY.fullmatch(name) else None
+    copies = os.path.realpath(os.path.join(environ.get("XDG_DATA_HOME") or os.path.join(_home(environ), ".local", "share"), "ghost-shift", "repositories"))
+    found = None
+    if real != copies and _within(real, copies):
+        entry = (config.get("repositories") or {}).get(os.path.relpath(real, copies).split(os.sep)[0])
+        found = named(entry.get("company")) if isinstance(entry, dict) else None
+    if not found:
+        real, home = _repository(real, environ), _home(environ)
+        folders = config.get("companyFolders") if isinstance(config.get("companyFolders"), dict) else {}
+        rows = [(os.path.realpath(os.path.join(home, key[2:]) if key.startswith("~/") else home if key == "~" else key), name) for key, name in folders.items() if named(name)]
+        found = max(((len(top), name) for top, name in rows if _within(real, top)), default=(0, None))[1]
+    found = found or named(environ.get("GHOST_COMPANY")) or named(config.get("company"))
+    return None if found == PERSONAL else found
+
+
+def _open_path(environ):
+    return os.path.join(environ.get("XDG_STATE_HOME") or os.path.join(_home(environ), ".local", "state"), OPEN_FILE)
+
+
+def opened(environ=os.environ, clock=time.time):
+    """{company: until} a person has open now, in every session of this computer. A file that can't be read opens nothing."""
+    try:
+        with open(_open_path(environ), encoding="utf-8") as f:
+            kept = json.load(f)
+        return {c: until for c, until in kept.items() if isinstance(until, (int, float)) and clock() < until <= clock() + OPEN_S}
+    except (OSError, ValueError, AttributeError):
+        return {}
+
+
+def open_for_a_while(company, environ=os.environ, clock=time.time):
+    """Opens `company` for OPEN_S from now; the time it ends."""
+    until, path = int(clock()) + OPEN_S, _open_path(environ)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix="." + OPEN_FILE)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump({**opened(environ, clock), company: until}, f)
+    os.replace(tmp, path)
+    return until

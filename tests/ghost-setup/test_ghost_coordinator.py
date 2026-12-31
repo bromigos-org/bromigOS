@@ -121,7 +121,7 @@ class Coordinator(Base):
         cfg = self.config()
         self.assertEqual(cfg["gateway"]["url"], "https://gateway.example/v1")
         server = cfg["mcp"]["servers"]["bromigos"]
-        self.assertEqual(server["command"], [self.mcp, "serve", "--seat", "vector"])
+        self.assertEqual(server["command"], [self.mcp, "serve", "--seat", "vector", "--folder-company"])
         self.assertEqual(server["environment"], {"VAULT_CONFIG_PATH": self.vault_config})
         self.assertEqual(server["readOnlyTools"], ["flow", "read", "search"])
         self.assertEqual(server["protocol"], "2026-07-28", "tools that start slowly still arrive")

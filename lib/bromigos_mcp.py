@@ -1486,8 +1486,12 @@ class Tools:
     """What the tools do, apart from MCP, so they can be tested without a transport."""
 
     def __init__(self, store_for, clock=time.time, environ=os.environ, seat=BY, spawn=None, sleep=time.sleep, only=None,
-                 person=False):
+                 person=False, own=None, opened=dict):
         self._store_for = store_for
+        # The one company this session belongs to (lib/bromigos_own_company.py), or None: VECTOR, who works across all of them.
+        # `opened` answers the others a person has open now.
+        self.own = own
+        self.opened = opened
         # As a person's delegation (`--delegation`): their own role, without the seat's own tools.
         self.person = person
         # The tools this server answers when it serves named sets (`--tools reads,builders`): any other is refused
@@ -1612,6 +1616,11 @@ class Tools:
             return True, {"error": f"{name} is VECTOR's seat's own: the store closes it to a person's delegation. "
                                    "Tickets are filed with file_ticket; a tracker item is labelled in the tracker"}
         arguments = arguments if isinstance(arguments, dict) else {}
+        if other := self._another(arguments):
+            if name in WRITES or name in SEAT_READS:
+                other["by"] = BY
+                self.audit(name, arguments, True, other)
+            return True, other
         with self.lock:
             if caller is not None:
                 self.caller = caller
@@ -1695,9 +1704,26 @@ class Tools:
             raise self.once[key]
         return self.once[key]
 
+    def _another(self, names):
+        """The refusal when `names` (a call's arguments) has a company that isn't this session's and that nobody opened, or None."""
+        if self.own is None:
+            return None
+        given = names.get("companies")
+        for company in [names.get("company"), *(given if isinstance(given, (list, tuple)) else [given])]:
+            if isinstance(company, str) and company.strip() and company.strip().lower() not in (self.own, *self.opened()):
+                name = G.clean(company.strip(), 40)
+                if name.lower() in PRIVATE:
+                    return {"error": f"{name} is a person's private space: it is opened only in a session of that space", "failure": "another_company", "company": self.own}
+                return {"error": f"this session belongs to {self.own}, and {name} is another company: nothing was read or done. Ask the person to open {name}: "
+                                 f"they type `bromigos mcp open {name}` in a terminal of their own, and it stays open for 12 hours. Don't type it for them.",
+                        "failure": "another_company", "company": self.own}
+        return None
+
     def _companies(self, given):
         if given:
             return [_slug(c) for c in given]
+        if self.own is not None:
+            return [self.own]
         me = self._get("/v1/me")
         slugs = [t.get("slug") for t in me.get("tenants") or [] if isinstance(t, dict) and isinstance(t.get("slug"), str)]
         if not slugs:
@@ -1713,7 +1739,8 @@ class Tools:
     def t_seat(self):
         me = self._get("/v1/me")
         return {"sub": me.get("sub"), "companies": [{"company": t.get("slug"), "role": t.get("role")}
-                                                    for t in me.get("tenants") or [] if isinstance(t, dict)]}
+                                                    for t in me.get("tenants") or [] if isinstance(t, dict)
+                                                    and (self.own is None or t.get("slug") in (self.own, *self.opened()))]}
 
     def t_flow(self, companies=None, days=7):
         slugs = self._companies(companies)
@@ -3136,6 +3163,8 @@ class Tools:
         rec = self.tasks.get(task_id)
         if rec is None:
             raise Refused(f"no task {G.clean(task_id, 40)} on this computer (tasks are kept {TASK_KEEP_S // 3600} hours)")
+        if other := self._another(rec):         # it is asked for by its id alone
+            raise Failed(other)
         return {k: rec.get(k) for k in ("task_id", "status", "status_message", "tool", "company", "created_at", "updated_at",
                                         "poll_interval_s", "result", "error")}
 

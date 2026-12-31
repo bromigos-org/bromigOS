@@ -87,6 +87,16 @@ bromigos mcp install --project DIR
 
 adds the server to `DIR/.mcp.json` (Claude Code's project servers) and turns it on in `DIR/.claude/settings.local.json` (`enabledMcpjsonServers`), keeping every other entry. The server entry carries `BROMIGOS_PLATFORM_REPO` and `VAULT_CONFIG_PATH` from the environment it was installed from, so the coordinator's session starts it with the same Vault token helper. `DIR` is the directory the coordinator's Claude Code session starts in. Running it again changes nothing.
 
+### One company to a session
+
+VECTOR works across the companies it is a member of. A session that works for one of them doesn't: `bromigos mcp serve --folder-company`, which `bromigos ghost setup coordinator` writes into ghost.json, keeps the tools in the one company the folder belongs to. ghost starts one server for each folder a session or one of its jobs works in, so nobody has to be asked which session calls (`lib/bromigos_own_company.py`): a job's copy of a repository is that repository's company (`repositories`), a job's worktree is its repository's folder, then come the longest of `companyFolders` that holds the folder, `GHOST_COMPANY` and `company`. A folder nothing names has no wall. `bromigos lead` adds the option to an entry the setup wrote before it had one.
+
+- **With no company named**, each tool reads that one alone.
+- **Another company named** is refused by every tool, in `read`, `act` and `search`, before the store is asked: whose the session is, and that a person can open the other one.
+- **A person opens it** with `bromigos mcp open COMPANY` in a terminal, for 12 hours and for every session on that computer. It is then read where it is named, and never by itself.
+
+This is a wall against mistakes, not against intent: a program that makes a terminal of its own gets through it, and what an account may read at all stays the store's to say, by its members.
+
 ### After an update
 
 Nobody has to restart anything or run the setup again after bromigos-core is updated.

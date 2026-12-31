@@ -1,0 +1,185 @@
+"""One company to a session (docs/coordinator-mcp.md, "One company to a session"): whose a folder is, that the tools stay in it,
+and that only a person at a terminal opens another one.
+
+    PYTHONPATH=lib python -m unittest discover -s tests/ghosts -p test_own_company.py
+"""
+import json
+import os
+import pty
+import subprocess
+import sys
+import unittest
+
+import test_coordinator_mcp as C
+import test_refusals as R
+import bromigos_mcp as T
+import bromigos_own_company as W
+
+
+class Home(C.Base):
+    """Every folder here is under the test's own home."""
+
+    def setUp(self):
+        super().setUp()
+        self.root = self.root.resolve()
+        self.env = {"HOME": str(self.root)}
+
+    def folder(self, *parts):
+        path = self.root.joinpath(*parts)
+        path.mkdir(parents=True, exist_ok=True)
+        return path
+
+    def config(self, text):
+        (self.folder(".config", "ghost-shift") / "ghost.json").write_text(text if isinstance(text, str) else json.dumps(text))
+
+
+class Folders(Home):
+    def test_whose_a_folder_is(self):
+        work, inner, mine, other = self.folder("work"), self.folder("work", "third", "shop"), self.folder("mine"), self.folder("workshop")
+        self.assertIsNone(W.company_of(work, self.env), "no ghost.json")
+        self.config({"companyFolders": {"~/work": "example-co", str(self.root / "work" / "third"): "third-co", "~/mine": "personal", "~/bad": "Not A Name"},
+                     "repositories": {"shop": {"from": "x", "company": "example-co"}, "tool": {"from": "y"}}})
+        self.assertEqual([W.company_of(f, self.env) for f in (work, inner, mine, other)], ["example-co", "third-co", None, None], "the longest that holds it, whole names only")
+        os.symlink(inner, self.root / "link")
+        self.assertEqual(W.company_of(self.root / "link", self.env), "third-co")
+        # A job's copy of a repository, and one that names no company.
+        copies = (".local", "share", "ghost-shift", "repositories")
+        self.assertEqual([W.company_of(self.folder(*copies, name, "at", "0123"), self.env) for name in ("shop", "tool", "gone")], ["example-co", None, None])
+        self.assertEqual(W.company_of(other, {**self.env, "GHOST_COMPANY": "example-co"}), "example-co")
+        self.config({"company": "example-co", "companyFolders": {"~/mine": "personal"}})
+        self.assertEqual([W.company_of(f, self.env) for f in (other, mine)], ["example-co", None])
+        self.config("{")
+        self.assertRaises(W.Unreadable, W.company_of, work, self.env)
+
+    def test_a_jobs_worktree_is_its_repositorys(self):
+        shop, job = self.folder("work", "shop"), self.folder(".local", "state", "ghost-shift", "worktrees") / "job1"
+        self.config({"companyFolders": {"~/work": "example-co"}})
+        git = ["git", "-C", str(shop), "-c", "user.name=T", "-c", "user.email=t@example.com"]
+        for args in (["init", "-q"], ["commit", "-q", "--allow-empty", "-m", "x"], ["worktree", "add", "-q", str(job)]):
+            subprocess.run([*git, *args], check=True, capture_output=True)
+        (job / "src").mkdir()
+        self.assertEqual([W.company_of(f, self.env) for f in (job, job / "src")], ["example-co", "example-co"])
+        # A worktree's word counts only when the repository names it too.
+        false = self.folder(".local", "state", "ghost-shift", "worktrees", "job2")
+        (false / ".git").write_text((job / ".git").read_text())
+        self.assertIsNone(W.company_of(false, self.env))
+
+
+class Wall(Home):
+    def tools(self, token="seat-token", sleep=lambda s: None, own="example-co"):
+        made = super().tools(token, sleep)
+        made.own, made.opened = own, lambda: W.opened(self.env)
+        return made
+
+    def test_with_no_company_named_each_tool_reads_its_own(self):
+        me = self.store_state
+        for tool in ("tickets", "needs_you", "usage", "evaluation"):
+            me.requests.clear()
+            failed, got = self.call("read", {"tool": tool})
+            self.assertFalse(failed, got)
+            self.assertEqual({q["companies"] for _m, _p, q in self.asked() if "companies" in q} or {"example-co"}, {"example-co"}, tool)
+            self.assertNotIn("/v1/me", [p for _m, p, _q in self.asked()], "it needs no list of the seat's companies")
+        self.assertFalse(self.call("search", {"q": "importer"})[0])
+        self.assertFalse(self.call("flow")[0])
+
+    def test_every_tool_that_names_a_company_refuses_another_before_anything_is_asked(self):
+        for door in ("read", "act", None):
+            for tool, args in R.ARGS.items():
+                key = "company" if "company" in args or "company" in T.TOOLS[tool][2]["properties"] else "companies"
+                if key not in T.TOOLS[tool][2]["properties"] or door == "read" and not T.only_reads(tool):
+                    continue
+                other = {**args, key: " Other-Co" if key == "company" else ["example-co", "other-co"]}
+                failed, got = self.call(door, {"tool": tool, "arguments": other}) if door else self.call(tool, other)
+                self.assertTrue(failed, (door, tool))
+                self.assertEqual(got["failure"], "another_company", (door, tool, got))
+                self.assertIn("this session belongs to example-co", got["error"])
+                self.assertIn("bromigos mcp open", got["error"])
+        self.assertTrue(self.call("search", {"q": "importer", "companies": ["other-co"]})[0])
+        self.assertEqual(self.asked(), [])
+        lines = [json.loads(line) for line in (self.root / "state" / T.AUDIT_FILE).read_text().splitlines()]
+        self.assertIn("tell_lead", {line["tool"] for line in lines}, "a write that was stopped is kept, as any refused one")
+
+    def test_what_a_person_opened_is_open_until_it_lapses(self):
+        self.assertEqual(W.opened(self.env), {})
+        until = W.open_for_a_while("other-co", self.env)
+        self.assertIsNone(self.tools()._another({"company": "other-co"}))
+        self.assertIsNotNone(self.tools()._another({"companies": ["other-co", "third-co"]}))
+        self.assertEqual(self.tools()._companies(None), ["example-co"], "and it is still read only where it is named")
+        self.assertEqual(W.opened(self.env, lambda: until + 1), {})
+        path = self.root / ".local" / "state" / W.OPEN_FILE
+        path.write_text(json.dumps({"other-co": until + 10 * W.OPEN_S}))
+        self.assertEqual(W.opened(self.env), {}, "no longer than the command gives")
+        path.write_text("[")
+        self.assertEqual(W.opened(self.env), {})
+
+    def test_a_private_space_is_not_opened_that_way(self):
+        got = self.tools().call("act", {"tool": "pages", "arguments": {"company": "personal"}})[1]
+        self.assertIn("private space", got["error"])
+        self.assertNotIn("bromigos mcp open", got["error"])
+
+    def test_a_task_of_another_company_is_not_shown(self):
+        tools = self.tools()
+        ours, theirs = (tools.tasks.new("run_job", company, "started")["task_id"] for company in ("example-co", "other-co"))
+        self.assertFalse(tools.call("task", {"task_id": ours})[0])
+        self.assertEqual(tools.call("task", {"task_id": theirs})[1]["failure"], "another_company")
+
+    def test_without_it_nothing_changes(self):
+        self.assertIsNone(T.Tools(lambda: None).own)
+        self.assertIsNone(self.tools(own=None)._another({"company": "other-co"}))
+
+
+class Command(Home):
+    BIN = [sys.executable, str(C.REPO / "bin" / "bromigos-mcp"), "open"]
+
+    def test_only_a_person_at_a_terminal_opens_one(self):
+        env = {**os.environ, "HOME": str(self.root), "XDG_STATE_HOME": str(self.root / "s")}
+        p = subprocess.run([*self.BIN, "other-co"], env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True)
+        self.assertEqual(p.returncode, 2)
+        self.assertIn("nothing was opened", p.stderr)
+        self.assertEqual(W.opened(env), {})
+        ours, theirs = pty.openpty()
+        for name, code in (("other-co", 0), ("personal", 2), ("Not a name", 2)):
+            self.assertEqual(subprocess.run([*self.BIN, name], env=env, stdin=theirs, stdout=theirs, stderr=subprocess.PIPE).returncode, code, name)
+        self.assertIn(b"other-co is open", os.read(ours, 4096))
+        self.assertEqual(list(W.opened(env)), ["other-co"])
+
+    @unittest.skipUnless(C.HAVE_MCP, "python-mcp isn't installed")
+    def test_the_server_ghost_starts_in_a_folder_is_that_companys(self):
+        env, work = C.OverStdio.env(self), self.folder("work")
+        (self.folder("cfg", "ghost-shift") / "ghost.json").write_text(json.dumps({"companyFolders": {str(work): "example-co"}}))
+
+        def said(folder, option=("--folder-company",)):
+            asks = [{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t", "version": "1"}}},
+                    {"jsonrpc": "2.0", "method": "notifications/initialized"},
+                    {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "read", "arguments": {"tool": "pages", "arguments": {"company": "other-co"}}}}]
+            p = subprocess.Popen([sys.executable, str(C.REPO / "bin" / "bromigos-mcp"), "serve", *option], cwd=folder, env=env, stdin=subprocess.PIPE,
+                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            answers = {}
+            try:
+                for ask in asks:
+                    p.stdin.write(json.dumps(ask) + "\n")
+                    p.stdin.flush()
+                    if "id" in ask:
+                        answers[ask["id"]] = json.loads(p.stdout.readline() or "null")
+            finally:
+                p.stdin.close()
+                p.wait(timeout=30)
+                err = p.stderr.read()
+                p.stdout.close()
+                p.stderr.close()
+            return answers, p.returncode, err
+        answers = said(work)[0]
+        self.assertIn("This session belongs to example-co", answers[1]["result"]["instructions"])
+        self.assertEqual(answers[2]["result"]["structuredContent"]["failure"], "another_company")
+        for folder, option in ((self.folder("elsewhere"), ("--folder-company",)), (work, ())):
+            answers = said(folder, option)[0]
+            self.assertNotIn("This session belongs", answers[1]["result"]["instructions"])
+            self.assertNotEqual(answers[2]["result"]["structuredContent"].get("failure"), "another_company", "VECTOR's own stays as it was")
+        (self.root / "cfg" / "ghost-shift" / "ghost.json").write_text("{")
+        bad = subprocess.run([sys.executable, str(C.REPO / "bin" / "bromigos-mcp"), "serve", "--folder-company"], cwd=work, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True)
+        self.assertEqual(bad.returncode, 2)
+        self.assertIn("isn't known", bad.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

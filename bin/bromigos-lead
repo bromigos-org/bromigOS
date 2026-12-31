@@ -106,12 +106,13 @@ def renew(say=None):
 
 
 def renew_repositories(say=None):
-    """Where ghost reads each repository from, as it is now; a problem with it never keeps the session shut."""
+    """Where ghost reads each repository from and how it starts VECTOR's tools, as they are now; a problem with it never keeps the session shut."""
     try:
         C.renew_repositories(PRIV)
+        C.renew_tools()
     except (C.Stop, OSError, ValueError) as e:
         if say:
-            say(f"the repositories ghost keeps copies of couldn't be brought up to date: {e}")
+            say(f"ghost's settings couldn't be brought up to date: {e}")
 
 
 def aloud(line):

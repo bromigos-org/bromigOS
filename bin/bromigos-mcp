@@ -22,6 +22,11 @@ Never the owner's `bromigos login`, never a root token.
                                         named sets over Streamable HTTP on this machine's loopback
                                         only: VECTOR's brain in the lab, from beside it in its own
                                         pod; builders only with --delegation (docs/coordinator-mcp.md)
+  bromigos mcp serve --folder-company   what ghost starts for a session here: the tools stay in the one
+                                        company the folder it starts in belongs to (ghost.json). With no
+                                        company named they read that one, and another one is refused
+  bromigos mcp open COMPANY             you open another company to the sessions on this computer, for 12
+                                        hours; it asks for a terminal, so that no script opens one by mistake
   bromigos mcp check [--seat NAME]      sign in as the seat, and say who it is and what it can read
   bromigos mcp serve|check --delegation as the person who connected VECTOR (`connect`, below, or `bromigos
                                         vector connect`), with their own role in each company and no
@@ -98,6 +103,8 @@ INSTRUCTIONS = ("VECTOR's tools, as VECTOR's own account: `flow` says whether wo
                 "founders' alone.")
 
 
+OWN_INSTRUCTIONS = (" This session belongs to {own}: with no company named the tools read that one alone, and another one is refused "
+                    "until the person opens it.")
 PERSON_INSTRUCTIONS = ("VECTOR's tools, acting as the person who connected it, with that person's own role in each of their companies. "
                        "`flow` says whether work flows in each company; `search` finds the detailed tools and the companies' "
                        "tickets, sessions and pages, each with its handle and the tool and arguments that open it; `read` "
@@ -352,7 +359,7 @@ def server(tools, catalogue="entry", text="short", person=False, renewal=None):
                                  status_message="no longer followed; a run already started goes on (read the job's runs)")
         return T.task_wire(rec)
 
-    srv = Server(NAME, version="2", instructions=instructions(catalogue, person),
+    srv = Server(NAME, version="2", instructions=instructions(catalogue, person) + (OWN_INSTRUCTIONS.format(own=tools.own) if tools.own else ""),
                  on_list_tools=list_tools, on_call_tool=call_tool)
     srv.add_request_handler("tasks/get", TaskParams, tasks_get)
     srv.add_request_handler("tasks/cancel", TaskParams, tasks_cancel)
@@ -379,7 +386,8 @@ def listen_address(listen):
     return host, int(port)
 
 
-def serve(seat, catalogue="entry", transport="stdio", text="short", listen="127.0.0.1:8765", delegation=False):
+def serve(seat, catalogue="entry", transport="stdio", text="short", listen="127.0.0.1:8765", delegation=False,
+          folder_company=False):
     logging.basicConfig(stream=sys.stderr, level=os.environ.get("BROMIGOS_MCP_LOG", "WARNING").upper(),
                         format="bromigos mcp: %(message)s")
     address = None
@@ -403,7 +411,15 @@ def serve(seat, catalogue="entry", transport="stdio", text="short", listen="127.
     try:
         import anyio
         maker = delegated_store_for() if delegation else store_for(seat)
-        made = T.Tools(maker, only=T.served(catalogue), person=delegation, **({"seat": "delegation"} if delegation else {}))
+        own = {}
+        if folder_company:
+            import bromigos_own_company as W
+            try:
+                own = {"own": W.company_of(os.getcwd()), "opened": W.opened}
+            except W.Unreadable as e:
+                print(f"bromigos mcp: {e}", file=sys.stderr)
+                return 2
+        made = T.Tools(maker, only=T.served(catalogue), person=delegation, **({"seat": "delegation"} if delegation else {}), **own)
         renewal = None if address else Renewal(made)         # over HTTP it is an image's, whose files never change
         srv = server(made, catalogue, text, delegation, renewal)
         if address:
@@ -584,12 +600,28 @@ def install(project, seat, platform, environ=os.environ):
     return 0
 
 
+def open_company(company):
+    """Another company, open to the sessions of this computer for a while, because the person at this terminal says so."""
+    import bromigos_own_company as W
+    if not W.COMPANY.fullmatch(company or "") or company == W.PERSONAL:
+        print("bromigos mcp open: name the company, as `bromigos mcp check` lists it: bromigos mcp open NAME", file=sys.stderr)
+        return 2
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        print("bromigos mcp open: a person types this in a terminal of their own; nothing was opened", file=sys.stderr)
+        return 2
+    until = W.open_for_a_while(company)
+    print(f"{company} is open to the sessions on this computer until {time.strftime('%a %-I:%M %p', time.localtime(until))}.")
+    return 0
+
+
 def main(argv):
     if argv and argv[0] in ("-h", "--help", "help"):
         print(__doc__)
         return 0
     p = argparse.ArgumentParser(prog="bromigos mcp", add_help=False)
-    p.add_argument("action", nargs="?", default="serve", choices=("serve", "check", "tools", "install", "connect", "disconnect"))
+    p.add_argument("action", nargs="?", default="serve", choices=("serve", "check", "tools", "install", "connect", "disconnect", "open"))
+    p.add_argument("company", nargs="?")
+    p.add_argument("--folder-company", action="store_true")
     p.add_argument("--seat", default=S.DEFAULT)
     p.add_argument("--delegation", action="store_true")
     p.add_argument("--companies", default="")
@@ -602,6 +634,10 @@ def main(argv):
     p.add_argument("--listen", default="127.0.0.1:8765")
     p.add_argument("--text", default="short", choices=("short", "json"))
     args = p.parse_args(argv)
+    if args.action == "open":
+        return open_company(args.company)
+    if args.company:
+        p.error(f"unrecognized arguments: {args.company}")
     try:
         T.served(args.catalogue)
     except T.Refused as e:
@@ -638,7 +674,7 @@ def main(argv):
             print("bromigos mcp install: --project DIR (the directory the coordinator's Claude Code session starts in)", file=sys.stderr)
             return 2
         return install(args.project, args.seat, args.platform)
-    return serve(args.seat, args.catalogue, args.transport, args.text, args.listen, args.delegation)
+    return serve(args.seat, args.catalogue, args.transport, args.text, args.listen, args.delegation, args.folder_company)
 
 
 if __name__ == "__main__":
