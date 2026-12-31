@@ -50,19 +50,23 @@ def _within(folder, top):
 
 def _repository(folder, environ):
     """`folder`, in a worktree ghost made for a job, as the same folder of the repository it was made from; else as it is. The
-    worktree's .git file names the repository, and counts only when that repository names the worktree too."""
+    worktree's .git file names the repository, and counts only when that repository names the worktree too. Where the person has no
+    checkout, that is ghost's own copy of the repository (`mirror.git` in the copy's folder). What is there and can't be read is
+    said (Unreadable), and nothing is guessed from it."""
     top = os.path.realpath(os.path.join(environ.get("XDG_STATE_HOME") or os.path.join(_home(environ), ".local", "state"), "ghost-shift", "worktrees"))
     at = folder
     while at != top and _within(at, top):
         try:
             with open(os.path.join(at, ".git"), encoding="utf-8") as f:
-                kept = re.fullmatch(r"gitdir: ((.+)/\.git/worktrees/[^/]+)", f.read().strip())
+                kept = re.fullmatch(r"gitdir: ((.+)/(?:\.git|mirror\.git)/worktrees/[^/]+)", f.read().strip())
             if kept:
                 with open(os.path.join(kept[1], "gitdir"), encoding="utf-8") as f:
                     if os.path.realpath(f.read().strip()) == os.path.realpath(os.path.join(at, ".git")):
                         return os.path.realpath(os.path.join(kept[2], os.path.relpath(folder, at)))
-        except (OSError, ValueError):
-            pass
+        except (FileNotFoundError, NotADirectoryError, IsADirectoryError):
+            pass                            # no worktree's top, or its repository is gone
+        except (OSError, ValueError) as e:
+            raise Unreadable(f"the repository of {at} couldn't be read ({type(e).__name__}), so the company of this folder isn't known") from None
         at = os.path.dirname(at)
     return folder
 
@@ -71,7 +75,7 @@ def company_of(folder, environ=os.environ):
     """The company of a session in `folder`, or None where nothing names one: the copy of a repository it is in, the longest
     of `companyFolders` that holds it (both as they really are; of two for one real folder the one that is written as `folder`
     is; when none does, as they are written), GHOST_COMPANY, then ghost.json's own `company`."""
-    config, real = _config(environ), os.path.realpath(folder)
+    config, real, home, written = _config(environ), _repository(os.path.realpath(folder), environ), _home(environ), os.path.abspath(folder)
 
     def named(name):
         return name if isinstance(name, str) and COMPANY.fullmatch(name) else None
@@ -81,7 +85,6 @@ def company_of(folder, environ=os.environ):
         entry = (config.get("repositories") or {}).get(os.path.relpath(real, copies).split(os.sep)[0])
         found = named(entry.get("company")) if isinstance(entry, dict) else None
     if not found:
-        real, home, written = _repository(real, environ), _home(environ), os.path.abspath(folder)
         folders = config.get("companyFolders") if isinstance(config.get("companyFolders"), dict) else {}
         rows = [(os.path.abspath(os.path.join(home, key[2:]) if key.startswith("~/") else home if key == "~" else key), name) for key, name in folders.items() if named(name)]
         rows.sort(key=lambda row: -len(row[0]))

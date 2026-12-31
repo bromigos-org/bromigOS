@@ -303,8 +303,8 @@ class StoreHandler(BaseHTTPRequestHandler):
         if parts == ["v1", "tracker"]:
             return self.send_json(200, TRACKER)
         if parts == ["v1", "line"]:
-            asked = [c for c in (qs.get("companies") or "").split(",") if c]          # `companies` narrows, as in the store (its docs, "GET /v1/line")
-            return self.send_json(200, {**LINE, "repos": LINE["repos"] + ([] if asked and "other-co" not in asked else st.others_line)})
+            asked = [c for c in (qs.get("companies") or "").split(",") if c] or [COMPANY, "other-co"]      # `companies` narrows, as in the store
+            return self.send_json(200, {**LINE, "repos": [r for company, repos in ((COMPANY, LINE["repos"]), ("other-co", st.others_line)) if company in asked for r in repos]})
         if parts[:3] != ["v1", "t", COMPANY]:
             return self.send_json(404, {"schema": 1, "error": {"code": "not_found", "message": "not found"}})
         rest = parts[3:]

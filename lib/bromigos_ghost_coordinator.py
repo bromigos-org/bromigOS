@@ -406,7 +406,8 @@ def renew_tools(environ=os.environ):
     servers = (config.get("mcp") or {}).get("servers") if isinstance(config.get("mcp"), dict) else None
     entry = servers.get(SERVER) if isinstance(servers, dict) else None
     command = entry.get("command") if isinstance(entry, dict) else None
-    if not kept.get("company") or not isinstance(command, list) or command[1:] != ["serve", "--seat", kept.get("seat") or DEFAULT_SEAT]:
+    if not kept.get("company") or not isinstance(entry, dict) or entry.get("type") != "local" \
+            or command != [mcp_command(environ), "serve", "--seat", kept.get("seat") or DEFAULT_SEAT]:
         return False
     entry["command"] = [*command, OWN_COMPANY]
     write_atomic(config_path, dumps(config))

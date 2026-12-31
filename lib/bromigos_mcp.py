@@ -1770,7 +1770,7 @@ class Tools:
         me = self._get("/v1/me")
         return {"sub": me.get("sub"), "companies": [{"company": t.get("slug"), "role": t.get("role")}
                                                     for t in me.get("tenants") or [] if isinstance(t, dict)
-                                                    and (self.own is None or t.get("slug") in (self.own, *self.opened()))]}
+                                                    and self.own in (None, t.get("slug"))]}
 
     def t_flow(self, companies=None, days=7):
         slugs = self._companies(companies)

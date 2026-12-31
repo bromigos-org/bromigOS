@@ -9,7 +9,9 @@ import pty
 import subprocess
 import sys
 import unittest
+import unittest.mock
 
+import fake_seat as F
 import test_coordinator_mcp as C
 import test_refusals as R
 import bromigos_mcp as T
@@ -75,6 +77,27 @@ class Folders(Home):
         false = self.folder(".local", "state", "ghost-shift", "worktrees", "job2")
         (false / ".git").write_text((job / ".git").read_text())
         self.assertIsNone(W.company_of(false, self.env))
+        # One that is there and can't be read is said, never passed over for the default company.
+        self.config({"companyFolders": {"~/work": "example-co"}, "company": "other-co"})
+        (false / ".git").write_bytes(b"gitdir: \xff\xfe")
+        self.assertRaises(W.Unreadable, W.company_of, false, self.env)
+        (false / ".git").unlink()
+        os.symlink(".git", false / ".git")
+        self.assertRaises(W.Unreadable, W.company_of, false, self.env)
+        (false / ".git").unlink()
+        self.assertEqual(W.company_of(false, self.env), "other-co", "there is none")
+
+    def test_a_worktree_of_ghosts_own_copy_is_that_repositorys(self):
+        """Where the person has no checkout of it, ghost makes a job's worktree from the copy's mirror.git."""
+        copy, trees = self.folder(".local", "share", "ghost-shift", "repositories", "shop"), self.folder(".local", "state", "ghost-shift", "worktrees")
+        seed = self.folder("seed")
+        git = ["git", "-c", "user.name=T", "-c", "user.email=t@example.com"]
+        for args in (["-C", str(seed), "init", "-q"], ["-C", str(seed), "commit", "-q", "--allow-empty", "-m", "x"], ["clone", "-q", "--bare", str(seed), str(copy / "mirror.git")],
+                     ["--git-dir", str(copy / "mirror.git"), "worktree", "add", "-q", "--detach", str(trees / "job")]):
+            subprocess.run([*git, *args], check=True, capture_output=True)
+        for company in ("example-co", "third-co"):
+            self.config({"company": "other-co", "repositories": {"shop": {"from": "x", "company": company}}})
+            self.assertEqual(W.company_of(trees / "job", self.env), company, "not the default one")
 
 
 class Wall(Home):
@@ -84,15 +107,14 @@ class Wall(Home):
         return made
 
     def test_with_no_company_named_each_tool_reads_its_own(self):
-        me = self.store_state
-        for tool in ("tickets", "needs_you", "usage", "evaluation"):
-            me.requests.clear()
-            failed, got = self.call("read", {"tool": tool})
+        for tool, args in (("read", {"tool": "tickets"}), ("read", {"tool": "needs_you"}), ("read", {"tool": "usage"}), ("read", {"tool": "evaluation"}), ("search", {"q": "importer"}), ("flow", {})):
+            self.store_state.requests.clear()
+            failed, got = self.call(tool, args)
             self.assertFalse(failed, got)
-            self.assertEqual({q["companies"] for _m, _p, q in self.asked() if "companies" in q} or {"example-co"}, {"example-co"}, tool)
-            self.assertNotIn("/v1/me", [p for _m, p, _q in self.asked()], "it needs no list of the seat's companies")
-        self.assertFalse(self.call("search", {"q": "importer"})[0])
-        self.assertFalse(self.call("flow")[0])
+            # Each question the store was asked names this company, in its path or as `companies`, and no other.
+            named = [q.get("companies") or (p.split("/")[3] if p.startswith("/v1/t/") else None) for _m, p, q in self.asked()]
+            self.assertTrue(named, args)
+            self.assertEqual(set(named), {"example-co"}, (args, self.asked()))
 
     def test_every_tool_that_names_a_company_refuses_another_before_anything_is_asked(self):
         for door in ("read", "act", None):
@@ -117,6 +139,9 @@ class Wall(Home):
         self.assertIsNone(self.tools()._another({"company": "other-co"}))
         self.assertIsNotNone(self.tools()._another({"companies": ["other-co", "third-co"]}))
         self.assertEqual(self.tools()._companies(None), ["example-co"], "and it is still read only where it is named")
+        with unittest.mock.patch.object(T.Tools, "_get", lambda *_a: {"sub": "s", "tenants": [{"slug": s, "role": "member"} for s in ("example-co", "other-co", "third-co")]}):
+            self.assertEqual([[c["company"] for c in self.tools(own=own).call("read", {"tool": "seat"})[1]["answer"]["companies"]] for own in ("example-co", None)],
+                             [["example-co"], ["example-co", "other-co", "third-co"]])
         self.assertEqual(W.opened(self.env, lambda: until + 1), {})
         path = self.root / ".local" / "state" / W.OPEN_FILE
         path.write_text(json.dumps({"other-co": until + 10 * W.OPEN_S}))
@@ -148,12 +173,19 @@ class Wall(Home):
         self.assertFalse(tools.call("read", {"tool": "seat"})[0], "it says which there are")
 
     def test_a_pull_request_of_another_company_is_not_told_of(self):
-        self.store_state.others_line = [{"repo": "other-org/secret", "entries": [{"number": 8, "title": "Their plan", "author": "them", "url": "https://git.example/8", "place": 1}], "events": []}]
+        entry = lambda n, title: {"number": n, "title": title, "author": "them", "url": f"https://git.example/{n}", "place": 1}  # noqa: E731
+        self.store_state.others_line = [{"repo": "other-org/secret", "entries": [entry(8, "Their plan")], "events": []}]
         for own in ("example-co", None):
             got = json.dumps(self.tools(own=own).call("change", {"company": "example-co", "pr": "other-org/secret#8"})[1])
             self.assertNotIn("Their plan", got)
             self.assertNotIn("git.example", got)
         self.assertIn(("GET", "/v1/line", {"companies": "example-co"}), self.asked())
+        # The other way round: the other company's own line has its own, and nothing of this one's.
+        with unittest.mock.patch.object(F, "LINE", F.line([entry(35, "Our plan")])):
+            self.assertIn("Our plan", json.dumps(self.call("change", {"company": "example-co", "pr": "example-co/widgets#35"})[1]))
+            theirs = self.tools(own="other-co")
+            self.assertIn("Their plan", json.dumps(theirs.call("change", {"company": "other-co", "pr": "other-org/secret#8"})[1]))
+            self.assertNotIn("Our plan", json.dumps(theirs.call("change", {"company": "other-co", "pr": "example-co/widgets#35"})[1]))
 
     def test_a_private_space_is_not_opened_that_way(self):
         got = self.tools().call("act", {"tool": "pages", "arguments": {"company": "personal"}})[1]

@@ -157,15 +157,17 @@ class Lead(unittest.TestCase):
     def test_it_starts_vectors_tools_for_the_folders_company_after_an_update(self):
         self.rules(self.before())
         path = os.path.join(self.home, ".config/ghost-shift/ghost.json")
-        for command, after in ((["/x/bromigos-mcp", "serve", "--seat", "vector"], ["/x/bromigos-mcp", "serve", "--seat", "vector", "--folder-company"]),
-                               (["/x/mine", "--all"], ["/x/mine", "--all"])):
+        written, environ = ["/x/bromigos-mcp", "serve", "--seat", "vector"], {"XDG_CONFIG_HOME": os.path.join(self.home, ".config"), "BROMIGOS_MCP": "/x/bromigos-mcp"}
+        # Only what the setup wrote is renewed: another program with the same words after it, or another kind of server, is the person's.
+        for kind, command, after in (("local", written, [*written, "--folder-company"]), ("local", ["/x/mine", "--all"], ["/x/mine", "--all"]),
+                                     ("local", ["/x/mine", *written[1:]], ["/x/mine", *written[1:]]), ("remote", written, written)):
             with open(path, "w") as f:
-                json.dump({"theme": "x", "mcp": {"servers": {"bromigos": {"type": "local", "command": command}, "other": {"url": "y"}}}}, f)
-            self.assertTrue(C.renew_tools({"XDG_CONFIG_HOME": os.path.join(self.home, ".config")}) is (command != after))
+                json.dump({"theme": "x", "mcp": {"servers": {"bromigos": {"type": kind, "command": command}, "other": {"url": "y"}}}}, f)
+            self.assertTrue(C.renew_tools(environ) is (command != after))
             with open(path) as f:
                 got = json.load(f)
             self.assertEqual((got["theme"], got["mcp"]["servers"]["bromigos"]["command"], got["mcp"]["servers"]["other"]), ("x", after, {"url": "y"}))
-            self.assertFalse(C.renew_tools({"XDG_CONFIG_HOME": os.path.join(self.home, ".config")}), "nothing to write the second time")
+            self.assertFalse(C.renew_tools(environ), "nothing to write the second time")
 
     def test_rules_the_person_changed_stay_theirs_and_are_said_once(self):
         mine = self.before() + "\nAlways answer in one line.\n"
