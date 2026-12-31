@@ -61,7 +61,7 @@ STALE_MINUTES = 90                      # a feed without `stale_after` is stale 
 CACHE_SECONDS = 60
 CARD_ROWS = 8                           # tasks a business shows on the card before "+N more"
 DONE_ROWS = 3                           # merged tasks `bromigos lab tasks` lists before "+N more"
-MAX_BYTES = 2 * 1024 * 1024             # of a mirror's answer
+MAX_BYTES = 8 * 1024 * 1024             # of a mirror's answer: the lab's copy of the feed grows about 100 kB a day
 NO_REPORT = ("no report yet: your lab's status mirror holds no feed until the fleet's next run, about ten minutes "
              "after the mirror started")
 
