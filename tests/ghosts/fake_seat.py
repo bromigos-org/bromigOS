@@ -129,6 +129,12 @@ def line(entries=(), events=(), stale=False):
 
 
 LINE = line()
+# The merge line is one company's, and `companies` narrows whose may be read. For a call that leaves that company out the store answers as its docs say
+# (bromigos-org/agents@983cca79, docs/sessions.md, "The merge line": "Without it, or for a caller who may not read that company, the answer is
+# `state: unavailable` with a `reason` and no repositories, as if there were no line"). The words are `answer`'s in its sessions/mergeline.py, and its
+# sessions/tests/test_mergeline.py holds it to them.
+LINE_NOT_THEIRS = {"schema": 1, "generated_at": "2026-12-08T10:04:00Z", "repos": [], "state": "unavailable",
+                   "reason": "No merge line is served here: the store's configuration names no merge queue, or its line is not a company of yours."}
 CHANGES = {}            # "example-co/widgets#35": what the broker answers `change` with
 TRACKER = {"schema": 1, "items": [
     {"company": COMPANY, "tracker": "plane", "project": "EXA", "ref": "EXA-7", "title": "Ship the importer", "state": "Todo", "labels": ["agent-ready"]},
@@ -204,7 +210,7 @@ class StoreState:
         self.seat = False       # its member row says `seat: vector`
         self.asked = {"state": "asked", "ask": "vra_1", "of": "the tick", "again": False}     # what an ask from the seat hears; None: a store without the route
         self.vector_asks = []      # the asks it was sent
-        self.others_line = []      # the merge line's repositories of a second company, other-co
+        self.line_of = None        # (company, line) where the merge line is another company's
         self.rounds = None         # GET /v1/t/{c}/vector, when a test has one
         self.search = None         # what the store's search over the tickets' texts answers, given the ask; None: a store without it
         self.knows_change = True   # the store and its broker answer the seat's `change`
@@ -303,8 +309,10 @@ class StoreHandler(BaseHTTPRequestHandler):
         if parts == ["v1", "tracker"]:
             return self.send_json(200, TRACKER)
         if parts == ["v1", "line"]:
-            asked = [c for c in (qs.get("companies") or "").split(",") if c] or [COMPANY, "other-co"]      # `companies` narrows, as in the store
-            return self.send_json(200, {**LINE, "repos": [r for company, repos in ((COMPANY, LINE["repos"]), ("other-co", st.others_line)) if company in asked for r in repos]})
+            whose, line = st.line_of or (COMPANY, LINE)
+            if whose not in ([c for c in (qs.get("companies") or "").split(",") if c] or [COMPANY, "other-co"]):
+                return self.send_json(200, LINE_NOT_THEIRS)
+            return self.send_json(200, {**line, "company": whose})
         if parts[:3] != ["v1", "t", COMPANY]:
             return self.send_json(404, {"schema": 1, "error": {"code": "not_found", "message": "not found"}})
         rest = parts[3:]

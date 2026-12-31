@@ -73,12 +73,17 @@ class Folders(Home):
             subprocess.run([*git, *args], check=True, capture_output=True)
         (job / "src").mkdir()
         self.assertEqual([W.company_of(f, self.env) for f in (job, job / "src")], ["example-co", "example-co"])
-        # A worktree's word counts only when the repository names it too.
+        # One whose repository doesn't name it, is gone or can't be read is said, never passed over for the default company.
+        self.config({"companyFolders": {"~/work": "example-co"}, "company": "other-co"})
         false = self.folder(".local", "state", "ghost-shift", "worktrees", "job2")
         (false / ".git").write_text((job / ".git").read_text())
-        self.assertIsNone(W.company_of(false, self.env))
-        # One that is there and can't be read is said, never passed over for the default company.
-        self.config({"companyFolders": {"~/work": "example-co"}, "company": "other-co"})
+        self.assertRaisesRegex(W.Unreadable, "doesn't name it", W.company_of, false, self.env)
+        back = shop / ".git" / "worktrees" / "job1" / "gitdir"
+        kept = back.read_text()
+        back.unlink()
+        self.assertRaisesRegex(W.Unreadable, "FileNotFoundError", W.company_of, job, self.env)
+        back.write_text(kept)
+        self.assertEqual(W.company_of(job, self.env), "example-co")
         (false / ".git").write_bytes(b"gitdir: \xff\xfe")
         self.assertRaises(W.Unreadable, W.company_of, false, self.env)
         (false / ".git").unlink()
@@ -146,8 +151,14 @@ class Wall(Home):
         path = self.root / ".local" / "state" / W.OPEN_FILE
         path.write_text(json.dumps({"other-co": until + 10 * W.OPEN_S}))
         self.assertEqual(W.opened(self.env), {}, "no longer than the command gives")
-        path.write_text("[")
-        self.assertEqual(W.opened(self.env), {})
+        # Damaged, it opens nothing and is said; the command writes it anew.
+        for text in ("[", "[]"):
+            path.write_text(text)
+            self.assertRaises(W.Unreadable, W.opened, self.env)
+            self.assertIn("so none counts as open", self.tools()._another({"company": "other-co"})["error"])
+            self.assertIsNone(self.tools()._another({"company": "example-co"}), "its own stays open")
+        W.open_for_a_while("other-co", self.env)
+        self.assertEqual(list(W.opened(self.env)), ["other-co"])
 
     def test_companies_is_a_list_or_nothing_is_read(self):
         # One name that isn't in a list may be taken for a list of one, but never past the wall.
@@ -174,17 +185,18 @@ class Wall(Home):
 
     def test_a_pull_request_of_another_company_is_not_told_of(self):
         entry = lambda n, title: {"number": n, "title": title, "author": "them", "url": f"https://git.example/{n}", "place": 1}  # noqa: E731
-        self.store_state.others_line = [{"repo": "other-org/secret", "entries": [entry(8, "Their plan")], "events": []}]
+        self.store_state.line_of = ("other-co", {**F.LINE, "repos": [{"repo": "other-org/secret", "entries": [entry(8, "Their plan")], "events": []}]})
         for own in ("example-co", None):
             got = json.dumps(self.tools(own=own).call("change", {"company": "example-co", "pr": "other-org/secret#8"})[1])
             self.assertNotIn("Their plan", got)
             self.assertNotIn("git.example", got)
         self.assertIn(("GET", "/v1/line", {"companies": "example-co"}), self.asked())
         # The other way round: the other company's own line has its own, and nothing of this one's.
+        theirs = self.tools(own="other-co")
+        self.assertIn("Their plan", json.dumps(theirs.call("change", {"company": "other-co", "pr": "other-org/secret#8"})[1]))
+        self.store_state.line_of = None
         with unittest.mock.patch.object(F, "LINE", F.line([entry(35, "Our plan")])):
             self.assertIn("Our plan", json.dumps(self.call("change", {"company": "example-co", "pr": "example-co/widgets#35"})[1]))
-            theirs = self.tools(own="other-co")
-            self.assertIn("Their plan", json.dumps(theirs.call("change", {"company": "other-co", "pr": "other-org/secret#8"})[1]))
             self.assertNotIn("Our plan", json.dumps(theirs.call("change", {"company": "other-co", "pr": "example-co/widgets#35"})[1]))
 
     def test_a_private_space_is_not_opened_that_way(self):
@@ -196,7 +208,14 @@ class Wall(Home):
         tools = self.tools()
         ours, theirs = (tools.tasks.new("run_job", company, "started")["task_id"] for company in ("example-co", "other-co"))
         self.assertFalse(tools.call("task", {"task_id": ours})[0])
-        self.assertEqual(tools.call("task", {"task_id": theirs})[1]["failure"], "another_company")
+        self.assertFalse(tools.call("task", {"task_id": theirs})[0], "this server began it")
+        tools.tasks.begun.clear()
+        for opened in (False, True):
+            if opened:
+                W.open_for_a_while("other-co", self.env)
+                self.assertIsNone(tools._another({"company": "other-co"}))
+            self.assertEqual(tools.call("task", {"task_id": theirs})[1]["failure"], "another_company", "an id alone names no company, opened or not")
+            self.assertFalse(tools.call("task", {"task_id": ours})[0])
         # In a folder nothing names: only what this server began itself.
         lost = self.tools(own=None)
         lost.must_name = True
@@ -249,8 +268,9 @@ class Command(Home):
             self.assertIn("wasn't begun in this session", r["error"]["message"])
         got = said(work, *ids)
         self.assertEqual([r["result"]["status"] for r in got[:2]], ["working", "cancelled"])
-        for r in got[2:]:
-            self.assertIn("other-co is another company", r["error"]["message"])
+        W.open_for_a_while("other-co", env)
+        for r in [*got[2:], *said(work, ids[1])]:
+            self.assertIn("that task is of other-co", r["error"]["message"], "opened or not")
         self.assertEqual(board.get(ids[1])["status"], "working", "and it goes on")
 
     @unittest.skipUnless(C.HAVE_MCP, "python-mcp isn't installed")

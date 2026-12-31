@@ -1727,22 +1727,34 @@ class Tools:
             return None
         given = names.get("companies")
         for company in [names.get("company"), *(given if isinstance(given, (list, tuple)) else [given])]:
-            if isinstance(company, str) and company.strip() and company.strip().lower() not in (self.own, *self.opened()):
+            if not isinstance(company, str) or not company.strip() or company.strip().lower() == self.own:
+                continue
+            try:
+                opened, trouble = self.opened(), ""
+            except ValueError as e:         # lib/bromigos_own_company.py, Unreadable
+                opened, trouble = {}, f" {e}, so none counts as open; the same command writes it anew."
+            if company.strip().lower() not in opened:
                 name = G.clean(company.strip(), 40)
                 if name.lower() in PRIVATE:
                     return {"error": f"{name} is a person's private space: it is opened only in a session of that space", "failure": "another_company", "company": self.own}
                 return {"error": f"this session belongs to {self.own}, and {name} is another company: nothing was read or done. Ask the person to open {name}: "
-                                 f"they type `bromigos mcp open {name}` in a terminal of their own, and it stays open for 12 hours. Don't type it for them.",
+                                 f"they type `bromigos mcp open {name}` in a terminal of their own, and it stays open for 12 hours. Don't type it for them.{trouble}",
                         "failure": "another_company", "company": self.own}
         return None
 
     def _others_task(self, rec):
-        """The refusal of a task, asked for by its id alone, that is another company's, or None. Where the session's company isn't known
-        that is every task but the ones this server began for it."""
-        if self.must_name and rec["task_id"] not in self.tasks.begun:
+        """The refusal of a task, asked for by its id alone, that is another company's, or None. Its id names no company, so one a person
+        opened doesn't open its tasks: only those this server began itself are shown. Where the session's company isn't known, that holds for every task."""
+        if rec["task_id"] in self.tasks.begun:
+            return None
+        if self.must_name:
             return {"error": "that task wasn't begun in this session, and nothing says which company the folder of this session belongs to, so it is neither "
                              "shown nor ended here. A session in a folder of its company can read it.", "failure": "another_company"}
-        return self._another(rec)
+        if self.own is None or rec.get("company") in (None, self.own):
+            return None
+        return {"error": f"that task is of {G.clean(rec['company'], 40)}, and this session belongs to {self.own}: it is neither shown nor ended here, also while a "
+                         "person has that company open. The session that began it can read it, and so can one in a folder of its company.",
+                "failure": "another_company", "company": self.own}
 
     def _companies(self, given):
         if _no_list(given):

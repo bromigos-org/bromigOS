@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "lib"))
 
@@ -168,6 +169,23 @@ class Lead(unittest.TestCase):
                 got = json.load(f)
             self.assertEqual((got["theme"], got["mcp"]["servers"]["bromigos"]["command"], got["mcp"]["servers"]["other"]), ("x", after, {"url": "y"}))
             self.assertFalse(C.renew_tools(environ), "nothing to write the second time")
+
+    def test_the_tools_are_held_to_their_company_whatever_else_fails(self):
+        import importlib.machinery
+        import importlib.util
+        loader = importlib.machinery.SourceFileLoader("bromigos_lead", SCRIPT)
+        lead = importlib.util.module_from_spec(importlib.util.spec_from_loader("bromigos_lead", loader))
+        loader.exec_module(lead)
+        def broken(*_):
+            raise C.Stop("no such remote")
+        for repositories, tools, done, words in ((broken, lambda: None, ["tools"], "where ghost reads the repositories from"),
+                                                 (lambda _priv: None, broken, ["repositories"], "may still reach every company")):
+            ran, said = [], []
+            with unittest.mock.patch.object(C, "renew_repositories", lambda priv: (repositories(priv), ran.append("repositories"))), \
+                    unittest.mock.patch.object(C, "renew_tools", lambda: (tools(), ran.append("tools"))):
+                lead.renew_repositories(said.append)
+            self.assertEqual((ran, len(said)), (done, 1))
+            self.assertIn(words, said[0])
 
     def test_rules_the_person_changed_stay_theirs_and_are_said_once(self):
         mine = self.before() + "\nAlways answer in one line.\n"

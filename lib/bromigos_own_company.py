@@ -22,7 +22,7 @@ OPEN_S = 12 * 3600                    # how long an opened company stays open
 OPEN_FILE = "bromigos-mcp-open.json"
 
 
-class Unreadable(Exception):
+class Unreadable(ValueError):
     """ghost.json is there and can't be read: whose the folder is can't be told, and isn't guessed."""
 
 
@@ -51,22 +51,27 @@ def _within(folder, top):
 def _repository(folder, environ):
     """`folder`, in a worktree ghost made for a job, as the same folder of the repository it was made from; else as it is. The
     worktree's .git file names the repository, and counts only when that repository names the worktree too. Where the person has no
-    checkout, that is ghost's own copy of the repository (`mirror.git` in the copy's folder). What is there and can't be read is
-    said (Unreadable), and nothing is guessed from it."""
+    checkout, that is ghost's own copy of the repository (`mirror.git` in the copy's folder). A worktree whose repository can't be read,
+    is gone or names another one is said (Unreadable): whose it is isn't guessed, nor is a default company taken for it."""
     top = os.path.realpath(os.path.join(environ.get("XDG_STATE_HOME") or os.path.join(_home(environ), ".local", "state"), "ghost-shift", "worktrees"))
     at = folder
     while at != top and _within(at, top):
         try:
             with open(os.path.join(at, ".git"), encoding="utf-8") as f:
                 kept = re.fullmatch(r"gitdir: ((.+)/(?:\.git|mirror\.git)/worktrees/[^/]+)", f.read().strip())
-            if kept:
-                with open(os.path.join(kept[1], "gitdir"), encoding="utf-8") as f:
-                    if os.path.realpath(f.read().strip()) == os.path.realpath(os.path.join(at, ".git")):
-                        return os.path.realpath(os.path.join(kept[2], os.path.relpath(folder, at)))
         except (FileNotFoundError, NotADirectoryError, IsADirectoryError):
-            pass                            # no worktree's top, or its repository is gone
+            kept = None                     # no worktree's top
         except (OSError, ValueError) as e:
-            raise Unreadable(f"the repository of {at} couldn't be read ({type(e).__name__}), so the company of this folder isn't known") from None
+            raise Unreadable(f"{at}/.git couldn't be read ({type(e).__name__}), so the company of this folder isn't known") from None
+        if kept:
+            try:
+                with open(os.path.join(kept[1], "gitdir"), encoding="utf-8") as f:
+                    named = f.read().strip()
+            except (OSError, ValueError) as e:
+                raise Unreadable(f"the repository of {at} couldn't be read ({type(e).__name__}), so the company of this folder isn't known") from None
+            if os.path.realpath(named) != os.path.realpath(os.path.join(at, ".git")):
+                raise Unreadable(f"the repository {at} says it is of doesn't name it, so the company of this folder isn't known")
+            return os.path.realpath(os.path.join(kept[2], os.path.relpath(folder, at)))
         at = os.path.dirname(at)
     return folder
 
@@ -99,21 +104,31 @@ def _open_path(environ):
 
 
 def opened(environ=os.environ, clock=time.time):
-    """{company: until} a person has open now, in every session of this computer. A file that can't be read opens nothing."""
+    """{company: until} a person has open now, in every session of this computer. None where there is no file; one that can't be read is said
+    (Unreadable), and opens nothing either."""
+    path = _open_path(environ)
     try:
-        with open(_open_path(environ), encoding="utf-8") as f:
+        with open(path, encoding="utf-8") as f:
             kept = json.load(f)
-        return {c: until for c, until in kept.items() if isinstance(until, (int, float)) and clock() < until <= clock() + OPEN_S}
-    except (OSError, ValueError, AttributeError):
+    except FileNotFoundError:
         return {}
+    except (OSError, ValueError) as e:
+        raise Unreadable(f"{path}, which says what a person opened, couldn't be read ({type(e).__name__})") from None
+    if not isinstance(kept, dict):
+        raise Unreadable(f"{path}, which says what a person opened, isn't one JSON object")
+    return {c: until for c, until in kept.items() if isinstance(until, (int, float)) and clock() < until <= clock() + OPEN_S}
 
 
 def open_for_a_while(company, environ=os.environ, clock=time.time):
-    """Opens `company` for OPEN_S from now; the time it ends."""
+    """Opens `company` for OPEN_S from now; the time it ends. A damaged file is written anew, with this one alone."""
     until, path = int(clock()) + OPEN_S, _open_path(environ)
+    try:
+        others = opened(environ, clock)
+    except Unreadable:
+        others = {}
     os.makedirs(os.path.dirname(path), exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix="." + OPEN_FILE)
     with os.fdopen(fd, "w", encoding="utf-8") as f:
-        json.dump({**opened(environ, clock), company: until}, f)
+        json.dump({**others, company: until}, f)
     os.replace(tmp, path)
     return until
