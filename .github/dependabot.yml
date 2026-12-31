@@ -1,0 +1,12 @@
+# Dependabot offers updates for the GitHub Actions the CI workflows use.
+# It reads every workflow under .github/workflows/ and opens one pull request
+# per action that has a newer release, once a week. A person reviews and merges
+# them, because they change workflow files.
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "ci"
