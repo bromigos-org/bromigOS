@@ -24,7 +24,8 @@ Never the owner's `bromigos login`, never a root token.
                                         pod; builders only with --delegation (docs/coordinator-mcp.md)
   bromigos mcp serve --folder-company   what ghost starts for a session here: the tools stay in the one
                                         company the folder it starts in belongs to (ghost.json). With no
-                                        company named they read that one, and another one is refused
+                                        company named they read that one, and another one is refused. In a
+                                        folder nothing names, each call has to name its company
   bromigos mcp open COMPANY             you open another company to the sessions on this computer, for 12
                                         hours; it asks for a terminal, so that no script opens one by mistake
   bromigos mcp check [--seat NAME]      sign in as the seat, and say who it is and what it can read
@@ -105,6 +106,7 @@ INSTRUCTIONS = ("VECTOR's tools, as VECTOR's own account: `flow` says whether wo
 
 OWN_INSTRUCTIONS = (" This session belongs to {own}: with no company named the tools read that one alone, and another one is refused "
                     "until the person opens it.")
+UNNAMED_INSTRUCTIONS = " Nothing says which company the folder of this session belongs to: name the company in each call."
 PERSON_INSTRUCTIONS = ("VECTOR's tools, acting as the person who connected it, with that person's own role in each of their companies. "
                        "`flow` says whether work flows in each company; `search` finds the detailed tools and the companies' "
                        "tickets, sessions and pages, each with its handle and the tool and arguments that open it; `read` "
@@ -344,6 +346,8 @@ def server(tools, catalogue="entry", text="short", person=False, renewal=None):
             raise MCPError(code=types.INVALID_PARAMS, message=str(e)) from None
         if rec is None:
             raise MCPError(code=types.INVALID_PARAMS, message=f"no task {params.task_id}")
+        if other := tools._another(rec):
+            raise MCPError(code=types.INVALID_PARAMS, message=other["error"])
         return rec
 
     async def tasks_get(_ctx, params):
@@ -359,7 +363,7 @@ def server(tools, catalogue="entry", text="short", person=False, renewal=None):
                                  status_message="no longer followed; a run already started goes on (read the job's runs)")
         return T.task_wire(rec)
 
-    srv = Server(NAME, version="2", instructions=instructions(catalogue, person) + (OWN_INSTRUCTIONS.format(own=tools.own) if tools.own else ""),
+    srv = Server(NAME, version="2", instructions=instructions(catalogue, person) + (OWN_INSTRUCTIONS.format(own=tools.own) if tools.own else UNNAMED_INSTRUCTIONS if tools.must_name else ""),
                  on_list_tools=list_tools, on_call_tool=call_tool)
     srv.add_request_handler("tasks/get", TaskParams, tasks_get)
     srv.add_request_handler("tasks/cancel", TaskParams, tasks_cancel)
@@ -415,7 +419,8 @@ def serve(seat, catalogue="entry", transport="stdio", text="short", listen="127.
         if folder_company:
             import bromigos_own_company as W
             try:
-                own = {"own": W.company_of(os.getcwd()), "opened": W.opened}
+                company = W.company_of(os.getcwd())
+                own = {"own": company, "opened": W.opened, "must_name": company is None}
             except W.Unreadable as e:
                 print(f"bromigos mcp: {e}", file=sys.stderr)
                 return 2

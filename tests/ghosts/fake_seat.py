@@ -204,6 +204,7 @@ class StoreState:
         self.seat = False       # its member row says `seat: vector`
         self.asked = {"state": "asked", "ask": "vra_1", "of": "the tick", "again": False}     # what an ask from the seat hears; None: a store without the route
         self.vector_asks = []      # the asks it was sent
+        self.others_line = []      # the merge line's repositories of a second company, other-co
         self.rounds = None         # GET /v1/t/{c}/vector, when a test has one
         self.search = None         # what the store's search over the tickets' texts answers, given the ask; None: a store without it
         self.knows_change = True   # the store and its broker answer the seat's `change`
@@ -302,7 +303,8 @@ class StoreHandler(BaseHTTPRequestHandler):
         if parts == ["v1", "tracker"]:
             return self.send_json(200, TRACKER)
         if parts == ["v1", "line"]:
-            return self.send_json(200, LINE)
+            asked = [c for c in (qs.get("companies") or "").split(",") if c]          # `companies` narrows, as in the store (its docs, "GET /v1/line")
+            return self.send_json(200, {**LINE, "repos": LINE["repos"] + ([] if asked and "other-co" not in asked else st.others_line)})
         if parts[:3] != ["v1", "t", COMPANY]:
             return self.send_json(404, {"schema": 1, "error": {"code": "not_found", "message": "not found"}})
         rest = parts[3:]

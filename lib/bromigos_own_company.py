@@ -1,8 +1,10 @@
 """Which one company a session's tools are for (docs/coordinator-mcp.md, "One company to a session").
 
 ghost starts one tool server for each folder a session or one of its jobs works in, and ghost.json says which company a
-folder belongs to. So the server asks nobody: `bromigos mcp serve --folder-company` reads it there, the way ghost does
-(ghost packages/transfer/src/mirror.js, `companyNamed`), and its tools then stay in that company.
+folder belongs to. So the server asks nobody: `bromigos mcp serve --folder-company` reads it there, and its tools then stay
+in that company. The folders are read as ghost reads them (packages/transfer/src/mirror.js, `companyNamed`). Before them comes
+one thing ghost doesn't look at there: the company of the copy of a repository a job works in (`repositories`). In a folder
+nothing names, no company is guessed and none is read by itself: each call has to name one.
 
 A person opens another one for a while with `bromigos mcp open COMPANY`, at a terminal. That is a wall against
 mistakes, not against intent: a program that makes itself a terminal gets through. What an account may read at all is
@@ -67,7 +69,8 @@ def _repository(folder, environ):
 
 def company_of(folder, environ=os.environ):
     """The company of a session in `folder`, or None where nothing names one: the copy of a repository it is in, the longest
-    of `companyFolders` that holds it, GHOST_COMPANY, then ghost.json's own `company`."""
+    of `companyFolders` that holds it (both as they really are; of two for one real folder the one that is written as `folder`
+    is; when none does, as they are written), GHOST_COMPANY, then ghost.json's own `company`."""
     config, real = _config(environ), os.path.realpath(folder)
 
     def named(name):
@@ -78,10 +81,12 @@ def company_of(folder, environ=os.environ):
         entry = (config.get("repositories") or {}).get(os.path.relpath(real, copies).split(os.sep)[0])
         found = named(entry.get("company")) if isinstance(entry, dict) else None
     if not found:
-        real, home = _repository(real, environ), _home(environ)
+        real, home, written = _repository(real, environ), _home(environ), os.path.abspath(folder)
         folders = config.get("companyFolders") if isinstance(config.get("companyFolders"), dict) else {}
-        rows = [(os.path.realpath(os.path.join(home, key[2:]) if key.startswith("~/") else home if key == "~" else key), name) for key, name in folders.items() if named(name)]
-        found = max(((len(top), name) for top, name in rows if _within(real, top)), default=(0, None))[1]
+        rows = [(os.path.abspath(os.path.join(home, key[2:]) if key.startswith("~/") else home if key == "~" else key), name) for key, name in folders.items() if named(name)]
+        rows.sort(key=lambda row: -len(row[0]))
+        holds = [(-len(top), not _within(written, key), name) for key, name in rows if _within(real, top := os.path.realpath(key))]
+        found = min(holds, key=lambda row: row[:2])[2] if holds else next((name for key, name in rows if _within(written, key)), None)
     found = found or named(environ.get("GHOST_COMPANY")) or named(config.get("company"))
     return None if found == PERSONAL else found
 

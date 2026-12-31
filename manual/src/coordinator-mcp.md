@@ -44,7 +44,7 @@ Your Lead in ghost, and the jobs it starts, stay in the company of the folder th
 bromigos mcp open example-co
 ```
 
-It is open to the sessions on that computer for 12 hours. This keeps mistakes out; what VECTOR may read at all is decided by the company's members list.
+It is open to the sessions on that computer for 12 hours. In a folder that ghost.json gives no company, the tools read nothing until the session names one. This keeps mistakes out; what VECTOR may read at all is decided by the company's members list.
 
 ## What it can read
 

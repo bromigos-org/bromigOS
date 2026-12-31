@@ -1486,12 +1486,14 @@ class Tools:
     """What the tools do, apart from MCP, so they can be tested without a transport."""
 
     def __init__(self, store_for, clock=time.time, environ=os.environ, seat=BY, spawn=None, sleep=time.sleep, only=None,
-                 person=False, own=None, opened=dict):
+                 person=False, own=None, opened=dict, must_name=False):
         self._store_for = store_for
         # The one company this session belongs to (lib/bromigos_own_company.py), or None: VECTOR, who works across all of them.
         # `opened` answers the others a person has open now.
         self.own = own
         self.opened = opened
+        # A session of one company whose company isn't known: it reads none by itself, so each call names one.
+        self.must_name = must_name
         # As a person's delegation (`--delegation`): their own role, without the seat's own tools.
         self.person = person
         # The tools this server answers when it serves named sets (`--tools reads,builders`): any other is refused
@@ -1721,9 +1723,14 @@ class Tools:
 
     def _companies(self, given):
         if given:
+            if not isinstance(given, (list, tuple)):
+                raise Refused("`companies` is a list of short names, such as [\"NAME\"]")
             return [_slug(c) for c in given]
         if self.own is not None:
             return [self.own]
+        if self.must_name:
+            raise Refused("nothing says which company the folder of this session belongs to, so none was read: name one, `companies`: [\"NAME\"]. "
+                          "`read` with `tool`: seat lists them")
         me = self._get("/v1/me")
         slugs = [t.get("slug") for t in me.get("tenants") or [] if isinstance(t, dict) and isinstance(t.get("slug"), str)]
         if not slugs:
@@ -2366,7 +2373,7 @@ class Tools:
             missing.append("its checks and its commit as the Git server has them now: only VECTOR's seat may ask that")
         else:
             live = self._try("its checks and its commit as the Git server has them now", missing, refused, self._seat_read, slug, "change", {"pr": name}) or {}
-        line = self._try("the merge line", missing, refused, self._get, "/v1/line") or {}
+        line = self._try("the merge line", missing, refused, self._get, "/v1/line", {"companies": slug}) or {}
         entry, event, stale = _line_place(line, repo, number)
         found = self._try("its ghost's run", missing, refused, self._session, slug, name)
         opened = re.search(r"/s/(ses_[0-9a-z]{26})$", str(((entry or {}).get("work") or {}).get("open") or ""))
