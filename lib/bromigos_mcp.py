@@ -293,7 +293,10 @@ TOOLS = {
                    "places went (the ghost at work, its run's other steps, waiting for a machine, empty while a ticket was "
                    "ready). Also what landed a day by ghosts, by everyone else and by version updates, ghosts at work an hour "
                    "against the limit, the steps from ready to live, why runs ended, what holds the open cards, the machines, "
-                   "the plans, and the next three unlocks by hours lost. A null is not known, never zero: say so. `flow` is "
+                   "the plans, and the next three unlocks by hours lost. `check` is the system check: every step beside its "
+                   "`line` (the best full week) or `target`, and `gaps`, the largest first, each with the finished changes a "
+                   "day it costs alone (`lost_per_day`; never add them up, and say when one is an `estimate` or a pile won "
+                   "`once`). A null or `not_known` is not known, never zero: say so, with `told_by`. `flow` is "
                    "shorter when the question is only whether work moves.", _obj(companies=COMPANIES), READ),
     "runs": ("Runs", "Work sessions (one per ticket, with every attempt on it), newest change first: by ticket (any "
              "reference: GS-12, org/repo#34, plane:PROJ-5), ghost, model, lane or words of the title. Each with its "
@@ -3320,6 +3323,18 @@ def long_lived(store):
     return store
 
 
+def _gaps_said(row):
+    """The three largest gaps of a company's system check, in the store's own words (its docs/sessions.md)."""
+    check = row.get("check") if isinstance(row.get("check"), dict) else {}
+    out = []
+    for gap in [g for g in check.get("gaps") or [] if isinstance(g, dict)][:3]:
+        lost = gap.get("lost_per_day")
+        kind = ", won once, over seven days" if gap.get("once") else ", an estimate" if gap.get("estimate") else ""
+        cost = f"about {lost:g} finished changes a day{kind}" if isinstance(lost, (int, float)) else "what it costs is not known"
+        out.append(f"{len(out) + 1}. {gap.get('title')}: {gap.get('says')} ({cost})")
+    return f". What costs the most, each alone and never added up: {' '.join(out)}" if out else ""
+
+
 def summary(name, failed, answer):
     """The short text beside structuredContent: what happened in a line, and the handles to go on with."""
     if failed:
@@ -3347,7 +3362,8 @@ def summary(name, failed, answer):
             told = [f"{word} {now[key]:g} h" for key, word in (("ghost_h", "ghosts at work"), ("waiting_machine_h", "waiting for a machine"),
                                                               ("empty_ready_h", "empty with work ready")) if isinstance(now.get(key), (int, float))]
             bits.append(f"{row.get('company')}: " + (f"of {now['places_h']:g} h of places in 24 hours, {', '.join(told)}" if told and isinstance(now.get("places_h"), (int, float))
-                                                    else row.get("reason") or "where the places' hours went is not known"))
+                                                    else row.get("reason") or "where the places' hours went is not known")
+                        + _gaps_said(row))
         return "evaluation: " + ("; ".join(bits) or answer.get("say") or "nothing to read") + "; the numbers are in structuredContent."
     if name == "route_ask":
         return (f"route_ask: {answer.get('route')}, because {answer.get('reason')}; then "

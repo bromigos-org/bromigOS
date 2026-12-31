@@ -264,6 +264,16 @@ class ReadTools(Base):
         blind = {"by_company": [{"company": "a", "state": "unavailable", "reason": "No work yet."}, {"company": "b", "state": "ok", "places": {"day": {"now": None}}}]}
         self.assertEqual(T.summary("evaluation", False, blind), "evaluation: a: No work yet.; b: where the places' hours went is not known; the numbers are in structuredContent.")
 
+    def test_the_system_checks_largest_gaps_are_said_in_the_stores_words(self):
+        gap = lambda **more: {"title": "Places stand empty", "says": "40 of 80 runs.", "lost_per_day": 10.5, "estimate": False, "once": False, **more}  # noqa: E731
+        row = {"company": "a", "state": "ok", "check": {"gaps": [gap(), gap(title="A pile", once=True, estimate=True), gap(title="A guess", estimate=True, lost_per_day=None), gap(title="The fourth")]}}
+        said = T.summary("evaluation", False, {"by_company": [row]})
+        self.assertIn("each alone and never added up: 1. Places stand empty: 40 of 80 runs. (about 10.5 finished changes a day)", said)
+        self.assertIn("2. A pile: 40 of 80 runs. (about 10.5 finished changes a day, won once, over seven days)", said)
+        self.assertIn("3. A guess: 40 of 80 runs. (what it costs is not known)", said)
+        self.assertNotIn("The fourth", said)
+        self.assertNotIn("What costs", T.summary("evaluation", False, {"by_company": [{"company": "a", "check": None}]}))
+
     def test_evaluation_on_a_store_from_before_it(self):
         with unittest.mock.patch.object(F, "EVALUATION", None):
             failed, got = self.call("evaluation", {"companies": ["example-co"]})
