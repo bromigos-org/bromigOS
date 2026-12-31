@@ -116,7 +116,7 @@ STATE_FRESH_MS = 15_000     # a follower's jobs.json older than this isn't used
 PREVIEW_EVERY_S = 1.0       # a running prompt's preview is written at most this often
 IDLE_POLL_S = 30.0          # the follower's look while nothing runs or waits (the websocket still says when one starts)
 FLEET_POLL_MS = 60_000      # a fleet's source is asked this often at most (If-None-Match: an unchanged answer is 304)
-FLEET_MAX = 2 * 1024 * 1024             # bytes of one answer of a status mirror, or of a feed file
+FLEET_MAX = 8 * 1024 * 1024             # bytes of one answer of a status mirror, or of a feed file
 SHIFT_SOURCES = 4                       # [[shift]] tables read at most (one company each)
 SHIFT_POLL_MS = 60_000                  # a session store is read this often at most
 # A source that didn't answer is asked again after these waits, growing, then every last one of them:
