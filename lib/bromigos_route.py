@@ -17,6 +17,11 @@ ticket:
             space, deleting data. Nothing else is asked of them. The ticket's own line says "Who can start
             it: Not yet", which the fleet's grooming keeps from every ghost until they have answered.
 
+The Lead says so by naming the need. A word alone (contract, secret, pay) sends nothing to the owner and
+starts nothing: the ticket is filed without a yes, asks on it whether the work itself does what the word
+names, and the fleet's lead reads that before a ghost may start. Until 31 December 2026 such a word was
+enough. The fleet held 65 tickets by one that day; of 20 read by hand none needed the owner.
+
     route(needs=..., words=..., repo=..., fleet=...) -> Route
     fleet_state(flow_answer, company) -> (state, words)     state: ok, stuck, full or unknown
     plan(route, company=..., title=..., why=..., done_when=..., asked=..., ...) -> the tool calls to make
@@ -60,10 +65,10 @@ NEEDS = (*OWNER_NEEDS, *LOCAL_NEEDS)
 # still has the old rules may send them. They are accepted and decide nothing.
 OLD_NEEDS = ("engine", "lab")
 
-# The owner's own matters, read in the ask's words too: the builder host's and the store's reserved words,
-# so what the fleet and the builders refuse is what goes to the owner.
+# Words that may name an owner's matter, in the ask's own words too: the builder host's and the store's reserved
+# words. They only ask for a reading.
 OWNER_WORDS = RESERVED_WORDS
-# Money in plainer words than the reserved ones: paying, buying, a refund or an invoice is the owner's too.
+# Money in plainer words than the reserved ones: paying, buying, a refund or an invoice.
 MONEY_WORDS = re.compile(r"(?i)\b(pay|buy|purchase|invoice|refund)\b")
 # Sending as the owner, in their own words ("send it as me"): nobody but them may.
 SEND_AS_WORDS = re.compile(r"(?i)\b(send(?:ing)? (?:it |this |that |them )?as (?:me|myself|him|her|them|the owner))\b")
@@ -93,6 +98,7 @@ class Route:
     route: str                       # fleet, local or owner
     reason: str                      # one line: why this route
     notes: list = field(default_factory=list)   # what the Lead should know (a full fleet, a state unread, words to avoid)
+    words: str = ""                  # the words that ask for a reading before anything starts, or ""
 
 
 def fleet_state(flow, company):
@@ -119,8 +125,9 @@ def fleet_state(flow, company):
 
 
 def route(needs=(), words="", repo=None, fleet=("unknown", "")):
-    """Where an ask goes. `needs`: what the Lead says it needs (NEEDS); `words`: its title and why, read for the
-    owner's matters and for work only this computer can do; `repo`: the repository it changes, which the reason
+    """Where an ask goes. `needs`: what the Lead says it needs (NEEDS); `words`: its title and why, read for acts only
+    the owner may do (a price to take on, sending or signing in as a person), for words that need a reading first
+    (`Route.words`) and for work only this computer can do; `repo`: the repository it changes, which the reason
     names and which never decides; `fleet`: fleet_state's answer."""
     old = [n for n in dict.fromkeys(needs or ()) if n in OLD_NEEDS]
     needs = [n for n in dict.fromkeys(needs or ()) if n in NEEDS]
@@ -129,28 +136,33 @@ def route(needs=(), words="", repo=None, fleet=("unknown", "")):
     owner = [n for n in needs if n in OWNER_NEEDS]
     if owner:
         return Route("owner", "; ".join(OWNER_NEEDS[n] for n in owner), notes=notes)
-    hits = sorted({m.group(1).lower() for pattern in (OWNER_WORDS, MONEY_WORDS, PRICE_WORDS, SEND_AS_WORDS, SIGN_IN_WORDS) for m in pattern.finditer(words or "")})
+    acts = sorted({m.group(1).lower() for pattern in (PRICE_WORDS, SEND_AS_WORDS, SIGN_IN_WORDS) for m in pattern.finditer(words)})
+    if acts:
+        return Route("owner", f"its words are the owner's matters ({', '.join(acts)})", notes=notes)
+    hits = sorted({m.group(1).lower() for pattern in (OWNER_WORDS, MONEY_WORDS) for m in pattern.finditer(words)})
     # Secrets kept on this computer are a builder's to use, not the owner's to give; the builder host still
     # refuses a card that speaks of them, so the ticket says it without those words.
     if hits and "local_secret" in needs and all(SECRET_WORDS.match(h) for h in hits):
         notes.append(f"the builder host refuses a card whose words say {', '.join(hits)}: word the ticket without them")
         hits = []
-    if hits:
-        return Route("owner", f"its words are the owner's matters ({', '.join(hits)})", notes=notes)
+    named = ", ".join(hits)
+    if named:
+        notes.append(f"its words say {named}: if the work itself does what they name, ask again with the need ({', '.join(OWNER_NEEDS)}); "
+                     "if not, file it as it is")
     local = [n for n in needs if n in LOCAL_NEEDS]
     if local:
-        return Route("local", "; ".join(LOCAL_NEEDS[n] for n in local), notes=notes)
+        return Route("local", "; ".join(LOCAL_NEEDS[n] for n in local), notes=notes, words=named)
     seen = LOCAL_WORDS.search(words or "")
     if seen:
-        return Route("local", f"it needs this computer (\"{seen.group(1)}\")", notes=notes)
+        return Route("local", f"it needs this computer (\"{seen.group(1)}\")", notes=notes, words=named)
     state, why = fleet if isinstance(fleet, (tuple, list)) and len(fleet) == 2 else ("unknown", "")
     if state == "stuck":
-        return Route("local", f"the fleet is stuck: {why}", notes=notes)
+        return Route("local", f"the fleet is stuck: {why}", notes=notes, words=named)
     if state == "full":
         notes.append(f"{why}: the ticket waits in line, and a ghost takes it when one is free")
     if state == "unknown":
         notes.append(f"the fleet's state is unknown ({why or 'not read'}): the fleet by default")
-    return Route("fleet", f"it is work{f' in {repo}' if repo else ''} that a ghost can do", notes=notes)
+    return Route("fleet", f"it is work{f' in {repo}' if repo else ''} that a ghost can do", notes=notes, words=named)
 
 
 ROUTE_LINE = {
@@ -158,6 +170,10 @@ ROUTE_LINE = {
     "local": "Route: a builder on the owner's computer, because {reason}. It needs a builder, not a ghost.",
     "owner": ("Route: the owner decides, because {reason}. Who can start it: Not yet: it follows the owner's answer."),
 }
+
+# On the ticket when a word asks for a reading (`Route.words`): the fleet's lead reads it with the ticket.
+READ_LINE = ("Read before it starts: its words say {words}. If the work itself does what that names, it is the owner's; if the word only stands "
+             "there, it is ordinary work.")
 
 
 def key_of(company, title, date, repo=None):
@@ -183,7 +199,7 @@ def plan(r, company, title, why, done_when, asked, date, repo=None, size=None, t
     is filed. `labels: False` for a file_ticket that takes none (a person's delegation: the lead labels it);
     the repository is said in the text either way ("Repository: …", which the lead's grooming reads first).
     `asked_by`: who wrote `asked` (asked_line)."""
-    line = ROUTE_LINE[r.route].format(reason=r.reason)
+    line = ROUTE_LINE[r.route].format(reason=r.reason) + (f" {READ_LINE.format(words=r.words)}" if r.words else "")
     full_why = (f"{why.strip()}\n\n{asked_line(asked, asked_by, date)}\n\n{line}"
                 + (f"\n\nRepository: {repo}" if repo else ""))
     steps = []
@@ -196,10 +212,12 @@ def plan(r, company, title, why, done_when, asked, date, repo=None, size=None, t
         # A label that ends in "ready" starts work: the store refuses it to the seat, so such a repository is said in the text alone.
         if repo and labels and not repo.lower().endswith("ready"):
             args["labels"] = [f"repo:{repo}"]
-            if r.route == "fleet":
+            if r.route == "fleet" and not r.words:
                 args["accept"] = True          # the Lead filed it as work to do: VECTOR's yes goes with the filing, and no lead reads it first
         steps.append({"tool": "file_ticket", "arguments": args})
-    if r.route == "local":
+    if r.route == "local" and r.words:
+        r.notes.append("no builder is started for it yet: read it first, and start one on the ticket if the work itself does none of that")
+    elif r.route == "local":
         asks = f"{title}\n{done_when}\n{r.reason}"
         if RESERVED_WORDS.search(asks):
             r.notes.append(f"the builder host refuses an ask whose words say {RESERVED_WORDS.search(asks).group(1).lower()}: "

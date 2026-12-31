@@ -1,6 +1,6 @@
 """Where one of the owner's asks is worked (lib/bromigos_route.py; docs/coordinator-mcp.md, "Routing an owner's ask"):
-the fleet by default, a builder on this computer for what needs it, the owner only for money, legal matters, secrets
-and arming. The tool itself, against the stand-in store, is in test_coordinator_mcp.py (RouteAsk).
+the fleet by default, a builder on this computer for what needs it, the owner only for what the Lead says is theirs
+(money, legal matters, secrets, arming) or an act only they may do; a word alone asks for a reading. The tool itself, against the stand-in store, is in test_coordinator_mcp.py (RouteAsk).
 
     PYTHONPATH=lib python -m unittest discover -s tests/ghosts -p test_route.py
 """
@@ -59,11 +59,31 @@ class Route(unittest.TestCase):
             r = R.route([need, "screen"], "Anything", "brodec", OK)
             self.assertEqual(r.route, "owner", need)
             self.assertEqual(r.reason, R.OWNER_NEEDS[need])
-        for words, hit in (("Pay the hosting bill", "pay"), ("Rotate the store's secret", "secret"), ("Sign the contract", "contract"),
+
+    def test_a_word_alone_asks_for_a_reading_and_starts_nothing(self):
+        """31 December 2026: "contract" in "contract test" sent work to the owner."""
+        for words, hit in (("Pay the hosting bill", "pay"), ("Rotate the store's secret", "secret"), ("Cover the parser with a contract test", "contract"),
                            ("Arm the trader", "arm the"), ("Move the funds", "funds"), ("Read the legal terms", "legal"), ("Buy a second GPU", "buy")):
-            r = R.route([], words, "brodec", OK)
-            self.assertEqual(r.route, "owner", words)
-            self.assertIn(hit, r.reason, words)
+            with self.subTest(words):
+                r = R.route([], words, "brodec", OK)
+                self.assertEqual((r.route, r.words), ("fleet", hit))
+                self.assertIn(f"its words say {hit}: if the work itself does what they name, ask again with the need (money, legal, secret, arming, owner_only)", r.notes[0])
+                steps, line = R.plan(r, "example-co", words, "Why.", "It is done.", words, "2026-12-31", repo="brodec")
+                self.assertEqual([s["tool"] for s in steps], ["file_ticket"])
+                self.assertNotIn("accept", steps[0]["arguments"], "no yes goes with it: the fleet's lead reads it first")
+                self.assertIn(f"Read before it starts: its words say {hit}. If the work itself does what that names, it is the owner's", line)
+                self.assertIn(line, steps[0]["arguments"]["why"])
+                self.assertNotIn("Who can start it: Not yet", line)
+        # The Lead read it: the need it names decides.
+        self.assertEqual(R.route(["money"], "Pay the hosting bill", "brodec", OK).route, "owner")
+
+    def test_a_word_beside_work_for_this_computer_starts_no_builder(self):
+        for needs, words, fleet in ((["screen"], "Render the contract list", OK), ([], "Take a screenshot of the contract list", OK),
+                                    ([], "Show the contract list", ("stuck", "nothing started"))):
+            r = R.route(needs, words, "desk", fleet)
+            steps, _line = R.plan(r, "example-co", words, "Why.", "It shows.", words, "2026-12-31", repo="desk")
+            self.assertEqual((r.route, [s["tool"] for s in steps]), ("local", ["file_ticket"]), words)
+            self.assertIn("no builder is started for it yet", r.notes[-1])
 
     def test_secrets_kept_here_are_a_builders_with_a_warning_about_the_words(self):
         r = R.route(["local_secret"], "Read the gateway credentials from the keyring", None, OK)
@@ -78,8 +98,8 @@ class Route(unittest.TestCase):
         # words the Lead chose that the host would refuse are said, before anything is sent
         steps, _ = R.plan(r, "example-co", "Load the passwords file", "w", "It loads.", "a", "2026-12-21", repo="desk")
         self.assertEqual(r.notes, ["the builder host refuses an ask whose words say passwords: word the title and done-when without it"])
-        # money is still the owner's, a secret kept here or not
-        self.assertEqual(R.route(["local_secret"], "Pay with the card's secret", None, OK).route, "owner")
+        # another word beside it is still read first
+        self.assertEqual(R.route(["local_secret"], "Pay with the card's secret", None, OK).words, "pay, secret")
 
     def test_a_stuck_fleet_sends_its_work_here_and_a_full_one_keeps_it(self):
         r = R.route([], "Make the calendar faster", "brodec", ("full", "every work slot is in use (6 of 6)"))
