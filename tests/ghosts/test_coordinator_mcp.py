@@ -1253,6 +1253,16 @@ class LabState(Base):
         got = T._lab_state({"company": F.COMPANY, "machines": [], "alerts": [*alerts, {"alertname": "DiskFull", "severity": "critical", "namespace": "mirror", "persistentvolumeclaim": "data"}]})["alerts"]
         self.assertEqual([(a.get("in"), a["count"], a["on"]) for a in got], [(None, 3, ["one /", "two /", "two /data"]), ("mirror", 1, ["data"])])
 
+    def test_two_pods_on_one_machine_are_two_places(self):
+        same = {"alertname": "PodRestarts", "severity": "warning", "namespace": "mirror", "nodename": "one", "node": "one"}
+        alerts = [{**same, "pod": "mirror-1"}, {**same, "pod": "mirror-2", "container": "web"}, {**same, "pod": "mirror-2", "container": "side"}, {**same, "pod": "mirror-1"}]
+        (got,) = T._lab_state({"company": F.COMPANY, "machines": [], "alerts": alerts})["alerts"]
+        self.assertEqual((got["count"], got["on"]), (4, ["one mirror-1", "one mirror-2 web", "one mirror-2 side"]))
+        labels = {"severity", "alertname", "namespace"}
+        for label in set(T.ALERT_PLACES) - labels:
+            (got,) = T._lab_state({"company": F.COMPANY, "machines": [], "alerts": [{"alertname": "A", label: "x"}, {"alertname": "A", label: "y"}]})["alerts"]
+            self.assertEqual(got["on"], ["x", "y"], label)
+
     def test_alerts_of_one_kind_are_one_line_with_the_lowest_and_the_highest(self):
         alerts = [{"alertname": "DiskFull", "namespace": "mirror", "pod": f"mirror-{n}", "since": "2026-12-22T10:00:00Z", **({} if value is None else {"value": value})} for n, value in enumerate((None, 91.0, 97.5, 93.0))]
         got = T._lab_state({"company": F.COMPANY, "machines": [], "alerts": alerts})["alerts"]

@@ -1259,15 +1259,14 @@ def _tries(events):
 
 
 LAB_MACHINES = 20               # the most machines a broker sends (agents broker/labreads.py, MOST_MACHINES)
-# The labels that say where an alert is, beside its namespace (agents broker/labreads.py, ALERT_LABELS). On a machine, that machine and its part.
-ALERT_PARTS = ("mountpoint", "device")
-ALERT_PLACES = ("node", "pod", "deployment", "statefulset", "daemonset", "job_name", "cronjob", "persistentvolumeclaim", "horizontalpodautoscaler", "poddisruptionbudget",
-                "application", "pool", *ALERT_PARTS)
+# The labels that say where an alert is, beside its namespace: all the broker sends (agents broker/labreads.py, ALERT_LABELS) but its name and severity.
+ALERT_PLACES = ("nodename", "node", "pod", "container", "deployment", "statefulset", "daemonset", "job_name", "cronjob", "persistentvolumeclaim", "horizontalpodautoscaler",
+                "poddisruptionbudget", "application", "pool", "mountpoint", "device", "condition", "reason")
 
 
 def _alert_place(alert):
-    labels = ("nodename", *ALERT_PARTS) if alert.get("nodename") else ALERT_PLACES
-    return " ".join(str(alert[k]) for k in labels if alert.get(k))
+    """Everything that tells it from another of its kind, each word once: two pods on one machine are two places."""
+    return " ".join(dict.fromkeys(str(alert[k]) for k in ALERT_PLACES if alert.get(k)))
 
 
 def _middle(words, most):
