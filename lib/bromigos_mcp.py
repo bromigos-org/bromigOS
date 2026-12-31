@@ -310,7 +310,7 @@ TOOLS = {
                "`head`, `checks` (the failing ones with the lines that say why), `reviews` (each reviewer's newest verdict, the commit it "
                "is about, and its points), `line` (its place in the merge line, what is tested, or why the line put it out), and then "
                "`waits_for`, `who` moves it and `next`, what to do now. Use this instead of asking for its state, its checks, its "
-               "reviews and the line one after another. What this store can't tell is in `not_known`, never guessed.",
+               "reviews and the line one after another. A ticket's number gives its pull request; while none is known, `pr` is null, `ticket` names it and `reviews` are about its commit. What this store can't tell is in `not_known`, never guessed.",
                _obj(["company", "pr"], company=SLUG, pr=CHANGE), READ),
     "related": ("About the same thing", "Tickets (open and closed) and pages about the same thing as a plain description. Give several "
                 "descriptions in one call: all are held against one reading of the lists. Each match says which of your words it has and how well it fits, and the best "
@@ -731,7 +731,7 @@ OUTPUTS = {
     "run": _out(["company", "ref", "session_id", "attempts", "refs", "where"], company=_S, ref=_S, session_id=_S, work=_ON,
                 attempts=_rows(attempt_id=_S, engine=_S, model=_S, account=_S, outcome=_S, github_run=_S),
                 tries=_rows(number=_IN, role=_S, planned=_O, wrote=_SN, outcome=_S, not_judged=_I, rounds={"type": "array"}), tries_note=_S, tokens_note=_SN, refs=_rows(provider=_SN, display=_SN, url=_SN), where=_O),
-    "change": _out(["company", "pr", "state", "waits_for", "who", "next", "not_known"], company=_S, pr=_S, asked_as=_S, title=_SN, url=_SN, state=_SN,
+    "change": _out(["company", "pr", "state", "waits_for", "who", "next", "not_known"], company=_S, pr=_SN, ticket=_S, asked_as=_S, title=_SN, url=_SN, state=_SN,
                    head=_SN, author=_SN, merged_at=_SN, landed=_ON, run=_ON, checks=_ON, line=_ON, waits_for=_SN, who=_SN, next=_S,
                    reviews=_rows(by=_S, verdict=_S, commit=_SN, at=_SN, of_this_commit=_B, why=_S, points={"type": "array"}),
                    not_known={"type": "array", "items": _S}, cut=_B),
@@ -1274,6 +1274,17 @@ def _pulls(events, repo, number):
     return known, newest, landed
 
 
+def _a_ticket(session, events, repo, number):
+    """Whether the number is that of a ticket a ghost tried here, and no pull request of it is known: a finished commit is
+    reviewed on its branch, before there is one. It is said only of a session read from its first event to the last it says it has."""
+    seqs = {e["seq"] for e in events if isinstance(e, dict) and isinstance(e.get("seq"), int)}
+    last = session.get("last_seq")
+    whole = isinstance(last, int) and 0 < last <= CHANGE_EVENTS and seqs >= set(range(1, last + 1))
+    tried = any(e.get("type") == "attempt.started" and isinstance(e.get("payload"), dict) and e["payload"].get("issue") == number and _its_repo(e["payload"], repo)
+                for e in events if isinstance(e, dict))
+    return tried and whole
+
+
 def _reviews(events, repo, numbers, head):
     """Each reviewer's newest verdict on this pull request, from its session's events, with the points it made. `of_this_commit`
     is held to `head`; without one, to the newest commit any of them read: a verdict on an older one is over."""
@@ -1372,6 +1383,14 @@ def _change_next(out, entry, event, session):
     asked = [r for r in out.get("reviews") or [] if r["verdict"] == "request_changes" and r.get("of_this_commit") is not False and not over]
     if failing:
         return "its checks: " + ", ".join(map(str, failing[:4])) + " failed", "its writer", "Mend what failed and push; a new commit is checked and reviewed again."
+    if out.get("ticket") and not over:
+        last = (out.get("reviews") or [{}])[0]
+        now = f"its writer: {asked[0]['by']} asked for changes" if asked else {
+            "unavailable": "a review: no reviewer could give a verdict on it", "approve": "its pull request: it was approved"}.get(last.get("verdict")) \
+            or G.clean(_named(session.get("waits_for") or ""), 300) or "its writer or a review"
+        return (f"{now}; no pull request is known yet" + (f", only commit {str(last['commit'])[:12]}" if last.get("commit") else ""),
+                "its writer" if asked else G.clean(session.get("mover"), 40) or None,
+                ("Answer the points under `reviews` with a new commit. " if asked else "") + f"`why_waiting` with {session.get('short_id')} says who decides, and what can be done.")
     if asked:
         return f"its writer: {asked[0]['by']} asked for changes", "its writer", "Answer the points under `reviews` with a new commit."
     if event and event.get("what") in ("dequeued", "lost"):
@@ -2271,7 +2290,7 @@ class Tools:
         c = self.t_change(slug, pr)
         merged = c["state"] == "merged"
         landed = c.get("landed") or {}
-        out = {"company": slug, "pr": c["pr"], "not_known": [m for m in c["not_known"] if not (merged and m.startswith(("its reviews", "the merge line")))]}
+        out = {"company": slug, "pr": c["pr"] or c["ticket"], "not_known": [m for m in c["not_known"] if not (merged and m.startswith(("its reviews", "the merge line")))]}
         steps = [{"step": "merged", "done": merged if c["state"] else None, "at": c.get("merged_at"),
                   "says": f"commit {str(landed['commit'])[:12]}" if landed.get("commit") else None if merged else c.get("waits_for")}]
         if not merged:
@@ -2395,6 +2414,8 @@ class Tools:
         out = {"company": slug, "pr": name, "title": live.get("title") or (entry or event or {}).get("title") or session.get("title"),
                "url": live.get("url") or (entry or {}).get("pr_url"), "asked_as": asked if asked != name else None, "state": state, "head": head, "author": live.get("author") or (entry or event or {}).get("author"),
                "merged_at": live.get("merged_at") or landed.get("at"), "checks": live.get("checks"), "reviews": reviews}
+        if not (live or entry or event or newest) and _a_ticket(session, events, repo, number):
+            out["pr"], out["ticket"] = None, name
         if session:
             short = _short(session)
             out["run"] = {k: short[k] for k in ("ref", "title", "ghost", "lane", "phrase") if short.get(k)}
@@ -2412,7 +2433,7 @@ class Tools:
         if stale and (entry or event):
             out.setdefault("line", {})["old"] = True
         out["waits_for"], out["who"], out["next"] = _change_next(out, entry, event, session)
-        out = {k: v for k, v in out.items() if v not in (None, [], {}) or k in ("state", "waits_for", "who")}
+        out = {k: v for k, v in out.items() if v not in (None, [], {}) or k in ("pr", "state", "waits_for", "who")}
         out["not_known"] = missing
         return _within(out, CHANGE_BYTES, lambda a: [r.get("points", []) for r in a.get("reviews", [])]
                        + [c.get("lines", []) for c in (a.get("checks") or {}).get("failing", [])],
