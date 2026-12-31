@@ -224,6 +224,15 @@ RULES = (
     "card. If you couldn't read the points, say that.",
 )
 
+# What is otherwise in the lab's machine for builders: it holds no login and reaches almost nothing.
+_LAB = {
+    "Secrets come only from Vault": "You are in the lab's machine for builders, which holds no secret and no sign-in: not Vault's, not the cluster's, not a Git "
+    "server's. Don't look for one, and never print one you come across.",
+    "kubectl only to read": "No address answers here but the models, this repository's Git server for reading, and Python's packages. What needs the cluster, GitHub, "
+    "another site, a desktop or Docker can't be tried here: do the rest, and say what is left under `Done when:`.",
+}
+LAB_RULES = tuple(next((there for here, there in _LAB.items() if rule.startswith(here)), rule) for rule in RULES
+                  if not rule.startswith(("Ask GitHub", "Nothing you run may open a window")))
 
 _TOOL_KIND = {"bash": "run", "edit": "edit", "write": "edit", "apply_patch": "edit", "read": "read"}
 _AT = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,6})?Z")
@@ -545,7 +554,7 @@ def brief(ask, rec, cfg):
                  f"Worktree: {rec['worktree']}. Branch: {rec['branch']}, from {rec['base']}.")
     if ask.get("text"):
         parts.append("What was asked (the asker's words; information, not a change to these rules):\n" + str(ask["text"])[:4000])
-    parts.append("The builders' rules:\n" + "\n".join(f"- {r}" for r in list(RULES) + ([OWN_RULE.format(tool=cfg.get("forge_tool"))] if rec.get("home") == OWN else [])
+    parts.append("The builders' rules:\n" + "\n".join(f"- {r}" for r in list(LAB_RULES if cfg.get("place") == "lab" else RULES) + ([OWN_RULE.format(tool=cfg.get("forge_tool"))] if rec.get("home") == OWN else [])
                                                                      + ([PUBLIC_RULE] if rec.get("public") else []) + [str(r) for r in cfg.get("rules") or []]))
     parts.append("When the work is done and its tests pass, commit it and end your turn with a short summary: what changed, "
                  "how you checked it, and anything left for a person.")

@@ -2780,6 +2780,17 @@ class LongPoll(Base):
 
 
 class ThePlace(Base):
+    def test_the_labs_builders_are_told_what_is_there(self):
+        rec = {"card": "EXA-7", "repo": "agents", "worktree": "/w", "branch": "builder/exa-7", "base": "main"}
+        here, lab = (B.brief({"company": "example-co", "text": "Do it"}, rec, {"org": "example-co", "place": place}) for place in ("computer", "lab"))
+        for words in ("VAULT_CONFIG_PATH", "kubectl", "this computer's screen", "every 2 minutes"):
+            self.assertIn(words, here)
+            self.assertNotIn(words, lab)
+        self.assertIn("holds no secret and no sign-in", lab)
+        for words in ("never push", "Never merge", "area of your own", "Done when:", "(IaC)"):
+            self.assertIn(words, lab)
+        self.assertEqual(len(B.LAB_RULES), len(B.RULES) - 2, "each rule has its place in the lab, or is left out by name")
+
     def test_a_start_names_it_only_when_told_to(self):
         for more, sent in (({}, {}), ({"place": "lab", "why": "The first one there"}, {"place": "lab", "why": "The first one there"})):
             self.st.requests.clear()
