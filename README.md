@@ -207,6 +207,49 @@ The prompt shows bromigOS branding, adapts to narrow terminals and identifies Gi
 worktrees and remote sessions. `bromigos shell doctor` checks its configuration;
 `bromigos shell preview` tries a layout without changing your shell.
 
+## How it fits together
+
+```mermaid
+flowchart TB
+  subgraph pc ["Your PC"]
+    desktop["The desktop<br/>Hyprland, the bar, panels,<br/>a living wallpaper"]
+    vector["VECTOR<br/>the AI assistant, typed or spoken"]
+    shift["The shift<br/>your ghosts on the bar"]
+    console["bromigos lab<br/>the lab console"]
+    cmd["bromigos command<br/>install, theme, update"]
+    snaps[("Snapshots<br/>before and after each update")]
+  end
+  subgraph lab ["Your lab, optional"]
+    servers["Your servers and services<br/>Prometheus, Kubernetes, Proxmox, ..."]
+    ghosts["Ghosts<br/>AI coding agents"]
+    store[("Session store")]
+  end
+  repo[("bromigOS packages<br/>signed, by channel")]
+  models["A model<br/>on your GPU, or an<br/>OpenAI-compatible service"]
+
+  desktop --- vector
+  desktop --- shift
+  vector -->|thinks with| models
+  vector -->|reads| servers
+  vector -->|runs the shift of| ghosts
+  console -->|reads| servers
+  ghosts -->|record their work in| store
+  shift -->|reads| store
+  cmd -->|bromigos update| repo
+  cmd -->|takes| snaps
+  snaps -.->|rollback: undo an update| desktop
+```
+
+The desktop is what you see: Hyprland, the bar, the panels (widgets) and a living
+wallpaper. VECTOR lives on it. He thinks with a model on your GPU or any
+OpenAI-compatible service, and he can read your homelab. `bromigos lab` shows your lab
+in a terminal. Ghosts are AI coding agents, and VECTOR runs their shift. They record
+their work in a session store in your lab, and the shift on the bar reads it.
+`bromigos update` installs signed packages from the bromigOS repository and takes a
+snapshot before and after. Then `bromigos update --rollback` or the boot menu can undo
+the update. The lab and the ghosts stay off until you set them up.
+[The docs](docs/README.md#the-pictures) have four more detailed diagrams.
+
 ## What you need
 
 - **A 64-bit x86 PC.** The packages are built for `x86_64`.
