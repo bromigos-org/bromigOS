@@ -42,6 +42,8 @@ finding of its own with the status `unknown`:
   not the pass's. For a sign-in it is a week.
 
 `unknown` never counts as fine, and it never hides what else was found.
+Half an answer is no answer. A file with a value of the wrong kind, or a pipe or a folder in a
+file's place, is `unknown` too, and the doctor never waits for one.
 
 With a network, the doctor looks up `pkgs.bromigos.org`. When that isn't found it also looks up
 `archlinux.org`, to tell a filter that holds back the one name from a name server that is down.

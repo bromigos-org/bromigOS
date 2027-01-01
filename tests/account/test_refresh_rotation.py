@@ -371,6 +371,16 @@ class Rotation(unittest.TestCase):
             with open(A.note_path()) as f:
                 self.assertEqual(f.read(), held)
 
+    def test_a_sign_in_or_a_note_of_another_shape_stops_nothing(self):
+        for over in ("invalid_grant", ["x"], 7):
+            A._note("bromigos", {"access_token": "x", "refresh_failed": over}, "odd")
+            with open(A.note_path()) as f:
+                self.assertEqual(json.load(f)["bromigos"]["odd"]["state"], "ended")
+            A._note("bromigos", None, "odd")
+        with open(A.note_path(), "w") as f:
+            f.write("[" * 100_000)
+        A._note("bromigos", {"access_token": "x"}, "odd")     # it stays as it is, and the doctor says it can't be read
+
     def test_a_note_another_program_holds_waits_only_a_moment(self):
         os.makedirs(os.path.dirname(A.note_path()), exist_ok=True)
         with open(A.note_path() + ".lock", "w") as held, mock.patch.object(A, "NOTE_WAIT_S", 0.1):

@@ -315,16 +315,29 @@ def restart(ctx):
 
 # ------------------------------------------------------------------ update.held (bromigos-server's Arch news hold)
 
+def server_state(env):
+    """What bromigOS Server wrote down about its own update, {} when it wrote nothing. One that isn't what it writes
+    (half a file, a word where a list belongs) raises Failed."""
+    raw = env.read(SERVER_STATE)
+    try:
+        st = json.loads(raw) if raw else {}
+    except (ValueError, RecursionError):
+        st = None
+    good = isinstance(st, dict) and isinstance(st.get("phase", ""), str) and \
+        all(st.get(k) is None or isinstance(st[k], dict) for k in ("hold", "waiting"))
+    if good:
+        items, packages = (st.get("hold") or {}).get("items", []), (st.get("waiting") or {}).get("packages", [])
+        good = isinstance(items, list) and all(isinstance(i, dict) for i in items) and \
+            isinstance(packages, list) and all(isinstance(p, str) for p in packages) and (packages or st.get("phase") != "waiting")
+    if not good:
+        raise Failed(f"{SERVER_STATE} can't be read")
+    return st
+
+
 def held(ctx):
     if ctx.role != "server":
         raise Skip("only bromigOS Server updates by itself")
-    raw = ctx.env.read(SERVER_STATE)
-    st = {}
-    if raw:
-        try:
-            st = json.loads(raw)
-        except ValueError:
-            raise Failed(f"{SERVER_STATE} can't be read")
+    st = server_state(ctx.env)
     found = []
     hold = st.get("hold")
     if hold:
@@ -569,9 +582,10 @@ def failed_units(ctx):
     ignore = set(ctx.settings["units"].get("ignore") or [])
     found = []
     for line in out.splitlines():
-        if not line.strip():
+        words = line.replace("●", " ").split()
+        if not words:
             continue
-        unit = line.split()[0].lstrip("●").strip()
+        unit = words[0]
         if unit in ignore or NEVER_MATTERS.search(unit):
             continue
         p = _show(env, unit, ["Transient", "UnitFileState", "Description", "Result", "ActiveEnterTimestamp",

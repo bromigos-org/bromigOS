@@ -508,7 +508,7 @@ class ThreeOutcomes(Doctor):
     def test_sign_ins(self):
         good = self.pc.signed_in
         self.pc.sign_ins({})
-        self.pc.write("tailscale.json", {"BackendState": "Running", "Self": {}})
+        self.pc.write("tailscale.json", {"BackendState": "Running", "Self": {"Online": True}})
         self.assertEqual(self.rows("sign-ins"), {"sign-ins.all": "unknown"})            # Tailscale's doesn't speak for bromigOS'
         for old in (good(ago_h=24 * 40), good(at=None), good(ago_h=-48)):               # long ago, no time, a time that lies ahead
             self.pc.sign_ins({"bromigos": {"default": good(), "work": old}})
@@ -554,6 +554,139 @@ class ThreeOutcomes(Doctor):
     def test_a_time_no_clock_has(self):
         self.pc.sign_ins({"bromigos": {"default": self.pc.signed_in(), "work": self.pc.signed_in(at=float("inf"))}})
         self.assertEqual(self.rows("sign-ins"), {"sign-ins.bromigos.work": "unknown"})
+
+    def test_a_servers_update_file_with_a_part_of_another_kind(self):
+        pc = self.pc = Computer("server")
+        self.addCleanup(pc.close)
+        waiting = {"phase": "waiting", "waiting": {"since": "x", "packages": ["linux"], "notify": True}}
+        for said in ({}, {"phase": []}, {"phase": "ok", "hold": "x"}, {"phase": "ok", "hold": {"items": {"a": 1}}}, {"phase": "ok", "hold": {"items": ["x"]}},
+                     dict(waiting, waiting=[]), dict(waiting, waiting={}), dict(waiting, waiting={"packages": "linux"}),
+                     {"phase": "updating", "started_ts": 10**400}, {"phase": "updating", "started_ts": "now"}):
+            pc.rootfile("/var/lib/bromigos/server/update.json", json.dumps(said))
+            with self.subTest(said=str(said)[:80]):
+                self.assertEqual(self.rows("updates"), {"updates.server": "unknown"})
+        pc.rootfile("/var/lib/bromigos/server/update.json", "[" * 100_000)
+        self.assertEqual(self.rows("updates"), {"updates.server": "unknown"})
+        pc.rootfile("/var/lib/bromigos/server/update.json", json.dumps({"hold": {"items": [{"title": "Read this"}]}}))
+        self.assertEqual(self.rows("updates"), {"updates.server.news": "warn"})         # held back before its first update
+
+    def test_a_setting_of_another_kind_turns_no_check_off(self):
+        self.pc.disk_space(98)
+        for line in ("full_percent = 'x'", "full_percent = nan", "critical_percent = [1]", "ignore = '/'", "ignore = 5", "ignore = [['/']]"):
+            self.pc.rootfile("/etc/bromigos/alerts.toml", f"[disk]\n{line}\n[units]\nignore = 'x'\n")
+            with self.subTest(line=line):
+                self.assertEqual((self.rows("disk"), self.rows("services")), ({"disk./": "fail"}, {"services.all": "ok"}))
+
+    def test_half_an_answer_isnt_an_answer(self):
+        """A program that ends well and says half: what it would have said isn't known, and is never guessed."""
+        self.pc.unit("tailscaled.service")
+        for name, said, check, rows in (
+                ("getent", "half", "network", {"network.names": "unknown"}), ("getent", "", "network", {"network.names": "unknown"}),
+                ("systemctl", "half", "services", {"services.system": "unknown", "services.user": "unknown"}),
+                ("systemctl", "LoadState=loaded", "sound", {"sound.check": "unknown"}),
+                ("tailscale", '{"BackendState": "Running"}', "sign-ins", {"sign-ins.tailscale": "unknown"}),
+                ("tailscale", '{"BackendState": "Running", "Self": {"KeyExpiry": []}}', "sign-ins", {"sign-ins.tailscale": "unknown"}),
+                ("tailscale", '{"BackendState": "Running", "Self": {"KeyExpiry": "0001-01-01T00:00:00"}}', "sign-ins", {"sign-ins.tailscale": "unknown"})):
+            tool = self.pc.bin / name
+            whole = tool.read_text()
+            tool.write_text(f"#!/bin/sh\necho '{said}'\n")
+            with self.subTest(name=name, said=said):
+                self.assertEqual(self.rows(check), rows)
+            tool.write_text(whole)
+
+    def test_a_program_that_cant_be_used(self):
+        """One that fails, is killed or can't be started is said by its own check, and no other check breaks."""
+        self.pc.unit("tailscaled.service")
+        self.pc.write("tailscale.json", {"BackendState": "Running", "Self": {"Online": True}})
+        self.pc.write("names", "")                                                       # nmcli is asked only then
+        rows = {"systemctl": {"services.system", "services.user", "sound.check"}, "pactl": {"sound.check"}, "getent": set(), "nmcli": set(),
+                "pacman-conf": {"held.IgnorePkg", "held.IgnoreGroup"}, "tailscale": {"sign-ins.tailscale"}}
+        for name, ids in rows.items():
+            tool = self.pc.bin / name
+            whole = tool.read_text()
+            for said in ("#!/bin/sh\nexit 1\n", "#!/bin/sh\nkill -9 $$\n", "\x01\x02"):
+                tool.write_text(said)
+                with self.subTest(name=name, said=said):
+                    _, doc = self.doc()
+                    self.assertEqual({f["id"]: f["status"] for f in doc["findings"] if f["status"] != "ok"},
+                                     {"network.names": "unknown" if name == "getent" else "fail", **dict.fromkeys(ids, "unknown")})
+            tool.write_text(whole)
+
+    def test_anything_in_a_files_place(self):
+        """A pipe, a folder, a link to nowhere or an empty file where each file is read: nothing waits, no check breaks."""
+        pc = self.pc
+        pc.rootfile("/etc/bromigos/alerts.toml", "[disk]\nfull_percent = 90\n")
+        pc.rootfile("/usr/share/bromigos/migrations/20261001000000-first.sh", "")
+        state = pc.home / ".local/state/bromigos/migrations"
+        state.mkdir(parents=True)
+        (state / "log").write_text("== 20261001000000-first 2026-10-30T10:00:00+00:00 Deferred (exit 75)\n")
+        pc.rootfile("/sys/module/nvidia/version", "580.1.2\n")
+        pc.rootfile("/usr/lib/libEGL_nvidia.so.580.1.2", "")
+        pc.sign_ins({"bromigos": {"default": pc.signed_in()}})
+        self.assertEqual(self.ask()[0], 0)
+        files = {"proc/self/mounts": "disk.check", "proc/sys/kernel/osrelease": "updates.restart", "sys/module/nvidia/version": "updates.restart",
+                 "var/log/pacman.log": "updates.log", "proc/net/route": "network.route", "etc/resolv.conf": "network.resolver",
+                 "sys/bus/pci/devices/0000:01:00.0/class": "graphics.0000:01:00.0", "var/lib/bromigos/alerts/system.json": "alerts.file.system",
+                 str(pc.home / ".local/state/bromigos/sign-ins.json"): "sign-ins.notes", str(state / "log"): "updates.steps",
+                 "etc/bromigos/alerts.toml": None, "proc/1/comm": None, "proc/asound/cards": None, "sys/bus/pci/devices/0000:01:00.0/vendor": None}
+        for path, id in files.items():
+            p = pc.root / path
+            whole = p.read_bytes()
+            for how, put in (("pipe", os.mkfifo), ("folder", os.mkdir), ("link", lambda p: os.symlink("nowhere", p)), ("empty", lambda p: p.write_text(""))):
+                p.unlink()
+                put(p)
+                with self.subTest(path=path, how=how):
+                    _, doc = self.doc()
+                    self.assertEqual({f["id"] for f in doc["findings"] if f["status"] != "ok"}, {id} - {None})
+                    self.assertEqual([c["why"] for c in doc["checks"] if "the check broke" in (c["why"] or "")], [])
+                p.rmdir() if how == "folder" else p.unlink()
+                p.write_bytes(whole)
+
+    def test_any_value_in_a_files_place(self):
+        """Each part of each file another program writes, as every other kind of value: the doctor answers, no check
+        breaks, and the good line beside it is said."""
+        odd = (None, 0, -1, True, 1.5, float("nan"), float("inf"), 1e308, 10**400, "", "x", "\ud800", [], ["x"], [[]], {}, {"x": 1})
+        ups = {"id": "power.ups:rack", "check": "power.ups", "severity": "critical", "title": "x", "since": NOW, "detail": "x", "subject": "rack",
+               "source": "x", "fix": {"commands": ["x"], "note": "x"}}
+        system = self.pc.root / "var/lib/bromigos/alerts/system.json"
+        alerts = dict(json.loads(system.read_text()), alerts=[dict(ups, id="power.ups:desk"), ups])
+        notes = {"gitlab": {"work": self.pc.signed_in(until=NOW / 1000 + 999)}, "bromigos": {"default": {"state": "ended", "at": None, "until": None}}}
+
+        def parts(x, at=()):
+            for k, v in x.items() if isinstance(x, dict) else enumerate(x[:1]) if isinstance(x, list) else ():
+                yield (*at, k)
+                yield from parts(v, (*at, k))
+        for check, path, doc, good in (("alerts", system, alerts, "alerts.power.ups:rack"),
+                                       ("sign-ins", self.pc.home / ".local/state/bromigos/sign-ins.json", notes, "sign-ins.bromigos.default")):
+            for at in parts(doc):
+                if at[0] == "bromigos" or at == ("alerts",):    # the good line itself
+                    continue
+                for value in odd:
+                    new = json.loads(json.dumps(doc))
+                    spot = new
+                    for k in at[:-1]:
+                        spot = spot[k]
+                    spot[at[-1]] = value
+                    path.write_text(json.dumps(new))
+                    with self.subTest(at=at, value=str(value)[:20]):
+                        said = D.run(self.pc.env(), {check})
+                        self.assertEqual(said["checks"][0]["state"], "ran", said["findings"])
+                        self.assertIn(good, [f["id"] for f in said["findings"]])
+                        D.plain(said, NOW).encode()
+
+    def test_a_line_with_a_part_missing_is_still_listed_by_the_alerts(self):
+        self.system(lambda d: d.update(alerts=[{"id": "power.ups:rack", "severity": "critical", "since": None, "fix": {"note": "x"}}],
+                                       checks=[{"state": "failed"}]))
+        self.assertIn("power.ups:rack", D.A.plain(D.A.read_merged(self.pc.env()), NOW))
+
+    def test_half_a_character_in_a_name(self):
+        self.pc.sign_ins({"bromigos": {"default": self.pc.signed_in()}, "gitlab": {"work": {"state": "ended", "title": "Git\ud800Lab"}}})
+        for args in ((), ("--json",)):
+            self.assertIn("sign-in ran out", self.ask(*args)[1].encode().decode())
+
+    def test_a_name_with_a_space_is_one_word_of_the_command(self):
+        self.pc.sign_ins({"bromigos": {"default": self.pc.signed_in()}, "gitlab": {"my work": {"state": "ended"}}})
+        self.assertEqual(self.only("sign-ins.gitlab.my work")["fix"]["commands"], ["bromigos account login gitlab --as 'my work'"])
 
     def test_your_own_pass(self):
         own = Path(self.pc.env().doc_path("user"))
@@ -652,7 +785,7 @@ class TheLabsNames(unittest.TestCase):
         self.assertEqual([(f["id"], f["status"]) for f in D.lab_names(pc.env())], [("network.lab", "unknown")])     # it runs and doesn't answer
         pc.write("tailscale.json", {"BackendState": "Running", "Self": {"DNSName": "desk.example.ts.net."}})
         bad = labnames.finding("names.self", "x", "fail", "y", "z")
-        for answer in ([labnames.finding("names.network", "x", "skip")], KeyError("x")):
+        for answer in ([labnames.finding("names.network", "x", "skip")], KeyError("x"), [{"id": "names.self"}], ["x"], None, [dict(bad, status="sideways")]):
             with mock.patch.object(labnames, "check", **({"side_effect": answer} if isinstance(answer, Exception) else {"return_value": answer})):
                 self.assertEqual([(f["id"], f["status"]) for f in D.lab_names(pc.env())], [("network.lab", "unknown")])
         with mock.patch.object(labnames, "check", return_value=[labnames.finding("names.accept", "x", "ok"), bad]):

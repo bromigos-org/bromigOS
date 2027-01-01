@@ -648,15 +648,16 @@ def _noted(path, provider, rec, account):
             notes = json.load(f)
     except FileNotFoundError:
         notes = {}
-    except ValueError:
+    except (ValueError, RecursionError):
         return None
     if not isinstance(notes, dict):
         return None
     rows = dict(notes.get(provider)) if isinstance(notes.get(provider), dict) else {}
     before = rows.pop(account, None)
     if rec:
-        over = rec.get("refresh_failed") or {}
-        rows[account] = {"state": "ended" if over else "signed-in", "at": over.get("at") if over else rec.get("got"),
+        over = rec.get("refresh_failed")
+        rows[account] = {"state": "ended" if over else "signed-in",
+                         "at": (over.get("at") if isinstance(over, dict) else None) if over else rec.get("got"),
                          "until": None if rec.get("refresh_token") else rec.get("expires_at"), "title": _p(provider)["title"]}
     if rows.get(account) == before:
         return None

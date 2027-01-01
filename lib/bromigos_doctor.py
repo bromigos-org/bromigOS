@@ -28,10 +28,11 @@ commands SAFE names, never text from a finding, and never as root.
 """
 import argparse
 import concurrent.futures as cf
+import ipaddress
 import json
-import math
 import os
 import re
+import shlex
 import sys
 import time
 
@@ -83,10 +84,26 @@ def fresh(at, now, limit=DAY):
     return isinstance(at, (int, float)) and -5 * MINUTE <= now - at <= limit
 
 
-def there(env, path):
+def milliseconds(seconds):
+    """A time another program wrote in seconds, in ms; None for what is no time."""
+    try:
+        return int(seconds * 1000) if isinstance(seconds, (int, float)) and not isinstance(seconds, bool) else None
+    except (OverflowError, ValueError):         # one without an end, or no number at all
+        return None
+
+
+def parsed(text):
+    """What a program's JSON says; None when it can't be read."""
+    try:
+        return json.loads(text)
+    except (ValueError, RecursionError):
+        return None
+
+
+def there(env, path, stat=os.stat):
     """Whether it's there. One that may not be looked at raises Failed: that isn't "no"."""
     try:
-        os.stat(env.path(path))
+        stat(env.path(path))
         return True
     except (FileNotFoundError, NotADirectoryError):
         return False
@@ -106,8 +123,10 @@ def listing(env, folder):
 
 def whole(doc):
     """Whether a pass's document says what it should, in every line."""
-    return isinstance(doc, dict) and all(isinstance(doc.get(k), list) and len(A.listed(doc, k)) == len(doc[k]) for k in ("checks", "alerts")) \
-        and all(isinstance(a.get("id"), str) and a.get("title") and a.get("severity") in A.RANK for a in doc["alerts"])
+    return isinstance(doc, dict) and isinstance(doc.get("checked_at"), int) \
+        and all(isinstance(doc.get(k), list) and len(A.listed(doc, k)) == len(doc[k]) for k in ("checks", "alerts")) \
+        and all(a.get("id") and a.get("title") and a.get("severity") in A.RANK for a in doc["alerts"]) \
+        and all(c.get("check") and c.get("state") for c in doc["checks"])
 
 
 class Look:
@@ -151,13 +170,16 @@ def disk(look):
             why = f"It can't be asked: {e.strerror or e}"
         if why:
             found.append(unknown(f"disk.{mnt}", f"Whether {mnt} has room can't be told", why, where=mnt,
-                                 say="See whether the disk still answers.", commands=[f"df -h {mnt}", "bromigos doctor --only alerts"]))
+                                 say="See whether the disk still answers.", commands=[f"df -h {shlex.quote(mnt)}", "bromigos doctor --only alerts"]))
     for a in C.full(ctx):
         found.append(finding(f"disk.{a['subject']}", STATUS_OF[a["severity"]], a["title"], a["subject"], look.since(a["id"]),
                              detail=a["detail"], commands=a["fix"]["commands"],
                              say="See what takes the room, then choose what goes. Nothing is removed by looking.",
                              look=f"{a['subject']} is under the limit again"))
     return found or [finding("disk.space", "ok", "Every disk has room")]
+
+
+UNIT = re.compile(r"[\w:.@\\-]+\.(service|socket|mount|automount|timer|path|target|swap|slice|scope|device)", re.A)
 
 
 def services(look):
@@ -169,8 +191,17 @@ def services(look):
         except Failed as e:
             found.append(unknown(f"services.{scope}", f"Whether {whose} services run can't be told", str(e)))
             continue
+        except Skip:
+            if not look.env.find("systemctl"):
+                raise
+            found.append(unknown(f"services.{scope}", f"Whether {whose} services run can't be told", "systemctl is there and can't be started."))
+            continue
+        if not all(UNIT.fullmatch(a["subject"]) for a in failed):
+            found.append(unknown(f"services.{scope}", f"Whether all of {whose} services run can't be told", "A line of systemctl's answer names no service."))
         for a in failed:
             unit, user = a["subject"], scope == "user"
+            if not UNIT.fullmatch(unit):
+                continue
             at = C._stamp_ms(C._show(look.env, unit, ["InactiveEnterTimestamp"], user).get("InactiveEnterTimestamp"))
             action = SAFE_UNITS.get(unit) if user else None
             found.append(finding(f"services.{scope}.{unit}", "fail", a["title"], unit, at or look.since(a["id"]),
@@ -186,7 +217,7 @@ def log_time(line):
     m = re.match(r"\[([^\]]+)\]", line)
     try:
         return int(datetime.datetime.fromisoformat(m.group(1).replace("Z", "+00:00")).timestamp() * 1000) if m else None
-    except ValueError:
+    except (ValueError, OverflowError, OSError):
         return None
 
 
@@ -228,7 +259,7 @@ def migrations(env):
             and not os.path.isfile(os.path.join(state, i))]
     last = {}
     try:
-        with open(os.path.join(state, "log"), errors="replace") as f:
+        with A.open_file(os.path.join(state, "log"), errors="replace") as f:
             for line in f:
                 if m := re.match(r"== (\S+) (\S+) (Done|Deferred|Failed) ", line):
                     last[m.group(1)] = (m.group(3), log_time(f"[{m.group(2)}]"))
@@ -264,16 +295,15 @@ def server_blind(env):
     """What keeps the alerts' check from telling how bromigOS Server's own update stands, or ""."""
     if not there(env, C.SERVER_STATE):
         return "It hasn't written down an update of its own yet."
-    try:
-        st = json.loads(env.read(C.SERVER_STATE) or "")
-    except ValueError:
-        st = None
-    if not isinstance(st, dict):
+    if not env.read(C.SERVER_STATE):
         return f"{C.SERVER_STATE} can't be read."
-    phase = st.get("phase", "never")
+    st = C.server_state(env)
+    phase = st.get("phase")
+    if phase is None:                           # it holds an update back before it ever did one: that is said by itself
+        return "" if st.get("hold") else f"{C.SERVER_STATE} doesn't say."
     if phase in SERVER_BUSY:
         at = st.get("started_ts")
-        if not fresh(at * 1000 if isinstance(at, (int, float)) else None, env.now_ms()):
+        if not fresh(milliseconds(at), env.now_ms()):
             return f"It is in the middle of one (`{phase}`), and nothing says it began within the last day."
     elif phase not in SERVER_DONE:
         return f"It says `{phase}`, which the doctor doesn't know."
@@ -365,8 +395,8 @@ def updates(look):
         why = blind(server_blind, env)
     except Skip:
         why = ""                                # only bromigOS Server updates by itself
-    except (Failed, AttributeError, TypeError) as e:
-        why = str(e) if isinstance(e, Failed) else f"{C.SERVER_STATE} can't be read."
+    except Failed as e:
+        why = str(e)
     if why:
         found.append(unknown("updates.server", "How this server's own update stands can't be told", why, where=C.SERVER_STATE,
                              say="Ask the server.", commands=["bromigos server status"]))
@@ -405,7 +435,7 @@ def default_route(env):
     rows6 = [r.split() for r in (v6 or "").splitlines()]
     way = any(len(r) > 7 and r[0] != "lo" and r[1] == r[7] == "00000000" for r in rows4) or \
         any(len(r) > 9 and r[9] != "lo" and r[0] == "0" * 32 and r[1] == "00" for r in rows6)
-    return way or (None if v4 is None else False)       # no IPv6 file only means it's turned off
+    return way or (False if (v4 or "").startswith("Iface") else None)       # no IPv6 file only means it's turned off
 
 
 def resolv_conf(env):
@@ -425,10 +455,7 @@ def tailscale(env):
         return None
     rc, out, err = env.run(["tailscale", "status", "--json", "--peers=false"], timeout=10)
     if rc == 0:
-        try:
-            said = json.loads(out)
-        except ValueError:
-            said = None
+        said = parsed(out)
         if isinstance(said, dict) and isinstance(said.get("BackendState"), str) and isinstance(said.get("Self") or {}, dict):
             return said, ""
         return {}, "Its answer can't be read."
@@ -446,6 +473,8 @@ def lab_names(env):
         from bromigos_homelab import labnames
     except ImportError:
         return []
+    row = lambda f: finding(f"network.{f['id']}", f["status"], f["title"], "the lab's private network", detail=f["detail"],  # noqa: E731
+                            say=f["fix"], look="the same check says ok")
 
     def blank(why):
         return unknown("network.lab", "Whether the lab's names are found can't be told", why, where="the lab's private network",
@@ -465,13 +494,23 @@ def lab_names(env):
         return sorted({line.split()[0] for line in out.splitlines() if line.split()}) if rc == 0 else []
     try:
         rows = labnames.check(env.root, run, resolve)
+        found = [row(f) for f in rows if f["status"] in ("warn", "fail")]
     except Exception as e:  # its own fault never hides what the network's other looks found
         return [blank(f"the check broke: {type(e).__name__}: {e}"[:300])]
-    found = [finding(f"network.{f['id']}", f["status"], f["title"], "the lab's private network", detail=f["detail"], say=f["fix"],
-                     look="the same check says ok") for f in rows if f["status"] in ("warn", "fail")]
     if asked[0]["BackendState"] == "Running" and any(f["status"] not in ("ok", "warn", "fail") for f in rows):
         found.append(blank("Tailscale runs, and the check couldn't ask it."))
     return found
+
+
+def name_found(env, name):
+    """True, False, or None when getent doesn't say: it isn't there, or its answer is none that getent(1) names."""
+    rc, out, _ = env.run(["getent", "ahosts", name], timeout=8)
+    if rc in (2, 124):                          # not found, and nobody answered in time
+        return False
+    try:
+        return bool(rc == 0 and ipaddress.ip_address(out.split()[0].split("%")[0])) or None
+    except (ValueError, IndexError):
+        return None
 
 
 def network(look):
@@ -503,12 +542,13 @@ def network(look):
                                        "sudo systemctl restart NetworkManager.service"],
                              look="a name is found"))
     if not any(f["status"] == "fail" for f in found):
-        asked = [env.run(["getent", "ahosts", n], timeout=8) for n in LOOKUPS[:1]]
-        if asked[0][0] not in (0, 127):
-            asked.append(env.run(["getent", "ahosts", LOOKUPS[1]], timeout=8))
-        if asked[0][0] == 127:
-            found.append(unknown("network.names", "Whether names are found can't be told", "getent isn't installed"))
-        elif all(rc != 0 for rc, _, _ in asked):
+        asked = [name_found(env, LOOKUPS[0])]
+        if asked[0] is False:
+            asked.append(name_found(env, LOOKUPS[1]))
+        if None in asked:
+            found.append(unknown("network.names", "Whether names are found can't be told",
+                                 "getent gave no answer that can be read." if env.find("getent") else "getent isn't installed"))
+        elif not any(asked):
             _, state, _ = env.run(["nmcli", "-t", "-f", "CONNECTIVITY", "general"], timeout=10)
             if state.strip() == "portal":
                 found.append(finding("network.names", "warn", "This network wants you to sign in on a page first",
@@ -541,23 +581,28 @@ def sound_outputs(env):
     return [r[1] for r in rows if r[1] != "auto_null"]
 
 
+def part(env, unit):
+    """What your session says of one of its units; {} when it says nothing, or only half."""
+    said = C._show(env, unit, ["LoadState", "ActiveState", "InactiveEnterTimestamp"], user=True)
+    return said if said.get("LoadState") and said.get("ActiveState") else {}
+
+
 def sound(look):
     env = look.env
-    props = ["LoadState", "ActiveState", "InactiveEnterTimestamp"]
-    server = C._show(env, "pipewire.service", props, user=True)
+    server = part(env, "pipewire.service")
     if not server:
         raise Failed("your session's services can't be asked (run it as yourself, in your session)")
     if server.get("LoadState") == "not-found":
         raise Skip("PipeWire isn't installed")
     if server.get("LoadState") != "loaded":
-        raise Failed(f"your session can't start pipewire.service: it says `{server.get('LoadState') or 'nothing'}`")
+        raise Failed(f"your session can't start pipewire.service: it says `{server['LoadState']}`")
     fix = {"say": "Start the sound server again. What plays now stops for a moment.", "commands": [" ".join(SAFE["sound"])],
            "action": "sound"}
-    manager = C._show(env, "wireplumber.service", props, user=True)
+    manager = part(env, "wireplumber.service")
     unasked = "" if manager else "the part that connects your speakers (wireplumber.service) can't be asked"
     waits = False
     if server.get("ActiveState") == "inactive":
-        socket = C._show(env, "pipewire.socket", ["ActiveState"], user=True)
+        socket = part(env, "pipewire.socket")
         if not socket:
             unasked, waits = unasked or "what starts the sound server (pipewire.socket) can't be asked", None
         else:
@@ -585,7 +630,7 @@ def sound(look):
     if outputs:
         return [finding("sound.output", "ok", "Sound has somewhere to play")]
     cards = env.read("/proc/asound/cards")
-    if cards is None and env.exists("/proc/asound"):
+    if not (cards or "").strip() and env.exists("/proc/asound"):
         raise Failed("the list of sound cards (/proc/asound/cards) can't be read")
     if cards is None or "no soundcards" in cards:       # no /proc/asound at all: the kernel's sound part isn't loaded
         return [finding("sound.card", "fail", "No sound card is found", "/proc/asound/cards",
@@ -603,13 +648,18 @@ def graphics(look):
     base = "/sys/bus/pci/devices"
     for slot in listing(env, base) or []:
         kind = (env.read(f"{base}/{slot}/class") or "").strip()
-        if not kind:
+        if not re.fullmatch(r"0x[0-9a-f]{6}", kind):
             found.append(unknown(f"graphics.{slot}", "Whether a device is a graphics card without a driver can't be told",
                                  "What kind of device it is can't be read.", where=slot, say="See what it is.", commands=[f"lspci -k -s {slot}"]))
         if not kind.startswith("0x03"):
             continue
         cards += 1
-        if os.path.lexists(env.path(f"{base}/{slot}/driver")):
+        try:
+            if there(env, f"{base}/{slot}/driver", os.lstat):
+                continue
+        except Failed as e:
+            found.append(unknown(f"graphics.{slot}", "Whether a graphics card has its driver can't be told", str(e), where=slot,
+                                 say="See what runs it.", commands=[f"lspci -k -s {slot}"]))
             continue
         maker = VENDORS.get((env.read(f"{base}/{slot}/vendor") or "").strip(), "")
         found.append(finding(f"graphics.{slot}", "fail", f"{'An ' + maker if maker in ('NVIDIA', 'AMD', 'Intel') else 'A'} graphics card has no driver",
@@ -637,24 +687,25 @@ def noted_sign_ins(env):
     if not isinstance(notes, dict):
         if os.path.lexists(path):
             return [unknown("sign-ins.notes", "Whether a bromigOS sign-in ran out can't be told", "The note of how each one stands can't be read.",
-                            where=path, say="Remove the note. Each sign-in writes its line again when it is next used.", commands=[f"rm {path}"])], []
+                            where=path, say="Remove the note. Each sign-in writes its line again when it is next used.", commands=[f"rm {shlex.quote(path)}"])], []
         notes = {}
     for provider, rows in sorted(notes.items()):
         for name, row in sorted(rows.items()) if isinstance(rows, dict) and rows else (("default", None),):
             row = row if isinstance(row, dict) else {}
-            title = f"{row.get('title') or provider}{'' if name == 'default' else f' ({name})'}"
-            at, until = (int(x * 1000) if isinstance(x, (int, float)) and math.isfinite(x) else None for x in (row.get("at"), row.get("until")))
+            title = f"{row['title'] if row.get('title') and isinstance(row['title'], str) else provider}{'' if name == 'default' else f' ({name})'}"
+            at, until = milliseconds(row.get("at")), milliseconds(row.get("until"))
+            half = row.get("state") != "signed-in" or until is None and row.get("until") is not None
             if row.get("state") == "ended" or row.get("state") == "signed-in" and until is not None and until <= now:
                 found.append(finding(f"sign-ins.{provider}.{name}", "warn", f"Your {title} sign-in ran out", "your login keyring",
                                      at if row["state"] == "ended" else until,
                                      detail="The service no longer takes it. What needs it stands still until you sign in again.",
                                      say="Sign in again.", commands=["bromigos login"] if provider == "bromigos" and name == "default" else
-                                     [f"bromigos account login {provider}" + ("" if name == "default" else f" --as {name}")],
+                                     [f"bromigos account login {shlex.quote(provider)}" + ("" if name == "default" else f" --as {shlex.quote(name)}")],
                                      look="the service takes the new sign-in"))
-            elif row.get("state") == "signed-in" and fresh(at, now, SIGN_IN_OLD):
+            elif not half and fresh(at, now, SIGN_IN_OLD):
                 good.append(title)
             else:
-                why = "Its line in the note says nothing the doctor knows." if row.get("state") != "signed-in" else \
+                why = "Its line in the note says nothing the doctor knows." if half else \
                     "Nothing says when the service last took it." if at is None or at > now else \
                     f"The service last renewed it {A.ago(now - at)}, and it can have ended since."
                 found.append(unknown(f"sign-ins.{provider}.{name}", f"Whether your {title} sign-in ran out can't be told", why, where=path,
@@ -674,7 +725,8 @@ def sign_ins(look):
     asked = tailscale(env)
     if asked is not None:
         said, why = asked
-        state, expires = said.get("BackendState"), (said.get("Self") or {}).get("KeyExpiry")
+        me = said.get("Self") or {}             # this computer's own line: without one the answer is half
+        state, expires = said.get("BackendState"), me.get("KeyExpiry")
         ends = iso_ms(expires) if isinstance(expires, str) else None
         left = ends - env.now_ms() if ends else None
         if state == "NeedsLogin" or (left is not None and left <= 0):
@@ -687,7 +739,7 @@ def sign_ins(look):
                                  f"day{'s' if left // DAY > 1 else ''}", "Tailscale", detail="After that your private network isn't reached.",
                                  say="Sign in again before then.", commands=["sudo tailscale up --force-reauth"],
                                  look="Tailscale names a later day"))
-        elif state == "Running" and (ends or not expires):      # without a day it never ends
+        elif state == "Running" and me and (ends or expires is None):      # without a day it never ends
             good.append("Tailscale")
         elif state != "Stopped":                                # turned off by a person: nothing to sign in to
             found.append(unknown("sign-ins.tailscale", "Whether this computer's Tailscale sign-in ran out can't be told",
@@ -723,7 +775,7 @@ def standing(look):
                              say="Look now.", commands=["sudo bromigos alerts check --system" if path == look.env.doc_path("system") else "bromigos alerts check"]))
     at = look.merged.get("system_checked_at")
     came = fresh(at, now)
-    rows = [(c.get("scope"), str(c.get("check")), c) for c in look.merged["checks"]]
+    rows = [(c["scope"], c["check"], c) for c in look.merged["checks"] if c.get("check")]     # without one: `unread` says so
     if came:            # the pass came, but was each of these looked at in it? A pass of one check leaves the others' lines as they were
         rows += [("system", name, {}) for name in NEEDED if ("system", name) not in {r[:2] for r in rows}]
     for scope, name, c in rows:
@@ -887,7 +939,8 @@ def main(argv=None, env=None):
     doc = run(env, set(a.only or ()))
     if a.fix:
         doc = fix(env, doc)
-    print(json.dumps(public(doc), indent=1, ensure_ascii=False) if a.json else plain(doc, env.now_ms()))
+    text = json.dumps(public(doc), indent=1, ensure_ascii=False) if a.json else plain(doc, env.now_ms())
+    print(text.encode("utf-8", "replace").decode())         # half a character in somebody's name stops nothing
     return 1 if doc["summary"]["fail"] or doc["summary"]["warn"] else 0
 
 

@@ -388,7 +388,8 @@ Both passes write the same shape:
 
 ### The settings
 
-`/etc/bromigos/alerts.toml`. Every key is optional.
+`/etc/bromigos/alerts.toml`. Every key is optional. A value of the wrong kind, such as a word
+where a number belongs, is left out, and the default counts.
 
 ```toml
 [disk]
