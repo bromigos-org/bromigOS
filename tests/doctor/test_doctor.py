@@ -123,7 +123,9 @@ class EachFailure(Doctor):
         (self.pc.root / "var/log/pacman.log").unlink()
         f = self.only("updates.log")
         self.assertEqual((f["status"], f["where"]), ("unknown", "/var/log/pacman.log"))
-        self.pc.rootfile("/var/log/pacman.log", "")
+        self.pc.rootfile("/var/log/pacman.log", "")           # there, and it says nothing of a package change
+        self.assertIn("names no package change", self.only("updates.log")["detail"])
+        self.pc.rootfile("/var/log/pacman.log", "[2026-10-29T10:01:00+0000] [ALPM] transaction completed\n")
         self.pc.rootfile("/usr/share/bromigos/migrations/20261001000000-first.sh", "")
         state = self.pc.home / ".local/state/bromigos/migrations"
         (state / "log").mkdir(parents=True)                   # there, and no file that can be read
@@ -170,8 +172,9 @@ class EachFailure(Doctor):
         self.pc.write("names", "")
         f = self.only("network.names")
         self.assertEqual((f["status"], f["confidence"]), ("fail", "likely"))
-        self.pc.write("names", "archlinux.org\n")             # one of the two is enough
-        self.assertEqual(self.ask()[0], 0)
+        self.pc.write("names", "archlinux.org\n")             # the other one doesn't speak for bromigOS' own
+        f = self.only("network.names")
+        self.assertEqual((f["status"], f["what"]), ("warn", "pkgs.bromigos.org isn't found, and other names are"))
         self.pc.write("names", "")
         self.pc.write("connectivity", "portal\n")
         self.assertIn("sign in on a page", self.only("network.names")["what"])
@@ -215,6 +218,11 @@ class EachFailure(Doctor):
         self.assertEqual(self.only("sound.output")["confidence"], "likely")
         self.pc.rootfile("/proc/asound/cards", "--- no soundcards ---\n")
         self.assertFalse(self.only("sound.card")["safe_to_automate"])
+        cards = self.pc.root / "proc/asound/cards"
+        cards.unlink()
+        self.assertIn("can't be read", self.only("sound.check")["detail"])    # no answer isn't "no card"
+        cards.parent.rmdir()                                                  # the kernel's sound part isn't loaded at all
+        self.only("sound.card")
 
     def test_a_card_without_a_driver(self):
         self.pc.card("0000:01:00.0", "0x10de", driver=None)
@@ -269,6 +277,22 @@ class Unknown(Doctor):
                          {"alerts.disk.smart": ("unknown", "smartctl: no answer"), "alerts.backup.restic": ("unknown", "smartctl: no answer")})
         self.assertIn("Whether the drives are healthy can't be told", self.ask("--only", "alerts")[1])
 
+    def test_a_fresh_pass_with_an_old_look_in_it(self):
+        """A pass of one check leaves the others' lines as they were: how old each is counts, not the pass."""
+        system = self.pc.root / "var/lib/bromigos/alerts/system.json"
+        doc = json.loads(system.read_text())
+        rows = {row["check"]: row for row in doc["checks"]}
+        rows["disk.smart"].update(state="ran", ran_at=NOW - 3 * 24 * HOUR)
+        rows["backup.restic"].update(state="ran", ran_at=None)
+        rows["power.ups"].update(state="ran", ran_at=NOW - HOUR)
+        doc["checks"] = [row for name, row in rows.items() if name != "disk.scrub"]
+        system.write_text(json.dumps(doc))
+        _, said = self.doc("--only", "alerts")
+        self.assertEqual({f["id"]: (f["status"], f["detail"]) for f in said["findings"]},
+                         {"alerts.disk.smart": ("unknown", "It was last looked at 3 d ago."),
+                          "alerts.disk.scrub": ("unknown", "Nothing says when it was last looked at."),
+                          "alerts.backup.restic": ("unknown", "Nothing says when it was last looked at.")})
+
     def test_a_system_pass_that_stopped_coming(self):
         self.pc.now += 3 * 24 * HOUR
         self.assertIn("last checked 3 d ago", self.only("alerts.system")["what"])
@@ -277,6 +301,25 @@ class Unknown(Doctor):
         note = self.pc.home / ".local/state/bromigos/sign-ins.json"
         note.write_text("{half")
         self.assertEqual(self.only("sign-ins.notes")["where"], str(note))
+
+    def test_a_line_of_the_note_that_says_nothing(self):
+        fine = {"default": self.pc.signed_in()}
+        for broken in ({"work": {"state": "half"}}, {"work": "x"}, {"work": {}}):
+            self.pc.sign_ins({"bromigos": fine, "gitlab": broken})
+            self.assertEqual(self.only("sign-ins.gitlab.work")["status"], "unknown")
+        self.pc.sign_ins({"bromigos": fine, "gitlab": []})
+        self.only("sign-ins.gitlab.default")
+
+    def test_tailscale_that_doesnt_say(self):
+        """The Bromigos sign-in is fine, and doesn't speak for Tailscale's."""
+        self.assertEqual(self.ask()[0], 0)                    # its service isn't there
+        self.pc.unit("tailscaled.service")
+        self.assertEqual(self.only("sign-ins.tailscale")["status"], "unknown")       # it runs, and `status` ends with 1
+        for said in ("{half", "[]", "{}", '{"BackendState": "NeedsMachineAuth"}'):
+            self.pc.write("tailscale.json", said)
+            self.assertEqual(self.only("sign-ins.tailscale")["status"], "unknown")
+        self.pc.write("tailscale.json", '{"BackendState": "Stopped"}')               # turned off by the person
+        self.assertEqual(self.doc()[1]["summary"]["unknown"], 0)
 
     def test_outside_a_session(self):
         self.pc.write("no-session", "")
@@ -302,6 +345,173 @@ class Unknown(Doctor):
     def test_the_system_pass_never_ran(self):
         (self.pc.root / "var/lib/bromigos/alerts/system.json").unlink()
         self.assertEqual(self.only("alerts.system")["fix"]["commands"], ["sudo bromigos alerts check --system"])
+
+
+class ThreeOutcomes(Doctor):
+    """Each check is well, broken or not known. For each: no answer, an old answer, and a good line beside a bad one. What
+    looks at the computer as it is now keeps no answer that could grow old; test_an_old_pass_speaks_for_nothing_else says so."""
+
+    def rows(self, check):
+        """{id: status} of what one check says, the lines that are well too."""
+        return {f["id"]: f["status"] for f in self.doc("--only", check)[1]["findings"]}
+
+    def system(self, change):
+        """Change the file the alerts' pass wrote."""
+        p = self.pc.root / "var/lib/bromigos/alerts/system.json"
+        doc = json.loads(p.read_text())
+        change(doc)
+        p.write_text(json.dumps(doc))
+
+    def test_an_old_pass_speaks_for_nothing_else(self):
+        """The alerts' last pass is three days old and found nothing. Every live check looks for itself."""
+        self.pc.now += 3 * 24 * HOUR
+        self.pc.disk_space(98)
+        self.pc.write("failed", "nginx.service loaded failed failed x\n")
+        self.pc.rootfile("/usr/lib/modules/7.2.12-arch1-1/vmlinuz", "")
+        os.remove(self.pc.root / "usr/lib/modules/7.2.11-arch1-1/vmlinuz")
+        self.pc.write("conf-IgnorePkg", "linux\n")
+        self.pc.write("names", "")
+        self.pc.unit("pipewire.service", "failed")
+        self.pc.card("0000:01:00.0", "0x10de", driver=None)
+        _, doc = self.doc()
+        self.assertEqual({f["check"] for f in doc["findings"] if f["status"] in ("fail", "warn")},
+                         {"disk", "services", "updates", "held", "network", "sound", "graphics"})
+
+    def test_disk(self):
+        self.pc.rootfile("/proc/self/mounts", "")
+        self.assertEqual(self.rows("disk"), {"disk.check": "unknown"})
+        self.pc.mounts()
+        sizes = json.loads((self.pc.fake / "statvfs.json").read_text())
+        self.pc.write("statvfs.json", {k: v for k, v in sizes.items() if k != "/mnt/Media"})
+        self.assertEqual(self.rows("disk"), {"disk./mnt/Media": "unknown"})             # the others have room
+        sizes["/"].update(free=10**9, avail=10**9)
+        self.pc.write("statvfs.json", {k: v for k, v in sizes.items() if k != "/mnt/Media"})
+        self.assertEqual(self.rows("disk"), {"disk./": "fail", "disk./mnt/Media": "unknown"})
+
+    def test_services(self):
+        self.pc.write("no-session", "")
+        self.assertEqual(self.rows("services"), {"services.user": "unknown"})
+        self.pc.write("failed", "nginx.service loaded failed failed x\n")
+        self.assertEqual(self.rows("services"), {"services.system.nginx.service": "fail", "services.user": "unknown"})
+
+    def test_updates(self):
+        healthy = {"updates.all": "ok"}
+        self.assertEqual(self.rows("updates"), healthy)
+        kernel = self.pc.root / "proc/sys/kernel/osrelease"
+        runs = kernel.read_text()
+        kernel.unlink()
+        self.assertEqual(self.rows("updates"), {"updates.restart": "unknown"})
+        kernel.write_text(runs)
+        os.rename(self.pc.root / "usr/lib/modules", self.pc.root / "usr/lib/elsewhere")
+        self.assertEqual(self.rows("updates"), {"updates.restart": "unknown"})
+        os.rename(self.pc.root / "usr/lib/elsewhere", self.pc.root / "usr/lib/modules")
+        self.pc.rootfile("/sys/module/nvidia/version", "580.1.2\n")                     # it runs, and what is installed isn't found
+        self.assertEqual(self.rows("updates"), {"updates.restart": "unknown"})
+        self.pc.rootfile("/usr/lib/libEGL_nvidia.so.580.1.2", "")
+        self.assertEqual(self.rows("updates"), healthy)
+        (self.pc.root / "usr/share/bromigos/migrations").rmdir()
+        self.pc.rootfile("/var/lib/pacman/db.lck", "")
+        self.assertEqual(self.rows("updates"), {"updates.lock": "fail", "updates.steps": "unknown"})
+        (self.pc.root / "proc/1/comm").unlink()                                         # whether an update runs can't be seen
+        self.assertEqual(self.rows("updates"), {"updates.running": "unknown", "updates.steps": "unknown"})
+
+    def test_a_servers_own_update(self):
+        pc = self.pc = Computer("server")
+        self.addCleanup(pc.close)
+        self.assertEqual(self.rows("updates"), {"updates.server": "unknown"})           # nothing written yet
+        now = NOW / 1000
+        for said, is_known in (("{half", False), ("[]", False), ('{"phase": "sideways"}', False), ('{"phase": "ok"}', True),
+                               (json.dumps({"phase": "updating", "started_ts": now - 60}), True),
+                               (json.dumps({"phase": "verify", "started_ts": now - 3 * 86400}), False), ('{"phase": "verify"}', False)):
+            pc.rootfile("/var/lib/bromigos/server/update.json", said)
+            self.assertEqual(self.rows("updates"), {"updates.all": "ok"} if is_known else {"updates.server": "unknown"}, said)
+        pc.rootfile("/var/lib/bromigos/server/update.json", "{half")
+        pc.rootfile("/var/lib/pacman/db.lck", "")
+        self.assertEqual(self.rows("updates"), {"updates.lock": "fail", "updates.server": "unknown"})
+
+    def test_held(self):
+        ask = self.pc.bin / "pacman-conf"
+        ask.write_text('#!/bin/sh\n[ "$1" = IgnorePkg ] && { echo linux; exit 0; }\necho "no" >&2; exit 1\n')
+        self.assertEqual(self.rows("held"), {"held.packages": "warn", "held.IgnoreGroup": "unknown"})
+        ask.write_text('#!/bin/sh\n[ "$1" = IgnorePkg ] && exit 0\nexit 1\n')
+        self.assertEqual(self.rows("held"), {"held.IgnoreGroup": "unknown"})
+        ask.write_text("#!/bin/sh\nexit 1\n")
+        self.assertEqual(self.rows("held"), {"held.IgnorePkg": "unknown", "held.IgnoreGroup": "unknown"})
+
+    def test_network(self):
+        route = self.pc.root / "proc/net/route"
+        text = route.read_text()
+        route.unlink()
+        self.assertEqual(self.rows("network"), {"network.route": "unknown"})
+        self.pc.rootfile("/proc/net/ipv6_route", "")                                    # no way out there, and the other isn't known
+        self.assertEqual(self.rows("network"), {"network.route": "unknown"})
+        route.write_text(text)
+        conf = self.pc.root / "etc/resolv.conf"
+        conf.unlink()
+        conf.mkdir()                                                                    # there, and it can't be read
+        self.assertEqual(self.rows("network"), {"network.resolver": "unknown"})         # names are found all the same
+        self.pc.write("names", "")
+        self.assertEqual(self.rows("network"), {"network.resolver": "unknown", "network.names": "fail"})
+        (self.pc.bin / "getent").unlink()
+        self.assertEqual(self.rows("network"), {"network.resolver": "unknown", "network.names": "unknown"})
+
+    def test_sound(self):
+        show = (self.pc.bin / "systemctl").read_text()
+        for unit in ("pipewire.service", "wireplumber.service"):                        # one of them gives no answer
+            (self.pc.bin / "systemctl").write_text(show.replace("#!/bin/sh\n", f'#!/bin/sh\n[ "$3" = {unit} ] && exit 1\n', 1))
+            self.assertEqual(self.rows("sound"), {"sound.check": "unknown"}, unit)
+        (self.pc.bin / "systemctl").write_text(show)
+        (self.pc.bin / "pactl").write_text("#!/bin/sh\nexit 1\n")
+        self.assertEqual(self.rows("sound"), {"sound.check": "unknown"})
+        self.pc.unit("pipewire.service", load="bad-setting")                            # there and broken isn't "not installed"
+        self.assertEqual(self.rows("sound"), {"sound.check": "unknown"})
+        self.pc.unit("pipewire.service", "inactive")                                    # waiting is well, and doesn't hide the other
+        self.pc.unit("wireplumber.service", "failed")
+        self.assertEqual(self.rows("sound"), {"sound.manager": "fail"})
+
+    def test_graphics(self):
+        self.pc.rootfile("/sys/bus/pci/devices/0000:02:00.0/vendor", "0x1002\n")        # what it is can't be read
+        self.assertEqual(self.rows("graphics"), {"graphics.0000:02:00.0": "unknown"})
+        self.pc.card("0000:03:00.0", "0x1002", driver=None)
+        self.assertEqual(self.rows("graphics"), {"graphics.0000:03:00.0": "fail", "graphics.0000:02:00.0": "unknown"})
+        with mock.patch.object(D.os, "listdir", side_effect=PermissionError(13, "Permission denied")):
+            with self.assertRaises(D.Failed):
+                D.graphics(D.Look(self.pc.env()))
+
+    def test_sign_ins(self):
+        good = self.pc.signed_in
+        self.pc.sign_ins({})
+        self.pc.write("tailscale.json", {"BackendState": "Running", "Self": {}})
+        self.assertEqual(self.rows("sign-ins"), {"sign-ins.all": "unknown"})            # Tailscale's doesn't speak for bromigOS'
+        for old in (good(ago_h=24 * 40), good(at=None), good(ago_h=-48)):               # long ago, no time, a time that lies ahead
+            self.pc.sign_ins({"bromigos": {"default": good(), "work": old}})
+            self.assertEqual(self.rows("sign-ins"), {"sign-ins.bromigos.work": "unknown"})
+        self.pc.sign_ins({"bromigos": {"default": good(), "work": good(until=NOW / 1000 - 60)}})
+        f = self.only("sign-ins.bromigos.work")                                         # it can't renew itself, and its day is past
+        self.assertEqual((f["status"], f["since"]), ("warn", NOW - 60_000))
+        self.pc.sign_ins({"bromigos": {"default": good()}})
+        self.pc.write("tailscale.json", {"BackendState": "Running", "Self": {"KeyExpiry": "soon"}})
+        self.assertEqual(self.rows("sign-ins"), {"sign-ins.tailscale": "unknown"})
+
+    def test_alerts(self):
+        self.system(lambda d: d.update(checked_at=NOW + 3 * 24 * HOUR))                 # the clock was set back since
+        self.assertEqual(self.rows("alerts"), {"alerts.system": "unknown"})
+        self.system(lambda d: d.update(checked_at=NOW, alerts=[
+            "x", {"id": "power.ups:rack", "check": "power.ups", "severity": "critical", "title": "The UPS is on its battery", "since": NOW}]))
+        self.assertEqual(self.rows("alerts"), {"alerts.power.ups:rack": "fail", "alerts.file.system": "unknown"})
+        self.system(lambda d: d.update(alerts=[], checks=[dict(c, state="half") if c["check"] == "server.game" else c for c in d["checks"]]))
+        self.assertEqual(self.rows("alerts"), {"alerts.server.game": "unknown"})
+        (self.pc.root / "var/lib/bromigos/alerts/system.json").write_text("{half")
+        self.assertEqual(self.rows("alerts"), {"alerts.file.system": "unknown"})
+
+    def test_your_own_pass(self):
+        own = Path(self.pc.env().doc_path("user"))
+        own.parent.mkdir(parents=True, exist_ok=True)
+        row = {"check": "update.waiting", "state": "ran", "error": None, "ran_at": NOW}
+        for change, said in (({}, {"alerts.all": "ok"}), ({"state": "failed", "error": "no network"}, {"alerts.update.waiting": "unknown"}),
+                             ({"ran_at": NOW - 3 * 24 * HOUR}, {"alerts.update.waiting": "unknown"})):
+            own.write_text(json.dumps({"schema": 1, "checked_at": NOW, "checks": [dict(row, **change)], "alerts": []}))
+            self.assertEqual(self.rows("alerts"), said)
 
 
 class Fix(Doctor):
@@ -381,6 +591,24 @@ class Fix(Doctor):
 
 
 class TheLabsNames(unittest.TestCase):
+    def test_the_labs_check_has_three_outcomes_too(self):
+        sys.path.append(str(Path(__file__).resolve().parents[2] / "homelab/lib"))
+        self.addCleanup(sys.path.pop)
+        from bromigos_homelab import labnames
+        pc = Computer()
+        self.addCleanup(pc.close)
+        pc.unit("tailscaled.service")
+        self.assertEqual([(f["id"], f["status"]) for f in D.lab_names(pc.env())], [("network.lab", "unknown")])     # it runs and doesn't answer
+        pc.write("tailscale.json", {"BackendState": "Running", "Self": {"DNSName": "desk.example.ts.net."}})
+        bad = labnames.finding("names.self", "x", "fail", "y", "z")
+        for answer in ([labnames.finding("names.network", "x", "skip")], KeyError("x")):
+            with mock.patch.object(labnames, "check", **({"side_effect": answer} if isinstance(answer, Exception) else {"return_value": answer})):
+                self.assertEqual([(f["id"], f["status"]) for f in D.lab_names(pc.env())], [("network.lab", "unknown")])
+        with mock.patch.object(labnames, "check", return_value=[labnames.finding("names.accept", "x", "ok"), bad]):
+            self.assertEqual([(f["id"], f["status"]) for f in D.lab_names(pc.env())], [("network.names.self", "fail")])
+        pc.write("tailscale.json", {"BackendState": "Stopped"})
+        self.assertEqual(D.lab_names(pc.env()), [])
+
     def test_the_labs_own_check_is_asked(self):
         """bromigos-lab's check of the lab network's names, through this computer's stand-ins."""
         sys.path.append(str(Path(__file__).resolve().parents[2] / "homelab/lib"))

@@ -111,6 +111,7 @@ import secrets
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import urllib.error
@@ -622,7 +623,8 @@ NOTE_WAIT_S = 2.0                # for another program's line; each takes a mome
 
 def note_path():
     """How each sign-in stands, for `bromigos doctor`, which never opens one: {provider: {account:
-    {"state": "signed-in" | "ended", "at", "title"}}}. No token and no name of a person."""
+    {"state": "signed-in" | "ended", "at", "until", "title"}}}. `at`: when the service last gave it out, or ended it.
+    `until`: when it ends, for one that can't renew itself. No token and no name of a person."""
     return os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "bromigos/sign-ins.json")
 
 
@@ -642,7 +644,8 @@ def _noted(path, provider, rec, account):
     before = rows.pop(account, None)
     if rec:
         over = rec.get("refresh_failed") or {}
-        rows[account] = {"state": "ended" if over else "signed-in", "at": over.get("at"), "title": _p(provider)["title"]}
+        rows[account] = {"state": "ended" if over else "signed-in", "at": over.get("at") if over else rec.get("got"),
+                         "until": None if rec.get("refresh_token") else rec.get("expires_at"), "title": _p(provider)["title"]}
     if rows.get(account) == before:
         return None
     return {k: v for k, v in {**notes, provider: rows}.items() if v}
@@ -657,7 +660,7 @@ def _note(provider, rec, account=DEFAULT):
         if _noted(path, provider, rec, account) is None:
             return
         os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
-        with open(os.open(f"{path}.lock", os.O_WRONLY | os.O_CREAT, 0o600), "w") as lock:
+        with open(os.open(f"{path}.lock", os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600), "w") as lock:
             until = time.monotonic() + NOTE_WAIT_S
             while True:
                 try:
@@ -670,10 +673,15 @@ def _note(provider, rec, account=DEFAULT):
             notes = _noted(path, provider, rec, account)
             if notes is None:
                 return
-            tmp = f"{path}.new"
-            with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
-                json.dump(notes, f)
-            os.replace(tmp, path)
+            # a name nobody can know beforehand, made here or not at all: no link put there is followed
+            fd, tmp = tempfile.mkstemp(prefix=".sign-ins-", dir=os.path.dirname(path))
+            try:
+                with open(fd, "w") as f:
+                    json.dump(notes, f)
+                os.replace(tmp, path)
+            except BaseException:
+                os.unlink(tmp)
+                raise
     except OSError:
         pass
 

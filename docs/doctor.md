@@ -31,24 +31,34 @@ The manual's [Check this computer](../manual/src/doctor.md) page is the user's s
 | `alerts` | The drives, the backups, the UPS and the rest of [the alerts](alerts.md) | the file the alerts' last pass wrote, because most of it needs root |
 
 A check that doesn't apply, such as sound on a server, is left out. `checks` in the JSON says
-so. A check that can't look gives a finding with the status `unknown`. So does a log or a note
-that is there and can't be read, and each of the alerts' checks of the drives, the backups and
-the UPS that failed or didn't run for a day: no answer is never taken for a good one. It never hides the
-others, and it never counts as fine.
+so.
 
-With a network, the doctor looks up two names: `pkgs.bromigos.org`, and `archlinux.org` when
-the first isn't found. It asks for nothing else.
+Every check has three outcomes: well, broken, or not known. These are not known, and each is a
+finding of its own with the status `unknown`:
+
+- no answer, such as a service that can't be asked or a folder that can't be read;
+- an answer that can't be read, such as a broken line in a file;
+- an old answer. For the alerts' checks that is one older than a day, each by its own time and
+  not the pass's. For a sign-in it is a week.
+
+`unknown` never counts as fine, and it never hides what else was found.
+
+With a network, the doctor looks up `pkgs.bromigos.org`. When that isn't found it also looks up
+`archlinux.org`, to tell a filter that holds back the one name from a name server that is down.
+It asks for nothing else.
 
 ### Sign-ins
 
 The doctor never opens a sign-in. It reads two things that are already written down:
 
 - `~/.local/state/bromigos/sign-ins.json`. `lib/bromigos_account.py` writes there how each
-  sign-in stands: `signed-in`, or `ended` and since when. It holds no token and nobody's name.
+  sign-in stands: `signed-in` and when the service last renewed it, or `ended` and since when.
+  One that can't renew itself also has the time it ends. It holds no token and nobody's name.
   One program at a time changes it, and a file that can't be read is left as it is.
 - What `tailscale status` says about this computer's own sign-in.
 
-With neither, the answer is `unknown`.
+The one never speaks for the other. Without the note, or without an answer from a Tailscale that
+runs, the finding is `unknown`.
 
 ## A finding
 

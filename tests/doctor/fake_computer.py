@@ -17,8 +17,9 @@ ROUTE = ("Iface\tDestination\tGateway \tFlags\tRefCnt\tUse\tMetric\tMask\t\tMTU\
          "eth0\t000200C0\t00000000\t0001\t0\t0\t100\t00FFFFFF\t0\t0\t0\n")
 
 # Each answers the calls the doctor and the alerts make, and no other: anything else is written to `unexpected` and ends
-# with 64, and Computer.close() fails the test. Where the answers come from: systemctl(1) (`show` of a unit that isn't there
-# says LoadState=not-found and ends with 0; `restart` of one fails with 5, and the others named beside it are started all the
+# with 64, and Computer.close() fails the test. Where the answers come from: systemctl(1) (`show` prints only what
+# `--property=` asked for, an empty value for what isn't set; a unit that isn't there says LoadState=not-found and ends with
+# 0; `restart` of one fails with 5, and the others named beside it are started all the
 # same), pactl(1) `list short sinks` (tab-separated, the name second), getent(1) (2: not found), nmcli(1) `-t -f FIELD
 # general`, pacman-conf(8) (one value a line, nothing when it isn't set), and tailscale's `status --json` and `debug prefs`.
 REFUSE = '{ echo "$(basename "$0") $*" >> "$FAKE/unexpected"; echo "stand-in: not a call it knows: $*" >&2; exit 64; }\n'
@@ -31,13 +32,30 @@ verb="$1"; shift
 case "$verb" in
   list-units)
     case "$*" in
-      *--state=failed*) cat "$FAKE/failed$u" ;;
-      *restic*) ;;                                      # no backup is set up on this computer
+      "--state=failed --plain "*) cat "$FAKE/failed$u" ;;
+      "--all --plain "*restic*) ;;                      # no backup is set up on this computer
       *) refuse "$all" ;;
     esac ;;
-  show) cat "$FAKE/show/$1" 2>/dev/null || printf 'LoadState=not-found\nActiveState=inactive\n' ;;
-  status) echo "x $1" ;;
-  is-active) grep -q '^ActiveState=active' "$FAKE/show/$1" 2>/dev/null && { echo active; exit 0; }; echo inactive; exit 3 ;;
+  show)
+    unit="$1"; shift
+    [ "$1 $2" = "--no-pager --timestamp=unix" ] && [ $# -gt 2 ] || refuse "$all"
+    shift 2
+    for ask; do
+      case "${ask#--property=}" in
+        LoadState|ActiveState|SubState|Result|Description|Transient|UnitFileState|ExecMainStatus|ExecMainExitTimestamp|\
+        ActiveEnterTimestamp|InactiveEnterTimestamp|LastTriggerUSec) ;;
+        *) refuse "$all" ;;
+      esac
+    done
+    for ask; do
+      name="${ask#--property=}"
+      if [ -f "$FAKE/show/$unit" ]; then grep "^$name=" "$FAKE/show/$unit" || echo "$name="
+      else case "$name" in LoadState) echo LoadState=not-found ;; ActiveState) echo ActiveState=inactive ;; *) echo "$name=" ;; esac; fi
+    done ;;
+  status) case "$*" in "$1 --no-pager -n 0"*) echo "x $1" ;; *) refuse "$all" ;; esac ;;
+  is-active)
+    [ "$*" = systemd-resolved.service ] || refuse "$all"
+    grep -q '^ActiveState=active' "$FAKE/show/$1" 2>/dev/null && { echo active; exit 0; }; echo inactive; exit 3 ;;
   restart)
     [ -f "$FAKE/restart-fails" ] && { echo "Job for $1 failed." >&2; exit 1; }
     code=0
@@ -88,7 +106,9 @@ class Computer(FakeMachine):
         self.rootfile("/var/log/pacman.log", "[2026-10-29T10:00:00+0000] [ALPM] transaction started\n[2026-10-29T10:01:00+0000] [ALPM] transaction completed\n")
         self.rootfile("/proc/asound/cards", " 0 [PCH            ]: HDA-Intel - HDA Intel PCH\n")
         self.card("0000:01:00.0", "0x10de")
-        self.sign_ins({"bromigos": {"default": {"state": "signed-in", "at": None, "title": "Bromigos"}}})
+        self.rootfile("/proc/1/comm", "systemd\n")
+        (self.root / "usr/share/bromigos/migrations").mkdir(parents=True)
+        self.sign_ins({"bromigos": {"default": self.signed_in()}})
         self.run("system")                                 # the alerts' system pass, as its timer runs it
         (self.fake / "log").unlink(missing_ok=True)
 
@@ -109,6 +129,10 @@ class Computer(FakeMachine):
         link.unlink(missing_ok=True)
         if driver:
             link.symlink_to(f"../../../../bus/pci/drivers/{driver}")
+
+    def signed_in(self, title="Bromigos", ago_h=1, **more):
+        """A line of the note, as bromigos_account writes it."""
+        return {"state": "signed-in", "at": self.now / 1000 - ago_h * 3600, "until": None, "title": title, **more}
 
     def sign_ins(self, notes):
         p = self.home / ".local/state/bromigos/sign-ins.json"

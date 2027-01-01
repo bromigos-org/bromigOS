@@ -279,13 +279,16 @@ class Rotation(unittest.TestCase):
         def noted():
             with open(A.note_path()) as f:
                 return f.read()
-        self.assertEqual(json.loads(noted()), {"bromigos": {"default": {"state": "signed-in", "at": None, "title": "Bromigos"}}})
         rec = A._load("bromigos", fresh=True)
+        self.assertEqual(json.loads(noted()), {"bromigos": {"default": {"state": "signed-in", "at": rec["got"], "until": None, "title": "Bromigos"}}})
         os.remove(A.note_path())
         A.status("bromigos")                          # a sign-in from before the note was kept
         self.assertEqual(os.stat(A.note_path()).st_mode & 0o777, 0o600)
         A._save("bromigos", dict(rec, refresh_failed={"at": 1793390400.0, "error": "invalid_grant"}))
-        self.assertEqual(json.loads(noted())["bromigos"]["default"], {"state": "ended", "at": 1793390400.0, "title": "Bromigos"})
+        self.assertEqual(json.loads(noted())["bromigos"]["default"], {"state": "ended", "at": 1793390400.0, "until": None, "title": "Bromigos"})
+        A._note("bromigos", {"access_token": "x", "got": 5.0, "expires_at": 9.0}, "short")      # it can't renew itself
+        self.assertEqual(json.loads(noted())["bromigos"]["short"], {"state": "signed-in", "at": 5.0, "until": 9.0, "title": "Bromigos"})
+        A._note("bromigos", None, "short")
         for secret in ("acc-0", "ref-0", "tester"):
             self.assertNotIn(secret, noted())
         A.sign_out("bromigos")
@@ -311,6 +314,24 @@ class Rotation(unittest.TestCase):
             j.join(30)
         with open(A.note_path()) as f:
             self.assertLessEqual(set(names), set(json.load(f)["bromigos"]))
+
+    def test_a_link_beside_the_note_is_never_written_through(self):
+        folder = os.path.dirname(A.note_path())
+        mine = os.path.join(folder, "mine")
+        with open(mine, "w") as f:
+            f.write("keep")
+        os.remove(A.note_path())
+        os.symlink(mine, A.note_path() + ".new")
+        A._note("bromigos", {"access_token": "x"}, "linked")
+        with open(A.note_path()) as f:
+            self.assertIn("linked", json.load(f)["bromigos"])
+        lock = A.note_path() + ".lock"
+        os.remove(lock)
+        os.symlink(mine, lock)
+        A._note("bromigos", {"access_token": "x"}, "by-the-lock")       # not written, and nothing raised
+        with open(mine) as f:
+            self.assertEqual(f.read(), "keep")
+        self.assertEqual([n for n in os.listdir(folder) if n.startswith(".sign-ins-")], [])
 
     def test_a_note_that_cant_be_read_stays_as_it_is(self):
         os.makedirs(os.path.dirname(A.note_path()), exist_ok=True)

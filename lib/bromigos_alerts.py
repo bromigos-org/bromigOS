@@ -450,6 +450,11 @@ class Context:
 
 # ------------------------------------------------------------------ reading
 
+def listed(doc, key):
+    """The rows of a pass's document that are rows: one broken line never hides the others."""
+    return [x for x in doc.get(key) or [] if isinstance(x, dict)] if isinstance(doc.get(key), list) else []
+
+
 def read_merged(env):
     """This computer's alerts, the system pass's and yours, one per id, worst first."""
     docs = [read_json(env.doc_path("system")), read_json(env.doc_path("user"))]
@@ -460,10 +465,10 @@ def read_merged(env):
             continue
         out[f"{scope}_checked_at"] = d.get("checked_at")
         out.setdefault("role", d.get("role"))
-        for c in d.get("checks") or []:
+        for c in listed(d, "checks"):
             checks.append(dict(c, scope=scope))
-        for a in d.get("alerts") or []:
-            if a.get("severity") not in RANK:
+        for a in listed(d, "alerts"):
+            if a.get("severity") not in RANK or not isinstance(a.get("id"), str):
                 continue
             if a["id"] not in by_id or RANK[a["severity"]] > RANK[by_id[a["id"]]["severity"]]:
                 by_id[a["id"]] = a
