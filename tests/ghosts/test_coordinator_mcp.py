@@ -1367,11 +1367,11 @@ class Change(Base):
         super().setUp()
         self.store_state.seat = True
 
-    def ask(self, pr=None, line=None, live=None, events=(), knows=True, row=None):
+    def ask(self, pr=None, line=None, live=None, events=(), knows=True, row=None, tool="change"):
         self.store_state.knows_change = knows
         with unittest.mock.patch.multiple(F, LINE=line or F.line(), CHANGES={self.PR: live} if live else {}, EVENTS=list(events)), \
                 unittest.mock.patch.dict(F.ROW, row or {}):
-            failed, got = self.call("change", {"company": F.COMPANY, "pr": pr or self.PR})
+            failed, got = self.call(tool, {"company": F.COMPANY, "pr": pr or self.PR})
         return failed, got
 
     LIVE = {"state": "open", "title": "Handle an empty list", "head": F.HEAD, "author": "max", "url": "https://github.com/example-co/widgets/pull/35",
@@ -1406,6 +1406,25 @@ class Change(Base):
             self.assertFalse(failed, got)
             self.assertIn(words, " ".join(got["not_known"]))
         self.assertNotIn("its place in the merge line", " ".join(self.ask(live=live)[1]["not_known"]), "one that is heard and doesn't have it says it isn't there")
+
+    def test_did_it_happen_says_no_more_than_the_line_does(self):
+        """The same two truths, asked as "did it happen"."""
+        nameless = {"pr": self.PR, "head": "a" * 40, "title": "The importer"}
+        for shadow in (False, True):
+            merged = {"at": "2026-12-08T10:00:00Z", "what": "merged", "number": 35, "shadow": shadow}
+            failed, got = self.ask(live=nameless, line=F.line(events=[merged]), tool="did_it_happen")
+            self.assertFalse(failed, got)
+            (step,) = [s for s in got["steps"] if s["step"] == "merged"]
+            self.assertEqual((step["done"], step.get("at")), (None, None) if shadow else (True, "2026-12-08T10:00:00Z"), got)
+            self.assertEqual(got["says"].startswith("It landed"), not shadow, got)
+        silent = F.line(stale=True)
+        silent["repos"][0]["stepped_at"] = "2026-12-08T09:00:00Z"
+        for line, words in (({"schema": 1, "state": "unavailable", "reason": "the merge queue has not answered yet", "repos": []}, "the merge queue has not answered yet"),
+                            ({"schema": 1, "state": "ok", "company": "other-co", "repos": []}, "another company's"), (silent, "last heard from 2026-12-08T09:00:00Z")):
+            failed, got = self.ask(live={**nameless, "state": "open"}, line=line, tool="did_it_happen")
+            self.assertFalse(failed, got)
+            self.assertIs(next(s for s in got["steps"] if s["step"] == "merged")["done"], False, got)
+            self.assertIn(words, " ".join(got["not_known"]))
 
     def test_a_ticket_without_a_pull_request_is_said_to_have_none(self):
         """A ticket's number was given back as an open question about a pull request that isn't there (31 December 2026)."""
