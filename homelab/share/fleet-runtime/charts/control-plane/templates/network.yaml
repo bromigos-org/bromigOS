@@ -25,6 +25,9 @@ spec:
   ingress:
     - from:
         - podSelector: {matchLabels: {app: fleet-broker}}
+        {{- if .Values.images.lead }}
+        - podSelector: {matchLabels: {app: fleet-lead}}
+        {{- end }}
       ports: [{protocol: TCP, port: 8091}]
 ---
 apiVersion: networking.k8s.io/v1
@@ -45,3 +48,26 @@ spec:
         - {protocol: TCP, port: 8080}
         - {protocol: TCP, port: 8084}
         - {protocol: TCP, port: 8087}
+    {{- if .Values.images.lead }}
+    # The lead's port, for the lead alone: the workers never reach it.
+    - from:
+        - podSelector: {matchLabels: {app: fleet-lead}}
+      ports: [{protocol: TCP, port: 8083}]
+    {{- end }}
+{{- if .Values.images.lead }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: fleet-lead
+  namespace: {{ .Release.Namespace }}
+spec:
+  podSelector:
+    matchLabels: {app: fleet-lead}
+  policyTypes: [Ingress]
+  # Its intake (a messenger bridge) only from this namespace; never the workers.
+  ingress:
+    - from:
+        - podSelector: {}
+      ports: [{protocol: TCP, port: 8090}]
+{{- end }}

@@ -1,0 +1,12 @@
+# bromigOS: ghost can now talk with Claude Code and Codex, or how it does changed, so each
+# signed-in user gets its tools in both now, not only at the next sign-in.
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Path
+Target = usr/lib/ghost-shift/harness/packages/talk/*
+
+[Action]
+Description = Giving Claude Code and Codex ghost's tools (in the background)...
+When = PostTransaction
+Exec = /usr/lib/ghost-shift/tools-hook

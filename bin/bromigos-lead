@@ -1,0 +1,252 @@
+#!/usr/bin/env python3
+# bromigos:summary=Open your Lead's own session in ghost: it keeps running when you leave, and is where you left it when you come back
+# bromigos:args=[--folder DIR] | tell [--from NAME] [TEXT | -]
+# bromigos:examples=bromigos lead; bromigos lead tell --from night-script "The backup failed twice."
+"""bromigos-lead (`bromigos lead`, package bromigos-core): one ghost session that stays.
+
+    bromigos lead [--folder DIR]              the session, in this terminal: made the first time, and after
+                                              that as you left it, with everything said so far
+    bromigos lead tell [--from NAME] [TEXT]   a message into it from a script or another session
+                                              (no TEXT, or -: read from standard input; without
+                                              --from, Claude Code and Codex are named by themselves)
+
+It runs in tmux (session `lead`), so closing the terminal doesn't stop it. Leave with tmux's own key:
+Ctrl-b, then d, unless you changed it. After a restart of the computer the same command opens it again.
+Quitting ghost in it ends it until then.
+
+After an update it brings the Lead's written rules up to date first (coordinator-rules.md beside ghost.json),
+unless you changed that file by hand: then it stays yours, and a line says so once. An open session reads
+the new rules with its next message.
+
+The folder is --folder, else the one `bromigos ghost setup coordinator` was given (coordinator.json beside
+ghost.json), else your home folder. It counts when the session starts.
+
+`tell` never speaks for you. ghost shows such a message with NAME and its own sign, folded to its first line. It is
+information for the Lead: nothing is done in your name because of it, but the Lead may start a builder by its own
+judgement, and the record says so (ghost's docs/control-socket.md, "A program's message"). A ghost too old to know the
+difference gets no message. When the session isn't running, `tell` starts it without a window first. Its message
+may be the first one in the session; with a ghost too old to begin with one, `tell` says so.
+"""
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+
+here = os.path.dirname(os.path.realpath(__file__))
+for candidate in reversed((os.path.join(os.path.dirname(here), "lib"), "/usr/lib/bromigos/lib")):
+    if os.path.isdir(candidate):
+        sys.path.insert(0, candidate)
+
+import bromigos_ghost_coordinator as C  # noqa: E402
+import bromigos_private as PRIV  # noqa: E402
+
+NAME = "lead"              # the tmux session
+SESSION = "ses_lead"       # ghost's
+SHOWN = "VECTOR · Lead"     # its name in Herdr's list of agents
+PANE = (0, 1, 33)          # the first ghost with `ghost pane`
+MOST = 60_000              # letters in one message
+WAIT = float(os.environ.get("BROMIGOS_LEAD_WAIT", "90"))   # seconds for a ghost just started
+
+
+class Stop(Exception):
+    """A plain reason to stop, said on stderr."""
+
+
+def folder(given=None):
+    if given:
+        path = os.path.abspath(os.path.expanduser(given))
+        if not os.path.isdir(path):
+            raise Stop(f"{given} is no folder")
+        return path
+    config = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
+    try:
+        with open(os.path.join(config, "ghost-shift", "coordinator.json"), encoding="utf-8") as f:
+            kept = json.load(f).get("folder")
+    except (OSError, ValueError, AttributeError):
+        kept = None
+    return kept if isinstance(kept, str) and os.path.isdir(kept) else os.path.expanduser("~")
+
+
+def need():
+    for name, package in (("ghost", "bromigos-ghost"), ("tmux", "tmux")):
+        if not shutil.which(name):
+            raise Stop(f"{name} isn't installed: sudo pacman -S {package}")
+
+
+def tmux(*args):
+    return subprocess.run(["tmux", *args], capture_output=True, text=True, stdin=subprocess.DEVNULL)
+
+
+def running():
+    return tmux("has-session", "-t", f"={NAME}").returncode == 0
+
+
+def start(where):
+    """The session in tmux, without a window. Its bottom line says how to leave."""
+    renew_repositories(lambda line: print(f"bromigos lead: {line}", file=sys.stderr))
+    done = tmux("new-session", "-d", "-s", NAME, "-c", where, "ghost", where, "--session", SESSION)
+    if done.returncode and not running():
+        raise Stop(f"tmux couldn't start it: {done.stderr.strip() or done.returncode}")
+    key = tmux("show-options", "-gv", "prefix").stdout.strip() or "C-b"
+    key = f"Ctrl-{key[2:]}" if key.startswith("C-") else key
+    tmux("set-option", "-t", f"={NAME}:", "status-right", f" leave: {key}, then d (it keeps running) ")
+    tmux("set-option", "-t", f"={NAME}:", "status-right-length", "60")
+
+
+def renew(say=None):
+    """The Lead's written rules as this version has them. Whatever goes wrong with them never keeps the session shut."""
+    try:
+        C.renew_rules(say=say)
+    except (C.Stop, OSError, ValueError) as e:
+        if say:
+            say(f"your Lead's rules couldn't be brought up to date: {e}")
+
+
+def renew_repositories(say=None):
+    """Where ghost reads each repository from, as it is now; a problem with it never keeps the session shut."""
+    try:
+        C.renew_repositories(PRIV)
+    except (C.Stop, OSError, ValueError) as e:
+        if say:
+            say(f"the repositories ghost keeps copies of couldn't be brought up to date: {e}")
+
+
+def aloud(line):
+    """A line to read before the session's screen covers it."""
+    print(f"bromigos lead: {line}", file=sys.stderr)
+    time.sleep(float(os.environ.get("BROMIGOS_LEAD_READ", "5")))
+
+
+def attach(where):
+    need()
+    if not sys.stdin.isatty():
+        raise Stop("this opens a screen: run it in a terminal (a script uses `bromigos lead tell`)")
+    renew(aloud)
+    if not running():
+        start(where)
+    verb = "switch-client" if os.environ.get("TMUX") else "attach-session"
+    call = ["tmux", verb, "-t", f"={NAME}"]
+    # Herdr doesn't look into tmux: ghost, in this terminal, tells its list what the session does while it is shown here.
+    if os.environ.get("HERDR_ENV") == "1" and not os.environ.get("TMUX") and version() >= PANE:
+        call = ["ghost", "pane", "--session", SESSION, "--label", SHOWN, "--", *call]
+    os.execvp(call[0], call)
+
+
+def version():
+    """The installed ghost's, or () when it doesn't say."""
+    try:
+        done = subprocess.run(["ghost", "--version"], capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        return ()
+    found = re.match(r"ghost (\d+)\.(\d+)\.(\d+)", done.stdout)
+    return tuple(map(int, found.groups())) if found else ()
+
+
+def ctl(method, params=None):
+    """What the running ghost answers, or None while none runs."""
+    done = subprocess.run(["ghost", "ctl", method, json.dumps(params or {})], capture_output=True, text=True, stdin=subprocess.DEVNULL)
+    try:
+        answer = json.loads(done.stdout)
+    except ValueError:
+        return None
+    return answer if isinstance(answer, dict) else None
+
+
+def begun():
+    """Whether anything was said in the session, by the person or a program."""
+    state = os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state")
+    return os.path.exists(os.path.join(state, "ghost-shift", "sessions", f"{SESSION}.jsonl"))
+
+
+def send(who, text):
+    """(sent, why not): why is None while ghost isn't ready for it yet."""
+    hello = ctl("hello")
+    if not hello or not hello.get("ok"):
+        return False, None
+    if (hello.get("result") or {}).get("by") is not True:
+        return False, ("the ghost that runs now can't tell a program's message from yours, so nothing was sent. "
+                       "Update ghost, quit the running one, then `bromigos lead` opens the session again")
+    if (hello.get("result") or {}).get("first") is not True and not begun():
+        return False, ("the session has no conversation yet, and the ghost that runs now can't begin one with a program's message, so "
+                       "nothing was sent. Open it with `bromigos lead` and write the first message yourself, or update ghost and open it again")
+    message = {"session": SESSION, "kind": "message", "by": who, "text": text}
+    # Which kind of sender: a coding session on this computer has its own sign on the screen; an older ghost knows only programs.
+    if (hello.get("result") or {}).get("sender") is True and re.match(r"(Claude Code|Codex)\b", who):
+        message["sender"] = "session"
+    said = ctl("steer", message)
+    if said and said.get("ok"):
+        return True, None
+    error = (said or {}).get("error") or {}
+    return False, None if not said or error.get("code") == "not_found" else str(error.get("message") or "ghost refused it")
+
+
+def coding_tool():
+    """The coding tool whose session runs this command, by what it sets for its commands, or None."""
+    if os.environ.get("CLAUDECODE"):
+        return "Claude Code"
+    return "Codex" if os.environ.get("CODEX_THREAD_ID") or os.environ.get("CODEX_SANDBOX") else None
+
+
+def tell(who, text):
+    need()
+    if not text.strip():
+        raise Stop("there is no message")
+    if len(text) > MOST:
+        raise Stop(f"the message is {len(text)} letters long; {MOST} is the most. Put it in a file and send where it is")
+    renew()                # a script's stderr may have no reader: what there is to say waits for `bromigos lead`
+    sent, why = send(who, text)
+    if not sent and why is None and not running():
+        start(folder())
+        print("The session wasn't running; it is starting now.", file=sys.stderr)
+    end = time.monotonic() + WAIT
+    while not sent and why is None and time.monotonic() < end:
+        time.sleep(1)
+        sent, why = send(who, text)
+    if not sent:
+        raise Stop(why or f"the session didn't answer in {WAIT:.0f} s, so nothing was sent. Look at it: bromigos lead")
+    print("Sent. Read it: bromigos lead")
+
+
+def main(argv):
+    args, given, who = list(argv), None, coding_tool() or "another program"
+    telling = args[:1] == ["tell"]
+    if telling:
+        args.pop(0)
+    words = []
+    while args:
+        a = args.pop(0)
+        if a in ("-h", "--help"):
+            print(__doc__)
+            return 0
+        name, eq, value = a.partition("=")
+        if name == ("--from" if telling else "--folder"):
+            if not eq and not args:
+                raise Stop(f"{name} needs a value")
+            value = value if eq else args.pop(0)
+            who, given = (value, given) if telling else (who, value)
+        elif a == "--" and telling:
+            words, args = words + args, []
+        elif telling and (a == "-" or not a.startswith("-")):
+            words.append(a)
+        else:
+            raise Stop(f"unknown option {a} (bromigos lead --help)")
+    if not telling:
+        return attach(folder(given))
+    if words in ([], ["-"]):
+        if sys.stdin.isatty():
+            raise Stop("say the message, or give it on standard input")
+        return tell(who, sys.stdin.read())
+    return tell(who, " ".join(words))
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]) or 0)
+    except Stop as e:
+        print(f"bromigos lead: {e}", file=sys.stderr)
+        sys.exit(1)
+    except KeyboardInterrupt:
+        sys.exit(130)

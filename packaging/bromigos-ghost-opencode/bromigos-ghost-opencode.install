@@ -1,0 +1,17 @@
+# The mark (see the PKGBUILD): the group, and the program setgid to it. Don't add users to the group.
+mark() {
+  systemd-sysusers /usr/lib/sysusers.d/bromigos-ghost-opencode.conf >/dev/null 2>&1
+  # in this order: a change of group takes the setgid bit away
+  if chgrp ghost-program usr/lib/ghost-shift/opencode/bin/opencode && chmod 2755 usr/lib/ghost-shift/opencode/bin/opencode; then
+    return 0
+  fi
+  echo "bromigos-ghost-opencode: the mark couldn't be set, so BRODEC won't show ghost's sessions. Install this package again to retry."
+}
+
+post_install() {
+  mark
+}
+
+post_upgrade() {
+  mark
+}

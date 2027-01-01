@@ -1,0 +1,47 @@
+
+PLAY [Loops] *******************************************************************
+
+TASK [Each key's plan] *********************************************************
+ok: [localhost] => (item=one) => {
+    "msg": "one: ['a'] -> ['a'] (no change)"
+}
+ok: [localhost] => (item=two) => {
+    "msg": "two: ['a'] -> ['a', 'b']"
+}
+ok: [localhost] => (item=three) => {
+    "msg": "three: ['a'] -> ['a'] (no change)"
+}
+[WARNING]: Host 'localhost' is using the discovered Python interpreter at '/usr/bin/python3', but future installation of another Python interpreter could cause a different interpreter to be discovered. See https://docs.ansible.com/ansible-core/2.19/reference_appendices/interpreter_discovery.html for more information.
+
+TASK [Set each key's list] *****************************************************
+changed: [localhost] => (item=two)
+changed: [localhost] => (item=three)
+
+TASK [Set each hidden one] *****************************************************
+changed: [localhost] => (item=(censored due to no_log))
+
+TASK [Every one is right] ******************************************************
+ok: [localhost] => (item=one)
+[ERROR]: Task failed: Action failed: two: its value does not open it
+Origin: /lab/ansible/loop.yml:22:7
+
+20       loop: [two]
+21       no_log: true
+22     - name: Every one is right
+         ^ column 7
+
+failed: [localhost] (item=two) => {"ansible_loop_var": "item", "assertion": "item.good", "changed": false, "evaluated_to": false, "item": {"alias": "two", "good": false}, "msg": "two: its value does not open it"}
+ok: [localhost] => (item=three)
+[ERROR]: Task failed: Action failed: four: its value does not open it
+Origin: /lab/ansible/loop.yml:22:7
+
+20       loop: [two]
+21       no_log: true
+22     - name: Every one is right
+         ^ column 7
+
+failed: [localhost] (item=four) => {"ansible_loop_var": "item", "assertion": "item.good", "changed": false, "evaluated_to": false, "item": {"alias": "four", "good": false}, "msg": "four: its value does not open it"}
+
+PLAY RECAP *********************************************************************
+localhost                  : ok=3    changed=2    unreachable=0    failed=1    skipped=0    rescued=0    ignored=0   
+

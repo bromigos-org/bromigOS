@@ -27,7 +27,7 @@ PR = "example-co/widgets#35"
 # One whole call of every detailed tool. A tool added to TOOLS without a line here fails test_every_tool_is_covered,
 # and with one it is held to every refusal below.
 ARGS = {
-    "seat": {}, "runs": C, "run": {**C, "ref": "GS-12"}, "tickets": {}, "ticket": {**C, "ref": "EXA-7"}, "channel": C, "needs_you": {}, "request": {**C, "ref": "Q-7"},
+    "seat": {}, "runs": C, "run": {**C, "ref": "GS-12"}, "change": {**C, "pr": PR}, "why_waiting": C, "related": {**C, "about": ["the preview"]}, "did_it_happen": {**C, "pr": PR}, "tickets": {}, "ticket": {**C, "ref": "EXA-7"}, "channel": C, "needs_you": {}, "request": {**C, "ref": "Q-7"},
     "sessions": C, "session": {**C, "ref": "GS-12"}, "transcript": {**C, "ref": "GS-12"}, "notes": {**C, "ref": "GS-12"}, "pages": C,
     "page": {**C, "page_id": "pg_abcd1234"}, "usage": {}, "evaluation": {}, "doctor": C, "rounds": C, "builders": C, "task": {"task_id": "task_" + "0" * 26},
     "meetings": {**C, "since": "2026-12-01"}, "meeting": {**C, "record": "rec-1"}, "documents": {**C, "words": TEXT},
@@ -40,6 +40,7 @@ ARGS = {
     "file_ticket": {**C, "title": TEXT, "why": TEXT, "done_when": TEXT},
     "answer_request": {**C, "ref": "Q-7", "choice": "main", "note": TEXT}, "note_session": {**C, "ref": "GS-12", "text": TEXT},
     "order_session": {**C, "ref": "GS-12", "order": "stop", "reason": TEXT},
+    "ask_start": {**C, "ref": "EXA-7", "reason": "It holds the release"},
     "put_first": {**C, "ref": "EXA-7", "key": "0" * 32, "owner_proof": "e" * 20 + "." + "A" * 86},
     "save_page": {**C, "page": {"name": "plan", "title": TEXT}}, "comment_page": {**C, "page_id": "pg_abcd1234", "body": TEXT},
     "run_job": {**C, "job": "shift-doctor"}, "start_builder": {**C, "card": "EXA-7", "text": TEXT}, "steer_builder": {**C, "builder": BLD, "text": TEXT},
@@ -111,7 +112,7 @@ class Refusals(unittest.TestCase):
             self.st.requests.clear()
             self.call(name)
             posts = [p for m, p, *_ in self.st.requests if m != "GET"]
-            self.assertEqual(bool(posts), asks(name), f"{name}: {posts}")
+            self.assertEqual(bool(posts), asks(name) or name in T.BROKER_READS, f"{name}: {posts}")
 
     def test_a_bare_refusal_says_what_is_known_and_that_there_is_no_reason(self):
         for name, person in self.every():
@@ -146,9 +147,9 @@ class Refusals(unittest.TestCase):
     def test_the_field_the_limit_and_who_are_named(self):
         """The body agents' two routes give every refusal of a request or a card (their builder/refusals-say-why)."""
         say = "That note is too long: 508 characters, and a note takes 500. Shorten it and send it again."
-        self.st.refuse = (("POST",), 400, {"error": {"code": "note_too_long", "message": "a note is at most 500 characters; this one is 508"},
-                                           "say": say, "field": "note", "limit": 500})
-        _failed, got = self.call("answer_request", dict(ARGS["answer_request"], note="n" * 508))
+        # The tool refuses such a note itself now, so the store's own answer (its `_note_too_long`) goes to what words it.
+        answer = {"error": {"code": "note_too_long", "message": "a note is at most 500 characters; this one is 508"}, "say": say, "field": "note", "limit": 500}
+        got = T.Tools(lambda: None, environ={}).refusal("answer_request", dict(ARGS["answer_request"], note="n" * 508), G.Problem("refused", status=400, body=answer))
         self.assertIn(f"{say} (field: note, 508 characters given; limit: 500)", got["error"])
         self.assertEqual((got["code"], got["field"], got["limit"], got["status"]), ("note_too_long", "note", 500, 400))
         self.assertNotIn("who", got)
@@ -208,7 +209,10 @@ class Refusals(unittest.TestCase):
     def test_a_note_over_the_tools_own_limit_is_said_to_be(self):
         self.st.refuse = (("POST",), 400, None)
         _failed, got = self.call("answer_request", dict(ARGS["answer_request"], note="n" * 612))
-        self.assertIn("note (612 of at most 500 characters: over it)", got["error"])
+        self.assertIn("note (must be text of at most 500 characters, 612 given)", got["error"])
+        self.assertEqual(got["wrong"], {"note": "text of at most 500 characters, 612 given"})
+        self.assertNotIn("nnnn", got["error"], "never the words themselves")
+        self.assertEqual([r for r in self.st.requests if r[0] == "POST"], [], "said here, before the store is asked")
 
     def test_a_429_is_a_no_and_says_when_to_come_back(self):
         self.st.refuse = (("POST",), 429, None, {"Retry-After": "30"})
@@ -231,6 +235,16 @@ class Refusals(unittest.TestCase):
         self.assertTrue(got["unreadable"])
         for row in got["unreadable"]:
             self.assertIn("gave no reason", row["error"])
+
+    def test_a_change_goes_on_without_the_broker_and_says_what_it_couldnt_ask(self):
+        for status, words in ((400, "can't be asked that yet"), (403, "gave no reason"), (503, "")):
+            with self.subTest(status=status):
+                self.st.refuse = (("POST",), status, BARE[2])
+                failed, got = self.call("change")
+                self.assertFalse(failed, got)
+                self.assertEqual(got["run"]["ref"], "GS-12")
+                self.assertEqual(len(got["not_known"]), 1)
+                self.assertIn(words, got["not_known"][0])
 
     def test_routing_an_ask_goes_on_when_its_flow_is_refused(self):
         """route_ask reads the flow only for the fleet's room: a refused read leaves the fleet as the route, with why."""

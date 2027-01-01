@@ -1358,6 +1358,57 @@ you have one). If your lab differs from the usual, you can set things for one ru
 set them in your private overlay, as `endpoints.ghost_tickets`, `vault.paths.ghost_tickets`
 and `ghost.companies`. `--no-tickets` skips tickets.
 
+### A session that stays
+
+`bromigos lead` opens one ghost session that keeps running when you leave it. You type in it, close the
+terminal, and later the same command brings you back to where you were, with everything said so far:
+
+```bash
+bromigos lead
+```
+
+Leave with Ctrl-b, then d (tmux's own key; the bottom line of the screen names yours if you changed it). An
+answer that is still being written goes on without you. Quitting ghost ends the session until you open it
+again; so does a restart of the computer. It needs tmux (`bromigos-apps-terminal` has it).
+
+In [Herdr](https://herdr.dev), its list of agents shows the session as "VECTOR · Lead" while it is open in a
+terminal there: whether it works, waits for you or is done. A click takes you to it.
+
+It works in the folder you gave `bromigos ghost setup coordinator`, or in your home folder. `--folder DIR` picks
+another one when the session starts.
+
+A script, or another coding session, can leave a message in it:
+
+```bash
+bromigos lead tell --from night-script "The backup failed twice."
+```
+
+ghost shows such a message as a program's, with its name. It is information for your Lead, not your word: nothing is
+done in your name because of it, until you write yourself. Your Lead may start a builder by its own judgement after
+reading it. The builder's record then says "The Lead, on a message of night-script", not you. It never starts one that
+way for money, legal matters, secrets, sign-ins, who may approve, your private space or deleting data. This needs a
+ghost and a session store that both know it; older ones start nothing after such a message. The first message in the session has to be yours. After that,
+`tell` starts the session without a window when it isn't running. A ghost too old to know the difference gets no
+message, and the command says so.
+
+### Ask ghost from Claude Code or Codex
+
+Your Claude Code, Codex and `ghost` sessions can write to each other. In Claude Code, say
+"ask ghost whether the tests pass". It sends the question to your ghost session and tells you
+the answer. In ghost, say "tell the Claude Code session that the schema changed".
+
+There is nothing to set up. bromigOS gives both programs ghost's tools when you sign in, and
+their next session has them. This needs a ghost newer than 0.1.31.
+
+- **Who it is from.** Each message carries the name of the session that sent it. It never counts
+  as yours, and it can't approve anything or answer a question for you.
+- **Which sessions.** A session reaches only sessions of the same company.
+- **One that is closed.** The message waits and arrives when that session starts again.
+
+To take the tools out, run `ghost mcp serve --remove`. They stay out until you run
+`ghost mcp serve --add`. ghost's own page has the details:
+[messages between sessions](https://github.com/bromigos-org/ghost/blob/main/docs/messages.md).
+
 ### ghost as the coordinator
 
 If you coordinate your companies' build from one folder (where a Claude Code session with
@@ -1401,10 +1452,14 @@ says "kept" for each part that was already right. In order, it:
    Lead proposes it as a company rule through VECTOR's tools the same turn, so it isn't lost when the
    session ends. Every separate thing you ask for, even in passing and off the topic, becomes a
    ticket the same turn while the conversation goes on, and the Lead tells you each in one line
-   ("Filed EXA-12 → fleet"). Your fleet takes product work; a builder on this computer takes what
+   ("Filed EXA-12 → fleet"). Your fleet takes the work by default, in every repository, and a ticket
+   waits in line while it is full; a builder on this computer takes what
    needs this computer (a desktop render, your devices, this workstation's setup, secrets kept here,
-   hardware) or files no ghost may change, and anything when the fleet is stuck or full. You are
-   asked only about money, legal matters, a secret only you hold, or arming.
+   hardware) or a file no ghost can change yet, and anything when the fleet is stuck. You are
+   asked only about money, legal matters, a secret only you hold, arming, and what only you can say
+   yes to (a sign-in as you, who may approve, your private space, deleting data).
+   An update of bromigOS brings this file up to date by itself. If you changed it by hand, yours
+   stays, and `bromigos lead` tells you once that there are new rules.
    `--also-read FILE` adds rules files of your own;
 4. lets ghost's Lead run commands (`jobs.lead.shell: "full"`), so it watches CI and merge
    loops itself with background shells and monitors that wake it when something happens
@@ -1420,6 +1475,13 @@ says "kept" for each part that was already right. In order, it:
    sessions and of the Claude Code and Codex sessions in your companies' folders that you
    continued in ghost or worked in during the last 30 days. Never a personal folder's, and only your account can read them back.
    `false` in ghost.json keeps either on this machine;
+   It also names the repositories ghost keeps a current, read-only copy of for its jobs
+   (`repositories`, ghost 0.1.36): the company's own, active or maintained, as the engine's
+   `projects.yml` lists them, and each `--repository NAME` you give. When that list can't be read it's
+   your engine's and your lab's, and setup says so. A job that answers "is this so in the code?" then reads the code as it is now, not a
+   checkout you left weeks ago, and says which commit it read. Each is fetched from where its
+   changes go now, your own Git server or GitHub, and `bromigos lead` looks that up again each time
+   it starts the session. `ghost repositories` shows them. An entry you wrote yourself stays;
 5. turns on ghost sessions in BRODEC's machine agent (`[ghost]` in
    `/etc/brodec-machine/machine.toml`), so your phone and desktop list and steer them. That
    file is root's, so `sudo` asks for your password once. `--no-machine` skips this.
@@ -1435,9 +1497,9 @@ It sets no models: your lab's gateway already answers to ghost's role names with
 your fleet uses, so each job falls back the same way, from a ChatGPT plan to Copilot to your
 lab's own models. `--print` shows everything it would write, with nothing secret in it, and
 changes nothing. What you give once (`--folder`, `--company`, `--wrapper`, `--vault-config`,
-`--also-read`, `--lab-repo`) is remembered for later runs. In your private overlay you can set
-`ghost.coordinator.push_wrapper`, `ghost.coordinator.vault_config` and
-`ghost.coordinator.rules` instead.
+`--also-read`, `--repository`, `--lab-repo`) is remembered for later runs. In your private overlay you can set
+`ghost.coordinator.push_wrapper`, `ghost.coordinator.vault_config`,
+`ghost.coordinator.rules` and `ghost.coordinator.repositories` instead.
 
 ## On this computer
 

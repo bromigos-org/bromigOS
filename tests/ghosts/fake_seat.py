@@ -102,6 +102,8 @@ DETAIL = {"schema": 1, "session": ROW, "work": {"title": "Fix the preview", "ori
                         "started_at": "2026-12-08T09:00:00Z", "ended_at": "2026-12-08T09:40:00Z", "outcome": "succeeded",
                         "native": "ghrun:7000000001", "usage": {"writer": {"input": 1200, "output": 300}}}],
           "provider_refs": [{"provider": "github", "native_kind": "issue", "display": "example-co/widgets#34", "url": "https://github.com/example-co/widgets/issues/34"}],
+          "edges": [{"kind": "implemented_by", "to": {"kind": "pr", "ref": "widgets#35"}, "since": "2026-12-08T09:30:00Z"},
+                    {"kind": "implemented_by", "to": {"kind": "pr", "ref": "widgets#30"}, "since": "2026-12-07T09:30:00Z"}],
           "capabilities": {"transcript": {"state": "available", "open": None}, "diff": {"state": "elsewhere", "open": "https://github.com/example-co/widgets/pull/35"}}}
 EVENTS = [{"seq": n, "type": t, "occurred_at": "2026-12-08T09:0%dZ" % n, "actor": {"kind": "system"}, "payload": {"n": n}}
           for n, t in ((1, "session.opened"), (2, "attempt.started"), (3, "ghost.report"))]
@@ -113,6 +115,21 @@ REQUESTS = [
      "recommendation": None, "expires_at": "2026-12-10T00:00:00Z", "state": "open", "version": 1, "eligible_me": False,
      "options": [{"id": "no", "label": "No", "kind": "decline"}, {"id": "me", "label": "I'll do it", "kind": "owner_does_it"}]},
 ]
+# One change's reviews as its session's events carry them, the merge line, and what the company's broker says of a pull request.
+HEAD, OLD_HEAD = "a" * 40, "b" * 40
+
+
+def verdict(seq, by, said, sha, number=35, points=(), model="GPT"):
+    return {"seq": seq, "type": "review.verdict", "occurred_at": "2026-12-08T11:%02d:00Z" % seq, "actor": {"kind": "ghost"},
+            "payload": {"repo": "widgets", "issue": number, "sha": sha, "ghost": by, "model": model, "verdict": said, "round": seq, "points": list(points)}}
+
+
+def line(entries=(), events=(), stale=False):
+    return {"schema": 1, "state": "ok", "repos": [{"repo": "example-co/widgets", "branch": "main", "stale": stale, "entries": list(entries), "events": list(events)}]}
+
+
+LINE = line()
+CHANGES = {}            # "example-co/widgets#35": what the broker answers `change` with
 TRACKER = {"schema": 1, "items": [
     {"company": COMPANY, "tracker": "plane", "project": "EXA", "ref": "EXA-7", "title": "Ship the importer", "state": "Todo", "labels": ["agent-ready"]},
     {"company": COMPANY, "tracker": "linear", "project": "ENG", "ref": "ENG-9", "title": "Fix login", "state": "Backlog", "labels": []}],
@@ -164,6 +181,7 @@ SEAT_READS = {
                                "items": 5, "noted": 4, "grouped": 3, "credentials": [{"title": "secrets.yml", "account": "default"}],
                                "customer_data": 1, "archive_candidates": 1,
                                "groups": [{"name": "Legal", "kind": "part", "about": None, "files": 2, "samples": [{"title": "Plan", "what": "The plan"}]}]},
+    "change": lambda a: json.loads(json.dumps(CHANGES[a["pr"]])),
     "lab_apps": lambda a: {"more": False, "apps": [{"name": "git-mirror", "sync": "Synced", "health": "Degraded", "phase": "Succeeded", "revision": "a1b2c3d4", "since": "2026-12-22T10:00:00Z"}]},
     "lab_pods": lambda a: {"more": False, "pods": [{"name": "mirror-7d9f-abcde", "trouble": True, "phase": "Running",
                                                     "containers": [{"name": "mirror", "ready": False, "restarts": 4, "reason": "CrashLoopBackOff", "exit_code": 1}]}]},
@@ -184,6 +202,12 @@ class StoreState:
         self.keys = set()       # idempotency keys the writes carried
         self.role = "member"    # the seat's role in example-co
         self.seat = False       # its member row says `seat: vector`
+        self.asked = {"state": "asked", "ask": "vra_1", "of": "the tick", "again": False}     # what an ask from the seat hears; None: a store without the route
+        self.vector_asks = []      # the asks it was sent
+        self.rounds = None         # GET /v1/t/{c}/vector, when a test has one
+        self.search = None         # what the store's search over the tickets' texts answers, given the ask; None: a store without it
+        self.knows_change = True   # the store and its broker answer the seat's `change`
+        self.takes_accept = True   # the store knows a yes that comes with a filing (agents, "Accepted when it is filed")
         self.job = {"job_id": "shift-doctor", "runs": [], "changes": []}     # GET /v1/t/{c}/schedules/shift-doctor's `job`
         self.lock = threading.Lock()
         self.down = False       # an outage: 503 to everything (2026-12-11, the store crash-looping)
@@ -196,6 +220,8 @@ class StoreState:
         self.builders_served = True     # False: an older store, which answers 404 to every builders route
         self.holds = False              # True: with no ask pending, the asks route holds the request for `wait`, as the store does
         self.builders = []      # the store's builder rows
+        self.takes_words = True  # False: a store from before the route for what a builder says (404)
+        self.words = {}         # builder -> {k: line}
         self.asks = []          # {ask_id, op, builder_id, card, …, state: pending|taken|done|refused|failed}
         self.ask_who = {"asked_by": None}       # who the store says asked; VECTOR's ask that names nobody is refused
         # The owner's VECTOR, by delegation (CONTRACT 2026-12-17): with `vouches` a set, a builder POST is the owner's own
@@ -275,6 +301,8 @@ class StoreHandler(BaseHTTPRequestHandler):
             return self.send_json(200, COMMAND)
         if parts == ["v1", "tracker"]:
             return self.send_json(200, TRACKER)
+        if parts == ["v1", "line"]:
+            return self.send_json(200, LINE)
         if parts[:3] != ["v1", "t", COMPANY]:
             return self.send_json(404, {"schema": 1, "error": {"code": "not_found", "message": "not found"}})
         rest = parts[3:]
@@ -286,15 +314,25 @@ class StoreHandler(BaseHTTPRequestHandler):
         if method == "GET":
             if rest == ["sessions"]:
                 rows = [DOCTOR_ROW] if qs.get("kind") == "schedule" else [ROW, ROW2]
+                # As the store does it (its docs, "GET /v1/t/{tenant}/sessions"): `q` is a part of the title, in any case, or a GS-n exactly.
+                q = (qs.get("q") or "").strip()
+                rows = [row for row in rows if q == row["short_id"] or q.lower() in row["title"].lower()]
                 return self.send_json(200, {"schema": 1, "sessions": rows, "next": None})
+            if rest == ["vector"] and st.rounds:
+                return self.send_json(200, st.rounds)
             if rest == ["resolve"]:
-                return self.send_json(200, {"schema": 1, "session_id": SES}) if qs.get("ref") in ("GS-12", "example-co/widgets#34") \
+                return self.send_json(200, {"schema": 1, "session_id": SES}) if qs.get("ref") in ("GS-12", "example-co/widgets#34", "example-co/widgets#35", "plane:EXA-12") \
                     else self.send_json(404, {"schema": 1, "error": {"code": "not_found", "message": "not found"}})
             if len(rest) == 2 and rest[0] == "sessions" and rest[1] in (SES, SES_DOCTOR):
                 return self.send_json(200, DETAIL if rest[1] == SES else dict(DETAIL, session=DOCTOR_ROW))
             if len(rest) == 3 and rest[0] == "sessions" and rest[2] == "events":
                 after = int(qs.get("after") or 0)
-                return self.send_json(200, {"schema": 1, "events": [e for e in EVENTS if e["seq"] > after], "next": None})
+                # As the store pages them (agents docs/sessions.md, "GET /v1/t/{tenant}/sessions/{id}/events"): `next` is the `after` of the next page.
+                limit = int(qs.get("limit", 200))
+                if not 1 <= limit <= 500:
+                    return self.send_json(400, {"schema": 1, "error": {"code": "bad_request", "message": "bad request"}})
+                rows = [e for e in EVENTS if e["seq"] > after][:limit]
+                return self.send_json(200, {"schema": 1, "events": rows, "next": rows[-1]["seq"] if len(rows) == limit else None})
             if len(rest) == 3 and rest[0] == "sessions" and rest[2] == "transcript":
                 return self.send_json(200, TRANSCRIPT)
             if len(rest) == 3 and rest[0] == "sessions" and rest[2] == "messages":
@@ -357,6 +395,9 @@ class StoreHandler(BaseHTTPRequestHandler):
                 op, key = body.get("op"), body.get("key")
                 if body.get("schema") != 1 or op not in ("start", "steer", "stop", "queue_pr") or not key:
                     return self.send_json(400, {"schema": 1, "error": {"code": "bad_request", "message": "bad request"}})
+                # As the store's `check_ask` (agents sessions/builders.py): a commit is `queue_pr`'s alone, and only a full one.
+                if "sha" in body and (op != "queue_pr" or not isinstance(body["sha"], str) or not re.fullmatch(r"[0-9a-f]{40}", body["sha"])):
+                    return self.send_json(400, {"schema": 1, "error": {"code": "bad_request", "message": "bad request"}})
                 if st.ask_who.get("asked_by", "") is None:
                     return self.send_json(403, {"schema": 1, "error": {"code": "asker_not_named", "message": "VECTOR's seat must say who asked"},
                                                 "say": "VECTOR didn't say who asked for this, so nothing was done. The owner can ask for it directly, signed in."})
@@ -389,7 +430,7 @@ class StoreHandler(BaseHTTPRequestHandler):
                         return self.send_json(409, {"schema": 1, "error": {"code": "ended", "message": "that builder has ended"}})
                     ask.update(builder_id=found["builder_id"], card=found["card"], text=body.get("text"), why=body.get("why"))
                 else:
-                    ask.update(pr=body.get("pr"), builder_id=body.get("builder"))
+                    ask.update(pr=body.get("pr"), builder_id=body.get("builder"), **({"sha": body["sha"]} if "sha" in body else {}))
                 st.asks.append(ask)
                 return self.send_json(202, {"schema": 1, "status": "queued", "ask_id": ask["ask_id"], "builder_id": ask.get("builder_id"),
                                             "op": op, "say": "Asked: the builder host takes it at its next pass.", "by": "vector"})
@@ -405,6 +446,20 @@ class StoreHandler(BaseHTTPRequestHandler):
                 if row and body.get("builder"):
                     row.update(body["builder"])
                 return self.send_json(200, {"schema": 1, "ask_id": rest[1], "state": body["state"], "builder": row})
+            if method == "POST" and len(rest) == 2 and rest[1] == "transcript" and st.takes_words:
+                # agents sessions/transcripts.py `check_batch`, a person's own session's kinds; the row's own session keeps the lines.
+                lines = body.get("lines")
+                good = set(body) == {"run", "lines"} and re.fullmatch(r"[0-9]{1,15}\.[0-9]{1,4}", str(body.get("run"))) and isinstance(lines, list) \
+                    and 1 <= len(lines) <= 200 and len(json.dumps(body)) <= 72 * 1024 and all(
+                        isinstance(x, dict) and not set(x) - {"k", "at", "kind", "text", "tool", "path", "ref", "cut", "error", "end"}
+                        and x.get("kind") in ("note", "say", "run", "output", "edit", "read", "tool", "system") and len(x.get("text") or "") <= 8000
+                        and re.fullmatch(r"t[0-9]{1,7}", x.get("ref", "t1")) and isinstance(x.get("k"), int) for x in lines)
+                if not good:
+                    return self.send_json(400, {"schema": 1, "error": {"code": "bad_request", "message": "bad request"}})
+                kept = st.words.setdefault(rest[0], {})
+                new = {x["k"]: x for x in lines if x["k"] not in kept}
+                kept.update(new)
+                return self.send_json(200, {"schema": 1, "status": "kept", "kept": len(new), "duplicate": len(lines) - len(new), "last_n": len(kept)})
             if method == "POST" and len(rest) == 2 and rest[1] == "state":
                 if not st.seat:
                     return self.send_json(403, {"schema": 1, "error": {"code": "forbidden", "message": "the builder host is VECTOR's seat"}})
@@ -426,6 +481,9 @@ class StoreHandler(BaseHTTPRequestHandler):
         if args.get("file_id") == CUSTOMER_FILE:
             return self.send_json(422, {"schema": 1, "error": {"code": "refused",
                                                                 "message": "file_id: marked as holding customer data; its content stays out of the lab"}})
+        if op == "change" and (not st.knows_change or args.get("pr") not in CHANGES):       # a store from before it, or no such pull request
+            return self.send_json(422, {"schema": 1, "error": {"code": "refused", "message": f"{args.get('pr')} is not on the Git server"}}) if st.knows_change \
+                else self.send_json(400, {"schema": 1, "error": {"code": "bad_request", "message": "bad request"}})
         if op == "ticket" and args.get("ref") != "EXA-7":
             return self.send_json(404, {"schema": 1, "error": {"code": "not_found", "message": f"{args.get('ref')} is not in the company's ticket list"}})
         return self.send_json(200, {"schema": 1, "op": op, "by": "vector", "data": SEAT_READS[op](args)})
@@ -439,7 +497,8 @@ class StoreHandler(BaseHTTPRequestHandler):
                                                                 "message": "VECTOR's seat's tracker writes; a person edits the tracker directly"}})
         op, key = body.get("op"), body.get("key")
         if body.get("schema") != 1 or op not in ("label", "link", "file", "priority") or not re.fullmatch(r"[0-9a-f]{32}", str(key)) \
-                or set(body) - {"schema", "key", "op", "ref", "label", "url", "reason", "title", "text", "project", "labels", "priority"}:
+                or set(body) - {"schema", "key", "op", "ref", "label", "url", "reason", "title", "text", "project", "labels", "priority",
+                                *(["accept"] if op == "file" and st.takes_accept else [])}:
             return self.send_json(400, {"schema": 1, "error": {"code": "bad_request", "message": "bad request"}})
         if body.get("ref") == "EXA-9":
             return self.send_json(403, {"schema": 1, "error": {"code": "forbidden", "message": "an owners-only item is the owners' to change"}})
@@ -448,6 +507,12 @@ class StoreHandler(BaseHTTPRequestHandler):
         if op == "label" and body.get("label") == "nope":
             return self.send_json(422, {"schema": 1, "error": {"code": "refused",
                                                                 "message": "no label named nope in EXA: labels are found, never made"}})
+        said = {}
+        if op == "file" and st.takes_accept:
+            gaps = [] if any(name.startswith("repo:") for name in body.get("labels") or []) else ["It needs one `repo:` label, which says where the work is (repo:site)."]
+            if body.get("accept") and gaps:
+                return self.send_json(422, {"schema": 1, "error": {"code": "not_ready", "message": "nothing was filed: " + gaps[0]}, "missing": gaps})
+            said = {"missing": gaps, **({"accepted": True} if body.get("accept") else {})}
         with st.lock:
             dup = ("tracker", key) in st.keys
             st.keys.add(("tracker", key))
@@ -455,7 +520,7 @@ class StoreHandler(BaseHTTPRequestHandler):
                 if op == "file" else {"result": "present" if dup else "posted", "ref": body.get("ref"),
                       **({"priority": body["priority"]} if op == "priority" and body["priority"] != "medium" else {})})
         return self.send_json(200, {"schema": 1, "op": op, "by": "vector", "tracker": "plane", "project": "EXA",
-                                    **({"ref": body["ref"]} if body.get("ref") else {}), "data": data})
+                                    **({"ref": body["ref"]} if body.get("ref") else {}), "data": data, **said})
 
     def _write(self, rest, body):
         """The writes, as the store answers a member: an owner's thing is refused; a key seen before is `duplicate`."""
@@ -464,6 +529,12 @@ class StoreHandler(BaseHTTPRequestHandler):
             return self._seat_read(body)
         if rest == ["seat", "tracker"]:
             return self._seat_tracker(body)
+        if rest == ["vector", "asks"]:
+            st.vector_asks.append(body)
+            return self.send_json(200, dict({"schema": 1, "ref": body["ref"]}, **st.asked)) if st.asked else \
+                self.send_json(405, {"schema": 1, "error": {"code": "method_not_allowed", "message": "method not allowed"}})
+        if rest == ["tracker", "search"]:
+            return self.send_json(200, st.search(body)) if st.search else self.send_json(405, {"schema": 1, "error": {"code": "method_not_allowed", "message": "method not allowed"}})
         act = rest == ["direction"] or (len(rest) == 3 and (rest[0], rest[2]) in (("sessions", "orders"), ("tickets", "order")))
         if act:
             signed = self.headers.get("Ghost-Owner")
@@ -525,7 +596,7 @@ class StoreHandler(BaseHTTPRequestHandler):
             with st.lock:
                 st.job["changes"].append({"change_id": "chc_1", "job": rest[1], "action": "run", "state": "pending"})
             return self.send_json(202, {"schema": 1, "status": "duplicate" if dup else "queued", "choice_id": "chc_1", "change_id": "chc_1"})
-        return self.send_json(404, {"schema": 1, "error": {"code": "not_found", "message": "not found"}})
+        return self.send_json(405, {"schema": 1, "error": {"code": "method_not_allowed", "message": "method not allowed"}})       # as the real store says it of a route it doesn't know; only a read is 404
 
     def do_GET(self):  # noqa: N802
         self._route("GET")

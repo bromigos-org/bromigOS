@@ -438,9 +438,14 @@ The hook never starts niri. Check the file with `niri validate`.
 A gradient hides the theme's colour. niri draws `active-gradient`, `inactive-gradient` or
 `urgent-gradient` instead of the matching colour, so where your `focus-ring` or `border`
 sets one, the theme's colour doesn't show. To use the theme's colours, delete those
-gradient lines from your `config.kdl`, or comment them out with `//`. Each theme switch, the
-hook names every gradient line it finds in `config.kdl` (or `$NIRI_CONFIG`), on its error
-output. Unverified: whether a colour in an included file also replaces a gradient set
+gradient lines from your `config.kdl`, or comment them out with `//`.
+
+The gradient warning is best-effort. On each theme switch, the hook checks the start of
+each line in `config.kdl` (or `$NIRI_CONFIG`) rather than parsing KDL. It lists matches
+on its error output. It can flag a gradient inside a block comment or miss one later on
+a line. No warning does not rule out a conflicting gradient.
+
+Unverified: whether a colour in an included file also replaces a gradient set
 earlier; this guide was not checked against a running niri.
 
 ```ini
@@ -1581,11 +1586,14 @@ bromigos-live world rollcall               # play the login roll call
   within 10 minutes with `switcher-1366x768.png`, a PNG of 1366×768, and every preview has
   its bar and terminal. It needs weston, kitty, GTK 3 and 4 for Python, Pillow and psutil,
   so it runs by hand. Build `bromigos` first.
-- **Checking the renders.** `tools/theme-switcher/check.py` then checks that every
-  shipped theme has a preview, drawn from every piece and not blank, and different from
-  the others where the theme shows. A preview drawn in the nested desktop must have been
-  captured at the size it asked for. The switcher fails a render if any part of it has no
-  hover hint. `--previews DIR` reuses an earlier run's previews.
+- **Checking the renders.** `tools/theme-switcher/check.py <outdir>` checks that every
+  shipped theme has a preview, drawn from every piece and not blank. It compares each
+  pair of previews on the bar and the SYSTEM panel. It skips Mire against Wick · Mire
+  and Tidewell against Wick · Tidewell only when the pair's `colors.toml` values match.
+  It still compares each of those previews with every other theme.
+  A preview drawn in the nested desktop must have been captured at the size it asked
+  for. The switcher fails a render if any part of it has no hover hint. The renderer's
+  `--previews DIR` option reuses an earlier run's previews.
   It needs Pillow (`python-pillow`), and it imports it as soon as it starts, before it
   looks at any picture. Without Pillow it stops at once with Python's own
   `No module named 'PIL'` and checks nothing.

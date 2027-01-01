@@ -37,11 +37,11 @@ workflows, because a test fails when it doesn't.
 
 <!-- ci-runners (tools/release/ci_runners.py; don't edit by hand) -->
 
-81 jobs in 49 workflows:
+85 jobs in 51 workflows:
 
 - 34 ask for the paid runner.
 - 21 ask for a lab runner, which they get only while the repository is private.
-- 25 name a fixed runner in the workflow.
+- 29 name a fixed runner in the workflow.
 - 1 call another workflow, whose jobs are listed on their own.
 
 | Where the runner is set | Job | Runner while the repository is public | Back to the lab | Billed minutes |
@@ -51,8 +51,8 @@ workflows, because a test fails when it doesn't.
 | `asset-library-tests.yml:37` | `unit` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
 | `assets.yml:31` | `blocked` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
 | `assets.yml:42` | `lab-only` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
-| `board-image.yml:54` | `test` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
-| `board-image.yml:76` | `publish` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
+| `board-image.yml:55` | `test` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
+| `board-image.yml:77` | `publish` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
 | `board-tests.yml:79` | `unit` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
 | `board-tests.yml:104` | `integration` | the paid runner `CI_RUNNER` names, else `ubuntu-24.04` | when private | unavailable |
 | `board-web.yml:55` | `web` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
@@ -71,13 +71,14 @@ workflows, because a test fails when it doesn't.
 | `browser-tests.yml:37` | `unit` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
 | `core-python-tests.yml:77` | `unit` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
 | `core-tests.yml:55` | `cargo-test` | `ubuntu-latest` (`CI_RUNNER_PACKAGES` only when private) | when private | unavailable |
-| `desktop-tests.yml:42` | `unit` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
+| `desktop-tests.yml:46` | `unit` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
 | `diagrams.yml:36` | `render` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
 | `docs.yml:67` | `commands` | `ubuntu-24.04` (`CI_RUNNER_PACKAGES`, `CI_RUNNER` only when private) | when private | unavailable |
 | `docs.yml:106` | `docs` | `ubuntu-24.04` (`CI_RUNNER_SMOKE`, `CI_RUNNER` only when private) | when private | unavailable |
 | `every-test-runs.yml:26` | `check` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
-| `ghost-setup-tests.yml:44` | `unit` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
-| `ghost-setup-tests.yml:60` | `package` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
+| `ghost-package.yml:32` | `bump` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
+| `ghost-setup-tests.yml:48` | `unit` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
+| `ghost-setup-tests.yml:64` | `package` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
 | `ghosts-tests.yml:106` | `unit` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
 | `ghosts-tests.yml:132` | `builder-scopes` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
 | `ghosts-tests.yml:160` | `site-browser` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
@@ -99,14 +100,15 @@ workflows, because a test fails when it doesn't.
 | `lab-catalog.yml:50` | `refresh` | `ubuntu-latest` (`CI_RUNNER_PACKAGES` only when private) | when private | unavailable |
 | `launcher.yml:67` | `entries` | `ubuntu-latest` (`CI_RUNNER_SMOKE` only when private) | when private | unavailable |
 | `live-tests.yml:34` | `unit` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
-| `main-watch.yml:28` | `watch` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
+| `main-watch.yml:32` | `watch` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
 | `manual.yml:45` | `manual` | `ubuntu-24.04` (`CI_RUNNER_PACKAGES`, `CI_RUNNER` only when private) | when private | unavailable |
-| `mcp-image.yml:45` | `test` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
-| `mcp-image.yml:73` | `publish` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
-| `mcp-standalone.yml:50` | `linux` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
-| `mcp-standalone.yml:69` | `build` | `macos-latest` | no: fixed in the workflow | unavailable |
-| `mcp-standalone.yml:96` | `install` | `macos-latest`, `macos-15` | no: fixed in the workflow | unavailable |
-| `mcp-standalone.yml:150` | `release` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
+| `mcp-image.yml:46` | `test` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
+| `mcp-image.yml:74` | `publish` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
+| `mcp-standalone.yml:65` | `linux` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
+| `mcp-standalone.yml:90` | `which` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
+| `mcp-standalone.yml:115` | `build` | `macos-latest` | no: fixed in the workflow | unavailable |
+| `mcp-standalone.yml:142` | `install` | `macos-latest`, `macos-15` | no: fixed in the workflow | unavailable |
+| `mcp-standalone.yml:196` | `release` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
 | `media.yml:28` | `manifest` | `ubuntu-24.04` (`CI_RUNNER` only when private) | when private | unavailable |
 | `package-builds.yml:56` | `makepkg` | `ubuntu-24.04` (`CI_RUNNER` only when private) | when private | unavailable |
 | `package-checks.yml:85` | `check` | `ubuntu-24.04` (`CI_RUNNER` only when private) | when private | unavailable |
@@ -118,7 +120,9 @@ workflows, because a test fails when it doesn't.
 | `pkgver.yml:33` | `width` | `ubuntu-24.04` | no: fixed in the workflow | unavailable |
 | `release-lab.yml:29` | `publish` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
 | `release-prepare.yml:53` | `prepare` | `ubuntu-latest` (`CI_RUNNER_SMOKE` only when private) | when private | unavailable |
-| `release-promote.yml:41` | `promote` | `ubuntu-latest` (`CI_RUNNER_SMOKE` only when private) | when private | unavailable |
+| `release-promote.yml:47` | `promote` | `ubuntu-latest` (`CI_RUNNER_SMOKE` only when private) | when private | unavailable |
+| `release-schedule.yml:49` | `rc` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
+| `release-schedule.yml:126` | `stable` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
 | `release-start.yml:25` | `start` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
 | `release-tools.yml:35` | `test` | `ubuntu-latest` (`CI_RUNNER_SMOKE` only when private) | when private | unavailable |
 | `release.yml:63` | `release` | `ubuntu-latest` (`CI_RUNNER_SMOKE` only when private) | when private | unavailable |
@@ -165,6 +169,17 @@ CI" says the file isn't current.
   Once there are machines, the server's Actions variable `LAB_MACHINES` is set to `true`.
   Each then gets an empty machine that is thrown away after it, on the commit that lands and
   not on a branch you are still working on.
+  Every other check asks for such a machine then too: our server gives a repository's
+  machines nothing while an ordinary runner could take its jobs.
+- **What a check without a container finds** is Debian with Node 22, git, curl and Python 3,
+  not GitHub's Ubuntu. `.forgejo/machine/brings.sh` installs sudo, jq, zstd, python3-venv and
+  shellcheck where they are missing, and what `BRINGS` in `tools/ci/forge_checks.py` lists
+  for that check.
+- **Nothing there needs GitHub.** Arch's image comes from Docker Hub, where it is the same one.
+  A pinned file from a GitHub release (shellcheck, the Geist fonts) is fetched with
+  `tools/ci/fetch-pinned.sh`: on a machine it asks the lab's own store first, by the file's
+  SHA-256, and says so when it had to go to GitHub. A new version goes into that store first.
+  What is left: a package whose source is at GitHub fetches it when its recipe changes.
 - **A lost machine is no failure.** On a commit that lands, each check writes `reached-end`
   on it twice: as it begins and as it ends. A check that failed and never reached its end has
   lost its machine, and the queue tests the change again. A check that ran to its end and

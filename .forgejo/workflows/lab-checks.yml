@@ -33,7 +33,7 @@ jobs:
   which:
     # tested by what always runs: [".github/workflows/**", ".github/scripts/**", "docs/images/**", "media.toml", "media.lock.json", "tools/media/**", "tools/screenshots/**", "tools/ci/forge_checks.py", "tools/ci/test_forge_checks.py", "tools/ci/tests_run.py", "tools/ci/test_tests_run.py", "tools/ci/tests-not-in-ci.txt"]
     name: Which checks this needs
-    runs-on: lab-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-amd64' }}
     timeout-minutes: 5
     outputs:
       activity-tests: ${{ steps.which.outputs.activity-tests }}
@@ -163,9 +163,9 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.activity-tests) }}
-    runs-on: lab-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-amd64' }}
     container:
-      image: ghcr.io/archlinux/archlinux:base
+      image: docker.io/archlinux/archlinux:base
     timeout-minutes: 30
     defaults:
       run:
@@ -224,9 +224,9 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.alerts-tests) }}
-    runs-on: lab-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-amd64' }}
     container:
-      image: ghcr.io/archlinux/archlinux:base
+      image: docker.io/archlinux/archlinux:base
     timeout-minutes: 30
     defaults:
       run:
@@ -286,9 +286,9 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.asset-library-tests) }}
-    runs-on: lab-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-amd64' }}
     container:
-      image: ghcr.io/archlinux/archlinux:base
+      image: docker.io/archlinux/archlinux:base
     timeout-minutes: 20
     defaults:
       run:
@@ -341,7 +341,7 @@ jobs:
       run: eval "$SAY_MARK"
 
   board-image-test:
-    # for: ["board/container/**", "board/lib/**", "board/caddy/**", "board/bromigos-board.tmpfiles", "board/bromigos-board.sysusers", "lib/bromigos_labjobs.py", "lib/bromigos_activity.py", "bin/bromigos-activity", "homelab/lib/bromigos_homelab/fleet.py", "lib/bromigos_ghostwords.py", ".github/scripts/shellcheck.sh"]
+    # for: ["board/container/**", "board/lib/**", "board/caddy/**", "board/bromigos-board.tmpfiles", "board/bromigos-board.sysusers", "lib/bromigos_labjobs.py", "lib/bromigos_activity.py", "bin/bromigos-activity", "homelab/lib/bromigos_homelab/fleet.py", "lib/bromigos_ghostwords.py", ".github/scripts/shellcheck.sh", "tools/ci/fetch-pinned.sh"]
     name: The board in a container
     needs: which
     strategy:
@@ -385,6 +385,11 @@ jobs:
           exit 1
         fi
         git log -1 --format="%H %s"
+    - name: Arch's image, from Docker Hub
+      working-directory: /
+      run: |
+        docker pull -q docker.io/archlinux/archlinux:base
+        docker tag docker.io/archlinux/archlinux:base ghcr.io/archlinux/archlinux:base
     - name: shellcheck
       run: .github/scripts/shellcheck.sh board/container/bromigos-board-container board/container/test.sh
       working-directory: /lab/src
@@ -411,9 +416,9 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.board-tests-unit) }}
-    runs-on: lab-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-amd64' }}
     container:
-      image: ghcr.io/archlinux/archlinux:base
+      image: docker.io/archlinux/archlinux:base
     timeout-minutes: 30
     defaults:
       run:
@@ -560,7 +565,7 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.board-web-web) }}
-    runs-on: lab-ubuntu-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-ubuntu-amd64' }}
     timeout-minutes: 90
     env:
       NEXT_TELEMETRY_DISABLED: '1'
@@ -581,11 +586,6 @@ jobs:
         STATE: pending
         JOB: Build and test the page (lab)
       run: eval "$SAY_MARK"
-    - name: What GitHub's machines bring
-      working-directory: ${{ github.workspace }}
-      shell: bash
-      run: |
-        sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends unzip >/dev/null
     - name: Check out
       working-directory: ${{ github.workspace }}
       env:
@@ -607,6 +607,11 @@ jobs:
           exit 1
         fi
         git log -1 --format="%H %s"
+    - name: What GitHub's machines bring
+      working-directory: ${{ github.workspace }}
+      shell: bash
+      run: |
+        bash .forgejo/machine/brings.sh unzip
     - name: the Ghost UI tokens are current (tools/board/ghost-tokens.py)
       working-directory: .
       run: python3 tools/board/ghost-tokens.py --check
@@ -658,7 +663,7 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.board-web-shapes) }}
-    runs-on: lab-ubuntu-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-ubuntu-amd64' }}
     timeout-minutes: 20
     env:
       NEXT_TELEMETRY_DISABLED: '1'
@@ -678,11 +683,6 @@ jobs:
         STATE: pending
         JOB: The service's shapes are the ones the page's tests hold (lab)
       run: eval "$SAY_MARK"
-    - name: What GitHub's machines bring
-      working-directory: ${{ github.workspace }}
-      shell: bash
-      run: |
-        sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends python3-pip >/dev/null
     - name: Check out
       working-directory: ${{ github.workspace }}
       env:
@@ -704,6 +704,11 @@ jobs:
           exit 1
         fi
         git log -1 --format="%H %s"
+    - name: What GitHub's machines bring
+      working-directory: ${{ github.workspace }}
+      shell: bash
+      run: |
+        bash .forgejo/machine/brings.sh python3-pip
     - name: An ordinary user, as at GitHub
       shell: bash
       run: |
@@ -742,7 +747,7 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.brodec-faces-tests) }}
-    runs-on: lab-ubuntu-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-ubuntu-amd64' }}
     timeout-minutes: 10
     env:
       PIP_BREAK_SYSTEM_PACKAGES: '1'
@@ -780,6 +785,11 @@ jobs:
           exit 1
         fi
         git log -1 --format="%H %s"
+    - name: What GitHub's machines bring
+      working-directory: ${{ github.workspace }}
+      shell: bash
+      run: |
+        bash .forgejo/machine/brings.sh
     - run: shellcheck -S warning packaging/ci/brodec-faces.sh packaging/ci/test-brodec-faces.sh
       name: shellcheck -S warning packaging/ci/brodec-faces.sh packaging/ci/test-b
     - run: packaging/ci/test-brodec-faces.sh
@@ -801,7 +811,7 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.brodec-lab-chart-tests) }}
-    runs-on: lab-ubuntu-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-ubuntu-amd64' }}
     timeout-minutes: 20
     env:
       HELM_VERSION: v3.19.0
@@ -819,11 +829,6 @@ jobs:
         STATE: pending
         JOB: Chart tests (lab)
       run: eval "$SAY_MARK"
-    - name: What GitHub's machines bring
-      working-directory: ${{ github.workspace }}
-      shell: bash
-      run: |
-        sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends python3-pip >/dev/null
     - name: Check out
       working-directory: ${{ github.workspace }}
       env:
@@ -845,6 +850,11 @@ jobs:
           exit 1
         fi
         git log -1 --format="%H %s"
+    - name: What GitHub's machines bring
+      working-directory: ${{ github.workspace }}
+      shell: bash
+      run: |
+        bash .forgejo/machine/brings.sh python3-pip
     - name: Helm
       run: |
         curl -fsSLo /tmp/helm.tar.gz "https://get.helm.sh/helm-$HELM_VERSION-linux-amd64.tar.gz"
@@ -871,9 +881,9 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.browser-tests) }}
-    runs-on: lab-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-amd64' }}
     container:
-      image: ghcr.io/archlinux/archlinux:base
+      image: docker.io/archlinux/archlinux:base
     timeout-minutes: 20
     defaults:
       run:
@@ -932,9 +942,9 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.core-python-tests-core-python-tests) }}
-    runs-on: lab-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-amd64' }}
     container:
-      image: ghcr.io/archlinux/archlinux:base
+      image: docker.io/archlinux/archlinux:base
     timeout-minutes: 20
     defaults:
       run:
@@ -1006,9 +1016,9 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.core-python-tests-qr-codes-in-every-theme) }}
-    runs-on: lab-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-amd64' }}
     container:
-      image: ghcr.io/archlinux/archlinux:base
+      image: docker.io/archlinux/archlinux:base
     timeout-minutes: 20
     defaults:
       run:
@@ -1080,9 +1090,9 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.core-python-tests-secure-boot) }}
-    runs-on: lab-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-amd64' }}
     container:
-      image: ghcr.io/archlinux/archlinux:base
+      image: docker.io/archlinux/archlinux:base
     timeout-minutes: 20
     defaults:
       run:
@@ -1154,9 +1164,9 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.core-tests) }}
-    runs-on: lab-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-amd64' }}
     container:
-      image: ghcr.io/archlinux/archlinux:base-devel
+      image: docker.io/archlinux/archlinux:base-devel
     timeout-minutes: 90
     defaults:
       run:
@@ -1222,15 +1232,15 @@ jobs:
       run: eval "$SAY_MARK"
 
   desktop-tests:
-    # for: ["desktop/**", "packaging/bromigos-desktop/**", "homelab/lib/bromigos_homelab/shift.py", "lib/bromigos_ghost*.py"]
+    # for: ["desktop/**", "packaging/bromigos-desktop/**", "homelab/lib/bromigos_homelab/shift.py", "lib/bromigos_ghost*.py", "tests/ghosts/fake*.py"]
     name: Desktop unit tests
     needs: which
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.desktop-tests) }}
-    runs-on: lab-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-amd64' }}
     container:
-      image: ghcr.io/archlinux/archlinux:base
+      image: docker.io/archlinux/archlinux:base
     timeout-minutes: 40
     defaults:
       run:
@@ -1298,7 +1308,7 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.diagrams) }}
-    runs-on: lab-ubuntu-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-ubuntu-amd64' }}
     timeout-minutes: 30
     env:
       PIP_BREAK_SYSTEM_PACKAGES: '1'
@@ -1315,11 +1325,6 @@ jobs:
         STATE: pending
         JOB: The diagrams render (lab)
       run: eval "$SAY_MARK"
-    - name: What GitHub's machines bring
-      working-directory: ${{ github.workspace }}
-      shell: bash
-      run: |
-        sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends libnss3 libnspr4 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libdbus-1-3 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libasound2 libpango-1.0-0 libcairo2 fonts-liberation >/dev/null
     - name: Check out
       working-directory: ${{ github.workspace }}
       env:
@@ -1341,6 +1346,11 @@ jobs:
           exit 1
         fi
         git log -1 --format="%H %s"
+    - name: What GitHub's machines bring
+      working-directory: ${{ github.workspace }}
+      shell: bash
+      run: |
+        bash .forgejo/machine/brings.sh libnss3 libnspr4 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libdbus-1-3 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libasound2 libpango-1.0-0 libcairo2 fonts-liberation
     - name: Render every diagram
       run: docs/diagrams/render.sh "$RUNNER_TEMP/diagrams"
     - name: Say that it reached its end
@@ -1360,9 +1370,9 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.docs-commands) }}
-    runs-on: lab-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-amd64' }}
     container:
-      image: ghcr.io/archlinux/archlinux:base-devel
+      image: docker.io/archlinux/archlinux:base-devel
     timeout-minutes: 60
     defaults:
       run:
@@ -1433,9 +1443,9 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.docs-docs) }}
-    runs-on: lab-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-amd64' }}
     container:
-      image: ghcr.io/archlinux/archlinux:base
+      image: docker.io/archlinux/archlinux:base
     timeout-minutes: 30
     defaults:
       run:
@@ -1492,7 +1502,7 @@ jobs:
 
   every-test-runs:
     name: Every test runs in CI
-    runs-on: lab-ubuntu-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-ubuntu-amd64' }}
     timeout-minutes: 10
     env:
       PIP_BREAK_SYSTEM_PACKAGES: '1'
@@ -1509,11 +1519,6 @@ jobs:
         STATE: pending
         JOB: Every test runs in CI
       run: eval "$SAY_MARK"
-    - name: What GitHub's machines bring
-      working-directory: ${{ github.workspace }}
-      shell: bash
-      run: |
-        sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends python3-yaml jq >/dev/null
     - name: Check out
       working-directory: ${{ github.workspace }}
       env:
@@ -1535,6 +1540,11 @@ jobs:
           exit 1
         fi
         git log -1 --format="%H %s"
+    - name: What GitHub's machines bring
+      working-directory: ${{ github.workspace }}
+      shell: bash
+      run: |
+        bash .forgejo/machine/brings.sh python3-yaml
     - name: tools
       run: python3 -c 'import yaml' 2>/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq python3-yaml; }
     - name: the check's own tests
@@ -1560,15 +1570,15 @@ jobs:
       run: eval "$SAY_MARK"
 
   ghost-setup-tests-unit:
-    # for: ["bin/bromigos-ghost-setup", "bin/bromigos-ghost-tickets-key", "lib/bromigos_private.py", "lib/bromigos_ghost_coordinator.py", "tests/ghost-setup/**", "packaging/bromigos-ghost/**"]
+    # for: ["bin/bromigos-ghost-setup", "bin/bromigos-ghost-tickets-key", "bin/bromigos-lead", "lib/bromigos_private.py", "lib/bromigos_ghost_coordinator.py", "tests/ghost-setup/**", "packaging/bromigos-ghost/**", "packaging/bromigos-ghost-opencode/**"]
     name: bromigos ghost setup against a stand-in Vault
     needs: which
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.ghost-setup-tests-unit) }}
-    runs-on: lab-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-amd64' }}
     container:
-      image: ghcr.io/archlinux/archlinux:base
+      image: docker.io/archlinux/archlinux:base
     timeout-minutes: 20
     defaults:
       run:
@@ -1621,15 +1631,15 @@ jobs:
       run: eval "$SAY_MARK"
 
   ghost-setup-tests-package:
-    # for: ["bin/bromigos-ghost-setup", "bin/bromigos-ghost-tickets-key", "lib/bromigos_private.py", "lib/bromigos_ghost_coordinator.py", "tests/ghost-setup/**", "packaging/bromigos-ghost/**"]
+    # for: ["bin/bromigos-ghost-setup", "bin/bromigos-ghost-tickets-key", "bin/bromigos-lead", "lib/bromigos_private.py", "lib/bromigos_ghost_coordinator.py", "tests/ghost-setup/**", "packaging/bromigos-ghost/**", "packaging/bromigos-ghost-opencode/**"]
     name: The bromigos-ghost package builds, passes ghost's tests and runs
     needs: which
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.ghost-setup-tests-package) }}
-    runs-on: lab-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-amd64' }}
     container:
-      image: ghcr.io/archlinux/archlinux:base-devel
+      image: docker.io/archlinux/archlinux:base-devel
     timeout-minutes: 40
     defaults:
       run:
@@ -1644,7 +1654,7 @@ jobs:
         JOB: The bromigos-ghost package builds, passes ghost's tests and runs (lab)
       run: eval "$SAY_MARK"
     - name: tools
-      run: pacman -Syu --noconfirm --needed git nodejs npm libsecret >/dev/null
+      run: pacman -Syu --noconfirm --needed git nodejs npm libsecret python >/dev/null
     - name: Check out
       working-directory: ${{ github.workspace }}
       env:
@@ -1670,11 +1680,18 @@ jobs:
       run: |
         useradd -m builder
         chown -R builder "$GITHUB_WORKSPACE"
-        su builder -c "cd '$GITHUB_WORKSPACE/packaging/bromigos-ghost' && makepkg --noconfirm"
-        pacman -U --noconfirm "$GITHUB_WORKSPACE"/packaging/bromigos-ghost/bromigos-ghost-*.pkg.tar.zst
+        for p in bromigos-ghost-opencode bromigos-ghost; do
+          su builder -c "cd '$GITHUB_WORKSPACE/packaging/$p' && makepkg --noconfirm"
+          pacman -U --noconfirm "$GITHUB_WORKSPACE/packaging/$p"/*.pkg.tar.zst
+        done
         test "$(readlink /usr/bin/ghost)" = /usr/lib/ghost-shift/harness/bin/ghost.mjs
         su builder -c "ghost --help" | grep -q "ghost setup --gateway"
         pacman -Qlq bromigos-ghost | grep -q /usr/share/licenses/bromigos-ghost/LICENSE-APACHE
+        # ghost's tools in Claude Code and Codex: on for every user, and its hook's script runs
+        test -f /usr/lib/systemd/user/default.target.wants/bromigos-ghost-tools.service
+        /usr/lib/ghost-shift/tools-hook
+        # a real ghost with no gateway: the program behind its socket is one BRODEC trusts
+        su builder -c "python '$GITHUB_WORKSPACE/tests/ghost-setup/ghost_program.py'"
     - name: Say that it reached its end
       if: always()
       working-directory: /
@@ -1692,9 +1709,9 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.ghosts-tests-unit) }}
-    runs-on: lab-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-amd64' }}
     container:
-      image: ghcr.io/archlinux/archlinux:base
+      image: docker.io/archlinux/archlinux:base
     timeout-minutes: 20
     defaults:
       run:
@@ -1709,7 +1726,7 @@ jobs:
         JOB: Ghosts client tests (lab)
       run: eval "$SAY_MARK"
     - name: tools
-      run: pacman -Syu --noconfirm --needed git python python-mcp >/dev/null
+      run: pacman -Syu --noconfirm --needed git python python-mcp nodejs >/dev/null
     - name: Check out
       working-directory: ${{ github.workspace }}
       env:
@@ -1752,7 +1769,7 @@ jobs:
       run: eval "$SAY_MARK"
 
   ghosts-tests-builder-scopes:
-    # for: ["lib/bromigos_area.py", "lib/bromigos_builders.py", "lib/bromigos_outgoing.py", "lib/bromigos_ownpath.py", "packaging/bromigos-core/bromigos-builders-host.service.d/**", "tests/ghosts/test_area.py"]
+    # for: ["homelab/lib/bromigos_homelab/__init__.py", "homelab/lib/bromigos_homelab/accountkeys.py", "homelab/lib/bromigos_homelab/adapters/__init__.py", "homelab/lib/bromigos_homelab/adapters/infra.py", "homelab/lib/bromigos_homelab/adapters/kube.py", "homelab/lib/bromigos_homelab/adapters/labai.py", "homelab/lib/bromigos_homelab/adapters/labbackup.py", "homelab/lib/bromigos_homelab/adapters/labcards.py", "homelab/lib/bromigos_homelab/adapters/labci.py", "homelab/lib/bromigos_homelab/adapters/labcommon.py", "homelab/lib/bromigos_homelab/adapters/labedge.py", "homelab/lib/bromigos_homelab/adapters/labenergy.py", "homelab/lib/bromigos_homelab/adapters/labfleet.py", "homelab/lib/bromigos_homelab/adapters/labgames.py", "homelab/lib/bromigos_homelab/adapters/labgpu.py", "homelab/lib/bromigos_homelab/adapters/labmedia.py", "homelab/lib/bromigos_homelab/adapters/labobserve.py", "homelab/lib/bromigos_homelab/adapters/labphotos.py", "homelab/lib/bromigos_homelab/adapters/labrequests.py", "homelab/lib/bromigos_homelab/adapters/labstorage.py", "homelab/lib/bromigos_homelab/adapters/labvideo.py", "homelab/lib/bromigos_homelab/adapters/media.py", "homelab/lib/bromigos_homelab/adapters/misc.py", "homelab/lib/bromigos_homelab/adapters/models.py", "homelab/lib/bromigos_homelab/adapters/prometheus.py", "homelab/lib/bromigos_homelab/adapters/provisioned.py", "homelab/lib/bromigos_homelab/adapters/voice.py", "homelab/lib/bromigos_homelab/agentprovision.py", "homelab/lib/bromigos_homelab/announce.py", "homelab/lib/bromigos_homelab/appdata.py", "homelab/lib/bromigos_homelab/caps.py", "homelab/lib/bromigos_homelab/cards.py", "homelab/lib/bromigos_homelab/catalog.py", "homelab/lib/bromigos_homelab/catalog_assets.py", "homelab/lib/bromigos_homelab/catalog_bench.py", "homelab/lib/bromigos_homelab/catalog_refresh.py", "homelab/lib/bromigos_homelab/catalog_review.py", "homelab/lib/bromigos_homelab/catalog_serving.py", "homelab/lib/bromigos_homelab/catalog_upgrade.py", "homelab/lib/bromigos_homelab/config.py", "homelab/lib/bromigos_homelab/connectorauth.py", "homelab/lib/bromigos_homelab/connectors.py", "homelab/lib/bromigos_homelab/console.py", "homelab/lib/bromigos_homelab/doctor.py", "homelab/lib/bromigos_homelab/findlab.py", "homelab/lib/bromigos_homelab/fleet.py", "homelab/lib/bromigos_homelab/fleetintent.py", "homelab/lib/bromigos_homelab/flowline.py", "homelab/lib/bromigos_homelab/ghostsdoctor.py", "homelab/lib/bromigos_homelab/guidedprovision.py", "homelab/lib/bromigos_homelab/hardware.py", "homelab/lib/bromigos_homelab/infrastructure.py", "homelab/lib/bromigos_homelab/jobqueue.py", "homelab/lib/bromigos_homelab/jobs.py", "homelab/lib/bromigos_homelab/labapps.py", "homelab/lib/bromigos_homelab/labbackup.py", "homelab/lib/bromigos_homelab/labmodels.py", "homelab/lib/bromigos_homelab/labnames.py", "homelab/lib/bromigos_homelab/localprovision.py", "homelab/lib/bromigos_homelab/mediareq.py", "homelab/lib/bromigos_homelab/observability.py", "homelab/lib/bromigos_homelab/opener.py", "homelab/lib/bromigos_homelab/overview.py", "homelab/lib/bromigos_homelab/pinchflat.py", "homelab/lib/bromigos_homelab/provcatalog.py", "homelab/lib/bromigos_homelab/provision.py", "homelab/lib/bromigos_homelab/reach.py", "homelab/lib/bromigos_homelab/registry.py", "homelab/lib/bromigos_homelab/secretstore.py", "homelab/lib/bromigos_homelab/services.py", "homelab/lib/bromigos_homelab/shift.py", "homelab/lib/bromigos_homelab/snapshot.py", "homelab/lib/bromigos_homelab/studio.py", "homelab/lib/bromigos_homelab/tvchannels.py", "homelab/lib/bromigos_homelab/vmproviders.py", "homelab/lib/bromigos_homelab/youtube.py", "lib/bromigos_account.py", "lib/bromigos_activity.py", "lib/bromigos_alerts.py", "lib/bromigos_alerts_checks.py", "lib/bromigos_area.py", "lib/bromigos_backup_drive.py", "lib/bromigos_backups.py", "lib/bromigos_browser.py", "lib/bromigos_builders.py", "lib/bromigos_cast.py", "lib/bromigos_drives.py", "lib/bromigos_ghostmail.py", "lib/bromigos_ghosts.py", "lib/bromigos_ghostwords.py", "lib/bromigos_keyring.py", "lib/bromigos_labjobs.py", "lib/bromigos_localpage.py", "lib/bromigos_localpage_logo.py", "lib/bromigos_login.py", "lib/bromigos_notify.py", "lib/bromigos_outgoing.py", "lib/bromigos_ownpath.py", "lib/bromigos_private.py", "lib/bromigos_tracks.py", "lib/bromigos_tv.py", "lib/bromigos_tvchannels.py", "lib/bromigos_tvconfig.py", "lib/bromigos_tvplay.py", "lib/bromigos_tvremote.py", "lib/bromigos_youtube.py", "packaging/bromigos-core/bromigos-builders-host.service.d/**", "tests/ghosts/test_area.py"]
     name: Builders on a real systemd user manager
     needs: which
     strategy:
@@ -1824,7 +1841,7 @@ jobs:
       working-directory: /lab/src
       shell: bash
       env:
-        PATHS: '["lib/bromigos_area.py", "lib/bromigos_builders.py", "lib/bromigos_outgoing.py", "lib/bromigos_ownpath.py", "packaging/bromigos-core/bromigos-builders-host.service.d/**", "tests/ghosts/test_area.py"]'
+        PATHS: '["homelab/lib/bromigos_homelab/__init__.py", "homelab/lib/bromigos_homelab/accountkeys.py", "homelab/lib/bromigos_homelab/adapters/__init__.py", "homelab/lib/bromigos_homelab/adapters/infra.py", "homelab/lib/bromigos_homelab/adapters/kube.py", "homelab/lib/bromigos_homelab/adapters/labai.py", "homelab/lib/bromigos_homelab/adapters/labbackup.py", "homelab/lib/bromigos_homelab/adapters/labcards.py", "homelab/lib/bromigos_homelab/adapters/labci.py", "homelab/lib/bromigos_homelab/adapters/labcommon.py", "homelab/lib/bromigos_homelab/adapters/labedge.py", "homelab/lib/bromigos_homelab/adapters/labenergy.py", "homelab/lib/bromigos_homelab/adapters/labfleet.py", "homelab/lib/bromigos_homelab/adapters/labgames.py", "homelab/lib/bromigos_homelab/adapters/labgpu.py", "homelab/lib/bromigos_homelab/adapters/labmedia.py", "homelab/lib/bromigos_homelab/adapters/labobserve.py", "homelab/lib/bromigos_homelab/adapters/labphotos.py", "homelab/lib/bromigos_homelab/adapters/labrequests.py", "homelab/lib/bromigos_homelab/adapters/labstorage.py", "homelab/lib/bromigos_homelab/adapters/labvideo.py", "homelab/lib/bromigos_homelab/adapters/media.py", "homelab/lib/bromigos_homelab/adapters/misc.py", "homelab/lib/bromigos_homelab/adapters/models.py", "homelab/lib/bromigos_homelab/adapters/prometheus.py", "homelab/lib/bromigos_homelab/adapters/provisioned.py", "homelab/lib/bromigos_homelab/adapters/voice.py", "homelab/lib/bromigos_homelab/agentprovision.py", "homelab/lib/bromigos_homelab/announce.py", "homelab/lib/bromigos_homelab/appdata.py", "homelab/lib/bromigos_homelab/caps.py", "homelab/lib/bromigos_homelab/cards.py", "homelab/lib/bromigos_homelab/catalog.py", "homelab/lib/bromigos_homelab/catalog_assets.py", "homelab/lib/bromigos_homelab/catalog_bench.py", "homelab/lib/bromigos_homelab/catalog_refresh.py", "homelab/lib/bromigos_homelab/catalog_review.py", "homelab/lib/bromigos_homelab/catalog_serving.py", "homelab/lib/bromigos_homelab/catalog_upgrade.py", "homelab/lib/bromigos_homelab/config.py", "homelab/lib/bromigos_homelab/connectorauth.py", "homelab/lib/bromigos_homelab/connectors.py", "homelab/lib/bromigos_homelab/console.py", "homelab/lib/bromigos_homelab/doctor.py", "homelab/lib/bromigos_homelab/findlab.py", "homelab/lib/bromigos_homelab/fleet.py", "homelab/lib/bromigos_homelab/fleetintent.py", "homelab/lib/bromigos_homelab/flowline.py", "homelab/lib/bromigos_homelab/ghostsdoctor.py", "homelab/lib/bromigos_homelab/guidedprovision.py", "homelab/lib/bromigos_homelab/hardware.py", "homelab/lib/bromigos_homelab/infrastructure.py", "homelab/lib/bromigos_homelab/jobqueue.py", "homelab/lib/bromigos_homelab/jobs.py", "homelab/lib/bromigos_homelab/labapps.py", "homelab/lib/bromigos_homelab/labbackup.py", "homelab/lib/bromigos_homelab/labmodels.py", "homelab/lib/bromigos_homelab/labnames.py", "homelab/lib/bromigos_homelab/localprovision.py", "homelab/lib/bromigos_homelab/mediareq.py", "homelab/lib/bromigos_homelab/observability.py", "homelab/lib/bromigos_homelab/opener.py", "homelab/lib/bromigos_homelab/overview.py", "homelab/lib/bromigos_homelab/pinchflat.py", "homelab/lib/bromigos_homelab/provcatalog.py", "homelab/lib/bromigos_homelab/provision.py", "homelab/lib/bromigos_homelab/reach.py", "homelab/lib/bromigos_homelab/registry.py", "homelab/lib/bromigos_homelab/secretstore.py", "homelab/lib/bromigos_homelab/services.py", "homelab/lib/bromigos_homelab/shift.py", "homelab/lib/bromigos_homelab/snapshot.py", "homelab/lib/bromigos_homelab/studio.py", "homelab/lib/bromigos_homelab/tvchannels.py", "homelab/lib/bromigos_homelab/vmproviders.py", "homelab/lib/bromigos_homelab/youtube.py", "lib/bromigos_account.py", "lib/bromigos_activity.py", "lib/bromigos_alerts.py", "lib/bromigos_alerts_checks.py", "lib/bromigos_area.py", "lib/bromigos_backup_drive.py", "lib/bromigos_backups.py", "lib/bromigos_browser.py", "lib/bromigos_builders.py", "lib/bromigos_cast.py", "lib/bromigos_drives.py", "lib/bromigos_ghostmail.py", "lib/bromigos_ghosts.py", "lib/bromigos_ghostwords.py", "lib/bromigos_keyring.py", "lib/bromigos_labjobs.py", "lib/bromigos_localpage.py", "lib/bromigos_localpage_logo.py", "lib/bromigos_login.py", "lib/bromigos_notify.py", "lib/bromigos_outgoing.py", "lib/bromigos_ownpath.py", "lib/bromigos_private.py", "lib/bromigos_tracks.py", "lib/bromigos_tv.py", "lib/bromigos_tvchannels.py", "lib/bromigos_tvconfig.py", "lib/bromigos_tvplay.py", "lib/bromigos_tvremote.py", "lib/bromigos_youtube.py", "packaging/bromigos-core/bromigos-builders-host.service.d/**", "tests/ghosts/test_area.py"]'
       run: docker exec -e PATHS lab-server python3 /lab/src/.forgejo/machine/loaded.py check
     - name: Say that it reached its end
       if: always()
@@ -1935,9 +1952,9 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.homelab-tests-unit) }}
-    runs-on: lab-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-amd64' }}
     container:
-      image: ghcr.io/archlinux/archlinux:base
+      image: docker.io/archlinux/archlinux:base
     timeout-minutes: 60
     defaults:
       run:
@@ -2165,7 +2182,7 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.image-pulls-lint) }}
-    runs-on: lab-ubuntu-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-ubuntu-amd64' }}
     timeout-minutes: 10
     env:
       PIP_BREAK_SYSTEM_PACKAGES: '1'
@@ -2203,6 +2220,11 @@ jobs:
           exit 1
         fi
         git log -1 --format="%H %s"
+    - name: What GitHub's machines bring
+      working-directory: ${{ github.workspace }}
+      shell: bash
+      run: |
+        bash .forgejo/machine/brings.sh
     - run: python3 tools/ci/tmpguard.py --no-skips discover -s .github/scripts -p 'test_image_pulls.py' -v
       name: python3 tools/ci/tmpguard.py --no-skips discover -s .github/scripts -p
     - run: python3 .github/scripts/image_pulls.py lint
@@ -2224,9 +2246,9 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.install-smoke) }}
-    runs-on: lab-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-amd64' }}
     container:
-      image: ghcr.io/archlinux/archlinux:base
+      image: docker.io/archlinux/archlinux:base
     timeout-minutes: 30
     defaults:
       run:
@@ -2319,9 +2341,9 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.iso-check) }}
-    runs-on: lab-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-amd64' }}
     container:
-      image: ghcr.io/archlinux/archlinux:base
+      image: docker.io/archlinux/archlinux:base
     timeout-minutes: 40
     defaults:
       run:
@@ -2520,7 +2542,7 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.jetson-build) }}
-    runs-on: lab-ubuntu-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-ubuntu-amd64' }}
     timeout-minutes: 30
     env:
       PIP_BREAK_SYSTEM_PACKAGES: '1'
@@ -2560,6 +2582,11 @@ jobs:
           exit 1
         fi
         git log -1 --format="%H %s"
+    - name: What GitHub's machines bring
+      working-directory: ${{ github.workspace }}
+      shell: bash
+      run: |
+        bash .forgejo/machine/brings.sh
     - name: Platform and workload tests
       run: python3 -B tools/ci/tmpguard.py --no-skips discover -s server/tests -p test_jetson.py -v
     - name: Build package and checksums
@@ -2593,7 +2620,7 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.koji-pins) }}
-    runs-on: lab-ubuntu-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-ubuntu-amd64' }}
     timeout-minutes: 20
     env:
       PIP_BREAK_SYSTEM_PACKAGES: '1'
@@ -2631,6 +2658,11 @@ jobs:
           exit 1
         fi
         git log -1 --format="%H %s"
+    - name: What GitHub's machines bring
+      working-directory: ${{ github.workspace }}
+      shell: bash
+      run: |
+        bash .forgejo/machine/brings.sh
     - name: The check's own tests
       run: python3 tools/ci/tmpguard.py --no-skips -v tools/ci/test_check_koji_pins.py
     - name: Every Koji pin released and reachable
@@ -2652,9 +2684,9 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.launcher) }}
-    runs-on: lab-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-amd64' }}
     container:
-      image: ghcr.io/archlinux/archlinux:base
+      image: docker.io/archlinux/archlinux:base
     timeout-minutes: 30
     defaults:
       run:
@@ -2710,9 +2742,9 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.live-tests) }}
-    runs-on: lab-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-amd64' }}
     container:
-      image: ghcr.io/archlinux/archlinux:base
+      image: docker.io/archlinux/archlinux:base
     timeout-minutes: 40
     defaults:
       run:
@@ -2771,9 +2803,9 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.manual) }}
-    runs-on: lab-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-amd64' }}
     container:
-      image: ghcr.io/archlinux/archlinux:base-devel
+      image: docker.io/archlinux/archlinux:base-devel
     timeout-minutes: 30
     defaults:
       run:
@@ -2869,6 +2901,11 @@ jobs:
           exit 1
         fi
         git log -1 --format="%H %s"
+    - name: Arch's image, from Docker Hub
+      working-directory: /
+      run: |
+        docker pull -q docker.io/archlinux/archlinux:base
+        docker tag docker.io/archlinux/archlinux:base ghcr.io/archlinux/archlinux:base
     - name: shellcheck
       run: .github/scripts/shellcheck.sh packaging/containers/bromigos-mcp/test.sh packaging/containers/bromigos-mcp/same-commit.sh
       working-directory: /lab/src
@@ -2897,13 +2934,13 @@ jobs:
       run: eval "$SAY_MARK"
 
   mcp-standalone-linux:
-    # for: ["packaging/standalone/bromigos-mcp/**", "bin/bromigos-mcp", "lib/bromigos_mcp.py", "lib/bromigos_delegate.py", "lib/bromigos_ghosts.py", "lib/bromigos_ghostmail.py", "lib/bromigos_ghostwords.py", "lib/bromigos_seat.py", "tests/ghosts/test_vector_delegation.py"]
+    # for: ["packaging/standalone/bromigos-mcp/**", "bin/bromigos-mcp", "lib/bromigos_mcp.py", "lib/bromigos_delegate.py", "lib/bromigos_ghosts.py", "lib/bromigos_ghostmail.py", "lib/bromigos_ghostwords.py", "lib/bromigos_seat.py", "lib/bromigos_route.py", "lib/bromigos_login.py", "lib/bromigos_account.py", "lib/bromigos_browser.py", "lib/bromigos_localpage.py", "lib/bromigos_private.py", "tests/ghosts/test_vector_delegation.py"]
     name: The delegation and the plain program
     needs: which
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.mcp-standalone-linux) }}
-    runs-on: lab-ubuntu-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-ubuntu-amd64' }}
     timeout-minutes: 30
     env:
       UV_VERSION: 0.12.0
@@ -2921,11 +2958,6 @@ jobs:
         STATE: pending
         JOB: The delegation and the plain program (lab)
       run: eval "$SAY_MARK"
-    - name: What GitHub's machines bring
-      working-directory: ${{ github.workspace }}
-      shell: bash
-      run: |
-        sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends pipx >/dev/null
     - name: Check out
       working-directory: ${{ github.workspace }}
       env:
@@ -2947,6 +2979,11 @@ jobs:
           exit 1
         fi
         git log -1 --format="%H %s"
+    - name: What GitHub's machines bring
+      working-directory: ${{ github.workspace }}
+      shell: bash
+      run: |
+        bash .forgejo/machine/brings.sh pipx
     - run: pipx install "uv==$UV_VERSION"
       name: pipx install "uv==$UV_VERSION"
     - name: shellcheck
@@ -2960,6 +2997,12 @@ jobs:
         . .venv/bin/activate
         PYTHONPATH=lib python tools/ci/tmpguard.py --no-skips discover -s tests/ghosts -p test_vector_delegation.py -v
         BROMIGOS_MCP="$PWD/bin/bromigos-mcp" python packaging/standalone/bromigos-mcp/test_installed.py
+    - name: Built as a Mac's is, and used end to end
+      run: |
+        . .venv/bin/activate
+        packaging/standalone/bromigos-mcp/build.sh dist
+        mkdir built && tar -C built -xzf dist/bromigos-mcp-*-linux-*.tar.gz
+        BROMIGOS_MCP="$PWD/built/bromigos-mcp/bromigos-mcp" python packaging/standalone/bromigos-mcp/test_installed.py
     - name: Say that it reached its end
       if: always()
       working-directory: /
@@ -2972,7 +3015,7 @@ jobs:
 
   media:
     name: Media list is whole
-    runs-on: lab-ubuntu-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-ubuntu-amd64' }}
     timeout-minutes: 20
     env:
       PIP_BREAK_SYSTEM_PACKAGES: '1'
@@ -2989,11 +3032,6 @@ jobs:
         STATE: pending
         JOB: Media list is whole
       run: eval "$SAY_MARK"
-    - name: What GitHub's machines bring
-      working-directory: ${{ github.workspace }}
-      shell: bash
-      run: |
-        sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends python3-yaml python3-pil >/dev/null
     - name: Check out
       working-directory: ${{ github.workspace }}
       env:
@@ -3015,6 +3053,11 @@ jobs:
           exit 1
         fi
         git log -1 --format="%H %s"
+    - name: What GitHub's machines bring
+      working-directory: ${{ github.workspace }}
+      shell: bash
+      run: |
+        bash .forgejo/machine/brings.sh python3-yaml python3-pil
     - name: tests
       run: python3 tools/ci/tmpguard.py --no-skips discover -s tools/media -p 'test_*.py'
     - name: check
@@ -3038,9 +3081,9 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.package-builds-bromigos-board-web) }}
-    runs-on: lab-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-amd64' }}
     container:
-      image: ghcr.io/archlinux/archlinux:base-devel
+      image: docker.io/archlinux/archlinux:base-devel
     timeout-minutes: 60
     defaults:
       run:
@@ -3116,15 +3159,15 @@ jobs:
       run: eval "$SAY_MARK"
 
   package-checks-bromigos-widgets:
-    # for: ["homelab/lib/bromigos_homelab/__init__.py", "homelab/lib/bromigos_homelab/accountkeys.py", "homelab/lib/bromigos_homelab/adapters/__init__.py", "homelab/lib/bromigos_homelab/adapters/infra.py", "homelab/lib/bromigos_homelab/adapters/kube.py", "homelab/lib/bromigos_homelab/adapters/labai.py", "homelab/lib/bromigos_homelab/adapters/labbackup.py", "homelab/lib/bromigos_homelab/adapters/labcards.py", "homelab/lib/bromigos_homelab/adapters/labci.py", "homelab/lib/bromigos_homelab/adapters/labcommon.py", "homelab/lib/bromigos_homelab/adapters/labedge.py", "homelab/lib/bromigos_homelab/adapters/labenergy.py", "homelab/lib/bromigos_homelab/adapters/labfleet.py", "homelab/lib/bromigos_homelab/adapters/labgames.py", "homelab/lib/bromigos_homelab/adapters/labgpu.py", "homelab/lib/bromigos_homelab/adapters/labmedia.py", "homelab/lib/bromigos_homelab/adapters/labobserve.py", "homelab/lib/bromigos_homelab/adapters/labphotos.py", "homelab/lib/bromigos_homelab/adapters/labrequests.py", "homelab/lib/bromigos_homelab/adapters/labstorage.py", "homelab/lib/bromigos_homelab/adapters/labvideo.py", "homelab/lib/bromigos_homelab/adapters/media.py", "homelab/lib/bromigos_homelab/adapters/misc.py", "homelab/lib/bromigos_homelab/adapters/models.py", "homelab/lib/bromigos_homelab/adapters/prometheus.py", "homelab/lib/bromigos_homelab/adapters/provisioned.py", "homelab/lib/bromigos_homelab/adapters/voice.py", "homelab/lib/bromigos_homelab/agentprovision.py", "homelab/lib/bromigos_homelab/announce.py", "homelab/lib/bromigos_homelab/appdata.py", "homelab/lib/bromigos_homelab/caps.py", "homelab/lib/bromigos_homelab/cards.py", "homelab/lib/bromigos_homelab/catalog.py", "homelab/lib/bromigos_homelab/catalog_assets.py", "homelab/lib/bromigos_homelab/catalog_bench.py", "homelab/lib/bromigos_homelab/catalog_refresh.py", "homelab/lib/bromigos_homelab/catalog_review.py", "homelab/lib/bromigos_homelab/catalog_serving.py", "homelab/lib/bromigos_homelab/catalog_upgrade.py", "homelab/lib/bromigos_homelab/config.py", "homelab/lib/bromigos_homelab/connectorauth.py", "homelab/lib/bromigos_homelab/connectors.py", "homelab/lib/bromigos_homelab/console.py", "homelab/lib/bromigos_homelab/doctor.py", "homelab/lib/bromigos_homelab/findlab.py", "homelab/lib/bromigos_homelab/fleet.py", "homelab/lib/bromigos_homelab/fleetintent.py", "homelab/lib/bromigos_homelab/flowline.py", "homelab/lib/bromigos_homelab/ghostsdoctor.py", "homelab/lib/bromigos_homelab/guidedprovision.py", "homelab/lib/bromigos_homelab/hardware.py", "homelab/lib/bromigos_homelab/infrastructure.py", "homelab/lib/bromigos_homelab/jobqueue.py", "homelab/lib/bromigos_homelab/jobs.py", "homelab/lib/bromigos_homelab/labapps.py", "homelab/lib/bromigos_homelab/labbackup.py", "homelab/lib/bromigos_homelab/labmodels.py", "homelab/lib/bromigos_homelab/labnames.py", "homelab/lib/bromigos_homelab/localprovision.py", "homelab/lib/bromigos_homelab/mediareq.py", "homelab/lib/bromigos_homelab/observability.py", "homelab/lib/bromigos_homelab/opener.py", "homelab/lib/bromigos_homelab/overview.py", "homelab/lib/bromigos_homelab/pinchflat.py", "homelab/lib/bromigos_homelab/provcatalog.py", "homelab/lib/bromigos_homelab/provision.py", "homelab/lib/bromigos_homelab/reach.py", "homelab/lib/bromigos_homelab/registry.py", "homelab/lib/bromigos_homelab/secretstore.py", "homelab/lib/bromigos_homelab/services.py", "homelab/lib/bromigos_homelab/shift.py", "homelab/lib/bromigos_homelab/snapshot.py", "homelab/lib/bromigos_homelab/studio.py", "homelab/lib/bromigos_homelab/tvchannels.py", "homelab/lib/bromigos_homelab/vmproviders.py", "homelab/lib/bromigos_homelab/youtube.py", "lib/bromigos_account.py", "lib/bromigos_activity.py", "lib/bromigos_alerts.py", "lib/bromigos_alerts_checks.py", "lib/bromigos_backup_drive.py", "lib/bromigos_backups.py", "lib/bromigos_browser.py", "lib/bromigos_cast.py", "lib/bromigos_drives.py", "lib/bromigos_ghostmail.py", "lib/bromigos_ghosts.py", "lib/bromigos_ghostwords.py", "lib/bromigos_keyring.py", "lib/bromigos_labjobs.py", "lib/bromigos_localpage.py", "lib/bromigos_localpage_logo.py", "lib/bromigos_login.py", "lib/bromigos_monitors.py", "lib/bromigos_notify.py", "lib/bromigos_private.py", "lib/bromigos_projects.py", "lib/bromigos_theme.py", "lib/bromigos_tracks.py", "lib/bromigos_tv.py", "lib/bromigos_tvchannels.py", "lib/bromigos_tvconfig.py", "lib/bromigos_tvplay.py", "lib/bromigos_tvremote.py", "lib/bromigos_youtube.py", "packaging/bromigos-widgets/**", "packaging/check.sh", "tools/ci/skips-allowed.txt", "tools/ci/tmpguard.py", "tools/launcher/**", "widgets/**", "widgets/arrange.py", "widgets/bromigos-widgets", "widgets/demo.py", "widgets/demo_lab.py", "widgets/draw.py", "widgets/editmode.py", "widgets/gallery.py", "widgets/keybinds.py", "widgets/layouts.py", "widgets/panels.py", "widgets/plugins.py", "widgets/plugins/_kit.py", "widgets/plugins/calendars.py", "widgets/plugins/ci.py", "widgets/plugins/discord.py", "widgets/plugins/flow.py", "widgets/plugins/github.py", "widgets/plugins/gitlab.py", "widgets/plugins/gpu.py", "widgets/plugins/media.py", "widgets/plugins/nowplaying.py", "widgets/plugins/shift.py", "widgets/plugins/spotify.py", "widgets/plugins/twitch.py", "widgets/plugins/updates.py", "widgets/plugins/vector.py", "widgets/plugins/youtube.py", "widgets/sources.py", "widgets/tests/fitcheck.py", "widgets/tests/plugintest.py", "widgets/tests/test_account.py", "widgets/tests/test_arrange.py", "widgets/tests/test_coverage.py", "widgets/tests/test_fit_content.py", "widgets/tests/test_layout_save.py", "widgets/tests/test_layout_templates.py", "widgets/tests/test_layouts.py", "widgets/tests/test_monitors.py", "widgets/tests/test_plugin_calendars.py", "widgets/tests/test_plugin_ci.py", "widgets/tests/test_plugin_discord.py", "widgets/tests/test_plugin_flow.py", "widgets/tests/test_plugin_github.py", "widgets/tests/test_plugin_gitlab.py", "widgets/tests/test_plugin_gpu.py", "widgets/tests/test_plugin_media.py", "widgets/tests/test_plugin_nowplaying.py", "widgets/tests/test_plugin_shift.py", "widgets/tests/test_plugin_sizes.py", "widgets/tests/test_plugin_spotify.py", "widgets/tests/test_plugin_twitch.py", "widgets/tests/test_plugin_updates.py", "widgets/tests/test_plugin_vector.py", "widgets/tests/test_plugin_youtube.py", "widgets/tests/test_plugins.py", "widgets/tests/test_sizes.py", "widgets/tests/test_storage_names.py", "widgets/tests/test_visibility.py", "widgets/tests/test_widget_settings.py", "widgets/tests/test_workbench_scan.py", "widgets/widget_settings.py"]
+    # for: ["homelab/lib/bromigos_homelab/__init__.py", "homelab/lib/bromigos_homelab/accountkeys.py", "homelab/lib/bromigos_homelab/adapters/__init__.py", "homelab/lib/bromigos_homelab/adapters/infra.py", "homelab/lib/bromigos_homelab/adapters/kube.py", "homelab/lib/bromigos_homelab/adapters/labai.py", "homelab/lib/bromigos_homelab/adapters/labbackup.py", "homelab/lib/bromigos_homelab/adapters/labcards.py", "homelab/lib/bromigos_homelab/adapters/labci.py", "homelab/lib/bromigos_homelab/adapters/labcommon.py", "homelab/lib/bromigos_homelab/adapters/labedge.py", "homelab/lib/bromigos_homelab/adapters/labenergy.py", "homelab/lib/bromigos_homelab/adapters/labfleet.py", "homelab/lib/bromigos_homelab/adapters/labgames.py", "homelab/lib/bromigos_homelab/adapters/labgpu.py", "homelab/lib/bromigos_homelab/adapters/labmedia.py", "homelab/lib/bromigos_homelab/adapters/labobserve.py", "homelab/lib/bromigos_homelab/adapters/labphotos.py", "homelab/lib/bromigos_homelab/adapters/labrequests.py", "homelab/lib/bromigos_homelab/adapters/labstorage.py", "homelab/lib/bromigos_homelab/adapters/labvideo.py", "homelab/lib/bromigos_homelab/adapters/media.py", "homelab/lib/bromigos_homelab/adapters/misc.py", "homelab/lib/bromigos_homelab/adapters/models.py", "homelab/lib/bromigos_homelab/adapters/prometheus.py", "homelab/lib/bromigos_homelab/adapters/provisioned.py", "homelab/lib/bromigos_homelab/adapters/voice.py", "homelab/lib/bromigos_homelab/agentprovision.py", "homelab/lib/bromigos_homelab/announce.py", "homelab/lib/bromigos_homelab/appdata.py", "homelab/lib/bromigos_homelab/caps.py", "homelab/lib/bromigos_homelab/cards.py", "homelab/lib/bromigos_homelab/catalog.py", "homelab/lib/bromigos_homelab/catalog_assets.py", "homelab/lib/bromigos_homelab/catalog_bench.py", "homelab/lib/bromigos_homelab/catalog_refresh.py", "homelab/lib/bromigos_homelab/catalog_review.py", "homelab/lib/bromigos_homelab/catalog_serving.py", "homelab/lib/bromigos_homelab/catalog_upgrade.py", "homelab/lib/bromigos_homelab/config.py", "homelab/lib/bromigos_homelab/connectorauth.py", "homelab/lib/bromigos_homelab/connectors.py", "homelab/lib/bromigos_homelab/console.py", "homelab/lib/bromigos_homelab/doctor.py", "homelab/lib/bromigos_homelab/findlab.py", "homelab/lib/bromigos_homelab/fleet.py", "homelab/lib/bromigos_homelab/fleetintent.py", "homelab/lib/bromigos_homelab/flowline.py", "homelab/lib/bromigos_homelab/ghostsdoctor.py", "homelab/lib/bromigos_homelab/guidedprovision.py", "homelab/lib/bromigos_homelab/hardware.py", "homelab/lib/bromigos_homelab/infrastructure.py", "homelab/lib/bromigos_homelab/jobqueue.py", "homelab/lib/bromigos_homelab/jobs.py", "homelab/lib/bromigos_homelab/labapps.py", "homelab/lib/bromigos_homelab/labbackup.py", "homelab/lib/bromigos_homelab/labmodels.py", "homelab/lib/bromigos_homelab/labnames.py", "homelab/lib/bromigos_homelab/localprovision.py", "homelab/lib/bromigos_homelab/mediareq.py", "homelab/lib/bromigos_homelab/observability.py", "homelab/lib/bromigos_homelab/opener.py", "homelab/lib/bromigos_homelab/overview.py", "homelab/lib/bromigos_homelab/pinchflat.py", "homelab/lib/bromigos_homelab/provcatalog.py", "homelab/lib/bromigos_homelab/provision.py", "homelab/lib/bromigos_homelab/reach.py", "homelab/lib/bromigos_homelab/registry.py", "homelab/lib/bromigos_homelab/secretstore.py", "homelab/lib/bromigos_homelab/services.py", "homelab/lib/bromigos_homelab/shift.py", "homelab/lib/bromigos_homelab/snapshot.py", "homelab/lib/bromigos_homelab/studio.py", "homelab/lib/bromigos_homelab/tvchannels.py", "homelab/lib/bromigos_homelab/vmproviders.py", "homelab/lib/bromigos_homelab/youtube.py", "lib/bromigos_account.py", "lib/bromigos_activity.py", "lib/bromigos_alerts.py", "lib/bromigos_alerts_checks.py", "lib/bromigos_backup_drive.py", "lib/bromigos_backups.py", "lib/bromigos_browser.py", "lib/bromigos_cast.py", "lib/bromigos_drives.py", "lib/bromigos_ghostmail.py", "lib/bromigos_ghosts.py", "lib/bromigos_ghostwords.py", "lib/bromigos_keyring.py", "lib/bromigos_labjobs.py", "lib/bromigos_localpage.py", "lib/bromigos_localpage_logo.py", "lib/bromigos_login.py", "lib/bromigos_monitors.py", "lib/bromigos_notify.py", "lib/bromigos_private.py", "lib/bromigos_projects.py", "lib/bromigos_theme.py", "lib/bromigos_tracks.py", "lib/bromigos_tv.py", "lib/bromigos_tvchannels.py", "lib/bromigos_tvconfig.py", "lib/bromigos_tvplay.py", "lib/bromigos_tvremote.py", "lib/bromigos_youtube.py", "packaging/bromigos-widgets/**", "packaging/check.sh", "tools/ci/skips-allowed.txt", "tools/ci/tmpguard.py", "tools/launcher/**", "widgets/**", "widgets/arrange.py", "widgets/bromigos-widgets", "widgets/demo.py", "widgets/demo_lab.py", "widgets/draw.py", "widgets/editmode.py", "widgets/gallery.py", "widgets/keybinds.py", "widgets/layouts.py", "widgets/panels.py", "widgets/plugins.py", "widgets/plugins/_kit.py", "widgets/plugins/calendars.py", "widgets/plugins/ci.py", "widgets/plugins/discord.py", "widgets/plugins/flow.py", "widgets/plugins/github.py", "widgets/plugins/gitlab.py", "widgets/plugins/gpu.py", "widgets/plugins/media.py", "widgets/plugins/nowplaying.py", "widgets/plugins/shift.py", "widgets/plugins/spotify.py", "widgets/plugins/twitch.py", "widgets/plugins/updates.py", "widgets/plugins/vector.py", "widgets/plugins/youtube.py", "widgets/sources.py", "widgets/tests/fitcheck.py", "widgets/tests/plugintest.py", "widgets/tests/test_account.py", "widgets/tests/test_arrange.py", "widgets/tests/test_coverage.py", "widgets/tests/test_fit_content.py", "widgets/tests/test_layout_save.py", "widgets/tests/test_layout_templates.py", "widgets/tests/test_layouts.py", "widgets/tests/test_monitors.py", "widgets/tests/test_plugin_calendars.py", "widgets/tests/test_plugin_ci.py", "widgets/tests/test_plugin_discord.py", "widgets/tests/test_plugin_flow.py", "widgets/tests/test_plugin_github.py", "widgets/tests/test_plugin_gitlab.py", "widgets/tests/test_plugin_gpu.py", "widgets/tests/test_plugin_media.py", "widgets/tests/test_plugin_nowplaying.py", "widgets/tests/test_plugin_shift.py", "widgets/tests/test_plugin_sizes.py", "widgets/tests/test_plugin_spotify.py", "widgets/tests/test_plugin_twitch.py", "widgets/tests/test_plugin_updates.py", "widgets/tests/test_plugin_vector.py", "widgets/tests/test_plugin_youtube.py", "widgets/tests/test_plugins.py", "widgets/tests/test_sizes.py", "widgets/tests/test_storage_names.py", "widgets/tests/test_theme_layout_scope.py", "widgets/tests/test_visibility.py", "widgets/tests/test_widget_settings.py", "widgets/tests/test_workbench_scan.py", "widgets/widget_settings.py"]
     name: check() of bromigos-widgets
     needs: which
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.package-checks-bromigos-widgets) }}
-    runs-on: lab-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-amd64' }}
     container:
-      image: ghcr.io/archlinux/archlinux:base
+      image: docker.io/archlinux/archlinux:base
     timeout-minutes: 40
     defaults:
       run:
@@ -3201,9 +3244,9 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.package-checks-bromigos-server) }}
-    runs-on: lab-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-amd64' }}
     container:
-      image: ghcr.io/archlinux/archlinux:base
+      image: docker.io/archlinux/archlinux:base
     timeout-minutes: 40
     defaults:
       run:
@@ -3280,9 +3323,9 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.package-checks-bromigos-lab-catalog) }}
-    runs-on: lab-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-amd64' }}
     container:
-      image: ghcr.io/archlinux/archlinux:base
+      image: docker.io/archlinux/archlinux:base
     timeout-minutes: 40
     defaults:
       run:
@@ -3359,9 +3402,9 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.package-checks-bromigos-mascot-art) }}
-    runs-on: lab-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-amd64' }}
     container:
-      image: ghcr.io/archlinux/archlinux:base
+      image: docker.io/archlinux/archlinux:base
     timeout-minutes: 40
     defaults:
       run:
@@ -3438,9 +3481,9 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.package-checks-bromigos-apps-terminal) }}
-    runs-on: lab-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-amd64' }}
     container:
-      image: ghcr.io/archlinux/archlinux:base
+      image: docker.io/archlinux/archlinux:base
     timeout-minutes: 40
     defaults:
       run:
@@ -3517,9 +3560,9 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.package-checks-bromigos-boot) }}
-    runs-on: lab-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-amd64' }}
     container:
-      image: ghcr.io/archlinux/archlinux:base
+      image: docker.io/archlinux/archlinux:base
     timeout-minutes: 40
     defaults:
       run:
@@ -3596,9 +3639,9 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.package-checks-bromigos-settings) }}
-    runs-on: lab-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-amd64' }}
     container:
-      image: ghcr.io/archlinux/archlinux:base
+      image: docker.io/archlinux/archlinux:base
     timeout-minutes: 40
     defaults:
       run:
@@ -3675,9 +3718,9 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.package-imports-bromigos-core) }}
-    runs-on: lab-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-amd64' }}
     container:
-      image: ghcr.io/archlinux/archlinux:base
+      image: docker.io/archlinux/archlinux:base
     timeout-minutes: 10
     defaults:
       run:
@@ -3735,9 +3778,9 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.packages-build) }}
-    runs-on: lab-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-amd64' }}
     container:
-      image: ghcr.io/archlinux/archlinux:base-devel
+      image: docker.io/archlinux/archlinux:base-devel
     timeout-minutes: 180
     defaults:
       run:
@@ -3851,7 +3894,7 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.pkgver) }}
-    runs-on: lab-ubuntu-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-ubuntu-amd64' }}
     timeout-minutes: 20
     env:
       PIP_BREAK_SYSTEM_PACKAGES: '1'
@@ -3889,6 +3932,11 @@ jobs:
           exit 1
         fi
         git log -1 --format="%H %s"
+    - name: What GitHub's machines bring
+      working-directory: ${{ github.workspace }}
+      shell: bash
+      run: |
+        bash .forgejo/machine/brings.sh
     - name: Every pkgver() cuts its hash to 8 characters
       run: python3 tools/ci/tmpguard.py --no-skips -v tools/ci/test_pkgver_width.py
     - name: Say that it reached its end
@@ -3908,9 +3956,9 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.release-tools) }}
-    runs-on: lab-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-amd64' }}
     container:
-      image: ghcr.io/archlinux/archlinux:base
+      image: docker.io/archlinux/archlinux:base
     timeout-minutes: 20
     defaults:
       run:
@@ -3984,7 +4032,7 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.rerun-stopped-test) }}
-    runs-on: lab-ubuntu-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-ubuntu-amd64' }}
     timeout-minutes: 10
     env:
       PIP_BREAK_SYSTEM_PACKAGES: '1'
@@ -4022,6 +4070,11 @@ jobs:
           exit 1
         fi
         git log -1 --format="%H %s"
+    - name: What GitHub's machines bring
+      working-directory: ${{ github.workspace }}
+      shell: bash
+      run: |
+        bash .forgejo/machine/brings.sh
     - run: python3 tools/ci/tmpguard.py --no-skips discover -s .github/scripts -p 'test_rerun_stopped.py' -v
       name: python3 tools/ci/tmpguard.py --no-skips discover -s .github/scripts -p
     - name: Say that it reached its end
@@ -4041,9 +4094,9 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.traces-tests) }}
-    runs-on: lab-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-amd64' }}
     container:
-      image: ghcr.io/archlinux/archlinux:base
+      image: docker.io/archlinux/archlinux:base
     timeout-minutes: 20
     defaults:
       run:
@@ -4102,9 +4155,9 @@ jobs:
     strategy:
       matrix:
         where: ${{ fromJSON(needs.which.outputs.x11-session) }}
-    runs-on: lab-amd64
+    runs-on: ${{ vars.LAB_MACHINES == 'true' && 'lab-candidate-amd64' || 'lab-amd64' }}
     container:
-      image: ghcr.io/archlinux/archlinux:base
+      image: docker.io/archlinux/archlinux:base
     timeout-minutes: 20
     defaults:
       run:

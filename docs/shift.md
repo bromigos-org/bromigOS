@@ -96,7 +96,7 @@ says how old the report is. No surface shows a percentage the source didn't give
 |---|---|
 | `source()` | The store from the config, or the demo fixture when `BROMIGOS_SHIFT_DEMO` is set |
 | `shift_view(sessions, seen)` | Four lanes (Needs you, Working, Waiting, Finished), counts, a headline and the next unread session |
-| `capabilities(session)` | Events, Transcript, Diff, Receipt, Terminal, Screen, control (queue, steer and stop) and Message, each with the store's own sentence (`say`) and where it lives (`open`) |
+| `capabilities(session)` | Events, Transcript, Diff, Receipt, Terminal, Screen, control (queue, steer and stop) and Note (the store's `message` capability: whether the session takes notes), each with the store's own sentence (`say`) and where it lives (`open`) |
 | `places(session)` | The native places to attach to: a Herdr pane, BRODEC, GitHub or Plane |
 | `top_finding(session, events)` | The one thing worth knowing before you open a session, from its evidence |
 | `usage_lines(usage)` | Account windows, with reset times or the report's age |
@@ -321,7 +321,7 @@ only hide the others; nothing asks for a company before showing anything. `ghost
 
 The Lab board's Shift place (`#room`, `board/web/views/Overview.tsx`) opens on **All
 companies**, never on one company: every company the `[[shift]]` tables name, on one big
-screen. Three views, as tabs:
+screen. Its views, as tabs:
 
 | View | Address | What it shows |
 |---|---|---|
@@ -331,6 +331,7 @@ screen. Three views, as tabs:
 | Flow | `#room/flow` | Every piece of work moving down its company's line, from picked up to live, with its GitHub Actions jobs running, the week's bursts and the runner queue (below, "Flow") |
 | Crew | `#room/crew` | Each company's ghosts: role, the jobs each owns, this week's work, success rate (and what it counts), cost tier, whether it is at work now, and what is on its plate in the company's tracker (open tickets, started, due soon, the first references); an "Any ghost" card per company for the tickets on the shared account, assigned to no one ghost yet |
 | Accounts | `#room/connections` | What each company has connected for its ghosts: a section a company, what needs you first, a card for everything they can use, connected or not, each saying the one useful fact (as whom, last used, "Back in 10 h · 100% used", "140 of 500 credits this week"). A Google card that needs you has **Connect** (or **Sign in again**): it asks which folders, drives or calendars hold customers' material (never read), the lab's connections receiver starts Google's sign-in under your own sign-in, and the card opens Google's page; Google sends you back to the lab, which keeps the sign-in. Email needs your decision first: its card asks what the agents may read from the company inbox (**Read everything**, **Only labels I pick**, **Not now**) and sends your choice to VECTOR as your direction, under your own sign-in; the card says "Recorded: …". Other cards that need you open what it takes. One rule for every card: a card that needs you is counted in its company's chip, comes first and is outlined. Each list shows 6 cards (one row on a wide screen), then **Show N more** |
+| Mail | `#room/mail` | Mailbox availability and the Mail view (below, "Mail") |
 
 **Projects.** One chip per active project of every company, from the company's project keeper
 (a scheduled job of its ghost engine that checks each active project once a week): the
@@ -399,6 +400,25 @@ The page's fixtures come from `board/web/tests/contract/overview.json`, which
 `board/web/scripts/make-overview-contract.py` makes with the follower's own code from
 `homelab/tests/fixtures/shift/overview.json`; `board/tests/test_overview.py` checks it is
 current.
+
+### Mail
+
+Open **Shift → Mail** to check whether the board has mailbox data. The installed
+board says **Mail data is unavailable** because it has no mailbox data source.
+
+The local rendering tests supply sample data for two companies. **Inbox** shows
+replies and filters that need a decision. **Action history** shows what the
+mail keeper did, and **Decision log** shows what was decided. Each row shows its
+company. The company filter reports missing data for a company separately from
+an empty mailbox.
+
+The *chain* under a row follows the mail to its ticket, ghost session, pull
+request, and result. Steps open the corresponding page when a link is supplied.
+
+For contributors, the test data is in `board/web/tests/mail-preview.json`.
+The fixture build supplies it separately from the overview API document.
+Run `npm test -- mail.spec.ts` from `board/web` after preparing the fixture
+build to check the tab, lists, chain links, and unavailable states.
 
 ## The station
 

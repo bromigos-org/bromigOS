@@ -257,7 +257,7 @@ class Installed(unittest.TestCase):
             self.assertIn("acting as the person", hello["instructions"])
             p.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n')
             tools = {t["name"]: t for t in ask("tools/list")["tools"]}
-            self.assertEqual(set(tools), {"flow", "search", "act"})
+            self.assertEqual(set(tools), {"flow", "search", "read", "act"})
             self.assertTrue(tools["flow"]["annotations"]["readOnlyHint"] and tools["search"]["annotations"]["readOnlyHint"])
             allowed = tools["act"]["inputSchema"]["properties"]["tool"]["enum"]
             self.assertIn("file_ticket", allowed)

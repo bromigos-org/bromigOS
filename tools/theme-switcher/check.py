@@ -5,9 +5,8 @@
     1280x720, drawn from every piece (the live layer's frame, the bar, the SYSTEM and
     NETWORK panels, the terminal) and not blank; a nested one captured at the size it
     asked for (the whole desktop, not its top-left corner);
-  - every preview differs from every other where the theme shows: the bar and the SYSTEM
-    panel (the den is the same behind every colour theme, so the whole picture can be
-    close between two of them);
+  - previews differ on the bar and the SYSTEM panel, except for a world and its
+    den variant when they share the same palette;
   - the switcher was drawn at each size given, at that size.
 
   tools/theme-switcher/check.py OUTDIR [WxH …]     (default sizes: render.sh's four)
@@ -20,6 +19,7 @@ import json
 import os
 import re
 import sys
+import tomllib
 
 from PIL import Image, ImageChops, ImageStat
 
@@ -29,6 +29,12 @@ PIECES = {"background", "bar", "panel:system", "panel:network", "terminal"}
 # where a preview wears the theme, in the saved 1280x720 picture: the bar, the SYSTEM panel
 REGIONS = [(0, 0, 1280, 22), (19, 34, 331, 345)]
 MIN_DIFF = 2.0
+SHARED_PALETTES = {("mire", "wick-mire"), ("tidewell", "wick-tidewell")}
+
+
+def palette(theme):
+    with open(os.path.join(ROOT, "themes", theme, "colors.toml"), "rb") as source:
+        return tomllib.load(source)
 
 
 def main():
@@ -70,12 +76,14 @@ def main():
         previews[t] = im
     worst = None
     for a, b in itertools.combinations(sorted(previews), 2):
+        if (a, b) in SHARED_PALETTES and palette(a) == palette(b):
+            continue
         d = min(sum(ImageStat.Stat(ImageChops.difference(previews[a].crop(r), previews[b].crop(r))).mean) / 3
                 for r in REGIONS)
         if worst is None or d < worst[0]:
             worst = (d, a, b)
     if worst:
-        check(worst[0] >= MIN_DIFF, f"every preview differs from every other in the theme's colours "
+        check(worst[0] >= MIN_DIFF, "preview colours differ except for shared world/den palettes "
                                     f"(closest: {worst[1]} and {worst[2]}, {worst[0]:.1f} >= {MIN_DIFF})")
     for s in sizes:
         p = os.path.join(out, f"switcher-{s}.png")

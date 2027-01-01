@@ -1,0 +1,47 @@
+# Maintainer: bromigOS <packages@bromigos.org>
+#
+# The OpenCode a ghost session runs in, installed by root under /usr/lib/ghost-shift, where ghost
+# looks first (its docs/control-socket.md). BRODEC shows and steers a ghost session only when the
+# program behind ghost's socket is one root installed there; the copy ghost would fetch into your
+# home folder isn't (packaging/README.md, "bromigos-ghost-opencode").
+#
+# It has a mark: a group of its own (ghost-program), that has no members and owns nothing else, set on
+# the program (setgid). A process gets that group only by starting this very file, so BRODEC can tell
+# ghost from another program although ghost closes its process to all of them. ghost takes your own group
+# back at the start, so the programs its jobs run don't have it (ghost's docs/control-socket.md, "The
+# mark"); a ghost from before 0.1.36 doesn't, hence the conflict. 1Password's browser helper has the same.
+#
+# Its own package because it is 270 MB and moves seldom, while ghost releases most days.
+# It is upstream's own program, from the npm package ghost would fetch, unchanged; MIT.
+#
+# pkgver is the version ghost pins (contract/hosts.json); bromigos-ghost depends on exactly it.
+# The schedule moves both when ghost moves its pin (tools/release/schedule.py ghost-bump).
+
+pkgname=bromigos-ghost-opencode
+pkgver=2.4.5
+pkgrel=1
+pkgdesc='OpenCode at the version ghost runs, for ghost alone'
+arch=('x86_64')
+url='https://github.com/anomalyco/opencode'
+license=('MIT')
+depends=('glibc' 'systemd')
+conflicts=('bromigos-ghost<0.1.36')
+install=$pkgname.install
+options=('!debug' '!strip')
+source=("opencode-${pkgver}.tgz::https://registry.npmjs.org/@opencode/cli-linux-x64/-/cli-linux-x64-${pkgver}.tgz"
+        "LICENSE-${pkgver}::https://raw.githubusercontent.com/anomalyco/opencode/v${pkgver}/LICENSE")
+sha256sums=('b8267b620dc96ff1b093c25a601226e315c346b9eb9a5ab0a8be5849ac871c7e'
+            '625f0f619133f89bbbb2abe37369613dfa1885eba1e50d02170deb62bb42cb6b')
+
+check() {
+  export HOME="$srcdir/home" XDG_DATA_HOME="$srcdir/home/data" XDG_CONFIG_HOME="$srcdir/home/config" XDG_STATE_HOME="$srcdir/home/state" XDG_CACHE_HOME="$srcdir/home/cache"
+  mkdir -p "$HOME"
+  [[ $(package/bin/opencode --version) == *"$pkgver"* ]]
+  bash "$startdir/no-code-from-outside.sh" "$PWD/package/bin/opencode"
+}
+
+package() {
+  install -Dm0755 package/bin/opencode "$pkgdir/usr/lib/ghost-shift/opencode/bin/opencode"
+  install -Dm0644 /dev/stdin "$pkgdir/usr/lib/sysusers.d/$pkgname.conf" <<<'g ghost-program - -'
+  install -Dm0644 "LICENSE-$pkgver" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

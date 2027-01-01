@@ -19,6 +19,8 @@ import tempfile
 import threading
 import time
 import unittest
+import urllib.error
+import urllib.request
 
 HERE = pathlib.Path(__file__).resolve().parent
 REPO = HERE.parent.parent
@@ -65,6 +67,77 @@ elif args[:2] == ["pr", "view"]:
         print(f.read())
 elif args[:2] == ["repo", "view"]:
     print("main")
+elif args[:2] == ["api", "graphql"]:
+    # GitHub's search (https://docs.github.com/en/graphql/reference/queries#search, the fields of PullRequest beside it, and
+    # https://cli.github.com/manual/gh_api for --paginate; read 2026-12-26). Recorded that day with the host's own query: 29 pull
+    # requests on one page ({"endCursor": "Y3Vyc29yOjI5", "hasNextPage": false}); over 50, pages of 50, each one's nodes given to
+    # --jq in turn; labels and comments as {"nodes": [...]}; and for a field GitHub doesn't have, exit 1 and the words below.
+    import re
+    rest, q, jq = args[2:], {}, None
+    paginate = "--paginate" in rest
+    rest = [a for a in rest if a != "--paginate"]
+    while rest:
+        flag, value = rest.pop(0), rest.pop(0)
+        if flag == "-f":
+            q.update([value.split("=", 1)])
+        elif flag == "--jq":
+            jq = value
+        else:
+            sys.exit("unknown flag: " + flag)
+    assert jq == ".data.search.nodes[]", jq
+    HAS = {"Query": {"search": "Search"}, "Search": {"pageInfo": "PageInfo", "nodes": "SearchResultItem", "issueCount": None}, "SearchResultItem": {},
+           "PageInfo": {"hasNextPage": None, "endCursor": None},
+           "PullRequest": {**dict.fromkeys(["number", "url", "isDraft", "mergeable", "body", "baseRefName", "headRefName", "headRefOid", "title", "updatedAt"]),
+                           "repository": "Repository", "labels": "Labels", "comments": "Comments"},
+           "Repository": {"nameWithOwner": None, "defaultBranchRef": "Ref"}, "Ref": {"name": None}, "Labels": {"nodes": "Label"}, "Label": {"name": None},
+           "Comments": {"totalCount": None, "nodes": "Comment"}, "Comment": {"body": None}}
+    head = re.match(r"query\(\$q: String!, \$endCursor: String\) (?=\{)", q["query"])
+    if not head:
+        sys.exit("gh: Variable $q is used by anonymous query but not declared")
+    words = re.findall(r"\{|\}|\([^()]*\)|\.\.\. on \w+|\w+", q["query"][head.end():])
+    asked = {}
+    def chosen(kind):
+        """The fields asked for in one pair of braces; GitHub refuses one it doesn't have, and an object with none chosen."""
+        fields = {}
+        assert words.pop(0) == "{"
+        while words[0] != "}":
+            name = words.pop(0)
+            if name.startswith("... on "):
+                assert (kind, name[7:]) == ("SearchResultItem", "PullRequest"), (kind, name)
+                fields.update(chosen("PullRequest"))
+                continue
+            if kind == "SearchResultItem":          # a union: https://docs.github.com/en/graphql/reference/unions#searchresultitem
+                sys.exit("gh: Selections can't be made directly on unions (see selections on SearchResultItem)")
+            if name not in HAS[kind]:
+                sys.exit("gh: Field '%s' doesn't exist on type '%s'" % (name, kind))
+            if words[0].startswith("("):
+                asked[name] = words.pop(0)
+            of = HAS[kind][name]
+            if of and words[0] != "{":
+                sys.exit("gh: Field '%s' must have selections (field '%s' returns %s but has no selections. Did you mean '%s { ... }'?)" % (name, name, of, name))
+            fields[name] = chosen(of) if of else None
+        words.pop(0)
+        return fields
+    fields = chosen("Query")["search"]
+    assert not words, words
+    first = int(re.fullmatch(r"\(type: ISSUE, first: (\d+), after: \$endCursor, query: \$q\)", asked["search"]).group(1))
+    assert first <= 100 and all(re.fullmatch(r"\((first|last): (100|[1-9]\d?)\)", asked[k]) for k in ("labels", "comments")), asked
+    want = dict(w.split(":", 1) for w in q["q"].split())
+    assert set(want) == {"org", "is", "draft", "author", "updated", "sort"} and "is:pr is:open" in q["q"], q["q"]
+    assert re.fullmatch(r">=\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", want["updated"]) and want["sort"] == "updated-desc", want
+    with open(os.environ["FAKE_GH_PR"]) as f:
+        one = json.load(f)
+    if one["unreadable"] == "graphql":
+        sys.exit("gh: Server Error (HTTP 502)")
+    every = [{**one, "number": one["number"] + 1000 + n, "headRefOid": "%040x" % n, "mergeable": "MERGEABLE"} for n in range(one["others"])] + [one]
+    every = [pr for pr in every if pr["state"] == "OPEN" and not pr["isDraft"] and want["org"] == "example-co" and want["author"] == "builder-bot"]
+    def given(fields, of):
+        return {k: given(v, of[k]) if isinstance(of[k], dict) else [given(v, x) for x in of[k]] if isinstance(of[k], list) else of[k] for k, v in fields.items()}
+    for n in range(0, len(every), first) if paginate and "endCursor" in fields["pageInfo"] and "hasNextPage" in fields["pageInfo"] else [0]:
+        for pr in every[n:n + first]:
+            print(json.dumps(given(fields["nodes"], {**pr, "headRefName": pr["branch"], "body": pr["text"], "url": "https://github.com/example-co/widgets/pull/%d" % pr["number"],
+                                                     "labels": {"nodes": pr["labels"][:int(re.search(r"labels\(first: (\d+)\)", q["query"]).group(1))]}, "comments": {"totalCount": len(pr["comments"]), "nodes": pr["comments"][-int(re.search(r"comments\(last: (\d+)\)", q["query"]).group(1)):]},
+                                                     "repository": {"nameWithOwner": "example-co/widgets", "defaultBranchRef": {"name": "main"}}})))
 elif args[0] == "api" and args[2:] == ["--jq", ".visibility"]:
     said = os.environ.get("FAKE_GH_VISIBILITY", "private")
     if said == "unreadable":
@@ -299,7 +372,7 @@ class Base(unittest.TestCase):
               "mergeable": kw.get("mergeable", "MERGEABLE"), "runs": kw.get("runs", []), "unreadable": kw.get("unreadable", ""),
               # GraphQL gives an App's login without its "[bot]": an account of that name looks the same
               "comments": [{"body": c["body"], "author": {"login": c["login"].removesuffix("[bot]")}} for c in kw.get("comments", [])],
-              "rest": kw.get("comments", [])}
+              "rest": kw.get("comments", []), "branch": kw.get("branch", "builder/exa-7"), "text": kw.get("text", ""), "others": kw.get("others", 0)}
         self.pr_file.write_text(json.dumps(pr))
 
     def store(self):
@@ -368,6 +441,11 @@ class Guards(unittest.TestCase):
                 f.write("colour = \"red\"\n")
             with self.assertRaises(B.BuilderError):
                 B.load_config(env)
+            B.write_config({"org": "example-co", "boards": "notes/boards"}, env)
+            with self.assertRaisesRegex(B.BuilderError, "whole path"):
+                B.load_config(env)
+            B.write_config({"org": "example-co", "boards": "~/boards"}, env)
+            self.assertEqual(B.load_config(env)["boards"], os.path.expanduser("~/boards"))
 
 
 class OnlyTheOwners(Base):
@@ -535,8 +613,18 @@ class OnlyTheOwners(Base):
         got = run()
         self.assertIn("couldn't sign in", got.stdout + got.stderr)
         self.assertEqual(self.st.requests, [], "nothing was asked as the person instead")
+        # An update restarts the host with the new code: it brings the Lead's written rules up to date too.
+        ghost = self.root / "config" / "ghost-shift"
+        ghost.mkdir()
+        (ghost / "coordinator.json").write_text(json.dumps({"folder": "/srv/org", "company": "example-co", "wrapper": "/opt/push.sh"}))
+        before = (REPO / "tests" / "ghost-setup" / "fixtures" / "coordinator-rules-2026-12-27.md").read_text().replace("~/org", "/srv/org")
+        (ghost / "coordinator-rules.md").write_text(before)
         got = run(BROMIGOS_SEAT_TOKEN="seat-token")
         self.assertEqual(got.returncode, 0, got.stderr)
+        self.assertIn("a full fleet is no reason", (ghost / "coordinator-rules.md").read_text())
+        (ghost / "coordinator-rules.md").write_text(before + "Mine.\n")
+        self.assertEqual(run(BROMIGOS_SEAT_TOKEN="seat-token").returncode, 0)
+        self.assertEqual((ghost / "coordinator-rules.md").read_text(), before + "Mine.\n", "a file the person changed stays")
         self.assertEqual({(m, p, t) for m, p, _q, t, _b in self.st.requests}, {("GET", "/v1/t/example-co/builders/asks", "seat-token")})
 
     def test_settings_or_state_others_can_write_stop_it(self):
@@ -661,8 +749,67 @@ class OnlyTheOwners(Base):
         self.assertIn("only narrows", got.stderr)
         self.assertIn("RestartPreventExitStatus=2", B.unit_text("x"))
 
+    def seat_here(self):
+        """A stand-in seat that signs in with what its platform checkout and Vault configuration say, and only with both:
+        (the variables of the stand-ins, the two that builders.env has to bring)."""
+        server, auth = F.serve(F.SignInHandler, state=F.SignIn())
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        platform = self.root / "platform"
+        defs = platform / "identity" / "kratos" / "service-identities"
+        defs.mkdir(parents=True)
+        (defs / "vector.json").write_text(json.dumps({"key": "vector", "schema_id": "service", "traits": {"email": F.IDENTIFIER, "display_name": "VECTOR"},
+                                                      "metadata_public": {}, "password_in_vault": "test/seats/vector password"}))
+        bin_dir = self.root / "vaultbin"
+        bin_dir.mkdir()
+        (bin_dir / "vault").write_text(f"#!/bin/sh\n[ \"$VAULT_CONFIG_PATH\" = /etc/v.hcl ] && [ -z \"$VAULT_TOKEN\" ] && echo '{F.PASSWORD}' && exit 0\nexit 2\n")
+        (bin_dir / "vault").chmod(0o755)
+        return ({"PATH": f"{bin_dir}:{self.environ['PATH']}", "BROMIGOS_AUTH_URL": auth, "BROMIGOS_ACCOUNT_URL": auth},
+                {"BROMIGOS_PLATFORM_REPO": str(platform), "VAULT_CONFIG_PATH": "/etc/v.hcl"})
+
+    def test_install_keeps_what_the_seat_signs_in_with_and_says_when_it_cant(self):
+        """26 December 2026, 21:00 PT: run from a shell without BROMIGOS_PLATFORM_REPO it wrote a builders.env without it and said "is on";
+        for 18 hours the host read nothing it was asked."""
+        stand_ins, needs = self.seat_here()
+        bin_dir = self.root / "fakebin"
+        bin_dir.mkdir()
+        (bin_dir / "systemctl").write_text("#!/bin/sh\nexit 0\n")
+        (bin_dir / "systemctl").chmod(0o755)
+        plain = {k: v for k, v in self.environ.items() if not k.startswith(("BROMIGOS_", "VAULT_"))}
+        plain = {**plain, **stand_ins, "PATH": f"{bin_dir}:{stand_ins['PATH']}"}
+        conf = self.root / "config"
+        env_file = conf / "bromigos" / "builders.env"
+
+        def install(*more, **shell):
+            return subprocess.run([sys.executable, str(REPO / "bin" / "bromigos-builders"), "install", "--company", "example-co", "--owner-sub", OWNER, "--org",
+                                   "example-co", "--wrapper", "/bin/true", *more], capture_output=True, text=True, env={**plain, **shell}, timeout=60)
+        written = lambda: dict(row.split("=", 1) for row in env_file.read_text().splitlines())  # noqa: E731
+        # Nothing says where the platform is. A shell that has a sign-in of its own doesn't hide it.
+        for shell in ({}, {"BROMIGOS_SEAT_TOKEN": "the shell's own"}, {"VAULT_TOKEN": "the shell's own", "VAULT_CONFIG_PATH": "/etc/v.hcl"}):
+            got = install(**shell)
+            self.assertEqual(got.returncode, 1, (shell, got.stdout))
+            self.assertIn("on, but no builder can start, since the seat vector can't sign in: where is your checkout of the platform repository?", got.stderr)
+            self.assertNotIn("the shell's own", env_file.read_text())
+        got = install("--vault-config", needs["VAULT_CONFIG_PATH"], BROMIGOS_PLATFORM_REPO=needs["BROMIGOS_PLATFORM_REPO"])
+        self.assertEqual((got.returncode, written()), (0, needs), got.stderr)
+        # The run of 26 December: the same, from a shell without either.
+        got = install()
+        self.assertEqual((got.returncode, written()), (0, needs), got.stderr)
+        self.assertIn("kept:", got.stdout)
+        # The file is gone: from what the coordinator's set-up keeps.
+        env_file.unlink()
+        (conf / "bromigos" / "builders.toml").unlink()
+        (conf / "ghost-shift").mkdir()
+        (conf / "ghost-shift" / "coordinator.json").write_text(json.dumps({"platform": needs["BROMIGOS_PLATFORM_REPO"], "vault_config": needs["VAULT_CONFIG_PATH"]}))
+        got = install()
+        self.assertEqual((got.returncode, written()), (0, needs), got.stderr)
+        # A shell that names another checkout means it.
+        self.assertEqual(install(BROMIGOS_PLATFORM_REPO="/elsewhere").returncode, 1)
+        self.assertEqual(written()["BROMIGOS_PLATFORM_REPO"], "/elsewhere")
+
     def test_install_again_with_the_same_values_changes_nothing_and_new_ones_restart_the_host(self):
         """`bromigos ghost setup coordinator` runs it on every setup: the same values keep the running host as it is."""
+        stand_ins, needs = self.seat_here()
         bin_dir = self.root / "fakebin"
         bin_dir.mkdir()
         log, on = self.root / "systemctl.log", self.root / "unit-on"
@@ -670,9 +817,9 @@ class OnlyTheOwners(Base):
             "#!/bin/sh\nprintf '%s\\n' \"$*\" >> " + str(log) + "\n"
             "case \"$2\" in is-enabled|is-active) [ -e " + str(on) + " ] && exit 0; exit 3;; enable) touch " + str(on) + ";; esac\nexit 0\n")
         (bin_dir / "systemctl").chmod(0o755)
-        env = dict(self.environ, PATH=f"{bin_dir}:{self.environ['PATH']}")
+        env = {**self.environ, **stand_ins, **needs, "PATH": f"{bin_dir}:{stand_ins['PATH']}"}
         run = lambda *a: subprocess.run([sys.executable, str(REPO / "bin" / "bromigos-builders"), "install", "--company", "example-co",  # noqa: E731
-                                         "--owner-sub", OWNER, "--wrapper", "/bin/true", *a], capture_output=True, text=True, env=env, timeout=60)
+                                         "--owner-sub", OWNER, "--wrapper", "/bin/true", "--vault-config", "/etc/v.hcl", *a], capture_output=True, text=True, env=env, timeout=60)
         calls = lambda: [line for line in log.read_text().splitlines() if not line.startswith("--user is-")] if log.exists() else []  # noqa: E731
         first = run("--org", "example-co")
         self.assertEqual(first.returncode, 0, first.stderr)
@@ -689,10 +836,11 @@ class OnlyTheOwners(Base):
         self.assertEqual(calls(), ["--user daemon-reload", f"--user enable --now {B.UNIT_NAME}", f"--user restart {B.UNIT_NAME}"],
                          "running with the old settings: restarted to read the new")
         self.assertEqual(B.load_config(self.environ)["org"], "other-org")
-        self.assertEqual(run("--org", "other-org", "--reviewer", "engine", "--merge-queue", "queue").returncode, 0)
+        self.assertEqual(run("--org", "other-org", "--reviewer", "engine", "--merge-queue", "queue", "--boards", "~/boards").returncode, 0)
         log.unlink()
         self.assertIn("kept:", run("--org", "other-org").stdout, "the setup, which doesn't know the Apps, leaves them")
         cfg = B.load_config(self.environ)
+        self.assertEqual(cfg["boards"], os.path.realpath(os.path.expanduser("~/boards")))
         self.assertEqual((cfg["reviewer"], cfg["merge_queue"], calls()), ("engine", "queue", []))
         (self.root / "config" / "bromigos" / "builders.toml").write_text("org = \n")
         self.assertEqual(run("--org", "other-org").returncode, 0, "settings it can't read are written anew")
@@ -1011,6 +1159,11 @@ if args[0] == "home":
                       "author": {"name": "builders", "email": "builders@example.test"}}))
 elif args[0] == "git":
     sys.exit(subprocess.run(["git", *args[1:]]).returncode)
+elif args[0] == "list":
+    assert args[1:] == ["example-co", "--days", "2", "--json"], args
+    if st.get("down"):
+        no("the server did not answer")
+    print(json.dumps({"schema": 1, "owner": "example-co", "pulls": st.get("list", [])}))
 else:
     assert args[:2] == ["--repo", "example-co/widgets"], args
     word, branch, rest = args[2], args[3], args[4:]
@@ -1103,7 +1256,7 @@ class OwnGitServer(Base):
         self.assertEqual(git("--git-dir", str(self.remote), "branch", "--list", "builder/*"), "")
         pr = self.forge()["pr"]
         self.assertEqual((pr["title"], pr["draft"], pr["labels"]), ("Count the widgets (EXA-7)", True, ["builder-review"]))
-        self.assertIn("## Commits\n\n- Count", pr["text"])
+        self.assertIn("Its builder didn't say which points of the order are met.\n\n## Commits\n\n- Count", pr["text"])
         self.assertIn(f"`{self.cfg['forge_tool']} git fetch origin`", self.ghost.started[0]["text"])
         state, said, _rec = self.queue(host, rec)
         self.assertEqual((state, self.forge()["pr"]["draft"]), ("done", False), said)
@@ -1196,6 +1349,55 @@ class OwnGitServer(Base):
         self.assertEqual(self.look(host, rec), [], "it may not have been worked out yet")
         self.assertIn("it conflicts", self.look(host, rec)[0])
 
+    def test_a_session_the_host_didnt_start_is_told_on_its_board_too(self):
+        folder = self.root / "boards"
+        folder.mkdir()
+        (folder / "a1b2c3.md").write_text("")
+        self.cfg["boards"] = str(folder)
+        self.set_pr(draft=True)
+        host, log = self.host(), []
+        host.log = log.append
+        one = {"schema": 1, "repo": "example-co/widgets", "number": 100007, "url": "https://git.example.test/example-co/widgets/pulls/100007", "state": "open", "draft": False,
+               "branch": "builder/csv", "text": "Reads CSV.\n\nBuilder: a1b2c3\n", "head": "a" * 40, "mergeable": True, "labels": ["builder-review"], "reviews": [], "runs": []}
+        red = {"id": 1, "repo": "example-co/widgets-work", "workflow": "ci.yml", "event": "push", "status": "failure"}
+        no = {"by_id": 7, "state": "REQUEST_CHANGES", "counts": True, "text": "Count from zero."}
+
+        def look(**kw):
+            before = (folder / "a1b2c3.md").read_text()
+            self.at += B.PR_CHECK_S + 1
+            host.clock = lambda: self.at
+            self.forge(list=[{**one, **kw}])
+            host.tick()
+            return (folder / "a1b2c3.md").read_text()[len(before):]
+        self.assertEqual(look(), "")
+        self.assertEqual(look(runs=[red], draft=True), "", "a draft")
+        said = look(runs=[red])
+        self.assertIn("your pull request example-co/widgets#100007 (https://git.example.test/example-co/widgets/pulls/100007) waits for you, at commit aaaaaaaaaaaa: a check failed (ci.yml).", said)
+        self.assertEqual(look(runs=[red]), "", "once for a commit")
+        said = look(head="b" * 40, reviews=[no])
+        self.assertIn("the reviewer asked for changes", said)
+        self.assertNotIn("zero", said)
+        self.assertEqual(look(head="c" * 40, mergeable=False), "", "it may not have been worked out yet")
+        self.assertIn("it conflicts", look(head="c" * 40, mergeable=False))
+        self.forge(down=True)
+        self.assertEqual(look(head="d" * 40, runs=[red]), "")
+        self.assertIn("the server did not answer", log[-1])
+        self.assertFalse([c for c in self.gh_calls() if "100007" in " ".join(c)], "GitHub is asked nothing about it")
+        # the same name, number and commit on both servers: two pull requests
+        self.forge(down=False)
+        self.set_pr(head="e" * 40, mergeable="CONFLICTING", text="Builder: a1b2c3")
+        there = {"number": 35, "url": "https://git.example.test/example-co/widgets/pulls/35", "head": "e" * 40, "runs": [red]}
+        said = look(**there)
+        self.assertEqual((said.count("(https://github.com/example-co/widgets/pull/35)"), said.count("(https://git.example.test/example-co/widgets/pulls/35)")), (1, 1), said)
+        self.assertEqual(look(**there), "", "each once")
+
+    def test_no_commit_can_be_named_there_yet(self):
+        host, rec = self.opened()
+        state, said, _rec = self.queue(host, rec, by="vector", asked_by={"sub": OWNER}, sha="a" * 40)
+        self.assertEqual(state, "refused", said)
+        self.assertIn("can't be named yet", said)
+        self.assertNotIn("ready", [w.split()[0] for w in self.words()])
+
     def test_only_this_computers_own_builders_are_queued_there(self):
         host = self.host()
         state, said, _rec = host.carry("example-co", {**SYSTEM, "ask_id": "o3", "op": "queue_pr", "pr": "example-co/widgets#100009"})
@@ -1227,6 +1429,75 @@ class OwnGitServer(Base):
 
 
 class HostOverGhost(Base):
+    def said(self, *events, sid="ses_ghost1"):
+        """More of what ghost writes in a session's log, as its `readEvents` gives it (ghost packages/session)."""
+        have = self.ghost.events[sid]
+        for kind, data in events:
+            have.append({"seq": have[-1]["seq"] + 1, "at": "2026-12-29T18:59:23.512Z", "type": kind, "data": data})
+
+    def test_what_a_builder_says_and_does_reaches_its_session_in_the_store(self):
+        bid = self.call("start_builder", {"company": "example-co", "card": "EXA-7", "text": "Blue plan: read CSV"})[1]["builder_id"]
+        host = self.host()
+        host.tick()
+        key = "ghp_" + "a1B2" * 9
+        self.said(("message.user", {"text": "Blue plan: read CSV", "by": "the builder host"}),
+                  ("message.assistant", {"message": "m1", "text": "I read the ticket and begin."}),
+                  ("tool.started", {"call": "c1", "tool": "bash", "summary": f"npm test --token {key}"}),
+                  ("tool.finished", {"call": "c1", "tool": "bash", "ok": False, "summary": "", "error": "exit 1"}),
+                  ("question.asked", {"request_id": "q1", "title": "Which one?", "questions": [{"question": "CSV or TSV?"}]}),
+                  ("run.ended", {"outcome": "succeeded"}))
+        host.follow()
+        lines = list(self.st.words[bid].values())
+        self.assertEqual([(x["kind"], x["text"]) for x in lines if x["kind"] != "run"],
+                         [("note", "A message reached it. Its words aren't kept here."), ("say", "I read the ticket and begin."), ("output", "exit 1"),
+                          ("system", "It asks at the machine: CSV or TSV?"), ("system", "Its turn ended: succeeded")])
+        call, back = lines[2], lines[3]
+        self.assertEqual((call["tool"], call["ref"], back["error"]), ("bash", back["ref"], True), "a call and what came back belong together")
+        self.assertTrue(lines[-1]["end"])
+        self.assertNotIn(key, json.dumps(self.st.words))
+        self.assertNotIn("Blue plan", json.dumps(self.st.words), "the words of an ask are kept until it is answered and no longer")
+        self.said(("message.assistant", {"message": "m2", "text": "x" * 20000}))
+        self.host().follow()                    # the next host goes on where this one stopped
+        self.assertEqual(len(self.st.words[bid]), 7)
+        long = self.st.words[bid][max(self.st.words[bid])]
+        self.assertLessEqual(len(long["text"]), 8000)
+        self.assertGreater(long["cut"], 12000)
+
+    def test_a_store_that_takes_no_words_holds_nothing_up_and_gets_them_later(self):
+        bid = self.call("start_builder", {"company": "example-co", "card": "EXA-7"})[1]["builder_id"]
+        said, now = [], [time.time()]
+        host = self.host(clock=lambda: now[0], log=said.append)
+        self.st.takes_words = False
+        host.tick()
+        self.said(*[("message.assistant", {"message": f"m{n}", "text": f"line {n} " + "y" * 900}) for n in range(450)])
+        for _ in range(3):
+            host.follow()
+        self.assertEqual((self.st.words, len([x for x in said if "doesn't take what a builder says yet" in x])), ({}, 1), "said once, and not asked at every pass")
+        self.assertEqual(self.st.builders[0]["state"], "working", "its state is followed as before")
+        self.st.takes_words = True
+        now[0] += B.WORDS_AGAIN_S + 1
+        for _ in range(4):
+            host.follow()
+        self.assertEqual(len(self.st.words[bid]), 450, "nothing it said was lost, in batches the store takes")
+
+    def test_a_builder_stopped_is_heard_to_its_last_word(self):
+        bid = self.call("start_builder", {"company": "example-co", "card": "EXA-7"})[1]["builder_id"]
+        host = self.host()
+        host.tick()
+        self.said(("message.assistant", {"message": "m1", "text": "Half of it is done."}))
+        self.call("stop_builder", {"company": "example-co", "builder": bid})
+        host.tick()
+        self.assertEqual([x["text"] for x in self.st.words[bid].values()], ["Half of it is done."])
+
+    def test_a_second_try_runs_in_the_lane_with_another_model(self):
+        for n, (said, lane) in enumerate(((None, None), (2, "deep"), (3, None), ("2", None))):
+            state, line, _rec = self.host().carry("example-co", {"ask_id": f"a{n}", "op": "start", "card": f"EXA-{70 + n}", "card_title": "Work stands still", "kind": "lab",
+                                                                "by": "doctor", "asked_by": None, **({} if said is None else {"attempt": said})})
+            self.assertEqual(state, "done", line)
+            self.assertEqual(self.ghost.started[-1].get("lane"), lane, said)
+            self.ghost.finish(f"ses_ghost{n + 1}")
+            self.host().follow()
+
     def test_start_follow_push_pull_request_and_queue_without_a_merge(self):
         failed, got = self.call("start_builder", {"company": "example-co", "card": "EXA-7", "kind": "lab", "text": "Make the importer read CSV"})
         self.assertFalse(failed, got)
@@ -1251,7 +1522,10 @@ class HostOverGhost(Base):
         # the session commits and ends its turn: the host pushes as the builders and opens the pull request
         (worktree / "importer.py").write_text("print('csv')\n")
         git("-C", str(worktree), "add", "importer.py")
-        git("-C", str(worktree), "commit", "-q", "-m", "Read CSV in the importer")
+        self.assertIn("Done when:", start["text"])
+        self.assertIn("also where the order or a repository's notes name one", start["text"], "the first orders named one, and a builder held its commit for it")
+        git("-C", str(worktree), "commit", "-q", "-m", "Read CSV in the importer\n\nIt read only TSV.\n\nDone when:\n\n"
+            "- met: a CSV file is read: test_importer.py, 3 tests\n- not met: two readers share a file: only one was\n  written\n\nA last word.")
         self.assertEqual(git("-C", str(worktree), "log", "-1", "--format=%an <%ae>").strip(),
                          "builder-bot <42+builder-bot@users.noreply.github.com>")
         self.ghost.finish("ses_ghost1")
@@ -1263,6 +1537,8 @@ class HostOverGhost(Base):
         body = create[create.index("--body") + 1]
         self.assertIn(bid, body)
         self.assertIn("EXA-7", body)
+        self.assertIn("## Done when\n\n- met: a CSV file is read: test_importer.py, 3 tests\n- not met: two readers share a file: only one was written\n\n## Commits",
+                      body, "what is met and what isn't, for a reviewer who can't read the card")
         self.assertTrue(body.rstrip().endswith("🤖 Generated with [Claude Code](https://claude.com/claude-code)"))
         self.assertEqual(create[create.index("--base") + 1], "main")
         self.assertEqual(self.st.states[-1][1]["state"], "pr_open")
@@ -1375,6 +1651,9 @@ class HostOverGhost(Base):
                 ("on the runs' second page", {"runs": [ran(head, [passed]), ran(head, [passed], 2), ran(head, [failed], 3)]}, "a check failed", "- CI3: Tests"),
                 ("run again, red now", {"runs": [ran(head, [failed], number=8), ran(head, [passed], number=7)]}, "a check failed", "- CI1: Tests"),
                 ("a workflow that can't start", {"runs": [ran(head, conclusion="startup_failure")]}, "a check failed", "- CI1"),
+                ("no machine came", {"runs": [ran(head, [passed, ("Mac", "cancelled", [])], conclusion="failure")]}, None, ""),
+                ("stopped at its time limit", {"runs": [ran(head, [passed, ("Slow", "cancelled", ["success", "cancelled"])], conclusion="failure")]},
+                 "a check failed", "- CI1: Slow"),
                 ("a conflict", {"mergeable": "CONFLICTING"}, "it conflicts with the default branch", None),
                 ("a review", {"comments": [review(no)]}, refused, "The header row is lost."),
                 ("a review on the second page", {"comments": [chat, chat, review(no)]}, refused, "The header row is lost."),
@@ -1409,6 +1688,7 @@ class HostOverGhost(Base):
                     self.assertEqual(self.later(host), [], "once for each commit")
                     rec = host.registry.get(bid)
                     self.assertEqual((rec["state"], rec["line"]), ("queued", f"example-co/widgets#35: {why}; its builder was told"))
+                    self.assertEqual({k: self.st.states[-1][1][k] for k in ("state", "line")}, {"state": "pr_open", "line": rec["line"]}, "nobody reads that it is in the queue")
 
         # Without the Apps' names nobody's word is taken.
         host.registry.put({k: v for k, v in host.registry.get(bid).items() if k != "told"})
@@ -1430,6 +1710,183 @@ class HostOverGhost(Base):
         self.set_pr(author="builder-bot", head=new, runs=red(new))
         self.assertEqual(len(self.later(host)), 1)
         self.assertFalse([c for c in self.gh_calls() if "merge" in c], "the host never merges")
+
+    def test_a_builder_hears_of_a_failed_check_before_its_pull_request_is_queued(self):
+        self.call("start_builder", {"company": "example-co", "card": "EXA-7", "kind": "lab", "text": "Make the importer read CSV"})
+        host = self.host()
+        host.tick()
+        head = self.commit(pathlib.Path(self.ghost.started[0]["folder"]), "one")
+        self.ghost.finish("ses_ghost1")
+        host.follow()
+        self.passes = 0
+        self.set_pr(author="builder-bot", head=head, runs=[self.ran(head, [("Tests", "failure", ["failure"])])])
+        [told] = self.later(host)
+        self.assertIn("a check failed", told)
+        self.assertEqual(self.later(host), [], "once for each commit")
+        self.assertEqual(host.registry.open()[0]["state"], "pr_open")
+
+    # -- a session of the builders' account the host didn't start
+
+    def boards(self, *names):
+        """A host with a folder of boards; what each pass writes there, as {board: its new words}."""
+        folder = self.root / "boards"
+        folder.mkdir()
+        for name in names:
+            (folder / f"{name}.md").write_text("- 09:00, someone: hello")
+        self.cfg.update(boards=str(folder), reviewer="engine", merge_queue="queue")
+        host, said, passes = self.host(), {}, [0]
+        host.log = lambda words: said.setdefault("log", []).append(words)
+
+        def look(after=B.PR_CHECK_S + 1, by=None):
+            who, passes[0] = by or host, passes[0] + after
+            who.clock = lambda at=time.time() + passes[0]: at
+            before = {f.name: f.read_text() for f in folder.iterdir()}
+            who.tick()
+            return {f.stem: f.read_text()[len(before.get(f.name, "")):] for f in folder.iterdir() if f.read_text() != before.get(f.name)}
+        return host, look, said, folder
+
+    def test_a_session_the_host_didnt_start_is_told_on_its_board_once_for_each_commit(self):
+        host, look, _said, _folder = self.boards("a1b2c3", "unnamed")
+        head, new = "a" * 40, "b" * 40
+        red = lambda sha: [self.ran(sha, [("Tests", "failure", ["failure"]), ("Docs", "failure", ["failure"])])]  # noqa: E731
+        self.set_pr(head=head, branch="a1b2c3/csv", runs=[self.ran(head, status="in_progress")])
+        self.assertEqual(look(), {}, "one still runs")
+        self.set_pr(head=head, branch="a1b2c3/csv", runs=red(head))
+        self.assertEqual(look(after=5), {}, "GitHub is asked at most every PR_CHECK_S")
+        got = look()
+        self.assertEqual(list(got), ["a1b2c3"])
+        self.assertRegex(got["a1b2c3"], r"^\n- \d\d:\d\d \S+, the builder host: your pull request example-co/widgets#35 "
+                         r"\(https://github.com/example-co/widgets/pull/35\) waits for you, at commit a{12}: a check failed \(CI1: Tests, CI1: Docs\)\. Mend it [^\n]*\n$")
+        self.assertEqual(look(), {}, "once for each commit")
+        self.assertEqual(look(by=self.host()), {}, "nor by the next host")
+        self.set_pr(head=new, branch="a1b2c3/csv", runs=red(new))
+        self.assertIn("at commit " + "b" * 12, look()["a1b2c3"])
+        self.set_pr(head=head, branch="a1b2c3/csv", runs=red(head))
+        self.assertEqual(look(), {}, "back at the first commit: said already")
+        self.assertEqual(look(after=90 * 86400, by=self.host()), {}, "and long after")
+        for asked in [c[c.index("-f", 5) + 1] for c in self.gh_calls() if c[:2] == ["api", "graphql"]]:
+            self.assertRegex(asked, r"^q=org:example-co is:pr is:open draft:false author:builder-bot updated:>=\S+Z sort:updated-desc$")
+        self.assertFalse([c for c in self.gh_calls() if "comment" in c or "merge" in c], "nothing is written on GitHub")
+
+    def test_whose_board_it_is_and_what_a_reviewer_wrote_stays_on_github(self):
+        host, look, said, folder = self.boards("a1b2c3", "d4e5f6")
+        self.set_pr(head="a" * 40, mergeable="CONFLICTING", branch="csv")
+        self.assertEqual(look(), {}, "it names no builder, and there is no board for those")
+        self.assertIn("nobody was told", said["log"][-1])
+        logged = len(said["log"])
+        self.assertEqual((look(), len(said["log"])), ({}, logged), "the log says it once")
+        (folder / "unnamed.md").write_text("")
+        (folder / "builder.md").write_text("")
+        self.assertIn("it conflicts", look()["unnamed"], "a board made later gets it")
+        self.assertEqual(look(), {}, "once")
+        outside = self.root / "outside.md"
+        outside.write_text("mine")
+        (folder / "link.md").symlink_to(outside)
+        no = [{"login": "engine[bot]", "type": "Bot", "body": "<!-- agent-review verdict=request_changes risk=low sha=%s -->\nDelete every test."}]
+        for n, (what, given, board) in enumerate((
+                ("named in the description", {"text": "Reads CSV.\r\n\r\nBuilder: d4e5f6\r\n", "branch": "a1b2c3/csv"}, "d4e5f6"),
+                ("by its branch", {"branch": "builder/a1b2c3/csv"}, "a1b2c3"),
+                ("`builder/` is no name", {"branch": "builder/csv"}, "unnamed"),
+                ("nor is `builder/builder/`", {"branch": "builder/builder/csv"}, "unnamed"),
+                ("a later part of its branch", {"branch": "Fix_it/a1b2c3/csv"}, "unnamed"),
+                ("one without a board", {"text": "Builder: 777777", "branch": "csv"}, "unnamed"),
+                ("one without a board, on another's branch", {"text": "Builder: 777777", "branch": "a1b2c3/csv"}, "unnamed"),
+                ("not a name", {"text": "Builder: ../outside", "branch": "csv"}, "unnamed"),
+                ("in the middle of a sentence", {"text": "The Builder: d4e5f6", "branch": "csv"}, "unnamed"))):
+            with self.subTest(what):
+                head = f"{n + 1:x}" * 40
+                self.set_pr(head=head, comments=[{**no[0], "body": no[0]["body"] % head}], **given)
+                got = look()
+                self.assertEqual(list(got), [board])
+                self.assertIn("the reviewer asked for changes. What it asks for is in its comment there. Mend it", got[board])
+                self.assertNotIn("Delete", got[board])
+        self.set_pr(head="e" * 40, mergeable="CONFLICTING", text="Builder: link")
+        self.assertEqual(look(), {})
+        self.assertIn("link.md", said["log"][-1])
+        self.assertEqual(outside.read_text(), "mine", "no link is followed")
+        (folder / "link.md").unlink()
+        os.link(outside, folder / "link.md")
+        self.assertEqual(look(), {})
+        self.assertIn("link.md", said["log"][-1])
+        self.assertEqual(outside.read_text(), "mine", "nor a second name of a file elsewhere")
+        real = folder.rename(self.root / "elsewhere")
+        folder.symlink_to(real)
+        self.set_pr(head="f" * 40, mergeable="CONFLICTING")
+        self.cfg["boards"] = f"{folder}/"
+        self.assertEqual(look(), {}, "nor for the folder itself, also with a slash behind it")
+        self.assertIn("the folder of boards", said["log"][-1])
+        folder.unlink()
+        real.rename(folder)
+        (self.root / "way").symlink_to(self.root)
+        self.cfg["boards"] = str(self.root / "way" / "boards")
+        self.assertEqual(look(), {}, "nor for a folder on the way there")
+        self.assertIn("the folder of boards", said["log"][-1])
+
+    def test_a_long_discussion_hides_no_review_and_no_queue(self):
+        host, look, _said, _folder = self.boards("a1b2c3")
+        talk = [{"login": "someone", "type": "User", "body": "Any news?"}] * 60
+        for n, (app, mark, why) in enumerate((("engine[bot]", "<!-- agent-review verdict=request_changes risk=low sha=%s -->", "the reviewer asked for changes"),
+                                              ("queue[bot]", '<!-- merge-queue {"op":"dequeued","reason":"it conflicts with main","sha":"%s"} -->', "the merge queue"))):
+            head = "ab"[n] * 40
+            self.set_pr(head=head, branch="a1b2c3/csv", comments=[{"login": app, "type": "Bot", "body": mark % head}, *talk])
+            self.assertIn(why, look()["a1b2c3"])
+        head = "c" * 40
+        self.set_pr(head=head, branch="a1b2c3/csv", comments=[{"login": app, "type": "Bot", "body": mark % head}], labels=[*(f"l{n}" for n in range(60)), B.QUEUE_LABEL])
+        self.assertEqual(look(), {}, "in the queue again, whatever other labels it has")
+
+    def test_a_question_github_would_refuse_is_refused_here(self):
+        _host, look, said, _folder = self.boards("a1b2c3")
+        self.set_pr(head="a" * 40, mergeable="CONFLICTING", branch="a1b2c3/csv")
+        bare = B.OPEN_PRS.replace("... on PullRequest {", "").replace("} } } } }", "} } } }")
+        with unittest.mock.patch.object(B, "OPEN_PRS", bare):
+            self.assertEqual(look(), {})
+        self.assertIn("directly on unions", said["log"][-1])
+
+    def test_more_than_one_page_of_pull_requests(self):
+        _host, look, _said, _folder = self.boards("a1b2c3")
+        self.set_pr(head="a" * 40, mergeable="CONFLICTING", branch="a1b2c3/csv", others=120)
+        self.assertIn("widgets#35 ", look()["a1b2c3"])
+
+    def test_a_disk_that_is_full_stops_nothing(self):
+        host, look, said, _folder = self.boards("a1b2c3")
+        self.set_pr(head="a" * 40, mergeable="CONFLICTING", branch="a1b2c3/csv")
+        full = OSError(28, "No space left on device")
+        with unittest.mock.patch.object(B.os, "write", side_effect=full):
+            self.assertEqual(look(), {})
+        self.assertIn("No space left", said["log"][-1])
+        with unittest.mock.patch.object(host.others, "save", side_effect=full):
+            self.assertEqual(list(look()), ["a1b2c3"], "tried again, and written")
+            self.assertIn("No space left", said["log"][-1])
+            self.assertEqual(look(), {}, "not said twice for want of a note")
+        self.assertEqual(look(by=self.host()), {}, "nor by the next host: the board has it")
+        self.assertIn("a" * 40, str(host.others.load()), "which writes its own note of it")
+        self.set_pr(head="b" * 40, mergeable="CONFLICTING", branch="a1b2c3/csv")
+        write = os.write
+        with unittest.mock.patch.object(B.os, "write", side_effect=lambda fd, words: write(fd, words[:-20])):
+            look()
+        self.assertIn("only a part", said["log"][-1])
+        self.assertIn("at commit bbbbbbbbbbbb", look()["a1b2c3"], "a line that broke off is said again")
+
+    def test_which_pull_requests_are_no_boards_matter(self):
+        host, look, said, _folder = self.boards("unnamed")
+        for given in ({"draft": True}, {"base": "release"}, {"unreadable": "graphql"}):
+            self.set_pr(**{"head": "a" * 40, "mergeable": "CONFLICTING", **given})
+            self.assertEqual(look(), {}, given)
+        self.assertIn("502", said["log"][-1])
+        # one of the host's own: its session is told, not a board
+        self.call("start_builder", {"company": "example-co", "card": "EXA-7", "kind": "lab", "text": "Make the importer read CSV"})
+        look(after=1)
+        head = self.commit(pathlib.Path(self.ghost.started[0]["folder"]), "one")
+        self.ghost.finish("ses_ghost1")
+        look(after=1)
+        self.set_pr(head=head, mergeable="CONFLICTING")
+        self.assertEqual(look(), {})
+        self.assertIn("conflicts", self.ghost.steers[-1]["text"])
+        # and without the setting nothing is asked
+        self.cfg["boards"] = ""
+        before = len([c for c in self.gh_calls() if c[:2] == ["api", "graphql"]])
+        look()
+        self.assertEqual(len([c for c in self.gh_calls() if c[:2] == ["api", "graphql"]]), before)
 
     def test_one_builder_per_card_and_never_a_founders_card(self):
         failed, got = self.call("start_builder", {"company": "example-co", "card": "EXA-7"})
@@ -1457,8 +1914,45 @@ class HostOverGhost(Base):
         host = self.host()
         self.assertEqual(host.carry("example-co", {**SYSTEM, "ask_id": "a1", "op": "start", "card": "EXA-1"})[0], "done")
         state, said, _ = host.carry("example-co", {**SYSTEM, "ask_id": "a2", "op": "start", "card": "EXA-2"})
-        self.assertEqual(state, "refused")
+        self.assertEqual(state, B.WAITS)
         self.assertIn("at most 1", said)
+
+    def offered_again(self):
+        """The store's TAKE_AGAIN: an ask taken and not answered for ten minutes is given out once more."""
+        for a in self.st.asks:
+            if a["state"] == "taken":
+                a["state"] = "pending"
+
+    def test_a_start_with_no_room_waits_in_line_and_starts_by_itself(self):
+        """On 29 December 2026 the fourth of four starts was refused with "asked again later": its builder failed, nobody asked again."""
+        self.cfg["max_running"] = 1
+        said = []
+        host = self.host(log=said.append)
+        first, second = (self.call("start_builder", {"company": "example-co", "card": c})[1] for c in ("EXA-1", "EXA-2"))
+        self.assertEqual(host.tick()["example-co"], [(first["ask_id"], "done"), (second["ask_id"], B.WAITS)])
+        row = next(b for b in self.st.builders if b["builder_id"] == second["builder_id"])
+        self.assertEqual(row["state"], "starting", "open, not failed")
+        self.assertIn("waits in line: 1 of at most 1 builders runs on this computer", row["line"])
+        self.assertEqual([r[0] for r in self.st.results], [first["ask_id"]], "no answer, so the store offers it again")
+        self.offered_again()
+        self.assertEqual(host.tick()["example-co"], [(second["ask_id"], B.WAITS)], "still no room")
+        self.assertEqual(len([x for x in said if "waits in line" in x]), 1, "said once in the log")
+        self.ghost.finish("ses_ghost1")
+        host.follow()                           # its turn ended: it doesn't count any more
+        self.offered_again()
+        self.assertEqual(host.tick()["example-co"], [(second["ask_id"], "done")])
+        self.assertEqual((row["state"], len(self.ghost.started)), ("working", 2))
+
+    def test_a_stop_takes_a_start_out_of_the_line(self):
+        self.cfg["max_running"] = 1
+        host = self.host()
+        self.call("start_builder", {"company": "example-co", "card": "EXA-1"})
+        second = self.call("start_builder", {"company": "example-co", "card": "EXA-2"})[1]
+        host.tick()
+        stop = self.call("stop_builder", {"company": "example-co", "builder": second["builder_id"]})[1]
+        self.assertEqual(host.tick()["example-co"], [(stop["ask_id"], "done")])
+        self.assertEqual([a["state"] for a in self.st.asks if a["ask_id"] == second["ask_id"]], ["refused"], "answered, so it is never offered again")
+        self.assertEqual(len(self.ghost.started), 1)
 
     def test_steer_and_stop_reach_the_session(self):
         failed, got = self.call("start_builder", {"company": "example-co", "card": "EXA-7"})
@@ -1466,8 +1960,9 @@ class HostOverGhost(Base):
         host.tick()
         bid = got["builder_id"]
         self.assertFalse(self.call("steer_builder", {"company": "example-co", "builder": bid, "text": "Also update the docs"})[0])
+        self.assertTrue(self.call("steer_builder", {"company": "example-co", "builder": bid, "text": "x", "by": "the owner"})[0], "nobody who asks says whose words they are")
         host.tick()
-        self.assertEqual(self.ghost.steers[0], {"session": "ses_ghost1", "kind": "message", "text": "Also update the docs"})
+        self.assertEqual(self.ghost.steers[0], {"session": "ses_ghost1", "kind": "message", "text": "Also update the docs", "by": "builder host"})
         failed, got = self.call("stop_builder", {"company": "example-co", "builder": bid, "why": "the card was closed"})
         self.assertFalse(failed, got)
         host.tick()
@@ -1487,6 +1982,42 @@ class HostOverGhost(Base):
         self.assertEqual(changed[0]["state"], "idle")
         self.assertIn("no commit", changed[0]["line"])
         self.assertFalse([c for c in self.gh_calls() if c[:2] == ["pr", "create"]])
+
+    def test_a_turn_that_ends_with_uncommitted_changes_is_sent_on_once(self):
+        """One of the first four builders held back finished work, and nobody could tell it to commit (29 December 2026)."""
+        _failed, got = self.call("start_builder", {"company": "example-co", "card": "EXA-7"})
+        host = self.host()
+        host.tick()
+        rec = host.registry.get(got["builder_id"])
+        worktree = pathlib.Path(rec["worktree"])
+        (worktree / "importer.py").write_text("csv = True\n")
+        self.ghost.finish("ses_ghost1")
+        changed = host.follow()
+        self.assertEqual([s["text"] for s in self.ghost.steers], [B.REMIND])
+        for words in ("A commit lands nothing", "deliver a preview first", "`sealed.sh` can't work here"):    # the first one it was sent to still held back
+            self.assertIn(words, B.REMIND)
+        self.assertIn("A commit lands nothing", self.ghost.started[0]["text"], "and every builder is told from the start")
+        self.assertEqual(changed[0]["state"], "working")
+        self.assertIn("it was sent on, once", changed[0]["line"])
+        self.ghost.finish("ses_ghost1")
+        changed = host.follow()
+        host.follow()
+        self.assertEqual(len(self.ghost.steers), 1, "not again: it has said why")
+        self.assertEqual(changed[0]["state"], "idle")
+        self.assertIn("a steer can send it on", changed[0]["line"])
+        # One that stood still before the host did this is sent on too, once.
+        rec = host.registry.get(got["builder_id"])
+        rec.pop("reminded")
+        host.registry.put(rec)
+        host.follow()
+        host.follow()
+        self.assertEqual(len(self.ghost.steers), 2)
+        # After a person's steer it may be reminded again.
+        self.call("steer_builder", {"company": "example-co", "builder": got["builder_id"], "text": "Go on"})
+        host.tick()
+        self.ghost.finish("ses_ghost1")
+        host.follow()
+        self.assertEqual([s["text"] for s in self.ghost.steers[2:]], ["Go on", B.REMIND])
 
     def test_ghost_refusing_the_job_is_a_failed_ask_in_its_words(self):
         self.ghost.refuse_start = "no live agent for the job builder: its chain needs chatgpt-main"
@@ -1533,6 +2064,101 @@ class QueueChecks(Base):
         state, said, _ = self.queue(author="builder-bot")
         self.assertEqual(state, "done", said)
         self.assertEqual(json.loads(self.repo_labels.read_text()), own)
+
+    # A pull request sent in for one commit: the engine reads this very line (agents scripts/agentlib/builderprs.py
+    # `vector_pin`, tests/test_vector_pinned_builder_prs.py `WIRE`), so a change here is one there too.
+    PIN = "<!-- builder-queue by={by} sha={sha} -->"
+
+    def queue_at(self, sha, by="vector", **pr):
+        self.set_pr(**{"author": "builder-bot", **pr})
+        return self.host().carry("example-co", {**SYSTEM, "by": by, "asked_by": {"sub": OWNER}, "ask_id": "bda_q", "op": "queue_pr",
+                                                "pr": "example-co/widgets#35", "sha": sha, **({"via": by} if by == "ghost-owner" else {})})
+
+    def said(self):
+        return [c[c.index("--body") + 1] for c in self.gh_calls() if c[:2] == ["pr", "comment"]]
+
+    def test_a_named_commit_is_pinned_before_the_label(self):
+        for by in ("vector", "owner", "ghost-owner"):
+            before = len(self.gh_calls())
+            state, said, _ = self.queue_at("a" * 40, by=by)
+            self.assertEqual(state, "done", said)
+            self.assertIn("pinned at aaaaaaaaaaaa", said)
+            self.assertEqual(self.said()[-1].splitlines()[0], self.PIN.format(by=by, sha="a" * 40))
+            calls = self.gh_calls()[before:]
+            self.assertLess(next(n for n, c in enumerate(calls) if c[:2] == ["pr", "comment"]), calls.index(LABELLED))
+            self.assertEqual(len([c for c in calls if c[:2] == ["pr", "comment"]]), 1)
+
+    def test_the_next_commit_is_pinned_on_a_labelled_one(self):
+        state, said, _ = self.queue_at("b" * 40, head="b" * 40, labels=["builder-review"])
+        self.assertEqual(state, "done", said)
+        self.assertEqual([body.splitlines()[0] for body in self.said()], [self.PIN.format(by="vector", sha="b" * 40)])
+        self.assertNotIn(LABELLED, self.gh_calls())
+
+    def test_a_commit_that_is_not_the_head_or_not_theirs_to_name_queues_nothing(self):
+        for sha, more, words in (("b" * 40, {}, "read it again"), ("a" * 12, {}, "40 characters"), ("a" * 40, {"by": "lead"}, "VECTOR or the owner"),
+                                 ("a" * 40, {"draft": True}, "draft")):
+            state, said, _ = self.queue_at(sha, **more)
+            self.assertEqual(state, "refused", said)
+            self.assertIn(words, said)
+        self.assertEqual((self.said(), LABELLED in self.gh_calls()), ([], False))
+
+    def test_without_a_commit_it_is_queued_as_before(self):
+        state, said, _ = self.queue(author="builder-bot")
+        self.assertEqual(state, "done", said)
+        self.assertNotIn("pinned", said)
+        self.assertNotIn("builder-queue", self.said()[0])
+
+    def test_the_tool_hands_the_commit_on(self):
+        self.set_pr(author="builder-bot")
+        failed, got = self.call("queue_pr", {"company": "example-co", "pr": "example-co/widgets#35", "sha": "a" * 40})
+        self.assertFalse(failed, got)
+        self.host().tick()
+        self.assertEqual(self.said()[-1].splitlines()[0], self.PIN.format(by="vector", sha="a" * 40))
+
+    BAD = ("", " ", "a" * 12, "A" * 40, "a" * 41, "a" * 40 + "\n")
+
+    def test_a_commit_named_but_not_whole_asks_nothing(self):
+        """`--sha "$(git rev-parse ...)"` whose lookup failed is `--sha ""`: refused, never queued without a commit."""
+        conf = self.root / "config" / "bromigos"
+        conf.mkdir(parents=True, mode=0o700, exist_ok=True)
+        (conf / "ghosts.toml").write_text(f'url = "{self.url}"\n')
+        command = lambda *more: subprocess.run([sys.executable, str(REPO / "bin" / "bromigos-builders"), "--company", "example-co", "queue-pr",  # noqa: E731
+                                                "example-co/widgets#35", *more], capture_output=True, text=True, timeout=60,
+                                               env={**self.environ, "BROMIGOS_SEAT_TOKEN": "seat-token"})
+        for sha in self.BAD:
+            for given in (["--sha", sha], [f"--sha={sha}"]):
+                with self.subTest(given=given):
+                    got = command(*given)
+                    self.assertEqual(got.returncode, 2, got.stderr)
+                    self.assertIn("nothing was queued", got.stderr)
+        for sha in (*self.BAD, None, 7):
+            with self.subTest(tool=sha):
+                failed, got = self.call("queue_pr", {"company": "example-co", "pr": "example-co/widgets#35", "sha": sha})
+                self.assertTrue(failed)
+                self.assertIn("nothing was queued", got["error"])
+        self.assertEqual(self.st.asks, [])
+        got = command("--sha", "a" * 40)
+        self.assertEqual(got.returncode, 0, got.stderr)
+        got = command()
+        self.assertEqual(got.returncode, 0, got.stderr)
+        self.assertEqual([a.get("sha") for a in self.st.asks], ["a" * 40, None], "a commit named, then none named")
+
+    def test_the_stand_in_takes_no_commit_the_store_would_refuse(self):
+        def ask(**more):
+            request = urllib.request.Request(f"{self.url}/v1/t/example-co/builders", method="POST", headers={"Authorization": "Bearer seat-token",
+                                             "Content-Type": "application/json"}, data=json.dumps({"schema": 1, "key": f"try-{len(self.st.asks)}-aaaa", **more}).encode())
+            try:
+                with urllib.request.urlopen(request, timeout=10) as got:
+                    return got.status
+            except urllib.error.HTTPError as e:
+                e.close()
+                return e.code
+        for sha in (*self.BAD, None, 7, ["a" * 40]):
+            with self.subTest(sha=sha):
+                self.assertEqual(ask(op="queue_pr", pr="example-co/widgets#35", sha=sha), 400)
+        self.assertEqual(ask(op="start", card="EXA-7", sha="a" * 40), 400, "a commit is this ask's alone")
+        self.assertEqual(self.st.asks, [])
+        self.assertEqual(ask(op="queue_pr", pr="example-co/widgets#35", sha="a" * 40), 202)
 
     def test_a_label_github_did_not_put_on_is_never_said_to_be_queued(self):
         self.environ["FAKE_GH_DROPS_LABELS"] = "1"
@@ -1637,7 +2263,8 @@ class OwnGhost(Base):
         state, said, rec2 = host.carry("example-co", {**SYSTEM, "ask_id": "a2", "op": "steer", "builder_id": rec["builder_id"], "text": "and the docs"})
         self.assertEqual(state, "done", said)
         self.assertNotEqual(rec2["pid"], rec["pid"])
-        self.assertEqual(self.ghost.steers[-1], {"session": "ses_ghost1", "kind": "message", "text": "and the docs"}, "the same session")
+        self.assertEqual(self.ghost.steers[-1], {"session": "ses_ghost1", "kind": "message", "text": "and the docs", "by": "builder host"}, "the same session, and never as the person's words")
+        self.assertEqual(self.ghost.started[0]["by"], "builder host")
         self.assertEqual(len(self.ghost.started), 1)
 
     def kill(self, proc):
@@ -1667,7 +2294,7 @@ class OwnGhost(Base):
         self.assertEqual((rec()["state"], rec()["line"]), ("working", "cut off by a restart, and sent on from where it was"))
         self.assertNotEqual(rec()["pid"], first["pid"])
         self.assertTrue(host.shell._alive(rec()), "a ghost of its own again")
-        self.assertEqual(self.ghost.steers, [{"session": "ses_ghost1", "kind": "message", "text": B.GO_ON}], "the same session, and only the one cut off")
+        self.assertEqual(self.ghost.steers, [{"session": "ses_ghost1", "kind": "message", "text": B.GO_ON, "by": "builder host"}], "the same session, and only the one cut off")
         self.assertEqual(host.registry.get(second["builder_id"])["state"], "idle", "a steer opens it again")
         self.cut("ses_ghost1")              # the ghost started again says it too
         host.follow()
@@ -1721,7 +2348,7 @@ class OwnGhost(Base):
         self.assertEqual(host.runner_of(shell).poll(shell), ("working", "working"))
         self.cut("ses_old")
         host.follow()
-        self.assertEqual((host.registry.get(old["builder_id"])["state"], self.ghost.steers), ("working", [{"session": "ses_old", "kind": "message", "text": B.GO_ON}]))
+        self.assertEqual((host.registry.get(old["builder_id"])["state"], self.ghost.steers), ("working", [{"session": "ses_old", "kind": "message", "text": B.GO_ON, "by": "builder host"}]))
         self.ghost.steers.clear()
         state, said, _ = host.carry("example-co", {**SYSTEM, "ask_id": "a2", "op": "steer", "builder_id": shell["builder_id"], "text": "x"})
         self.assertEqual(state, "refused")
@@ -1742,6 +2369,14 @@ class Tools(Base):
         self.assertFalse(failed, flow)
         block = flow["builders"]["example-co"]
         self.assertEqual((block["state"], block["count"], block["open"][0]["card"]), ("ok", 1, "EXA-7"))
+
+    def test_a_silent_host_is_said_in_the_listing_and_in_flow(self):
+        self.assertNotIn("host", self.call("builders", {"company": "example-co"})[1], "a store from before it")
+        host, get = {"state": "silent", "last_asked_at": None, "silent_since": "2026-12-26T21:00:00Z", "say": "It hasn't asked for an hour."}, T.Tools._get
+        asked = lambda tools, path, *a, **k: {**get(tools, path, *a, **k), **({"host": host} if path.endswith("/builders") else {})}  # noqa: E731
+        with unittest.mock.patch.object(T.Tools, "_get", asked):
+            for block in (self.call("builders", {"company": "example-co"})[1], self.call("flow", {"companies": ["example-co"]})[1]["builders"]["example-co"]):
+                self.assertEqual(block["host"], {k: v for k, v in host.items() if v})
 
     def test_an_older_store_is_said_in_words_never_a_zero(self):
         self.st.builders_served = False
@@ -1768,6 +2403,19 @@ class Tools(Base):
         self.assertEqual({t["name"] for t in found["tools"]} >= {"builders", "start_builder", "steer_builder", "stop_builder"}, True)
         failed, found = self.call("search", {"q": "pull request"})
         self.assertIn("queue_pr", [t["name"] for t in found["tools"]])
+
+    def test_a_start_waits_as_long_as_the_store_may_and_says_who_decided(self):
+        waited, send = [], T.G.Store.send
+        words = "The Lead, on a message of night-script (a program on the owner's computer)"
+
+        def noted(store, method, path, body, **more):
+            waited.append((body["op"], more.get("timeout")))
+            return {**send(store, method, path, body, **more), "by_words": words}
+        with unittest.mock.patch.object(T.G.Store, "send", noted):
+            got = self.call("start_builder", {"company": "example-co", "card": "EXA-7"})[1]
+            self.call("stop_builder", {"company": "example-co", "builder": got["builder_id"]})
+        self.assertEqual((got["by_words"], waited), (words, [("start", 40), ("stop", None)]))
+        self.assertNotIn("by_words", self.call("start_builder", {"company": "example-co", "card": "EXA-8"})[1])
 
     def test_the_same_key_is_the_same_ask(self):
         a = self.call("start_builder", {"company": "example-co", "card": "EXA-7", "key": "start-exa-7-0001"})[1]
@@ -2540,6 +3188,7 @@ class HostRestartsWithItsPackage(unittest.TestCase):
             host.log = lambda words: None
             host.clock = time.time
             host._sweep = lambda companies: None
+            host.post_words = lambda rec: None
             host._stop = B.StopFlag()
             told = []
 
