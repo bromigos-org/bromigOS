@@ -208,8 +208,10 @@ only what isn't.
   a log out, a reboot). Usually "Nothing to do";
 - **New**, **Improved**, **Fixed**, in plain words;
 - **VECTOR**: VECTOR's own New, Improved and Fixed;
-- **Known issues**: the open issues labelled `known-issue` in either repository, and
-  limitations a commit states. "None known." when there are none.
+- **Known issues**: those of the newest release on the page, word for word, the open issues
+  labelled `known-issue` in either repository, and limitations a commit states. "None known."
+  when there are none. One stays in every later release until you take its line out of the
+  newest release's section in `manual/src/whats-new.md`. Do that in the change that solves it.
 
 They're drafted by the homelab's local model (the `qwen3.8-flash-next` alias, through the
 homelab's LiteLLM) from git-cliff's grouping of every commit since the last stable release,

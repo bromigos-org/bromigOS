@@ -118,6 +118,10 @@ spec:
   ingress:
     - from:
         - podSelector: {matchLabels: {app: fleet-broker}}
+        {{- if .Values.lead }}
+        # the lead, when the control plane runs one, with its own gateway key
+        - podSelector: {matchLabels: {app: fleet-lead}}
+        {{- end }}
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: {{ required "workerNamespace is required" .Values.workerNamespace | quote }}

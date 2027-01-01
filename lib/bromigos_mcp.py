@@ -148,6 +148,7 @@ import re
 import secrets
 import threading
 import time
+from datetime import datetime, timezone
 
 import bromigos_ghostmail as M
 import bromigos_ghosts as G
@@ -208,6 +209,7 @@ PULL = {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9.
 # A pull request as people paste it: org/repo#N, or its address on GitHub or on the company's own Git server.
 CHANGE = {"type": "string", "maxLength": 300, "description": "A pull request: org/repo#N, or its address. A ghost's issue does too: its newest pull request is meant."}
 CHANGE_ADDRESS = re.compile(r"https://[A-Za-z0-9.-]{1,200}(?::[0-9]{1,5})?/([A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100})/(?:pull|pulls|issues)/([1-9][0-9]{0,8})(?:[/?#].*)?")
+TRIES_PAGES = 10                # pages of its session's events read for a run's tries: the longest real one had two (928 events, 2026-12-30)
 CHANGE_EVENTS = 500             # the newest events of its session read for its reviews: the most the store gives at once
 WHY_AWAY = 2                    # tickets in a row the store didn't answer for, and the rest are not asked: each would wait its time out
 WHY_REFS, WHY_SOON_S = 12, 60            # tickets of one `why_waiting`; and single ones within this many seconds are told of that
@@ -301,12 +303,14 @@ TOOLS = {
                   lane={"type": "string", "maxLength": 20}, q={"type": "string", "maxLength": 80}, limit=LIMIT), READ),
     "run": ("One run", "One work session in full: the work and where it came from, every attempt (engine, model, account, "
             "outcome, times, the GitHub run), its references (issue, pull request, tracker item) and where its log, diff "
-            "and transcript are. Token counts are given when the run reported them.", _obj(["company", "ref"], company=SLUG, ref=REF), READ),
+            "and transcript are. Token counts are given when the run reported them. `tries` says of each start who was planned to write it, in what role, and of each "
+            "of its rounds the commit, whether it passed, and for one that didn't the failing check with a `fingerprint` that is the same for the same failure. `wrote`, the "
+            "model that really wrote, is null where nobody recorded it: the planned one is no proof.", _obj(["company", "ref"], company=SLUG, ref=REF), READ),
     "change": ("One change, whole", "Everything about one pull request in one answer: `state` (open, draft, merged, closed), its exact "
                "`head`, `checks` (the failing ones with the lines that say why), `reviews` (each reviewer's newest verdict, the commit it "
                "is about, and its points), `line` (its place in the merge line, what is tested, or why the line put it out), and then "
                "`waits_for`, `who` moves it and `next`, what to do now. Use this instead of asking for its state, its checks, its "
-               "reviews and the line one after another. What this store can't tell is in `not_known`, never guessed.",
+               "reviews and the line one after another. A ticket's number gives its pull request; while none is known, `pr` is null, `ticket` names it and `reviews` are about its commit. What this store can't tell is in `not_known`, never guessed.",
                _obj(["company", "pr"], company=SLUG, pr=CHANGE), READ),
     "related": ("About the same thing", "Tickets (open and closed) and pages about the same thing as a plain description. Give several "
                 "descriptions in one call: all are held against one reading of the lists. Each match says which of your words it has and how well it fits, and the best "
@@ -362,7 +366,7 @@ TOOLS = {
                  "reviews, people's own sessions. kind: fleet_task, schedule, review, call, machine_job, own…",
                  _obj(["company"], company=SLUG, kind={"type": "string", "maxLength": 30}, lane={"type": "string", "maxLength": 20},
                       q={"type": "string", "maxLength": 80}, limit=LIMIT), READ),
-    "session": ("One session", "One session and its newest events (what happened, in order).",
+    "session": ("One session", "One session of any kind (a ghost's run, a builder's, a person's own) by its `ref`, with its newest events (what happened, in order).",
                 _obj(["company", "ref"], company=SLUG, ref=REF, events={"type": "integer", "minimum": 0, "maximum": 200}), READ),
     "transcript": ("A transcript", "A session's live transcript (what its model said and did), after a line number.",
                    _obj(["company", "ref"], company=SLUG, ref=REF, after={"type": "integer", "minimum": 0}, limit=LIMIT), READ),
@@ -647,6 +651,27 @@ PERSON_FILES = ("File a decision-ready ticket in the company's tracker: a plain 
 
 
 # How `search` says to open what it finds, in the entry set (`listed` has other words where nothing goes through `read`).
+# Words that say nothing about which tool is meant, left out of a search of the tools.
+SMALL = frozenset("a an and are as at be by can did do does find for from get give had has have how i id ids in is it its list look me my of on one open or our "
+                  "read see show tell that the their this to up use via was what when where which who why will with".split())
+# What people ask for in other words than the tool's own: searched with its name, never shown. Every tool has a line (test_every_tool_is_found_by_plain_words).
+ASKED_AS = {
+    "seat": "whoami account role companies", "evaluation": "health score performance", "runs": "ghost run attempts history", "run": "ghost run attempt job record",
+    "change": "pull request pr checks review merge failed ci", "related": "similar duplicate same ticket already exists stale card",
+    "did_it_happen": "sent delivered merged live shipped deployed confirm", "why_waiting": "blocked stuck queued held stale card waiting wait",
+    "tickets": "card backlog issue plane linear stale", "ticket": "card issue description body", "channel": "messages lead chat", "needs_you": "questions decisions waiting",
+    "request": "question decision", "sessions": "ghost session builder active work running", "session": "ghost session builder events history active work",
+    "transcript": "ghost session log said output", "notes": "ghost session messages asks", "pages": "dossiers reports", "page": "dossier report content",
+    "usage": "model plan quota limit subscription account", "doctor": "shift health findings report", "rounds": "planning round vector record decided",
+    "meetings": "calls calendar", "meeting": "call notes transcript", "documents": "drive files", "document": "drive file text", "builders": "builder card active work state",
+    "files_report": "company files index numbers", "lab": "pod logs cluster application deploy events kubernetes", "archive_plan": "archive old stale files",
+    "route_ask": "route owner ask fleet builder", "task": "job progress status", "tell_lead": "message lead post", "propose_ticket": "suggest ticket",
+    "decide_proposal": "accept decline proposal", "close_card": "close ticket done", "label_item": "tag label ticket", "set_priority": "priority urgent ticket",
+    "link_issue": "link github issue ticket", "file_ticket": "new create ticket", "answer_request": "answer question", "note_session": "message ghost session",
+    "order_session": "stop pause resume ghost session", "ask_start": "start ticket fleet", "put_first": "priority next line", "save_page": "write create dossier report",
+    "comment_page": "comment reply dossier", "start_builder": "new builder", "steer_builder": "message builder", "stop_builder": "cancel end builder",
+    "queue_pr": "queue merge review pull request", "run_job": "run trigger scheduled job now",
+}
 OPENS = ("ready for `read`. `with` says which of the two takes a tool: `read` when it only reads (`writes` is false), `act` when it "
          "writes. An example: `read` with `tool`: \"runs\" and `arguments`: {\"company\": \"example-co\"}.")
 
@@ -665,14 +690,16 @@ def _entry_tools(left_out=()):
                    "each does, whether it writes), tickets (Plane, Linear), sessions (ghost runs, desk calls, jobs) and pages. "
                    "Each thing found carries its handle and `use`: the tool and the arguments that open it, " + OPENS +
                    " With no words it lists every tool.",
-                   _obj(q={"type": "string", "maxLength": 80, "description": "Words; every one must match."},
+                   _obj(q={"type": "string", "maxLength": 80, "description": "Words. Of tickets, sessions and pages every one must match; tools are found by the words that fit best."},
                         query={"type": "string", "maxLength": 80, "description": "The same as `q`."}, companies=COMPANIES,
                         kinds={"type": "array", "items": {"type": "string", "enum": list(KINDS)}, "uniqueItems": True,
                                "description": "What to look in (default: tools alone with no words, else all)."},
-                        limit={"type": "integer", "minimum": 1, "maximum": 50, "description": "Most per kind and company (default 10)."}),
+                        limit={"type": "integer", "minimum": 1, "maximum": 50, "description": "Most per kind and company (default 10); `more` names the lists that go on."}),
                    READ),
         "read": ("Read with a tool", "Use one of this server's detailed tools that only read, by name: `tool` and its `arguments`, such "
-                 "as `tool`: \"runs\", `arguments`: {\"company\": \"example-co\"}. `search` lists them (`with`: `read`), and each thing it "
+                 "as `tool`: \"session\", `arguments`: {\"company\": \"example-co\", \"ref\": \"GS-12\"}. Each tool with what it must be given: "
+                 + ", ".join(f"{n}({', '.join(TOOLS[n][2].get('required') or ())})" for n in detailed if only_reads(n)) +
+                 ". `search` lists them with all they take (`takes`; `with`: `read`), and each thing it "
                  "finds says which tool and arguments open it. The answer is that tool's own, under `answer`. With `describe: true` "
                  "it gives the tool's schemas instead of using it. It never writes, starts, decides or tells: a tool that does is "
                  "refused here.",
@@ -718,16 +745,16 @@ OUTPUTS = {
     "evaluation": _out(["generated_at", "by_company", "plans"], generated_at=_SN, by_company=_rows(company=_S, state=_S, reason=_S),
                        plans={"type": "array"}, windows=_O, say=_S),
     "search": _out(["q", "tools", "items", "unreadable"], q=_S,
-                   tools=_rows(name=_S, title=_S, summary=_S, writes=_B, **{"with": _S}),
+                   tools=_rows(name=_S, title=_S, summary=_S, takes=_S, writes=_B, has={"type": "array", "items": _S}, **{"with": _S}), say=_S,
                    items=_rows(kind=_S, company=_S, ref=_S, page_id=_S, title=_SN, state=_SN, use=_O, **{"with": _S}),
-                   unreadable=_rows(company=_S, kind=_S, error=_S)),
+                   unreadable=_rows(company=_S, kind=_S, error=_S), more=_rows(company=_S, kind=_S)),
     "read": _out(["tool"], tool=_S, answer=_O, definition=_O),
     "act": _out(["tool"], tool=_S, answer=_O, definition=_O),
-    "runs": _out(["company", "runs", "more"], company=_S, runs=_rows(**_SESSION_ROW), more=_B),
+    "runs": _out(["company", "runs", "more"], company=_S, say=_S, runs=_rows(**_SESSION_ROW), more=_B),
     "run": _out(["company", "ref", "session_id", "attempts", "refs", "where"], company=_S, ref=_S, session_id=_S, work=_ON,
                 attempts=_rows(attempt_id=_S, engine=_S, model=_S, account=_S, outcome=_S, github_run=_S),
-                tokens_note=_SN, refs=_rows(provider=_SN, display=_SN, url=_SN), where=_O),
-    "change": _out(["company", "pr", "state", "waits_for", "who", "next", "not_known"], company=_S, pr=_S, asked_as=_S, title=_SN, url=_SN, state=_SN,
+                tries=_rows(number=_IN, role=_S, planned=_O, wrote=_SN, outcome=_S, not_judged=_I, rounds={"type": "array"}), tries_note=_S, tokens_note=_SN, refs=_rows(provider=_SN, display=_SN, url=_SN), where=_O),
+    "change": _out(["company", "pr", "state", "waits_for", "who", "next", "not_known"], company=_S, pr=_SN, ticket=_S, asked_as=_S, title=_SN, url=_SN, state=_SN,
                    head=_SN, author=_SN, merged_at=_SN, landed=_ON, run=_ON, checks=_ON, line=_ON, waits_for=_SN, who=_SN, next=_S,
                    reviews=_rows(by=_S, verdict=_S, commit=_SN, at=_SN, of_this_commit=_B, why=_S, points={"type": "array"}),
                    not_known={"type": "array", "items": _S}, cut=_B),
@@ -871,6 +898,15 @@ def listed(catalogue="entry", person=False):
 PERSON_TOOLS = _for_person()
 
 
+def _moment(words):
+    """A time as the store or the merge line writes it, in seconds; None for what is no time. Two of them are never compared as words."""
+    try:
+        at = datetime.fromisoformat(str(words).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return (at if at.tzinfo else at.replace(tzinfo=timezone.utc)).timestamp()
+
+
 class Refused(Exception):
     """A call this server won't make, in words."""
 
@@ -915,6 +951,15 @@ NOT_YET = {
     "ticket": ("nothing was read", "Today `tickets` lists it without its text, and its `url` opens it for a person."),
     "lab": ("nothing was read", "Nothing reads it from here today: a person looks on the lab's own screens."),
 }
+# Where each kind of handle is listed, with the tool that lists it: the next step after "nothing by that name".
+WHERE = {
+    "ref": ("sessions", "`sessions` with `company` and `q` (words of its title) lists the sessions there, each with the `ref` this takes."),
+    "page_id": ("pages", "`pages` with `company` lists its pages, each with its `page_id`."),
+    "record": ("meetings", "`meetings` with `company` and `since` lists its calls, each with its `record`."),
+    "file_id": ("documents", "`documents` with `company` and `words` finds its files, each with its `file_id`."),
+    "builder": ("builders", "`builders` with `company` lists its builders, each with its `builder_id`."),
+}
+
 BARE = {
     400: ("it didn't take the request as it was sent", ""),
     403: ("this account may not do that here", "`seat` says who this server is and its role in each company; an owner of the company can say what it may do."),
@@ -953,31 +998,178 @@ def given(name, arguments):
     return out
 
 
-def fit(name, arguments):
-    """The arguments held to the tool's own input schema before the store sees them: a whole number may
-    come as 7.0 or "7" (some clients send every number as a float), and one outside the schema's range is
-    refused here, in words that name the range. The store's own answer to a number it can't take is a bare
-    400 "bad request" (its days for /v1/stats are 7 to 90, a whole number), so nothing reaches it unfit;
-    tests/ghosts/store_contract.json is the store's side of this, and the fake store holds every read to it."""
-    props = (TOOLS[name][2].get("properties") or {}) if name in TOOLS else {}
-    out = dict(arguments)
-    for key, value in arguments.items():
-        schema = props.get(key) or {}
-        if schema.get("type") != "integer" or value is None:
-            continue
-        number = value
-        if isinstance(number, str) and re.fullmatch(r"-?[0-9]{1,9}", number.strip()):
-            number = int(number.strip())
-        elif isinstance(number, float) and number.is_integer():
-            number = int(number)
+class Misfit(Refused):
+    """The arguments don't fit the tool: its words, and the parts of them a client can use (`parts`). `names` are the fields' names alone,
+    which is all the audit log keeps of it."""
+
+    def __init__(self, words, parts, names):
+        super().__init__(words)
+        self.parts, self.names = parts, names
+
+
+FORMS = {"string": "text", "array": "a list", "object": "an object", "boolean": "true or false", "integer": "a whole number"}
+_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_-]{0,39}")
+
+
+def bounds(schema, value):
+    """What a text or a list of the right form must still be for its field, or None: one of the words the schema names, its shape, its length."""
+    if isinstance(value, str):
+        if "enum" in schema and value not in schema["enum"]:
+            return "one of " + ", ".join(schema["enum"])
+        low, high = schema.get("minLength", 0), schema.get("maxLength")
+        if len(value) < low or high is not None and len(value) > high:
+            span = f"{low} to {high}" if low and high is not None else f"at most {high}" if high is not None else f"at least {low}"
+            return f"text of {span} characters, {len(value)} given"
+        if "pattern" in schema and not re.search(schema["pattern"], value):
+            return ("of its shape: " + G.clean(schema["description"], 120).rstrip(".")) if schema.get("description") else f"of the shape {schema['pattern']}"
+        return None
+    low, high = schema.get("minItems", 0), schema.get("maxItems")
+    if len(value) < low or high is not None and len(value) > high:
+        span = f"{low} to {high}" if low and high is not None else f"at most {high}" if high is not None else f"at least {low}"
+        return f"a list of {span}, {len(value)} given"
+    if schema.get("uniqueItems") and len({json.dumps(v, sort_keys=True, default=str) for v in value}) < len(value):
+        return "a list that names nothing twice"
+    return None
+
+
+# Fields that are held to more, or to less, than the words their schema shows: which tools `read` and `act` use here (`Tools._carries`), and
+# `route_ask`, which still takes the words of its first rules and says that they are old. Only their form is held by the schema.
+SAYS_ITSELF = (("read", "tool"), ("act", "tool"), ("route_ask", "needs"))
+# Fields for which null is a wrong answer and not "left out": who asked for it, its proof, and the commit it is about. Any other optional field
+# that is null is left out, so that the tool's own default stands.
+NULL_IS_WRONG = ("evidence", "owner_proof", "sha")
+
+
+def shaped(schema, value, limits=True):
+    """(value, what it should be or None): a value in its field's form and, with `limits`, within its schema's (`bounds`). Two things are taken that
+    some clients send for another: 7.0 or "7" for a whole number, and one text where a list of them goes. Nothing else is turned into anything."""
+    kind = schema.get("type")
+    if value is None or kind not in FORMS:
+        return value, None
+    if kind == "string":
+        return value, (bounds(schema, value) if limits else None) if isinstance(value, str) else FORMS[kind]
+    if kind == "integer":
+        if isinstance(value, str) and re.fullmatch(r"-?[0-9]{1,9}", value.strip()):
+            value = int(value.strip())
+        elif isinstance(value, float) and value.is_integer():
+            value = int(value)
         low, high = schema.get("minimum"), schema.get("maximum")
+        fits = isinstance(value, int) and not isinstance(value, bool) and (low is None or value >= low) and (high is None or value <= high)
         span = (f" from {low} to {high}" if low is not None and high is not None
                 else f" of at least {low}" if low is not None else f" of at most {high}" if high is not None else "")
-        if isinstance(number, bool) or not isinstance(number, int) or (low is not None and number < low) \
-                or (high is not None and number > high):
-            raise Refused(f"{key}: a whole number{span} (got {G.clean(json.dumps(value), 20)})")
-        out[key] = number
-    return out
+        return value, None if fits else FORMS[kind] + span
+    if kind == "boolean":
+        return value, None if isinstance(value, bool) else FORMS[kind]
+    if kind == "object":
+        return value, None if isinstance(value, dict) else FORMS[kind]
+    inner = schema.get("items") or {}
+    if isinstance(value, str) and inner.get("type") == "string":
+        value = [value]
+    if not isinstance(value, (list, tuple)):
+        return value, FORMS[kind]
+    if inner.get("type") == "string":
+        if any(not isinstance(v, str) for v in value):
+            return value, "a list of texts"
+        each = next((bad for v in value if limits and (bad := bounds(inner, v))), None)
+        if each:
+            return value, f"a list, each {each}"
+    return value, bounds(schema, value) if limits else None
+
+
+def is_ref(value):
+    """Is it a reference a session's `ref` takes (`Tools._session`)? A session's id on its own computer looks like one and isn't."""
+    try:
+        return bool(TICKET_REF.fullmatch(value.strip()) or G.parse_ref(value))
+    except G.Bad:
+        return False
+
+
+def takes(schema):
+    """What a tool takes, in one line: "company, ref; may take events"."""
+    must = list(schema.get("required") or ())
+    may = [k for k in schema.get("properties") or {} if k not in must]
+    return "; ".join([*([", ".join(must)] if must else []), *([f"may take {', '.join(may)}"] if may else [])]) or "nothing"
+
+
+def example(schema):
+    """The fields a call must have, each as a place to fill in: `<ref>`. Never a value: one that was given may belong elsewhere, and one made up may
+    be somebody's."""
+    props = schema.get("properties") or {}
+    return {k: [f"<{k}>"] if props[k].get("type") == "array" else f"<{k}>" for k in schema.get("required") or ()}
+
+
+def whole_name(key):
+    """A field's name as the caller gave it, for the caller: only a very long one is cut."""
+    key = str(key).encode("utf-8", "replace").decode()
+    return key if len(key) <= 200 else key[:199] + "…"
+
+
+def spelled(key):
+    """A field's name in a sentence: one that is no plain word stands in quotes, on one line."""
+    return key if _NAME.fullmatch(key) else json.dumps(G.clean(key, 200, renamed=False), ensure_ascii=False)
+
+
+def amiss(parts):
+    """What doesn't fit, in words, of a Misfit's `parts`."""
+    return "; ".join([*([f"it doesn't take {', '.join(map(spelled, parts['not_taken']))}"] if "not_taken" in parts else []), *([f"missing: {', '.join(parts['missing'])}"] if "missing" in parts else []),
+                      *([f"wrong: {', '.join(f'{k} (must be {v})' for k, v in parts['wrong'].items())}"] if "wrong" in parts else [])])
+
+
+def held(name, arguments, schema, entry, schema_of=None):
+    """The arguments with every value in its field's form (`shaped`), or Misfit: every field that is not the tool's, missing or not as it must be, at
+    once, with what the tool takes, what each field it needs is, and an example with places to fill in. Nothing that was given is put anywhere: a call
+    built from a guess could aim a write at another company or ticket. `entry` is the tool the call goes through (`read`, `act`, or None: by its own
+    name), `schema_of(tool)` the schema of the tool a `read` or `act` is for, as this server shows it: None for one it doesn't serve.
+    The store's own answer to a number it can't take is a bare 400 "bad request" (its days for /v1/stats are 7 to 90, a whole number), so nothing
+    reaches it unfit; tests/ghosts/store_contract.json is the store's side of this, and the fake store holds every read to it."""
+    props, must = schema.get("properties") or {}, list(schema.get("required") or ())
+    out, wrong = {}, {}
+    for key, value in arguments.items():
+        if key in props and (value is not None or key in must or key in NULL_IS_WRONG):
+            out[key], bad = shaped(props[key], value, (name, key) not in SAYS_ITSELF)
+            if value is None and key in NULL_IS_WRONG and key not in must:
+                bad = f"{FORMS[props[key]['type']]}, or left out: null is neither"
+            if bad is None and props[key] is REF and isinstance(value, str) and not is_ref(value):
+                bad = "of its shape: " + G.clean(REF["description"], 120).rstrip(".")
+            if bad:
+                wrong[key] = bad
+    own = schema_of(arguments["tool"]) if schema_of and name in ("read", "act") and isinstance(arguments.get("tool"), str) else None
+    strange = [whole_name(k) for k in arguments if k not in props]
+    missing = [k for k in must if arguments.get(k) is None]
+    if schema_of and name in ("read", "act") and isinstance(arguments.get("tool"), str) and own is None:
+        wrong["tool"] = f"one `{name}` uses here"
+    if not (strange or missing or wrong):
+        return out
+    parts = {"takes": takes(schema), **({"not_taken": strange} if strange else {}), **({"missing": missing} if missing else {}), **({"wrong": wrong} if wrong else {})}
+    words = amiss(parts)
+    call, told = example(schema), {k: props[k] for k in must}
+    said = f"It {'takes ' if must or not props else ''}{parts['takes']}."
+    if own:                 # the tool it is for is known: what goes inside `arguments`
+        call, told = {"tool": arguments["tool"], "arguments": example(own)}, {k: own["properties"][k] for k in own.get("required") or ()}
+        said += f" `{arguments['tool']}` takes, inside `arguments`: {takes(own)}."
+        if out.get("describe") is not True and "arguments" not in wrong:       # what is amiss there is said with the rest
+            try:
+                held(arguments["tool"], out.get("arguments") or {}, own, None)
+            except Misfit as e:
+                parts["inside"] = {k: v for k, v in e.parts.items() if k in ("not_taken", "missing", "wrong")}
+                said += f" There, {amiss(parts['inside'])}."
+    said += "".join(f" {k}: {G.clean(v['description'], 160).rstrip('.')}." for k, v in told.items() if v.get("description"))
+    parts["example"] = call = {"tool": name, "arguments": call} if entry else call
+    doer = arguments["tool"] if own else name          # `act` does what its tool does
+    did = f", and {NOT_YET[doer][0]}" if doer in WRITES and doer in NOT_YET else ""
+    text = (f"the arguments don't fit `{name}`{did}: {words}. {said} An example, with your own values for what is in <>: `{entry or name}` "
+            + json.dumps(call, ensure_ascii=False, separators=(", ", ": ")) + ".")
+    # The audit line is short: it names the first of each. The answer above names them all. A name that is no plain word may hold what
+    # somebody wrote, so the log says only that there was one.
+    names = "; ".join(f"{label} {', '.join(k if _NAME.fullmatch(k) else '(not a plain name)' for k in those[:8])}" + (f" and {len(those) - 8} more" if len(those) > 8 else "")
+                      for label, those in (("not taken:", strange), ("missing:", missing), ("wrong:", list(wrong)),
+                                           *((f"inside, {k.replace('_', ' ')}:", list(v)) for k, v in parts.get("inside", {}).items())) if those)
+    raise Misfit(text, parts, names)
+
+
+def fit(name, arguments):
+    """A tool's arguments held to its own input schema (`held`), for a call by its own name."""
+    return held(name, arguments, TOOLS[name][2], None)
 
 
 class Failed(Exception):
@@ -1104,6 +1296,17 @@ def _words(text):
     return out
 
 
+def _alike(one, other):
+    """The same word but for its ending ("priority", "priorities"): they begin alike up to the shorter one's last letter, and three letters differ at most.
+    Of a word of up to four letters all must be there."""
+    short, same = min(len(one), len(other)), len(os.path.commonprefix((one, other)))
+    return short >= 3 and same >= short - (short > 4) and max(len(one), len(other)) - same <= 3
+
+
+def _in_words(word, text):
+    return word in text or any(_alike(word, other) for other in re.findall(r"[a-z_]+", text))
+
+
 class _Lists:
     """One reading of a company's lists, held against several descriptions."""
 
@@ -1193,6 +1396,55 @@ def _by_cause(cards):
     return causes
 
 
+# What refused a commit before or beside the reviewer, by the ledger's code for it.
+REFUSED_BY = {"checks": "the system's own checks", "tests": "the repository's tests", "standins": "the stand-in check", "engine": "the engine gate", "copied": "the copied-code check",
+              "coverage": "the review's coverage"}
+
+
+def _fingerprint(check, words):
+    """The same twelve letters for the same failure: numbers, commits and spaces in its words don't count."""
+    plain = re.sub(r"\b[0-9a-f]{7,40}\b|\d+", "#", " ".join(str(words or "").lower().split()))[:400]
+    return hashlib.sha256(f"{check}\n{plain}".encode()).hexdigest()[:12]
+
+
+def _tries(events):
+    """Each start of a ghost's work with what came of it, the oldest first. A start is logged under the planner's run and a finish under the
+    work's own, so they are joined by time: what ended between one start and the next is the first one's."""
+    tries = []
+    for e in sorted((e for e in events if isinstance(e, dict)), key=lambda e: (_moment(e.get("occurred_at")) or 0, e.get("seq") or 0)):
+        p, kind = e.get("payload") if isinstance(e.get("payload"), dict) else {}, e.get("type")
+        if kind == "attempt.started":
+            writer = p.get("writer") if isinstance(p.get("writer"), dict) else {}
+            tries.append({"number": p.get("number"), "attempt_id": e.get("attempt_id"), "work": p.get("task"), "started_at": e.get("occurred_at"),
+                          "role": {"fix": "fixer", "review": "reviewer"}.get(p.get("mode"), "writer"), "planned": {k: writer.get(k) for k in ("model", "family", "plan", "why") if writer.get(k)},
+                          "wrote": G.clean(p.get("wrote"), 60) or None, "outcome": "not known", "rounds": []})
+        elif not tries:
+            continue
+        elif kind == "review.verdict" and p.get("verdict") == "unavailable":
+            tries[-1]["not_judged"] = tries[-1].get("not_judged", 0) + 1            # no reviewer could answer: that says nothing of the commit
+        elif kind == "review.verdict":
+            passed, error = p.get("verdict") == "approve", p.get("error")
+            points = [q for q in p.get("points") or [] if isinstance(q, dict)]
+            whole = next((q.get("detail") or q.get("plain") for q in points if q.get("severity") in (None, "blocking")), None) or str(p.get("reasons") or "").split("\n", 1)[0].lstrip("- ")
+            said = G.clean(whole, 220)
+            check = None if passed else REFUSED_BY.get(error, G.clean(error, 40)) if error else "the review"
+            tries[-1]["rounds"].append({k: v for k, v in {"run": p.get("run_id"), "commit": p.get("sha"), "at": e.get("occurred_at"), "outcome": "passed" if passed else "refused",
+                                                          "check": check, "fingerprint": _fingerprint(error or "review", whole) if said and not passed else None, "says": None if passed else said or None,
+                                                          "reviewer": G.clean(p.get("model"), 60) or None}.items() if v is not None})
+            tries[-1]["outcome"] = "passed" if passed else "refused"
+        elif kind == "attempt.cancelled":
+            tries[-1].update(ended_at=e.get("occurred_at"), outcome="cancelled", stopped=G.clean(p.get("reason"), 160) or None)
+        elif kind == "attempt.finished":
+            last = tries[-1]
+            last["ended_at"] = e.get("occurred_at")
+            if p.get("wrote"):
+                last["wrote"] = G.clean(p["wrote"], 60)
+            if not last["rounds"] or p.get("outcome") not in ("published", "review", "checks", "tests", None):
+                last["outcome"] = G.clean(p.get("outcome"), 40) or last["outcome"]
+                last["stopped"] = G.clean(p.get("stop_reason"), 160) or None
+    return [{k: v for k, v in t.items() if v is not None or k in ("wrote", "number")} for t in tries]
+
+
 def _its_repo(payload, repo):
     return str(payload.get("repo") or "").rsplit("/", 1)[-1].lower() == repo.rsplit("/", 1)[-1].lower()
 
@@ -1210,6 +1462,17 @@ def _pulls(events, repo, number):
                 landed = e.get("occurred_at")
             known |= {p["pr"], p.get("issue")}
     return known, newest, landed
+
+
+def _a_ticket(session, events, repo, number):
+    """Whether the number is that of a ticket a ghost tried here, and no pull request of it is known: a finished commit is
+    reviewed on its branch, before there is one. It is said only of a session read from its first event to the last it says it has."""
+    seqs = {e["seq"] for e in events if isinstance(e, dict) and isinstance(e.get("seq"), int)}
+    last = session.get("last_seq")
+    whole = isinstance(last, int) and 0 < last <= CHANGE_EVENTS and seqs >= set(range(1, last + 1))
+    tried = any(e.get("type") == "attempt.started" and isinstance(e.get("payload"), dict) and e["payload"].get("issue") == number and _its_repo(e["payload"], repo)
+                for e in events if isinstance(e, dict))
+    return tried and whole
 
 
 def _reviews(events, repo, numbers, head):
@@ -1259,14 +1522,31 @@ def _newer(of_session, of_broker, head):
 
 
 def _line_place(doc, repo, number):
-    """(its place in the merge line now, the newest thing the line did with it, whether the line's own word is old)."""
+    """(its place in the merge line now, the newest thing the line did with it, whether the line's own word is old). A shadow's line only says what it
+    would have done (agents docs/merge-queue.md, `GET /line`): nothing of it is a place, a landing or a removal."""
     for r in doc.get("repos") or []:
         if not isinstance(r, dict) or str(r.get("repo") or "").lower() != repo.lower():
             continue
+        if r.get("shadow") is True:
+            break
         entry = next((e for e in r.get("entries") or [] if isinstance(e, dict) and e.get("number") == number), None)
-        event = next((e for e in r.get("events") or [] if isinstance(e, dict) and e.get("number") == number), None)
+        event = next((e for e in r.get("events") or [] if isinstance(e, dict) and e.get("number") == number and e.get("shadow") is not True), None)
         return entry, event, bool(r.get("stale"))
     return None, None, False
+
+
+def _line_unknown(doc, slug, repo):
+    """Why the merge line can't say where a pull request of `repo` stands, or None. No place in it means something only when it can."""
+    if doc.get("state", "ok") != "ok":
+        return f"its place in the merge line: {G.clean(doc.get('reason'), 160) or 'the store has no line to show now'}"
+    if doc.get("company", slug) != slug:
+        return "its place in the merge line: the line this store shows is another company's"
+    r = next((r for r in doc.get("repos") or [] if isinstance(r, dict) and str(r.get("repo") or "").lower() == repo.lower()), None)
+    if r is not None and r.get("shadow") is True:
+        return "its place in the merge line: that repository's line is a shadow, which says what it would do and does nothing"
+    if r is not None and r.get("stale") is True:
+        return "its place in the merge line: " + (f"it was last heard from {r['stepped_at']}" if r.get("stepped_at") else "it has never been heard from here")
+    return None
 
 
 def _minutes(seconds):
@@ -1293,6 +1573,14 @@ def _change_next(out, entry, event, session):
     asked = [r for r in out.get("reviews") or [] if r["verdict"] == "request_changes" and r.get("of_this_commit") is not False and not over]
     if failing:
         return "its checks: " + ", ".join(map(str, failing[:4])) + " failed", "its writer", "Mend what failed and push; a new commit is checked and reviewed again."
+    if out.get("ticket") and not over:
+        last = (out.get("reviews") or [{}])[0]
+        now = f"its writer: {asked[0]['by']} asked for changes" if asked else {
+            "unavailable": "a review: no reviewer could give a verdict on it", "approve": "its pull request: it was approved"}.get(last.get("verdict")) \
+            or G.clean(_named(session.get("waits_for") or ""), 300) or "its writer or a review"
+        return (f"{now}; no pull request is known yet" + (f", only commit {str(last['commit'])[:12]}" if last.get("commit") else ""),
+                "its writer" if asked else G.clean(session.get("mover"), 40) or None,
+                ("Answer the points under `reviews` with a new commit. " if asked else "") + f"`why_waiting` with {session.get('short_id')} says who decides, and what can be done.")
     if asked:
         return f"its writer: {asked[0]['by']} asked for changes", "its writer", "Answer the points under `reviews` with a new commit."
     if event and event.get("what") in ("dequeued", "lost"):
@@ -1499,11 +1787,13 @@ class Tools:
         says no"). A tool's own `hint` is that next step, and follows the store's reason when there is one."""
         if _not_served(e):
             done, today = NOT_YET[name] if name in NOT_YET else ("nothing was done", "Nothing else does it from here today: whoever runs the store can update it.")
+            today = self._sayable(today) or "Whoever runs the store can update it."
             return {"error": f"this company's store has no route for `{name}` yet: {done}. That says nothing about what you named. {today}",
                     "failure": "not_served_yet", "status": e.status}
         body, status = e.body if isinstance(e.body, dict) else {}, e.status
         err = body.get("error") if isinstance(body.get("error"), dict) else {}
         what = what or f"`{name}`"
+        hint = self._sayable(hint or (self.where(name) if status == 404 else ""))
         answer = {"failure": "refused", "status": status}
         if isinstance(body.get("say"), str) and body["say"].strip():
             answer["say"] = body["say"]       # the store's words for a person, as it sent them (a needs_person's included)
@@ -1523,13 +1813,14 @@ class Tools:
         if reason:
             return {"error": f"the store refused {what}: {reason}{more}" + (f". {hint}" if hint else ""), **answer}
         means, step = BARE.get(status, ("it refused the request", ""))
-        step = hint or step
+        step = hint or self._sayable(step)
         fields = given(name, arguments)
         optional = [k for k in arguments if arguments[k] is not None and k not in TOOLS[name][2].get("required", ())]
         if not step and optional:
             step = (f"To find what it won't take, try again without {' and '.join(optional)}"
                     + (" (or with less in it)" if len(optional) == 1 else ", then add them back one at a time") + ".")
-        step = step or "Check those against the tool's description (`read` or `act` with `describe: true`); whoever runs the store can look at its side."
+        step = step or ("Check those against the tool's description" + (" (`read` or `act` with `describe: true`)" if self._has("read") and self._has("act") else "")
+                        + "; whoever runs the store can look at its side.")
         code = f" beyond the code `{answer['code']}`" if answer.get("code") and str(answer["code"]).replace("_", " ") not in G.NO_REASON else ""
         again = re.search(r"try again in [0-9][^.]{0,20} s\b", e.words or "")
         return {"error": f"the store refused {what} and gave no reason{code}{more}. It answered {status}: {means}"
@@ -1541,7 +1832,12 @@ class Tools:
     def call(self, name, arguments, caller=None):
         """(failed, answer) for one tool call; a refusal or an unreachable store is (True, {error}).
         `caller` is who asked, as this request's own _meta says (client and its version): it goes on
-        the audit line of a write, and is never kept for the next call."""
+        the audit line of a write, and is never kept for the next call. What is asked is always held to the tool."""
+        return self._served(name, arguments, caller)
+
+    def _served(self, name, arguments, caller=None, held_already=False):
+        """`call`'s work. `held_already` is for `t_read` alone: it has held the arguments to the tool itself and then filled in what was left
+        out, which no limit of the tool's on what may be asked is about."""
         if name not in TOOLS:
             return True, {"error": f"no tool {G.clean(name, 40)}"}
         if self.only is not None and name not in self.only:
@@ -1554,18 +1850,35 @@ class Tools:
             if caller is not None:
                 self.caller = caller
             try:
-                return self._call(name, arguments)
+                return self._call(name, arguments, held_already)
             finally:
                 if caller is not None:
                     self.caller = None
 
-    def _call(self, name, arguments):
+    def _call(self, name, arguments, held_already=False):
         self._fresh_start()
         try:
-            arguments = fit(name, arguments)
+            if name == "search" and self.only is None:
+                self._private_named(name, arguments)        # as `read` does, before anything else is said of the call
+            if not held_already:
+                arguments = held(name, arguments, self._schema(name), self._through(name), lambda tool: self._carries(name, tool))
+        except Misfit as e:
+            # Kept for whoever mends the tool or its words: what was asked wrongly, by the fields' names alone and never what was in them.
+            self.audit(name, {}, True, {"error": f"arguments: {e.names}", "status": "misfit"})
+            more = self._no_tool(name, arguments["tool"]) if "tool" in e.parts.get("wrong", {}) and name in ("read", "act") and isinstance(arguments.get("tool"), str) \
+                else self._no_ref(arguments["ref"]) if self._ref_wrong(name, arguments, e.parts) else ""
+            inner = arguments.get("arguments") if name in ("read", "act") else None
+            if not more and isinstance(inner, dict) and self._ref_wrong(arguments.get("tool"), inner, e.parts.get("inside") or {}):
+                more = self._no_ref(inner["ref"])
+            return True, {"error": str(e) + (f" {more}" if more else ""), "failure": "refused", **e.parts, **({"by": BY} if name in WRITES or name in SEAT_READS else {})}
+        except Refused as e:
+            answer = {"error": str(e)}
+            if name in WRITES or name in SEAT_READS:
+                answer["by"] = BY
+                self.audit(name, arguments, True, answer)
+            return True, answer
+        try:
             failed, answer = False, getattr(self, "t_" + name)(**arguments)
-        except TypeError as e:
-            failed, answer = True, {"error": f"the arguments don't fit {name}: {G.clean(str(e), 160)}"}
         except Refused as e:
             failed, answer = True, {"error": str(e)}
         except Failed as e:
@@ -1580,10 +1893,66 @@ class Tools:
                 failed, answer = True, {"error": words, "failure": kind}
                 if getattr(e, "status", None):
                     answer["status"] = e.status
+        except Exception as e:      # noqa: BLE001 - a server that outlives its tools' faults
+            # The names and forms were right: this is the tool's own fault, and another try with the same ends the same.
+            last = e.__traceback__
+            while last.tb_next:
+                last = last.tb_next
+            if name not in WRITES and name not in SEAT_READS:       # those are audited below
+                self.audit(name, {}, True, {"error": f"broke: {type(e).__name__} at line {last.tb_lineno}", "status": "broken"})
+            failed, answer = True, {"error": f"`{name}` broke on this call ({type(e).__name__}): that is a fault in the tool, not in what you asked, and the "
+                                             "same call would break again. It may have done part of it: go on with another tool, and say which one broke.",
+                                    "failure": "broken"}
         if name in WRITES or name in SEAT_READS:
             answer["by"] = BY
             self.audit(name, arguments, failed, answer)
         return failed, answer
+
+    def _ref_wrong(self, tool, arguments, parts):
+        """Is a session's reference among what doesn't fit, so that what it is instead can be said?"""
+        return "ref" in parts.get("wrong", {}) and isinstance(arguments.get("ref"), str) and self._schema(tool)["properties"].get("ref") is REF
+
+    def _schema(self, name):
+        """The input schema this server shows for a tool: a person's is their own."""
+        return (PERSON_TOOLS if self.person and name in PERSON_TOOLS else TOOLS)[name][2]
+
+    def _no_tool(self, door, tool):
+        """Why `read` or `act` never uses a tool, in words."""
+        if tool in ENTRY and self._has(tool):
+            return f"`{tool}` is called by its own name, not through `{door}`."
+        if door == "act" or tool not in TOOLS or not self._has(tool):
+            why = f"There is no detailed tool {G.clean(tool, 40)} here."
+        else:
+            why = f"`{tool}` doesn't only read, so `read` never uses it: where you need it, say so in your answer."
+        return f"{why} " + (f"`read` opens: {', '.join(n for n in TOOLS if self._carries('read', n))}." if door == "read" else self._sayable("`search` lists them."))
+
+    def _sayable(self, words):
+        """Words that say what to do next, without each sentence that names a tool this server doesn't serve."""
+        return " ".join(s for s in re.split(r"(?<=\.) ", words) if all(self._has(t) for t in re.findall(r"`([a-z_]+)`", s) if t in TOOLS))
+
+    def _carries(self, door, tool):
+        """The schema of a tool that `door` (`read` or `act`) uses here; None for one it always refuses: one this server doesn't serve, and for
+        `read` one that does more than read."""
+        return self._schema(tool) if tool in TOOLS and tool not in ENTRY and self._has(tool) and (door == "act" or only_reads(tool)) else None
+
+    def _through(self, name):
+        """The entry tool a detailed tool is used through; None for one that is called by its own name."""
+        return None if self.only is not None or name in ENTRY else "read" if only_reads(name) else "act"
+
+    def _has(self, name):
+        """Whether this server serves a tool, so that a next step never names one it doesn't."""
+        return name in (PERSON_TOOLS if self.person else TOOLS) and (self.only is None or name in self.only)
+
+    def where(self, name):
+        """After "nothing by that name": the tool that lists such things, by the kind of handle `name` takes."""
+        props = TOOLS[name][2].get("properties") or {}
+        if props.get("ref") is ITEM and self._has("tickets"):
+            return ("`tickets` with `companies` and `q` (its number or words of its title) lists the tickets the store has. One filed minutes ago may not be in "
+                    "that list yet: ask again later, and don't file it twice.")
+        for key, (tool, words) in WHERE.items():
+            if key in props and tool != name and self._has(tool) and (key != "ref" or props[key] is REF):
+                return words
+        return ""
 
     # ------------------------------------------------------------------ the audit log
 
@@ -1642,9 +2011,39 @@ class Tools:
             raise Refused("the seat isn't a member of any company in this store yet")
         return slugs
 
+    def _no_ref(self, asked):
+        """What a text that is no session reference seems to be instead, and the tool that has the reference."""
+        shown, next_ = G.clean(asked.strip(), 60), []
+        if self._has("sessions"):
+            next_.append("`sessions` with `company` and `q` (words of its title) lists the sessions there, each with its `ref`")
+        if asked.strip().startswith("ses_") and self._has("builders"):
+            next_.insert(0, "`builders` with `company` gives each builder's `ghost_session` beside the `session_id` this takes")
+        if asked.strip().startswith("bld_") and self._has("builders"):
+            next_.insert(0, "`builders` with `company` gives each builder's `session_id`, which this takes")
+        what = ("looks like a session's own id on the computer it runs on: the store has another id for it" if asked.strip().startswith("ses_")
+                else "is a builder's id, not a session's" if asked.strip().startswith("bld_") else "isn't a session reference")
+        return (f"{shown!r} {what}. `ref` is one of: GS-12, ses_ and 26 small letters and digits, org/repo#34, a ticket (PROJ-5) or lead:<id>."
+                + "".join(f" {n[0]}{n[1:]}." for n in next_))
+
     def _session(self, company, ref):
-        ref = f"plane:{ref.strip()}" if isinstance(ref, str) and TICKET_REF.fullmatch(ref.strip()) else ref
-        return G.find_session(self.store(), [_slug(company)], G.parse_ref(ref))
+        slug, asked = _slug(company), ref.strip()
+        ticket = TICKET_REF.fullmatch(asked) or asked.startswith("plane:")
+        lists = "`sessions` with `company` and `q` (words of its title) lists the sessions there, each with its `ref`" if self._has("sessions") else ""
+        try:
+            parsed = G.parse_ref(f"plane:{asked}" if TICKET_REF.fullmatch(asked) else asked)
+        except G.Bad:
+            raise G.Bad(self._no_ref(asked)) from None
+        try:
+            return G.find_session(self.store(), [slug], parsed)
+        except G.NotFound as e:
+            if _not_served(e):
+                raise
+            name = G.clean(asked.removeprefix("plane:"), 60)
+            if ticket:
+                then = "`why_waiting` with this `ref` says how the ticket stands" if self._has("why_waiting") else ""
+                raise G.NotFound(f"the store holds no session for the ticket {name} in {slug} that you can see." + "".join(f" {t}." for t in (then, lists) if t))
+            raise G.NotFound(f"the store holds no session {name} in {slug} that you can see. A session is there only once its computer or the lab has sent it."
+                          + (f" {lists}." if lists else ""))
 
     # ------------------------------------------------------------------ reads
 
@@ -1753,7 +2152,7 @@ class Tools:
             rows = [G.detail(self.store(), slug, sid)]
         else:
             page = self._get(f"/v1/t/{G.q(slug)}/sessions", {"kind": "fleet_task", "lane": lane, "q": q, "limit": 200 if (ghost or model) else limit})
-            rows = G.rows_of(page)
+            rows = self._carrying(slug, q, G.rows_of(page), "fleet_task", lane)
         out = []
         # The store gives a run's ghost as {id, roster, assigned_by, ...}; an older store or a fixture as a word.
         # A person names it by id, handle, job, name or "Job · Name" (W.ghost_id), or an old lore callsign.
@@ -1785,7 +2184,29 @@ class Tools:
                 "github_run": native[6:] if native.startswith("ghrun:") else None,
                 "tokens": a.get("usage") or a.get("tokens")}.items() if v is not None})
         caps = s.get("capabilities") if isinstance(s.get("capabilities"), dict) else {}
+        missing, tries = [], []
+        if s.get("kind") == "fleet_task" and attempts:
+            events, before = [], max(0, (s.get("last_seq") or 0) - TRIES_PAGES * CHANGE_EVENTS)
+            after, words = before, "what came of each try"
+            for _page in range(TRIES_PAGES):
+                try:
+                    page = self._try(words, missing, [], self._get, f"/v1/t/{G.q(slug)}/sessions/{G.q(sid)}/events", {"after": after, "limit": CHANGE_EVENTS}) or {}
+                except G.Problem as e:          # the run itself was read: it is not lost with its tries, nor the pages before
+                    self._fresh_start()
+                    page = {}
+                    missing.append(f"{words}: {G.clean(e.words, 160)}")
+                events += page.get("events") or []
+                after, words = page.get("next"), f"what came after its event {page.get('next')}"
+                if not after:
+                    break
+            else:                   # it may have grown meanwhile
+                missing.append(f"what came after its event {after}, if anything: at most {TRIES_PAGES * CHANGE_EVENTS} are read")
+            if before:
+                missing.append(f"its first {before} events were not read, so earlier tries may be missing")
+            tries = _tries(events)
+        note = "; ".join([*missing, *(["a start and what came of it are matched by their times: with two at once, one may have the other's"] if len(tries) > 1 else []), *(["`wrote` is null: the store has who was planned to write, not who did after a fallback"] if any(t["wrote"] is None for t in tries) else [])])
         return {"company": slug, "ref": ref, **_short(s), "session_id": sid, "work": s.get("work"), "attempts": attempts,
+                **({"tries": tries} if tries else {}), **({"tries_note": note} if note else {}),
                 "tokens_note": None if any("tokens" in a for a in attempts) else "this run's attempts reported no token counts to the store",
                 "refs": [{k: r.get(k) for k in ("provider", "native_kind", "display", "url")} for r in s.get("provider_refs") or [] if isinstance(r, dict)],
                 "where": {k: {"state": (c or {}).get("state"), "open": (c or {}).get("open")} for k, c in caps.items() if isinstance(c, dict)}}
@@ -2170,7 +2591,7 @@ class Tools:
         c = self.t_change(slug, pr)
         merged = c["state"] == "merged"
         landed = c.get("landed") or {}
-        out = {"company": slug, "pr": c["pr"], "not_known": [m for m in c["not_known"] if not (merged and m.startswith(("its reviews", "the merge line")))]}
+        out = {"company": slug, "pr": c["pr"] or c["ticket"], "not_known": [m for m in c["not_known"] if not (merged and m.startswith(("its reviews", "the merge line")))]}
         steps = [{"step": "merged", "done": merged if c["state"] else None, "at": c.get("merged_at"),
                   "says": f"commit {str(landed['commit'])[:12]}" if landed.get("commit") else None if merged else c.get("waits_for")}]
         if not merged:
@@ -2280,6 +2701,8 @@ class Tools:
             if not self.person and not live:
                 missing[:] = [m for m in missing if not m.startswith("its checks")]
                 live = self._try("its checks and its commit as the Git server has them now", missing, [], self._seat_read, slug, "change", {"pr": name}) or {}
+        if line and (unknown := _line_unknown(line, slug, repo)):
+            missing.append(unknown)
         if not live and not entry and not event and not found:
             if refused and len(refused) == 2 + (not self.person):       # not one read was answered: the store's own no, not "nothing found"
                 raise refused[-1]
@@ -2292,6 +2715,8 @@ class Tools:
         out = {"company": slug, "pr": name, "title": live.get("title") or (entry or event or {}).get("title") or session.get("title"),
                "url": live.get("url") or (entry or {}).get("pr_url"), "asked_as": asked if asked != name else None, "state": state, "head": head, "author": live.get("author") or (entry or event or {}).get("author"),
                "merged_at": live.get("merged_at") or landed.get("at"), "checks": live.get("checks"), "reviews": reviews}
+        if not (live or entry or event or newest) and _a_ticket(session, events, repo, number):
+            out["pr"], out["ticket"] = None, name
         if session:
             short = _short(session)
             out["run"] = {k: short[k] for k in ("ref", "title", "ghost", "lane", "phrase") if short.get(k)}
@@ -2309,7 +2734,7 @@ class Tools:
         if stale and (entry or event):
             out.setdefault("line", {})["old"] = True
         out["waits_for"], out["who"], out["next"] = _change_next(out, entry, event, session)
-        out = {k: v for k, v in out.items() if v not in (None, [], {}) or k in ("state", "waits_for", "who")}
+        out = {k: v for k, v in out.items() if v not in (None, [], {}) or k in ("pr", "state", "waits_for", "who")}
         out["not_known"] = missing
         return _within(out, CHANGE_BYTES, lambda a: [r.get("points", []) for r in a.get("reviews", [])]
                        + [c.get("lines", []) for c in (a.get("checks") or {}).get("failing", [])],
@@ -2371,10 +2796,25 @@ class Tools:
         return {"company": slug, "ref": ref, "request": rec, "reserved": reserved, "founder_question": founders,
                 "system_may_answer": bool(rec.get("eligible_me")) and not reserved and not founders and rec.get("state") == "open"}
 
+    def _carrying(self, slug, q, rows, kind, lane):
+        """`rows`, with the session that carries the exact number `q` (PROJ-5, org/repo#8) first, once, whether a search of the titles found it or not."""
+        q = (q or "").strip()
+        if not (TICKET_REF.fullmatch(q) or GITHUB_SHORT.fullmatch(q)):
+            return rows
+        try:
+            one = G.detail(self.store(), *self._session(slug, q))
+        except G.Problem as e:
+            if e.status == 404 or isinstance(e, G.NotFound):
+                return rows
+            raise
+        fits = (kind is None or one.get("kind") == kind) and (lane is None or (one.get("snapshot") or {}).get("lane") == lane)
+        return [one, *(r for r in rows if r.get("session_id") != one.get("session_id"))] if fits else rows
+
     def t_sessions(self, company, kind=None, lane=None, q=None, limit=30):
         slug = _slug(company)
         page = self._get(f"/v1/t/{G.q(slug)}/sessions", {"kind": kind, "lane": lane, "q": q, "limit": limit})
-        return {"company": slug, "sessions": [_short(r) for r in G.rows_of(page)], "more": bool(G.cursor_of(page))}
+        rows = self._carrying(slug, q, G.rows_of(page), kind, lane)
+        return {"company": slug, "sessions": [_short(r) for r in rows[:limit]], "more": bool(G.cursor_of(page)) or len(rows) > limit}
 
     def t_session(self, company, ref, events=20):
         slug, sid = self._session(company, ref)
@@ -3091,6 +3531,12 @@ class Tools:
             raise Refused(f"kinds are {', '.join(KINDS)}")
         out = {"q": q, "tools": [], "items": [], "unreadable": []}
 
+        def cut(kind, slug, rows, more=False):
+            """The first `limit` of a list; `more` names the lists that go on."""
+            if more or len(rows) > limit:
+                out.setdefault("more", []).append({"company": slug, "kind": kind})
+            return rows[:limit]
+
         def through(tool):
             """Which entry tool takes it; nothing where a named set is served, each tool by its own name."""
             return {} if self.only is not None else {"with": "read" if only_reads(tool) else "act"}
@@ -3100,13 +3546,18 @@ class Tools:
             return all(w in hay for w in words)
 
         if "tools" in kinds:
-            for name, (title, desc, _schema, hints) in (PERSON_TOOLS if self.person else TOOLS).items():
-                if name not in ENTRY and (self.only is None or name in self.only) and hit(name, title, desc):
-                    out["tools"].append({"name": name, "title": title, "summary": desc.split(". ")[0].rstrip(".") + ".",
-                                         "writes": not hints["readOnlyHint"], **through(name)})
+            out["tools"], partly = self._tools_by(words, through)
+            if partly:
+                out["say"] = "No tool has every one of those words. These have some of them (`has`), the likeliest first."
         data = [k for k in kinds if k != "tools"]
         if not data:
             return out
+        # As `read` does: a personal space is searched only in a session of that space. Without the two entry tools (a named set, whose
+        # tools are each called by their own name) there is no `read`, and nothing changes.
+        if self.only is None:
+            companies = self._shared("tickets", {"companies": companies})[0]["companies"]
+            if not companies:
+                return out          # nothing is left to search, and no company named would mean all of them
         slugs = self._companies(companies)
         if "tickets" in data:
             try:
@@ -3114,7 +3565,7 @@ class Tools:
                 found = [it for it in doc.get("items") or [] if isinstance(it, dict)
                          and hit(it.get("ref"), it.get("title"), " ".join(map(str, it.get("labels") or [])))]
                 for slug in slugs:
-                    for it in [i for i in found if i.get("company") == slug][:limit]:
+                    for it in cut("tickets", slug, [i for i in found if i.get("company") == slug]):
                         ref = str(it.get("ref") or "")
                         use = ({"tool": "run", "arguments": {"company": slug, "ref": f"{it.get('tracker')}:{ref}"}} if it.get("session")
                                else {"tool": "tickets", "arguments": {"companies": [slug], "q": ref}})
@@ -3126,7 +3577,7 @@ class Tools:
             if "sessions" in data:
                 try:
                     page = self._get(f"/v1/t/{G.q(slug)}/sessions", {"q": q or None, "limit": limit})
-                    for row in G.rows_of(page)[:limit]:
+                    for row in cut("sessions", slug, self._carrying(slug, q, G.rows_of(page), None, None), bool(G.cursor_of(page))):
                         short = _short(row)
                         out["items"].append({"kind": "session", "company": slug, "ref": short.get("ref"), "title": short.get("title"),
                                              "state": short.get("lane"), "session_kind": short.get("kind"),
@@ -3136,38 +3587,74 @@ class Tools:
                     out["unreadable"].append({"company": slug, "kind": "sessions", "error": e.words})
             if "pages" in data:
                 try:
-                    for pg in self.t_pages(slug, q=q or None)["pages"][:limit]:
+                    for pg in cut("pages", slug, self.t_pages(slug, q=q or None)["pages"]):
                         out["items"].append({"kind": "page", "company": slug, "page_id": pg.get("page_id"), "title": pg.get("title"),
                                              "use": {"tool": "page", "arguments": {"company": slug, "page_id": pg.get("page_id")}}, **through("page")})
                 except G.Problem as e:
                     out["unreadable"].append({"company": slug, "kind": "pages", "error": e.words})
         return out
 
+    def _tools_by(self, words, through):
+        """(the tools' rows, whether they match only in part) for the words of a question: the words that say something (`SMALL` left out), singular
+        or plural, in a tool's name, title, description, fields or `ASKED_AS`. A tool that only reads, and one named so, comes first."""
+        catalogue = {n: t for n, t in (PERSON_TOOLS if self.person else TOOLS).items() if n not in ENTRY and (self.only is None or n in self.only)}
+        said = [w.strip(".,:;?!'\"()`") for w in words]
+        said = [w for w in said if w and w not in SMALL]
+        if words and not said:
+            return [], False            # nothing in it says which tool is meant
+
+        said = list(dict.fromkeys(said))
+        found = []
+        for at, (name, (title, desc, schema, hints)) in enumerate(catalogue.items()):
+            near = f"{name} {name.replace('_', ' ')} {title} {ASKED_AS.get(name, '')}".lower()
+            hay = f"{near} {desc} {' '.join(schema.get('properties') or {})}".lower()
+            close = {w for w in said if _in_words(w, near)}
+            has = [w for w in said if w in close or _in_words(w, hay)]
+            row = {"name": name, "title": title, "summary": desc.split(". ")[0].rstrip(".") + ".", "takes": takes(schema),
+                   "writes": not hints["readOnlyHint"], **through(name)}
+            found.append(((-len(has), -len(close), not any(_alike(name, w) for w in said), name not in said, row["writes"], at), has, row))
+        whole = [f for f in found if len(f[1]) == len(said)]
+        if not said:
+            return [row for _key, _has, row in whole], False
+        if whole:
+            return [row for _key, _has, row in sorted(whole, key=lambda f: f[0])], False
+        some = sorted((f for f in found if f[1]), key=lambda f: f[0])[:5]
+        return [{**row, "has": has} for _key, has, row in some], bool(some)
+
+    def _private_named(self, tool, arguments):
+        """Refuses a private space by its name, however it is written, before anything else is said of the call."""
+        props, closed = TOOLS[tool][2]["properties"], [c for c in PRIVATE if c != self.environ.get("BROMIGOS_MCP_COMPANY", "").strip()]
+        for key in [k for k in ("company", "companies") if k in props and k in arguments]:
+            value = shaped(props[key], arguments[key])[0]
+            for company in value if isinstance(value, (list, tuple)) else [value]:
+                if isinstance(company, str) and company.strip().lower() in closed:
+                    raise Refused(f"{G.clean(company, 40)} is a person's private space: it is opened only in a session of that space")
+
     def _shared(self, tool, arguments):
-        """A `read`'s arguments without anybody's private space (PRIVATE), but for a session of that space itself."""
+        """A `read`'s arguments, or a `search`'s companies, without anybody's private space (PRIVATE), but for a session of that space itself."""
         closed = [c for c in PRIVATE if c != self.environ.get("BROMIGOS_MCP_COMPANY", "").strip()]
-        named = arguments.get("companies")
-        for company in [arguments.get("company"), *(named if isinstance(named, list) else [named])]:
-            if isinstance(company, str) and company.strip().lower() in closed:
-                raise Refused(f"{G.clean(company, 40)} is a person's private space: `read` opens it only in a session of that space")
-        if "companies" in TOOLS[tool][2]["properties"] and not named:
+        self._private_named(tool, arguments)
+        if "companies" in TOOLS[tool][2]["properties"] and not arguments.get("companies"):
             return {**arguments, "companies": [c for c in self._companies(None) if c not in closed]}, closed
         return arguments, closed
 
     def t_read(self, tool, arguments=None, describe=False):
         """One detailed tool that only reads. What it does is asked of the tool itself at this call (`only_reads`), never of a list."""
-        if tool in ENTRY:
-            raise Refused(f"`{tool}` is called by its own name, not through `read`")
-        if not only_reads(tool) or (self.person and tool not in PERSON_TOOLS):
-            readable = ", ".join(n for n in TOOLS if only_reads(n) and not (self.person and n not in PERSON_TOOLS))
-            raise Refused((f"`{tool}` doesn't only read, so `read` never uses it: where you need it, say so in your answer" if tool in TOOLS
-                           else f"no detailed tool {G.clean(tool, 40)}") + f". `read` opens: {readable}")
+        if self._carries("read", tool) is None:         # for whoever calls this past `call`: what it does is asked again
+            raise Refused(self._no_tool("read", tool))
         if describe:
             return {"tool": tool, "definition": definition(tool, self.person)}
-        given_, closed = self._shared(tool, arguments if isinstance(arguments, dict) else {})
+        arguments = arguments or {}
+        self._private_named(tool, arguments)
+        try:
+            # What is asked of the private space is the very thing that is then used: a list written as text, or one name where a list goes, too.
+            arguments = held(tool, arguments, self._schema(tool), "read")
+        except Misfit:
+            raise Failed({"tool": tool, **self.call(tool, arguments)[1]}) from None      # said by the tool itself, before anything is read
+        given_, closed = self._shared(tool, arguments)
         if given_.get("companies") == []:
             raise Refused("there is no company here `read` may open")
-        failed, answer = self.call(tool, given_)
+        failed, answer = self._served(tool, given_, held_already=True)
         if tool == "seat" and not failed:
             answer = {**answer, "companies": [c for c in answer["companies"] if c["company"] not in closed]}
         if tool == "task" and answer.get("company") in closed:
@@ -3177,11 +3664,11 @@ class Tools:
         return {"tool": tool, "answer": answer}
 
     def t_act(self, tool, arguments=None, describe=False):
-        if tool not in TOOLS or tool in ENTRY or (self.person and tool not in PERSON_TOOLS):
-            raise Refused(f"no detailed tool {G.clean(tool, 40)}: `search` lists them")
+        if self._carries("act", tool) is None:
+            raise Refused(self._no_tool("act", tool))
         if describe:
             return {"tool": tool, "definition": definition(tool, self.person and tool in PERSON_TOOLS)}
-        failed, answer = self.call(tool, arguments if isinstance(arguments, dict) else {})
+        failed, answer = self.call(tool, arguments or {})
         if failed:
             raise Failed({"tool": tool, **answer})
         return {"tool": tool, "answer": answer}
@@ -3195,7 +3682,7 @@ _HANDLES = ("ref", "page_id", "session_id", "task_id", "direction_id", "message_
             "ask_id", "pr")
 
 
-FAILURES = {"unreachable": "store unreachable", "unavailable": "store unavailable", "signed_out": "signed out",
+FAILURES = {"broken": "broke", "unreachable": "store unreachable", "unavailable": "store unavailable", "signed_out": "signed out",
             "refused": "refused"}
 
 

@@ -24,7 +24,8 @@ Answer with JSON only, in exactly this shape:
 - `fixed`: things that were broken and now work. Say what the user saw, then that it is
   fixed.
 - `known_issues`: only problems from the known issues given, or a limitation a commit
-  states that users will run into. Never invent one. Usually an empty list.
+  states that users will run into. Never invent one. Usually an empty list. The tool adds
+  those in `facts.standing_issues` itself: don't repeat them, not in other words either.
 
 Rules for every item:
 

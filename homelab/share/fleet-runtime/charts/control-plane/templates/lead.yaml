@@ -1,0 +1,107 @@
+{{- if .Values.images.lead }}
+{{- /*
+The lead: it reads what the owner says and leaves start requests on the
+broker's lead port (8083) for the tick. It holds no GitHub credential. Its
+tokens: the broker's lead token, its own session-store writer, the intake
+token a messenger bridge sends, and a gateway key of its own (fleet-accounts
+lead_key). It never gets the reviewers' or the writers' key. Nothing makes
+lead_key yet: until a lead-scoped key is put there, the file is absent and
+the lead asks no model.
+*/}}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: fleet-lead
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: {{ .Values.storageClass | quote }}
+  resources:
+    requests: {storage: 1Gi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fleet-lead
+  namespace: {{ .Release.Namespace }}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: fleet-lead}
+  template:
+    metadata:
+      labels: {app: fleet-lead}
+      annotations:
+        checksum/config: {{ .Values.leadConfig | toJson | sha256sum | quote }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsUser: 65532
+        runAsGroup: 65532
+        runAsNonRoot: true
+        fsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: lead
+          image: {{ .Values.images.lead | quote }}
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 512Mi}
+          env:
+            - {name: LEAD_CONFIG, value: /config/lead.json}
+            - {name: LEAD_PORT, value: "8090"}
+          ports: [{name: intake, containerPort: 8090}]
+          readinessProbe:
+            httpGet: {path: /healthz, port: 8090}
+            initialDelaySeconds: 5
+            timeoutSeconds: 5
+          startupProbe:
+            httpGet: {path: /healthz, port: 8090}
+            failureThreshold: 60
+            periodSeconds: 5
+          volumeMounts:
+            - {name: config, mountPath: /config, readOnly: true}
+            - {name: tokens, mountPath: /tokens, readOnly: true}
+            - {name: data, mountPath: /data}
+            - {name: temporary, mountPath: /tmp}
+      volumes:
+        - name: config
+          configMap:
+            name: fleet-service-config
+            items: [{key: lead.json, path: lead.json}]
+        - name: tokens
+          projected:
+            defaultMode: 0440
+            sources:
+              - secret:
+                  name: {{ .Values.secretName }}
+                  items:
+                    - {key: lead_broker, path: broker/token}
+                    - {key: writer_lead, path: sessions/token}
+                    - {key: lead_intake, path: intake/token}
+              - secret:
+                  name: {{ .Values.accountSecretName }}
+                  optional: true
+                  items: [{key: lead_key, path: gateway/key}]
+        - name: data
+          persistentVolumeClaim: {claimName: fleet-lead}
+        - name: temporary
+          emptyDir: {sizeLimit: 64Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: fleet-lead
+  namespace: {{ .Release.Namespace }}
+spec:
+  selector: {app: fleet-lead}
+  ports: [{name: intake, port: 8090, targetPort: 8090}]
+{{- end }}

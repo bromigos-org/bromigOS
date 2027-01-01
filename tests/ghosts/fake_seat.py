@@ -314,6 +314,9 @@ class StoreHandler(BaseHTTPRequestHandler):
         if method == "GET":
             if rest == ["sessions"]:
                 rows = [DOCTOR_ROW] if qs.get("kind") == "schedule" else [ROW, ROW2]
+                # As the store does it (its docs, "GET /v1/t/{tenant}/sessions"): `q` is a part of the title, in any case, or a GS-n exactly.
+                q = (qs.get("q") or "").strip()
+                rows = [row for row in rows if q == row["short_id"] or q.lower() in row["title"].lower()]
                 return self.send_json(200, {"schema": 1, "sessions": rows, "next": None})
             if rest == ["vector"] and st.rounds:
                 return self.send_json(200, st.rounds)
@@ -324,7 +327,12 @@ class StoreHandler(BaseHTTPRequestHandler):
                 return self.send_json(200, DETAIL if rest[1] == SES else dict(DETAIL, session=DOCTOR_ROW))
             if len(rest) == 3 and rest[0] == "sessions" and rest[2] == "events":
                 after = int(qs.get("after") or 0)
-                return self.send_json(200, {"schema": 1, "events": [e for e in EVENTS if e["seq"] > after], "next": None})
+                # As the store pages them (agents docs/sessions.md, "GET /v1/t/{tenant}/sessions/{id}/events"): `next` is the `after` of the next page.
+                limit = int(qs.get("limit", 200))
+                if not 1 <= limit <= 500:
+                    return self.send_json(400, {"schema": 1, "error": {"code": "bad_request", "message": "bad request"}})
+                rows = [e for e in EVENTS if e["seq"] > after][:limit]
+                return self.send_json(200, {"schema": 1, "events": rows, "next": rows[-1]["seq"] if len(rows) == limit else None})
             if len(rest) == 3 and rest[0] == "sessions" and rest[2] == "transcript":
                 return self.send_json(200, TRANSCRIPT)
             if len(rest) == 3 and rest[0] == "sessions" and rest[2] == "messages":
