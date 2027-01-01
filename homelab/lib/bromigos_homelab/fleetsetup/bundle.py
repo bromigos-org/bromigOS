@@ -47,12 +47,13 @@ def _build(request: Build) -> Path:
         raise SetupError("Bundle settings must pin the engine source commit.")
     if data["identity"] is not None and (not isinstance(data["identity"], dict) or set(data["identity"]) != {"issuer", "jwks_url", "owner_sub"}):
         raise SetupError("Identity settings need issuer, jwks_url and the authenticated owner_sub.")
-    if not isinstance(data["images"], dict) or set(data["images"]) != {"postgres", "sessions", "broker"}:
-        raise SetupError("Image settings need postgres, sessions and broker digest references.")
+    if not isinstance(data["images"], dict) or set(data["images"]) - {"lead"} != {"postgres", "sessions", "broker"}:
+        raise SetupError("Image settings need postgres, sessions and broker digest references, and optionally lead.")
     if not isinstance(data["gateway"], dict) or set(data["gateway"]) != {"modelList"}:
         raise SetupError("Gateway settings need an explicit modelList only.")
     identity = Identity(**data["identity"]) if data["identity"] is not None else None
     images = Images(**data["images"])
+    lead = bool(images.lead)
     namespace = "fleet-" + company["id"]
     worker_namespace = namespace + "-workers"
     runner = company.get("github", {}).get("runner_app", {}).get("secret", "")
@@ -82,15 +83,17 @@ def _build(request: Build) -> Path:
         installed = Path("/usr/share/bromigos/homelab/fleet-runtime/charts")
     for chart in ("gateway", "workers"):
         shutil.copytree(installed / chart, request.output / "charts" / chart)
-    gateway_values = dict(data["gateway"], workerNamespace=worker_namespace)
+    gateway_values = dict(data["gateway"], workerNamespace=worker_namespace, **({"lead": True} if lead else {}))
     (request.output / "gateway.json").write_text(json.dumps(gateway_values, indent=2) + "\n")
     (request.output / "workers.json").write_text(json.dumps(workers, indent=2) + "\n")
     prefix = "fleet/" + company["id"] + "-"
     generated = [("db-password", "password"), ("gateway-db-password", "password"),
                  ("writer-broker", "token"), ("writer-broker-ghosts", "token"), ("gateway-master", "token")]
+    if lead:
+        generated += [("lead-broker", "token"), ("writer-lead", "token"), ("lead-intake", "token")]
     runtime_keys = {key.replace("-", "_"): "store:" + prefix + key for key, _ in generated if key != "gateway-master"}
     release = {
-        "schema": 1, "source_commit": data["source_commit"], "images": list(data["images"].values()) + bootstrap_images,
+        "schema": 1, "source_commit": data["source_commit"], "images": [image for image in data["images"].values() if image] + bootstrap_images,
         "charts": [{"name": "fleet-kata", "namespace": "kube-system", "path": "charts/kata-deploy-4.4.0.tgz", "values": "kata.json"}] + [{"name": "fleet-" + name, "namespace": worker_namespace if name == "workers" else namespace,
                     "path": "charts/" + name, "values": filename} for name, filename in
                    (("control-plane", "control-plane.json"), ("gateway", "gateway.json"), ("workers", "workers.json"))],
@@ -101,8 +104,10 @@ def _build(request: Build) -> Path:
         "generated_secrets": [{"name": prefix + name, "kind": kind} for name, kind in generated],
         "workloads": [{"kind": "deployment", "name": name, "namespace": worker_namespace if role == "worker-controller" else namespace, "role": role}
                       for name, role in (("fleet-postgres", "postgres"), ("fleet-sessions", "session-store"), ("fleet-broker", "broker"),
-                                         ("fleet-gateway", "gateway"), ("fleet-arc-controller", "worker-controller"))],
-        "persistent_claims": [{"name": name, "namespace": namespace} for name in ("fleet-postgres", "fleet-broker", "fleet-gateway-accounts")],
+                                         ("fleet-gateway", "gateway"), ("fleet-arc-controller", "worker-controller"))
+                                         + ((("fleet-lead", "lead"),) if lead else ())],
+        "persistent_claims": [{"name": name, "namespace": namespace} for name in
+                              ("fleet-postgres", "fleet-broker", "fleet-gateway-accounts") + (("fleet-lead",) if lead else ())],
         "runner_namespace": worker_namespace, "control_repo": company["github"]["org"] + "/" + company["github"]["control_repo"]["name"],
         "workflows": ["heartbeat.yml", "tick.yml", "work.yml", "review.yml", "schedule.yml"],
     }

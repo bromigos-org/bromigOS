@@ -1,6 +1,6 @@
 {{- if not (regexMatch "^[a-z0-9][a-z0-9-]{0,62}$" .Values.companyId) }}{{ fail "companyId is required" }}{{ end }}
 {{- range $role, $image := .Values.images }}
-{{- if not (regexMatch "^[^[:space:]@]+@sha256:[a-f0-9]{64}$" $image) }}
+{{- if and (or (ne $role "lead") $image) (not (regexMatch "^[^[:space:]@]+@sha256:[a-f0-9]{64}$" $image)) }}
 {{- fail (printf "%s image needs a SHA256 digest" $role) }}
 {{- end }}
 {{- end }}
@@ -8,14 +8,21 @@
 {{- if not .Values.sessionsConfig.issuer }}{{ fail "sessionsConfig needs your identity issuer" }}{{ end }}
 {{- if not .Values.sessionsConfig.jwks_url }}{{ fail "sessionsConfig needs your identity JWKS URL" }}{{ end }}
 {{- if not .Values.brokerConfig.businesses }}{{ fail "brokerConfig needs the company's GitHub identity" }}{{ end }}
+{{- if .Values.images.lead }}
+{{- if ne (.Values.leadConfig.business | default "") .Values.companyId }}{{ fail "leadConfig needs the company's own id as its business" }}{{ end }}
+{{- if not (dig "writers" "lead" "" .Values.sessionsConfig) }}{{ fail "sessionsConfig needs a lead writer when the lead runs" }}{{ end }}
+{{- end }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
   name: fleet-service-config
   namespace: {{ .Release.Namespace }}
 data:
-  sessions.json: {{ .Values.sessionsConfig | toJson | quote }}
+  sessions.json: {{ include "fleet.sessionsJson" . | quote }}
   broker.json: {{ .Values.brokerConfig | toJson | quote }}
+  {{- if .Values.images.lead }}
+  lead.json: {{ .Values.leadConfig | toJson | quote }}
+  {{- end }}
 ---
 apiVersion: v1
 kind: ConfigMap

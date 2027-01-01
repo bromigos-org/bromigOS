@@ -44,7 +44,7 @@ def catalog() -> list[dict]:
             url = urlsplit(entry['archive_url'])
             if url.scheme != 'https' or url.hostname not in {'github.com', 'codeload.github.com'} or url.username or url.password or url.fragment:
                 raise ValueError
-            if set(entry['images']) != {'sessions', 'broker'} or any(not re.fullmatch(r'ghcr.io/[a-z0-9_./:-]+@sha256:[a-f0-9]{64}', image) for image in entry['images'].values()):
+            if set(entry['images']) not in ({'sessions', 'broker'}, {'sessions', 'broker', 'lead'}) or any(not re.fullmatch(r'ghcr.io/[a-z0-9_./:-]+@sha256:[a-f0-9]{64}', image) for image in entry['images'].values()):
                 raise ValueError
         return data['releases']
     except (OSError, ValueError, TypeError, KeyError) as error:
