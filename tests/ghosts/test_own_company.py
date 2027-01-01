@@ -109,6 +109,61 @@ class Folders(Home):
         (job / "sub" / ".git").write_text(f"gitdir: {shop}/.git/worktrees/job1/modules/sub\n")
         self.assertEqual(W.company_of(job / "sub", self.env), "example-co")
 
+    def worktree(self, shop, job, *more):
+        git = ["git", "-C", str(shop), *more, "-c", "user.name=T", "-c", "user.email=t@example.com"]
+        for args in (["init", "-q"], ["add", "-A"], ["commit", "-q", "--allow-empty", "-m", "x"], ["worktree", "add", "-q", str(job)]):
+            subprocess.run([*git, *args], check=True, capture_output=True)
+
+    def test_a_folder_that_borrows_a_worktrees_git_file_is_not_that_worktree(self):
+        """A link to a genuine worktree's .git file reads like it: the repository it names names the other folder."""
+        trees = self.folder(".local", "state", "ghost-shift", "worktrees")
+        self.worktree(self.folder("work", "shop"), trees / "job1")
+        self.config({"companyFolders": {"~/work": "example-co"}, "company": "other-co"})
+        false = self.folder(".local", "state", "ghost-shift", "worktrees", "job2", "src").parent
+        for target in (trees / "job1" / ".git", "../job1/.git", self.root / "work" / "shop" / ".git"):
+            os.symlink(target, false / ".git")
+            for f in (false, false / "src"):
+                self.assertRaisesRegex(W.Unreadable, "is a link and no file of its own", W.company_of, f, self.env)
+            (false / ".git").unlink()
+        os.link(trees / "job1" / ".git", false / ".git")
+        self.assertRaisesRegex(W.Unreadable, "doesn't name it", W.company_of, false, self.env)
+        self.assertEqual(W.company_of(trees / "job1", self.env), "example-co", "the genuine one")
+        # A folder whose .git is a link to the repository's: the worktree is that repository's, not this folder's.
+        alias, kept = self.folder("alias"), (trees / "job1" / ".git").read_text()
+        os.symlink(self.root / "work" / "shop" / ".git", alias / ".git")
+        (trees / "job1" / ".git").write_text(kept.replace(str(self.root / "work" / "shop"), str(alias)))
+        self.assertRaisesRegex(W.Unreadable, "belongs to another one", W.company_of, trees / "job1", self.env)
+
+    def test_a_worktrees_folder_is_its_repositorys_whatever_the_checkout_has_there_now(self):
+        shop, theirs, job = self.folder("work", "shop"), self.folder("theirs", "part"), self.folder(".local", "state", "ghost-shift", "worktrees") / "job1"
+        for part in ("part", "named"):
+            (self.folder("work", "shop", part) / "a.txt").write_text("x")
+        self.worktree(shop, job)
+        folders = {"~/work": "example-co", "~/theirs": "other-co"}
+        self.config({"companyFolders": folders})
+        for part in ("part", "named"):          # the checkout moves on, and has links into another company's folder there
+            (shop / part / "a.txt").unlink()
+            (shop / part).rmdir()
+            os.symlink(theirs, shop / part)
+        self.assertEqual([W.company_of(f, self.env) for f in (job, job / "part", shop / "part")], ["example-co", "example-co", "other-co"])
+        (shop / "part").unlink()
+        self.assertEqual(W.company_of(job / "part", self.env), "example-co", "gone from the checkout")
+        # An entry for a folder of the repository holds in its worktree by that name, and a link in the worktree leads where it leads.
+        self.config({"companyFolders": {**folders, "~/work/shop/named": "third-co"}})
+        self.assertEqual([W.company_of(job / part, self.env) for part in ("named", "part")], ["third-co", "example-co"])
+        os.symlink(theirs, job / "out")
+        self.config({"companyFolders": folders})
+        self.assertEqual(W.company_of(job / "out", self.env), "other-co")
+
+    def test_a_worktree_whose_paths_git_wrote_from_where_they_stand(self):
+        shop, job = self.folder("work", "shop"), self.folder(".local", "state", "ghost-shift", "worktrees") / "job1"
+        self.worktree(shop, job)
+        own = shop / ".git" / "worktrees" / "job1"
+        (job / ".git").write_text(f"gitdir: {os.path.relpath(own, job)}\n")
+        (own / "gitdir").write_text(f"{os.path.relpath(job / '.git', own)}\n")
+        self.config({"companyFolders": {"~/work": "example-co"}, "company": "other-co"})
+        self.assertEqual(W.company_of(job, self.env), "example-co")
+
     def test_a_worktree_of_ghosts_own_copy_is_that_repositorys(self):
         """Where the person has no checkout of it, ghost makes a job's worktree from the copy's mirror.git."""
         copy, trees = self.folder(".local", "share", "ghost-shift", "repositories", "shop"), self.folder(".local", "state", "ghost-shift", "worktrees")

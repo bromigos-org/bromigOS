@@ -50,8 +50,10 @@ def _within(folder, top):
 
 
 def _repository(folder, environ):
-    """`folder`, in a worktree ghost made for a job, as the same folder of the repository it was made from; else as it is. The
-    worktree's .git file names the repository, and counts only when that repository names the worktree too. Where the person has no
+    """(`folder`, in a worktree ghost made for a job, as the same folder of the repository it was made from, and that repository; else
+    `folder` as it is, and None). It is the same folder by its name below the repository, and where the person's own checkout has a link
+    by that name now isn't followed: the job's files are this repository's. The worktree's .git file names the repository, and counts only
+    when it is a file of its own, no link to another's, and that repository, by a git folder of its own, names this very worktree. Where the person has no
     checkout, that is ghost's own copy of the repository (`mirror.git` in the copy's folder). A worktree whose repository can't be read,
     is gone, isn't named in a form known here or names another one is said (Unreadable), and so is a folder among the worktrees with no
     .git file to say whose it is: that isn't guessed, nor is a default company taken for it. (A repository inside a worktree, such as a submodule, has a .git file of its own: the worktree around it counts.)"""
@@ -59,28 +61,35 @@ def _repository(folder, environ):
     at, other = folder, ""
     while at != top and _within(at, top):
         try:
+            if os.path.islink(os.path.join(at, ".git")):
+                raise Unreadable(f"{at}/.git is a link and no file of its own, so the company of this folder isn't known")
             with open(os.path.join(at, ".git"), encoding="utf-8") as f:
                 kept = re.fullmatch(r"gitdir: ((.+)/(?:\.git|mirror\.git)/worktrees/[^/]+)", f.read().strip())
             other = other or at
         except (FileNotFoundError, NotADirectoryError, IsADirectoryError):
             kept = None                     # no worktree's top
+        except Unreadable:
+            raise
         except (OSError, ValueError) as e:
             raise Unreadable(f"{at}/.git couldn't be read ({type(e).__name__}), so the company of this folder isn't known") from None
         if kept:
+            own, repository = os.path.join(at, kept[1]), os.path.realpath(os.path.join(at, kept[2]))       # git may write either from where it stands
             try:
-                with open(os.path.join(kept[1], "gitdir"), encoding="utf-8") as f:
-                    named = f.read().strip()
+                with open(os.path.join(own, "gitdir"), encoding="utf-8") as f:
+                    named = os.path.join(own, f.read().strip())
             except (OSError, ValueError) as e:
                 raise Unreadable(f"the repository of {at} couldn't be read ({type(e).__name__}), so the company of this folder isn't known") from None
-            if os.path.realpath(named) != os.path.realpath(os.path.join(at, ".git")):
+            if (os.path.realpath(os.path.dirname(named)), os.path.basename(named)) != (at, ".git"):
                 raise Unreadable(f"the repository {at} says it is of doesn't name it, so the company of this folder isn't known")
-            return os.path.realpath(os.path.join(kept[2], os.path.relpath(folder, at)))
+            if not _within(os.path.realpath(own), repository):
+                raise Unreadable(f"{at}/.git names {repository}, whose git folder belongs to another one, so the company of this folder isn't known")
+            return os.path.normpath(os.path.join(repository, os.path.relpath(folder, at))), repository
         at = os.path.dirname(at)
     if other:
         raise Unreadable(f"{other}/.git names no repository in a form known here, so the company of this folder isn't known")
     if folder != top and _within(folder, top):
         raise Unreadable(f"{folder} is among the worktrees of ghost's jobs, and no .git file says of which repository, so the company of this folder isn't known")
-    return folder
+    return folder, None
 
 
 def company_of(folder, environ=os.environ):
@@ -88,7 +97,16 @@ def company_of(folder, environ=os.environ):
     of `companyFolders` that holds it (both as they really are; when none does, as they are written), GHOST_COMPANY, then ghost.json's own
     `company`. Where two entries name different companies for one real folder, ghost goes by how the session's folder was written. A server
     isn't told that, only where it really is, so it says so (Unreadable) and takes neither."""
-    config, real, home, written = _config(environ), _repository(os.path.realpath(folder), environ), _home(environ), os.path.abspath(folder)
+    config, (real, repository), home, written = _config(environ), _repository(os.path.realpath(folder), environ), _home(environ), os.path.abspath(folder)
+
+    def tops(key):
+        """Where the folder an entry names really is; for a job's worktree also its place in the repository by name, whatever the checkout has there now."""
+        at, inside = os.path.realpath(key), key
+        while repository and inside != os.path.dirname(inside):
+            if os.path.realpath(inside) == repository:
+                return {at, os.path.normpath(os.path.join(repository, os.path.relpath(key, inside)))}
+            inside = os.path.dirname(inside)
+        return {at}
 
     def named(name):
         return name if isinstance(name, str) and COMPANY.fullmatch(name) else None
@@ -101,7 +119,7 @@ def company_of(folder, environ=os.environ):
         folders = config.get("companyFolders") if isinstance(config.get("companyFolders"), dict) else {}
         rows = [(os.path.abspath(os.path.join(home, key[2:]) if key.startswith("~/") else home if key == "~" else key), name) for key, name in folders.items() if named(name)]
         rows.sort(key=lambda row: -len(row[0]))
-        holds = [(os.path.realpath(key), name) for key, name in rows if _within(real, os.path.realpath(key))]
+        holds = [(top, name) for key, name in rows for top in tops(key) if _within(real, top)]
         nearest = {name for top, name in holds if top == max((h[0] for h in holds), key=len)}
         if len(nearest) > 1:
             raise Unreadable(f"ghost.json names {' and '.join(sorted(nearest))} for one folder, so the company of this folder isn't known")
