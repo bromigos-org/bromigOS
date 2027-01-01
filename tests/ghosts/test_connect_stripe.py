@@ -416,6 +416,16 @@ class ConnectStripe(Base):
         self.assertNotIn("reflectedkey", err)
         self.assertFalse(self.store.command.tools)
 
+    def test_a_malformed_error_type_is_not_stored(self):
+        """A type that is an array or an object (not a string, as Stripe documents it) is a
+        refusal like any other, never a crash."""
+        for bad in (["api_error"], {"api_error": 1}):
+            self.stripe.reflect = bad
+            code, _out, err = self.run_connect("stripe", "--company", "example-co", stdin=Pipe(TEST_KEY + "\n"))
+            self.assertEqual(code, G.DENIED, err)
+            self.assertIn("Stripe answered HTTP 500, so the key wasn't proved", err)
+            self.assertFalse(self.store.command.tools)
+
     def test_a_known_error_type_is_named(self):
         self.stripe.reflect = "api_error"
         ok, why = SK.accepts(TEST_KEY, base=self.stripe.url)

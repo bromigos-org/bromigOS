@@ -110,7 +110,7 @@ def _refused(status: int, raw: bytes) -> str:
     kind = ""
     try:
         err = json.loads(raw.decode("utf-8")).get("error")
-        if isinstance(err, dict) and err.get("type") in ERROR_TYPES:
+        if isinstance(err, dict) and isinstance(err.get("type"), str) and err["type"] in ERROR_TYPES:
             kind = err["type"]
     except (ValueError, AttributeError):
         pass
