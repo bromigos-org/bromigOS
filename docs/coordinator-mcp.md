@@ -179,14 +179,14 @@ A list that is longer than one answer says so: `more` is true, and `next` is wha
 
 | Tool | Goes on with | |
 |---|---|---|
-| `runs`, `sessions` | `after` | a `ghost` or `model` is looked for in page after page of the store, so `more` is false only at the end of the list |
+| `runs`, `sessions` | `after` | a `ghost` or `model` is looked for in page after page of the store, so `more` is false only at the end of the list. After 100,000 sessions without an end it is `not known`, and `next` looks on from there |
 | `tickets` | `after` | `count` is how many there are in all |
 | `channel` | `before` | |
 | `needs_you` | nothing | read whole |
 | `pages`, `builders` | nothing | the store has no way to go on from its newest 200; `more` and `says` tell when there may be others, and how to find them |
 | `search` | `use` | each list in `more` has the call that gives the rest |
 
-`order`: `longest_waiting` puts first what has waited longest, over the whole list and not one page of it. The store doesn't say when a ticket came to whom it waits for, so the answer names the date it goes by: for `runs` and `sessions` (which need a `lane`) `waits_since`, when the state last changed, and for `tickets` `filed`, the day it was filed. Both can be off, and `says` tells it each time.
+`order`: `longest_waiting` puts first what has waited longest, over the whole list and not one page of it. The store doesn't say when a ticket came to whom it waits for, so the answer names the date it goes by: for `runs` and `sessions` (which need a `lane`) `waits_since`, when the state last changed, and for `tickets` `filed`, the day it was filed. Both can be off, and `says` tells it each time. A lane is read to its end before it is put in order, with what changed while it was read. One of more than 100,000 sessions isn't: then `count_at_least` stands in place of `count`, and `says` that the longest waiting isn't known.
 
 What waits for the company's lead is in two lists: `runs` with `lane`: lead (stopped work it sorts out) and `tickets` with `q`: for:lead (what needs its go-ahead). `why_waiting` counts them by cause and names the call for each (`all`).
 

@@ -148,7 +148,7 @@ import re
 import secrets
 import threading
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import bromigos_ghostmail as M
 import bromigos_ghosts as G
@@ -171,7 +171,7 @@ ORDER = {"enum": ["newest", "longest_waiting"], "description": "longest_waiting:
 WHOLE_LISTS = {"is sorting this out": ("runs", {"lane": "lead", "order": "longest_waiting"}),
                "decides whether it goes ahead": ("tickets", {"q": "for:lead", "order": "longest_waiting"})}
 PAGE = 200                      # the most rows the store gives at once
-MOST_PAGES = 25                 # of a list that is read whole to be put in order
+MOST_PAGES = 500                # of a list that is read to its end: 100,000 sessions. Past that the answer says what isn't known
 MIDDLE = ("review", "merge", "pin", "roll", "publish", "check")
 RESERVED = ("money", "arming", "funds", "legal", "secret", "send_as_person")
 MAX_ITEMS = 50
@@ -747,7 +747,7 @@ def _out(required=(), **props):
 
 
 _SESSION_ROW = dict(ref=_S, short_id=_S, session_id=_S, kind=_S, title=_S, lane=_S, ghost=_S, waits_for=_S, mover=_S, waits_since=_SN)
-_PAGED = dict(more=_B, next=_S, count=_I, says=_S)
+_PAGED = dict(more={"enum": [True, False, "not known"]}, next=_S, count=_I, count_at_least=_I, says=_S)
 OUTPUTS = {
     "seat": _out(["sub", "companies"], sub=_SN, companies=_rows(company=_S, role=_SN)),
     "flow": _out(["window_days", "companies", "stuck_middle", "held", "needs_a_person", "ci_queue", "basis"],
@@ -2155,18 +2155,18 @@ class Tools:
         if order == "longest_waiting":
             if not lane:
                 raise Refused("`order`: longest_waiting is about what waits in one lane: name the `lane`, such as lead")
-            rows, cursor = [], None
-            for _ in range(MOST_PAGES):
-                page = self._get(path, {**params, "limit": PAGE, "cursor": cursor})
-                rows += [r for r in G.rows_of(page) if (fits is None or fits(r)) and not r.get("closed_at")]
-                cursor = G.cursor_of(page)
-                if not cursor:
-                    break
-            rows = list({r.get("session_id"): r for r in rows}.values())       # one that moved while the pages were read is there once
-            says = ("`waits_since` is when its state last changed, so it may have waited longer: when it first came to this lane isn't known here."
-                    + (f" Only the {len(rows)} newest were read and put in order." if cursor else ""))
+            kept, whole = self._whole_lane(path, params)
+            # As in the store's own order, the session that carries the exact number asked for counts also when no title has it.
+            for row in self._carrying(slug, q, [], kind, lane):
+                kept[row.get("session_id")] = row
+            rows = [r for r in kept.values() if (fits is None or fits(r)) and not r.get("closed_at")]
+            says = "`waits_since` is when its state last changed, so it may have waited longer: when it first came to this lane isn't known here."
             part, more = _part(rows, limit, after, order, lambda r: (_waits_since(r), "", "", r.get("short_id")))
-            return [{**_short(r), "waits_since": _waits_since(r)} for r in part], {**more, "count": len(rows), "says": says}
+            rows_out = [{**_short(r), "waits_since": _waits_since(r)} for r in part]
+            if whole:
+                return rows_out, {**more, "count": len(rows), "says": says}
+            return rows_out, {**more, "count_at_least": len(rows), "says": f"Which one has waited longest isn't known: the lane has more than {len(kept)} sessions, and only those "
+                              f"that changed last were read and put in order. Words in `q` make it shorter. {says}"}
         last, colon, cursor = (after or ":").partition(":")
         if not colon or "|" in last:
             raise Refused(OTHER_ORDER)
@@ -2189,7 +2189,32 @@ class Tools:
             # Full, and the store has more: whether any of that fits is looked up, so that `more` is never said of an empty rest.
             if not cursor or len(out) == limit and not fits and not had:
                 break
+        else:
+            return [_short(r) for r in out], {"more": "not known", "next": f":{cursor}", "says": f"{MOST_PAGES * (PAGE if fits else limit)} sessions were looked through and the list "
+                                              "goes on: whether another one fits isn't known. `next` looks on from there."}
         return [_short(r) for r in out], {"more": True, "next": f":{cursor}"} if cursor else {"more": False}
+
+    def _whole_lane(self, path, params):
+        """({session: its row} of every page, whether that is all of them). One that changes while the pages are read goes to the front of the list, past
+        the pages still to come: so what changed since the first page is asked for after the last one, until nothing did."""
+        kept, since, pages = {}, None, 0
+        while True:
+            cursor, new, newest = None, False, None
+            while True:
+                if pages == MOST_PAGES:
+                    return kept, False
+                page, pages = self._get(path, {**params, "limit": PAGE, "cursor": cursor, "updated_after": since}), pages + 1
+                for row in G.rows_of(page):
+                    newest = newest or row.get("updated_at")            # the first one given is the one that changed last
+                    new = new or kept.get(row.get("session_id")) != row
+                    kept[row.get("session_id")] = row
+                cursor = G.cursor_of(page)
+                if not cursor:
+                    break
+            if not new or not newest:
+                return kept, True
+            # A second earlier: what changed within the same one is there again, and is only new when it isn't as it was.
+            since = (datetime.fromisoformat(newest.replace("Z", "+00:00")) - timedelta(seconds=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
     def t_runs(self, company, ticket=None, ghost=None, model=None, lane=None, q=None, limit=20, order="newest", after=None):
         slug = _slug(company)

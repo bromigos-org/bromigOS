@@ -6,6 +6,7 @@ Claude Code settings, and the program over stdio with the SDK's own client.
 """
 import asyncio
 import contextlib
+import datetime
 import importlib.machinery
 import importlib.util
 import json
@@ -807,6 +808,7 @@ class WholeLists(Base):
     def setUp(self):
         super().setUp()
         self.store_state.run_rows = [dict(F.ROW, session_id=f"ses_{n:026d}", short_id=f"GS-{n}", ghost="max" if n % 3 else "ada", title=f"Ticket {n} (EXA-{n})",
+                                          updated_at=f"2026-12-30T{23 - n // 3600:02d}:{59 - n // 60 % 60:02d}:{59 - n % 60:02d}Z",
                                           snapshot={"lane": "lead", "updated_at": f"2026-12-{1 + (n * 7) % 28:02d}T00:00:{n % 60:02d}Z"}) for n in range(1, 451)]
 
     def whole(self, tool, key, limit, **args):
@@ -895,21 +897,110 @@ class WholeLists(Base):
         self.assertEqual([i["filed"] for i in got], sorted(i["filed"] for i in got))
         self.assertIn("isn't known here", answer["says"])
 
+    def many(self, count, **more):
+        """`count` sessions in the order the store gives them, each changed a second before the last."""
+        last = datetime.datetime(2026, 12, 30, 23, 59, 59)
+        return [dict(F.ROW, session_id=f"ses_{n:026d}", short_id=f"GS-{n}", ghost="max", title=f"Ticket {n}", updated_at=f"{last - datetime.timedelta(seconds=n):%Y-%m-%dT%H:%M:%SZ}",
+                     snapshot={"lane": "lead", "updated_at": f"{last - datetime.timedelta(seconds=n):%Y-%m-%dT%H:%M:%SZ}"}, **more) for n in range(1, count + 1)]
+
+    def test_the_oldest_of_a_long_lane_is_found(self):
+        self.store_state.run_rows = rows = self.many(5300)
+        rows[5250]["snapshot"]["updated_at"] = "2026-11-01T00:00:00Z"           # past the 5,000 that changed last
+        failed, got = self.call("runs", {"company": F.COMPANY, "lane": "lead", "order": "longest_waiting", "limit": 2})
+        self.assertFalse(failed, got)
+        self.assertEqual(([r["ref"] for r in got["runs"]], got["count"]), (["GS-5251", "GS-5300"], 5300))
+        self.assertNotIn("count_at_least", got)
+
+    def test_a_lane_too_long_to_read_says_that_the_longest_is_not_known(self):
+        with unittest.mock.patch.object(T, "MOST_PAGES", 2):
+            failed, got = self.call("runs", {"company": F.COMPANY, "lane": "lead", "order": "longest_waiting", "limit": 5})
+            self.assertFalse(failed, got)
+            self.assertEqual((got["count_at_least"], "count" in got), (400, False))
+            self.assertTrue(got["says"].startswith("Which one has waited longest isn't known: the lane has more than 400 sessions"), got["says"])
+        with unittest.mock.patch.object(T, "MOST_PAGES", 4):            # three pages, and a look at what changed meanwhile
+            self.assertEqual(self.call("runs", {"company": F.COMPANY, "lane": "lead", "order": "longest_waiting"})[1]["count"], 450)
+
+    def test_what_changes_while_the_lane_is_read_is_not_missed(self):
+        rows = self.store_state.run_rows
+        rows[440]["snapshot"]["updated_at"] = "2026-11-01T00:00:00Z"
+
+        def noted():            # a note moves it to the front of the store's list, past the pages still to come; its state is as old as before
+            rows[440]["updated_at"] = "2026-12-31T10:00:00Z"
+
+        def decided():          # and while that is looked up, another one is decided
+            rows[3]["updated_at"], rows[3]["closed_at"] = "2026-12-31T10:00:00Z", "2026-12-31T10:00:00Z"
+        self.store_state.meanwhile = [noted, lambda: None, lambda: None, decided]
+        got = self.call("runs", {"company": F.COMPANY, "lane": "lead", "order": "longest_waiting", "limit": 200})[1]
+        self.assertEqual((got["runs"][0]["ref"], got["count"], self.store_state.meanwhile), ("GS-441", 449, []))
+
+    def test_the_exact_number_is_found_in_the_order_of_waiting_too(self):
+        """EXA-12's session is found by its number, and no title says it."""
+        detail = dict(F.ROW, snapshot={"lane": "lead", "updated_at": "2026-12-02T00:00:00Z"})
+        ask = {"company": F.COMPANY, "lane": "lead", "order": "longest_waiting", "q": "EXA-12"}
+        for row in self.store_state.run_rows:
+            row["title"] = "A ticket"
+        for more, refs in (({}, ["GS-12"]), ({"snapshot": {"lane": "working"}}, []), ({"closed_at": "2026-12-30T00:00:00Z"}, [])):
+            with unittest.mock.patch.dict(F.DETAIL, {"session": {**detail, **more}}):
+                failed, got = self.call("runs", ask)
+                self.assertFalse(failed, got)
+                self.assertEqual(([r["ref"] for r in got["runs"]], got["count"]), (refs, len(refs)), more)
+        with unittest.mock.patch.dict(F.DETAIL, {"session": detail}):
+            self.assertEqual(self.call("runs", {**ask, "ghost": "ada"})[1]["runs"], [], "it is max's")
+            self.store_state.run_rows[7].update(session_id=F.SES, title="EXA-12 again", snapshot=detail["snapshot"])
+            self.assertEqual(self.call("runs", ask)[1]["count"], 1, "once, also when a title says it too")
+
+    def test_one_that_fits_far_down_the_list_is_found_and_an_empty_rest_is_no_more(self):
+        self.store_state.run_rows = rows = self.many(5300)
+        rows[10]["ghost"] = rows[5250]["ghost"] = "ada"
+        for limit, answers in ((1, 2), (2, 1), (20, 1)):
+            got, said, last = self.whole("runs", "runs", limit, ghost="ada")
+            self.assertEqual(([r["ref"] for r in got], said, last["more"]), (["GS-11", "GS-5251"], answers, False), limit)
+        rows[5250]["ghost"] = "max"
+        self.assertEqual(self.whole("runs", "runs", 1, ghost="ada")[1:], (1, {"company": F.COMPANY, "runs": unittest.mock.ANY, "more": False}))
+
+    def test_a_list_too_long_to_look_through_says_so_and_goes_on(self):
+        self.store_state.run_rows[440]["ghost"] = "bo"
+        with unittest.mock.patch.object(T, "MOST_PAGES", 2):
+            failed, got = self.call("runs", {"company": F.COMPANY, "ghost": "bo"})
+            self.assertFalse(failed, got)
+            self.assertEqual((got["runs"], got["more"]), ([], "not known"))
+            self.assertIn("400 sessions were looked through", got["says"])
+            got = self.call("runs", {"company": F.COMPANY, "ghost": "bo", "after": got["next"]})[1]
+            self.assertEqual(([r["ref"] for r in got["runs"]], got["more"]), (["GS-441"], False))
+
     def test_the_other_lists_say_whether_they_go_on(self):
-        real = T.Tools._get
-        rows = [{"page_id": f"pg_{n:08d}", "title": "A page"} for n in range(200)]
-        with unittest.mock.patch.object(T.Tools, "_get", lambda me, path, params=None: {"pages": rows} if path.endswith("/pages") else
-                                        {"items": [], "next": "2026-12-01T00:00:00Z"} if path.endswith("/directions") else {"builders": [], "more": True} if path.endswith("/builders") else real(me, path, params)):
-            answer = self.call("pages", {"company": F.COMPANY})[1]
-            self.assertTrue(answer["more"])
-            self.assertIn("words in `q`", answer["says"])
-            answer = self.call("channel", {"company": F.COMPANY})[1]
-            self.assertEqual((answer["more"], answer["next"]), (True, "2026-12-01T00:00:00Z"))
-            self.assertIn("larger `limit`", self.call("builders", {"company": F.COMPANY})[1]["says"])
+        self.store_state.pages = [{"page_id": f"pg_{n:08d}", "title": f"Page {n}"} for n in range(201)]
+        self.store_state.channel = [{"id": f"dir_{n}", "kind": "message", "text": f"Word {n}", "at": f"2026-12-01T00:{n // 60:02d}:{n % 60:02d}Z"} for n in range(120)]
+        self.store_state.builders = [{"builder_id": "bld_%026d" % n, "card": f"EXA-{n + 1}", "state": "working"} for n in range(60)]
+        answer = self.call("pages", {"company": F.COMPANY})[1]
+        self.assertEqual((len(answer["pages"]), answer["more"]), (200, True))
+        self.assertIn("words in `q`", answer["says"])
+        answer = self.call("pages", {"company": F.COMPANY, "q": "page 200"})[1]
+        self.assertEqual(([p["page_id"] for p in answer["pages"]], answer["more"]), (["pg_00000200"], False), "and words do find it")
+        seen, before = [], {}
+        while True:
+            failed, answer = self.call("channel", {"company": F.COMPANY, **before})
+            self.assertFalse(failed, answer)
+            seen += [item["id"] for item in answer["items"]]
+            if not answer["more"]:
+                break
+            before = {"before": answer["next"]}
+        self.assertEqual(seen, [f"dir_{n}" for n in reversed(range(120))])
+        answer = self.call("builders", {"company": F.COMPANY})[1]
+        self.assertEqual((len(answer["builders"]), answer["more"]), (50, True))
+        self.assertIn("larger `limit`", answer["says"])
+        answer = self.call("builders", {"company": F.COMPANY, "limit": 200})[1]
+        self.assertEqual((len(answer["builders"]), answer["more"]), (60, False))
         self.assertFalse(self.call("needs_you")[1]["more"])
         found = self.call("search", {"q": "ticket", "kinds": ["sessions"], "limit": 5})[1]
         use = found["more"][0]["use"]
         self.assertFalse(self.call(use["tool"], use["arguments"])[0], "and the call it names works")
+
+    def test_the_stand_in_refuses_what_the_store_does(self):
+        for name, query in (("sessions", "limit=201"), ("sessions", "limit=0"), ("sessions", "order=oldest"), ("sessions", "updated_after=yesterday"), ("pages", "after=pg_1"),
+                            ("pages", "limit=500"), ("builders", "after=x"), ("builders", "open=maybe"), ("directions", ""), ("directions", "line=app&goal=O1"),
+                            ("directions", "company=general&limit=10"), ("directions", "company=general&before=now")):
+            self.assertIsNotNone(F.list_refuses(name, query), (name, query))
 
     def test_what_waits_by_cause_names_the_call_for_the_whole_list(self):
         counted = [{"company": F.COMPANY, "section": "others", "mover": "vector", "waits_for": words, "count": n} for words, n in

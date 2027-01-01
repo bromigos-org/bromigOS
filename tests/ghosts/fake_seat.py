@@ -54,6 +54,38 @@ def contract_refuses(path, query):
     return None
 
 
+# What the store takes on a company's own lists, and how each pages (bromigos-org/agents@983cca79: sessions/sessions.py, the routes `sessions`, `pages`,
+# `builders` and `directions`, with Store.sessions and Store.channel_items; sessions/pages.py `listing`; sessions/builders.py `listing`; docs/sessions.md,
+# "GET /v1/t/{tenant}/sessions" and "Reading a channel"). Anything else is a bare 400, so it is here too: a list asked for wrongly fails a test.
+#   sessions     newest change first, then the id; `limit` 50, 1 to 200; `next` is a cursor that names the last row given, null on the last page
+#   pages        pinned first, then the latest change; `limit` 50, 1 to 200; the answer never says that there are more
+#   builders     newest change first; `limit` 50, 1 to 200; `more` says whether there are more, and nothing goes on from there
+#   directions   one channel's, newest first, always 50; `next` is the time of the last one while there are more, and goes back as `before`
+_A_TIME = r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?Z"
+LISTS = {
+    "sessions": {"lane": r".+", "kind": r"fleet_task|schedule|review|interactive|machine_job", "q": r".+", "updated_after": _A_TIME, "limit": None, "cursor": r"[A-Za-z0-9_-]+", "ids": r".+"},
+    "pages": {"q": r".{1,80}", "call": r"\d{4}-\d{2}-\d{2}", "pinned": r"true|false", "limit": None, "since": r"\d{4}-\d{2}-\d{2}", "until": r"\d{4}-\d{2}-\d{2}"},
+    "builders": {"open": r"true|false|all", "card": r"((plane|linear):)?[A-Z0-9]{1,12}-[1-9][0-9]{0,8}", "limit": None},
+    "directions": {"line": r".+", "company": r"general", "goal": r"[A-Z0-9]+", "before": r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z"},
+}
+
+
+def list_refuses(name, query):
+    """Why the store would answer this list with 400, or None when it takes it."""
+    pairs = urllib.parse.parse_qsl(query, keep_blank_values=True)
+    if len(pairs) != len(dict(pairs)):
+        return "a name twice"
+    for key, value in pairs:
+        if key not in LISTS[name]:
+            return f"{name} takes no {key}"
+        pattern = LISTS[name][key]
+        if not (re.fullmatch(pattern, value, re.S) if pattern else re.fullmatch(r"[1-9][0-9]*", value) and int(value) <= 200):
+            return f"{key}={value}"
+    if name == "directions" and len({"line", "company", "goal"} & set(dict(pairs))) != 1:
+        return "one channel"
+    return None
+
+
 def _listed(items):
     return {"count": len(items), "items": items, "truncated": False}
 
@@ -221,6 +253,9 @@ class StoreState:
         self.builders_served = True     # False: an older store, which answers 404 to every builders route
         self.holds = False              # True: with no ask pending, the asks route holds the request for `wait`, as the store does
         self.builders = []      # the store's builder rows
+        self.pages = None       # a company's pages and the messages of its channel, when a test has its own
+        self.channel = None
+        self.meanwhile = []     # what happens after each page of a long list, one after another
         self.takes_words = True  # False: a store from before the route for what a builder says (404)
         self.words = {}         # builder -> {k: line}
         self.asks = []          # {ask_id, op, builder_id, card, …, state: pending|taken|done|refused|failed}
@@ -292,6 +327,8 @@ class StoreHandler(BaseHTTPRequestHandler):
         if method == "GET" and contract_refuses(u.path, u.query):
             return self.send_json(400, {"schema": 1, "error": {"code": "bad_request", "message": "bad request"}})
         parts = [urllib.parse.unquote(p) for p in u.path.split("/") if p]
+        if method == "GET" and len(parts) == 4 and parts[1] == "t" and parts[3] in LISTS and list_refuses(parts[3], u.query):
+            return self.send_json(400, {"schema": 1, "error": {"code": "bad_request", "message": "bad request"}})
         if parts == ["v1", "me"]:
             return self.send_json(200, {"schema": 1, "sub": "seat-uid-1", "tenants": [{"slug": COMPANY, "role": st.role}]})
         if parts == ["v1", "stats"]:
@@ -318,15 +355,19 @@ class StoreHandler(BaseHTTPRequestHandler):
                 # As the store does it (its docs, "GET /v1/t/{tenant}/sessions"): `q` is a part of the title, in any case, or a GS-n exactly.
                 q = (qs.get("q") or "").strip()
                 rows = [row for row in (st.run_rows or rows) if q == row["short_id"] or q.lower() in row["title"].lower()]
-                if st.run_rows:         # a long list, in pages as the store gives them
-                    # Its cursor names the last row given, as the store's does, not a place in the list. These rows are in the order of their numbers.
-                    number = lambda row: int(row["short_id"][3:])  # noqa: E731
-                    limit, last = int(qs.get("limit") or 50), int(base64.urlsafe_b64decode(qs["cursor"])) if qs.get("cursor") else 0
-                    rows = [row for row in rows if number(row) > last]
-                    if not 1 <= limit <= 200:
-                        return self.send_json(400, {"schema": 1, "error": {"code": "bad_request", "message": "bad request"}})
-                    on = base64.urlsafe_b64encode(b"%06d" % number(rows[limit - 1])).decode() if len(rows) > limit else None
-                    return self.send_json(200, {"schema": 1, "sessions": rows[:limit], "next": on})
+                if st.run_rows:         # a long list, in pages as the store gives them (LISTS)
+                    place = lambda row: [row["updated_at"], row["session_id"]]  # noqa: E731
+                    rows = sorted((row for row in rows if qs.get("lane") in (None, row["snapshot"]["lane"]) and qs.get("kind") in (None, row["kind"])
+                                   and row["updated_at"] > qs.get("updated_after", "")), key=place, reverse=True)
+                    limit = int(qs.get("limit") or 50)
+                    if qs.get("cursor"):
+                        last = json.loads(base64.urlsafe_b64decode(qs["cursor"] + "=" * (-len(qs["cursor"]) % 4)))
+                        rows = [row for row in rows if place(row) < last]
+                    on = base64.urlsafe_b64encode(json.dumps(place(rows[limit - 1])).encode()).decode().rstrip("=") if len(rows) > limit else None
+                    answer = {"schema": 1, "sessions": rows[:limit], "next": on}
+                    if st.meanwhile:        # what happens in the company between this page and the next
+                        st.meanwhile.pop(0)()
+                    return self.send_json(200, answer)
                 return self.send_json(200, {"schema": 1, "sessions": rows, "next": None})
             if rest == ["vector"] and st.rounds:
                 return self.send_json(200, st.rounds)
@@ -353,11 +394,18 @@ class StoreHandler(BaseHTTPRequestHandler):
                 found = next((r for r in REQUESTS if rest[1] in (r["request_id"], r["short_id"])), None)
                 return self.send_json(200, dict({"schema": 1}, **found)) if found else self.send_json(404, {"schema": 1, "error": {"code": "not_found"}})
             if rest == ["directions"]:
-                return self.send_json(200, CHANNEL)
+                if st.channel is None:
+                    return self.send_json(200, CHANNEL)
+                items = [item for item in sorted(st.channel, key=lambda item: item["at"], reverse=True) if item["at"] < qs.get("before", "~")]
+                return self.send_json(200, {"schema": 1, "items": items[:50], "next": items[49]["at"] if len(items) > 50 else None})
             if rest == ["vector"]:
                 return self.send_json(200, ROUNDS)
             if rest == ["pages"]:
-                return self.send_json(200, PAGES)
+                if st.pages is None:
+                    return self.send_json(200, PAGES)
+                found = [page for page in st.pages if all(word in page["title"].lower() for word in qs.get("q", "").lower().split())
+                         and qs.get("pinned") in (None, str(bool(page.get("pinned"))).lower())]
+                return self.send_json(200, {"schema": 1, "company": COMPANY, "pages": found[:int(qs.get("limit") or 50)]})
             if rest == ["schedules", "shift-doctor"]:
                 with st.lock:
                     return self.send_json(200, {"schema": 1, "job": json.loads(json.dumps(st.job))})
@@ -375,10 +423,11 @@ class StoreHandler(BaseHTTPRequestHandler):
             return self.send_json(404, nf)
         with st.lock:
             if method == "GET" and rest == []:
-                rows = [b for b in st.builders if qs.get("open") != "true" or b["state"] not in ("merged", "stopped", "failed", "done")]
+                rows = [b for b in st.builders if (b["state"] not in ("merged", "stopped", "failed", "done")) == (qs.get("open", "true") == "true") or qs.get("open") == "all"]
                 if qs.get("card"):
                     rows = [b for b in rows if b["card"] == qs["card"]]
-                return self.send_json(200, {"schema": 1, "builders": json.loads(json.dumps(rows)), "more": False})
+                limit = int(qs.get("limit") or 50)
+                return self.send_json(200, {"schema": 1, "builders": json.loads(json.dumps(rows[:limit])), "more": len(rows) > limit})
             if method == "GET" and rest == ["asks"]:
                 if not st.seat:
                     return self.send_json(403, {"schema": 1, "error": {"code": "forbidden", "message": "the builder host is VECTOR's seat"}})
