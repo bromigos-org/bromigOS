@@ -153,6 +153,20 @@ def doctor_reports(src, slug, n):
     return row, evs[-n:]
 
 
+def last_run(evs):
+    """The newest run that ended, from what the schedule said of itself: when, how it ended, its digest's
+    link and, when the run told them, its findings (docs/shift.md). None when no event names one."""
+    for e in reversed(evs):
+        p = e.get("payload") if isinstance(e.get("payload"), dict) else {}
+        run = p.get("last_run")
+        if isinstance(run, dict) and run.get("result") != "running":
+            keep = {k: D.S.clean(run.get(k), 300) or None for k in ("at", "result", "words")}
+            found = run.get("findings")
+            return dict(keep, digest_url=D.S.link(run.get("digest_url")) or None,
+                        findings=[f for f in found if isinstance(f, dict)] if isinstance(found, list) else None)
+    return None
+
+
 def doctor(args):
     want_json, run, wait = "--json" in args, "--run" in args, "--no-wait" not in args
     asked, n, rest = None, 10, [a for a in args if a not in ("--json", "--run", "--no-wait")]
@@ -201,6 +215,7 @@ def doctor(args):
                "session": None if row is None else {
                    "session_id": row.get("session_id"), "short_id": row.get("short_id"), "title": row.get("title"),
                    "updated_at": row.get("updated_at"), "route": D.S.route(slug, row["session_id"])},
+               "last_run": last_run(evs),
                "reports": [{k: ln[k] for k in ("seq", "type", "verb", "text", "who", "url")} for ln in lines]}
         print(json.dumps(doc, indent=1))
         return 0

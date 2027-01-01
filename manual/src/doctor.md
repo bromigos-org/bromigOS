@@ -21,6 +21,9 @@ changes nothing. It works without a network, and you don't need an account or a 
 - **Sign-ins.** One that ran out. The doctor never opens your keyring to look.
 - **Drives and backups.** What your [alerts](alerts.md) found.
 
+If you connected a homelab, ghost or a company, their findings are in the same list. Each one
+says whose it is. When one of them can't be reached, the doctor says so and shows the rest.
+
 ## Read the answer
 
 **PROBLEM** means something doesn't work. **LOOK** means it needs your attention, but works
@@ -39,9 +42,11 @@ bromigos doctor --fix
 
 This starts the sound, or the part that opens file dialogs, again when one of them stopped.
 Then it looks again and tells you whether it helped. It never deletes anything, never asks
-for your password, and leaves everything else to you.
+for your password, and leaves everything else to you. What it finds in your homelab, in ghost
+or in your company, it only shows.
 
 ## One check, or for a program
 
-`bromigos doctor --only sound` runs one check. `--json` prints the answer for a program to
+`bromigos doctor --only sound` runs one check. `--source computer` shows this computer alone,
+and `--source lab` your homelab alone; `ghost` and `fleet` work the same way. `--json` prints the answer for a program to
 read.

@@ -3,6 +3,8 @@
 `bromigos doctor` checks this computer and says what is wrong in plain words, each with its
 fix. It looks at the disks, the services, updates, the network, sound, the graphics card and
 the sign-ins. It needs no lab, no company and no account, and it works without a network.
+Where a lab, ghost or a company is set up, their doctors' findings are
+[in the same list](#the-other-doctors).
 
 Looking changes nothing. `--fix` runs the few fixes that are safe to run by themselves.
 
@@ -14,7 +16,8 @@ The manual's [Check this computer](../manual/src/doctor.md) page is the user's s
 |---|---|
 | `bin/bromigos-doctor` | The command |
 | `lib/bromigos_doctor.py` | The checks, the findings, `--fix`, and both ways to print them |
-| `tests/doctor/` | Each failure and the healthy computer, on a stand-in machine |
+| `lib/bromigos_doctor_sources.py` | The other doctors: how each is asked, and its answer in this list's form |
+| `tests/doctor/` | Each failure and the healthy computer, on a stand-in machine, and the other doctors' answers |
 
 ## What it checks
 
@@ -47,6 +50,36 @@ The doctor never opens a sign-in. It reads two things that are already written d
 
 With neither, the answer is `unknown`.
 
+## The other doctors
+
+| `--source` | Asked with | Asked when |
+|---|---|---|
+| `computer` | the checks above | always |
+| `lab` | `bromigos lab doctor --json` | a homelab is connected |
+| `ghost` | `ghost doctor --models --json`, which reads no key and asks no server | `~/.config/ghost-shift/ghost.json` exists |
+| `fleet` | `bromigos shift doctor --json`, for the company it shows or `--company` | `~/.config/bromigos/ghosts.toml` names a store |
+
+They are asked at the same time, each with a time limit: 60 seconds for the lab, 20 for ghost
+and 30 for the fleet. Each uses its own sign-in, as it does when you run it yourself. The
+doctor sees only the answer. `--source` picks whose findings to show, and can be given more
+than once. `--only` asks for this computer's checks alone.
+
+`sources` in the JSON says how each one went: `read`, `not set up` or `unavailable`, and `why`.
+One that isn't set up adds nothing to the list. One that is set up and fails, takes too long or
+answers in a form that can't be read adds one finding with the status `unknown`. It hides none
+of the others.
+
+What the other doctors don't say stays unknown. The lab's doctor doesn't tell since when or how
+sure it is, so `since` is `null` and `confidence` is `unknown`.
+
+Their words are somebody else's text. The doctor cuts them to length and takes out what could
+steer a terminal. It shows their fixes and never runs them: `safe_to_automate` is always
+`false` for them, whatever they say.
+
+The shift doctor's findings are shown when its last run put them in the company's store, in
+`last_run.findings`, each in the form below. Until it does, the list says that they can't be
+told from here and links to its digest.
+
 ## A finding
 
 `bromigos doctor --json` prints one document. Its `findings` all have this shape:
@@ -71,7 +104,10 @@ With neither, the answer is `unknown`.
 | `safe_to_automate` | Whether `--fix` does it |
 | `proof` | `look` says what shows that the fix helped. `helped` is `null` until `--fix` tried it and looked again. Then it's `true` or `false`, or still `null` when it couldn't look |
 
-Around them: `schema` (1), `checked_at`, `checks` (each check's `state`: `ran`, `skipped` or
+`source` is `computer`, `lab`, `ghost` or `fleet`. The `id` of another doctor's finding begins
+with its source.
+
+Around them: `schema` (1), `checked_at`, `sources`, `checks` (each check's `state`: `ran`, `skipped` or
 `failed`, and `why`) and `summary` (how many findings have each status). After `--fix` there
 are two more. `fixed` lists the commands it ran. `before` has the findings they were for.
 

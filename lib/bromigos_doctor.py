@@ -2,9 +2,11 @@
 
   run(env, only)        look, and change nothing: the document `--json` prints
   fix(env, doc)         try the fixes marked safe, look again, and say what helped
+  join(doc, others)     the other doctors' findings in the same list (bromigos_doctor_sources)
   plain(doc, now_ms)    the same document as text
 
-It needs no lab, no company and no account. What bromigOS already checks is asked, not worked
+It needs no lab, no company and no account. Where they are set up, the lab's doctor, ghost's and
+the shift doctor are asked too. What bromigOS already checks is asked, not worked
 out again: the disk, the services and a restart after an update are `bromigos alerts`' checks
 (bromigos_alerts_checks), and what its system pass found with root's rights (the drives, the
 backups, the UPS) is read from the file it wrote. The lab network's names are
@@ -12,7 +14,7 @@ backups, the UPS) is read from the file it wrote. The lab network's names are
 
 A finding:
 
-    {"id": "sound.server", "check": "sound", "source": "computer",
+    {"id": "sound.server", "check": "sound", "source": "computer" | "lab" | "ghost" | "fleet",
      "status": "fail" | "warn" | "ok" | "unknown",
      "what": "The sound server isn't running",
      "where": "pipewire.service",
@@ -36,6 +38,7 @@ import time
 
 import bromigos_alerts as A
 import bromigos_alerts_checks as C
+import bromigos_doctor_sources as S
 from bromigos_alerts import Failed, Skip
 
 SCHEMA = 1
@@ -559,6 +562,16 @@ def fix(env, doc, sleep=time.sleep):
                 before=wanted)
 
 
+def join(doc, others):
+    """One list: this computer's findings and the other doctors', worst first. The lab's doctor looks at
+    the lab network's names on this computer too: those are in here once."""
+    here = {f["id"] for f in doc["findings"]}
+    rows = [f for _, found in others for f in found if f["id"].replace("lab.names.", "network.names.", 1) not in here]
+    joined = document(doc["checks"], doc["findings"] + rows, doc["checked_at"])
+    return dict(doc, sources=[{"source": "computer", "state": "read", "why": None}] + [how for how, _ in others],
+                summary=joined["summary"], findings=joined["findings"])
+
+
 def public(doc):
     """The document as --json prints it: without the name of the repair, which is this program's own."""
     strip = lambda rows: [{k: v for k, v in f.items() if k != "action"} for f in rows]  # noqa: E731
@@ -590,7 +603,8 @@ def plain(doc, now_ms):
     for f in doc["findings"]:
         if f["status"] == "ok":
             continue
-        out.append(f"{WORDS[f['status']]:<8} {clean(f['what'])}")
+        whose = "" if f["source"] == "computer" else f"{S.NAMES[f['source']]}: "
+        out.append(f"{WORDS[f['status']]:<8} {whose[:1].upper()}{whose[1:]}{clean(f['what'])}")
         since = A.ago(now_ms - f["since"]) if f["since"] else "not known"
         out.append(f"{pad}Where: {clean(f['where'])}. Since: {since}. Confidence: {SURE[f['confidence']]}.")
         if f["detail"]:
@@ -602,7 +616,10 @@ def plain(doc, now_ms):
         if f["proof"]:
             out.append(f"{pad}It helped when: {clean(f['proof']['look'])}.")
         out.append("")
-    fine = [clean(f["what"]) for f in doc["findings"] if f["status"] == "ok"]
+    fine = [clean(f["what"]) for f in doc["findings"] if f["status"] == "ok" and f["source"] == "computer"]
+    for source, name in S.NAMES.items():
+        if n := sum(f["status"] == "ok" and f["source"] == source for f in doc["findings"]):
+            fine.append(f"{name[0].upper()}{name[1:]}: {n} thing{'s are' if n != 1 else ' is'} fine")
     out += [f"{WORDS['ok']:<8} {x}" for x in fine]
     s = doc["summary"]
     wrong = s["fail"] + s["warn"]
@@ -613,13 +630,24 @@ def plain(doc, now_ms):
 def main(argv=None, env=None):
     p = argparse.ArgumentParser(prog="bromigos doctor", description="Check this computer: each problem in plain words, with its fix.")
     p.add_argument("--fix", action="store_true", help="run the fixes that are safe, then look again and say what helped")
-    p.add_argument("--only", action="append", choices=sorted(NAMES), help="one check (again for more)")
+    p.add_argument("--only", action="append", choices=sorted(NAMES), help="one check of this computer's (again for more)")
+    p.add_argument("--source", action="append", choices=["computer", *S.SOURCES],
+                   help="whose findings: this computer's, the lab's, ghost's or the fleet's (again for more; all that are set up)")
+    p.add_argument("--company", help="whose shift doctor to ask (the one `bromigos shift` shows)")
     p.add_argument("--json", action="store_true", help="the findings as one JSON document")
     a = p.parse_args(argv)
+    if a.company and not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}", a.company):
+        p.error("--company takes a company's short name, such as example-co")
     env = env or A.Env()
-    doc = run(env, set(a.only or ()))
-    if a.fix:
-        doc = fix(env, doc)
+    wanted = a.source or (["computer"] if a.only else ["computer", *S.SOURCES])
+    if (a.only or a.fix) and "computer" not in wanted:
+        p.error("--only and --fix are for this computer's own checks: add --source computer")
+    with cf.ThreadPoolExecutor(1) as pool:
+        others = pool.submit(S.read, env, [s for s in S.SOURCES if s in wanted], a.company)
+        doc = run(env, set(a.only or ())) if "computer" in wanted else document([], [], env.now_ms())
+        if a.fix:
+            doc = fix(env, doc)
+        doc = join(doc, others.result())
     print(json.dumps(public(doc), indent=1, ensure_ascii=False) if a.json else plain(doc, env.now_ms()))
     return 1 if doc["summary"]["fail"] or doc["summary"]["warn"] else 0
 
