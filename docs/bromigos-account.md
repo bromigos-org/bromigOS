@@ -120,6 +120,10 @@ item holds the access and refresh tokens, their expiry, the user name and email 
 userinfo, and how the sign-in was made: `device`, `ssh` (with the key's fingerprint) or
 `token`. No token is ever written to a file or printed.
 
+`~/.local/state/bromigos/sign-ins.json` says how each account's sign-in stands: signed in
+and when the service last renewed it, or ended and since when. It holds no token and nobody's name. [`bromigos doctor`](doctor.md)
+reads it, so it can say that a sign-in ran out without opening the keyring.
+
 `bromigos logout` sends the refresh token to the revocation endpoint, then deletes the
 item. It doesn't wait for the service, and it never revokes a pasted token.
 

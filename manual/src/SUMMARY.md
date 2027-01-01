@@ -56,6 +56,7 @@
 - [Extensions](extensions.md)
     - [Make your own widget](make-a-widget.md)
 - [Updating and rolling back](update-and-rollback.md)
+- [Check this computer](doctor.md)
 - [Alerts](alerts.md)
 - [Activity](activity.md)
 - [Field Kit](fieldkit.md)

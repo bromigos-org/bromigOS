@@ -103,14 +103,17 @@ Command line (bin/bromigos-account, which is `bromigos account`):
 """
 import base64
 import contextlib
+import errno
 import hashlib
 import json
 import os
 import re
 import secrets
 import shutil
+import stat
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import urllib.error
@@ -598,13 +601,18 @@ def _load(provider, fresh=False, account=DEFAULT):
     hit = _cache.get(key)
     if hit and not fresh and time.monotonic() - hit[0] < 30:
         return hit[1]
-    try:
-        raw = _ring().get(_service(provider), account)
-        rec = json.loads(raw) if raw else None
-    except (RuntimeError, ValueError, OSError, subprocess.SubprocessError):
-        rec = None
+    rec = _kept(provider, account)
     _cache[key] = (time.monotonic(), rec)
     return rec
+
+
+def _kept(provider, account):
+    """What the keyring holds now; None: nothing, or it gives no answer."""
+    try:
+        raw = _ring().get(_service(provider), account)
+        return json.loads(raw) if raw else None
+    except (RuntimeError, ValueError, OSError, subprocess.SubprocessError):
+        return None
 
 
 def profile_sub(provider, account=DEFAULT):
@@ -617,10 +625,101 @@ def profile_sub(provider, account=DEFAULT):
     return sub if isinstance(sub, str) and sub else None
 
 
+NOTE_WAIT_S = 2.0                # for another program's line; each takes a moment
+_note_told = False
+
+
+def note_path():
+    """How each sign-in stands, for `bromigos doctor`, which never opens one: {provider: {account:
+    {"state": "signed-in" | "ended", "at", "until", "title"}}}. `at`: when the service last gave it out, or ended it.
+    `until`: when it ends, for one that can't renew itself. No token and no name of a person."""
+    return os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "bromigos/sign-ins.json")
+
+
+def _own_file(path, flags):
+    """Opened only if it's a file itself: no link is followed, and a pipe put there is never waited for."""
+    fd = os.open(path, flags | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, 0o600)
+    if not stat.S_ISREG(os.fstat(fd).st_mode):
+        os.close(fd)
+        raise OSError(errno.EINVAL, "Not a file", path)
+    return open(fd, "r" if flags == os.O_RDONLY else "w")
+
+
+def _noted(path, provider, rec, account):
+    """The notes with this sign-in's line in them, or None when there is nothing to write: it stands there already, or
+    the file is there and can't be read, and then it stays as it is, with the other sign-ins' lines."""
+    try:
+        with _own_file(path, os.O_RDONLY) as f:
+            notes = json.load(f)
+    except FileNotFoundError:
+        notes = {}
+    except (ValueError, RecursionError):
+        return None
+    if not isinstance(notes, dict):
+        return None
+    rows = dict(notes.get(provider)) if isinstance(notes.get(provider), dict) else {}
+    before = rows.pop(account, None)
+    if rec:
+        over = rec.get("refresh_failed")
+        rows[account] = {"state": "ended" if over else "signed-in",
+                         "at": (over.get("at") if isinstance(over, dict) else None) if over else rec.get("got"),
+                         "until": None if rec.get("refresh_token") else rec.get("expires_at"), "title": _p(provider)["title"]}
+    if rows.get(account) == before:
+        return None
+    return {k: v for k, v in {**notes, provider: rows}.items() if v}
+
+
+def _note(provider, rec, account=DEFAULT):
+    """Write down how this sign-in stands (rec None: signed out). One program at a time changes the file, so none
+    loses another's line. rec is what this program saw or did, and another may have renewed or ended the sign-in since:
+    the line comes from the keyring, read while no other program can write its own. So the last one to write says how it is.
+    A note that can't be written never stops a sign-in, and never holds it up for long: the program says so once on
+    stderr, since the note may now call a sign-in good that is over."""
+    global _note_told
+    import fcntl
+    path = note_path()
+    try:
+        if _noted(path, provider, rec, account) is None:
+            return
+        os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+        with _own_file(f"{path}.lock", os.O_WRONLY | os.O_CREAT) as lock:
+            until = time.monotonic() + NOTE_WAIT_S
+            while True:
+                try:
+                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except BlockingIOError:
+                    if time.monotonic() > until:        # the next use of the sign-in writes it
+                        raise TimeoutError(errno.ETIMEDOUT, "Another program holds it", path) from None
+                    time.sleep(0.02)
+            now = _kept(provider, account)
+            if rec and not now:                         # signed out meanwhile, or no answer: that program's line stands
+                return
+            notes = _noted(path, provider, now, account)
+            if notes is None:
+                return
+            # a name nobody can know beforehand, made here or not at all: no link put there is followed
+            fd, tmp = tempfile.mkstemp(prefix=".sign-ins-", dir=os.path.dirname(path))
+            try:
+                with open(fd, "w") as f:
+                    json.dump(notes, f)
+                os.replace(tmp, path)
+            except BaseException:
+                os.unlink(tmp)
+                raise
+    except OSError as e:
+        if not _note_told:
+            _note_told = True
+            with contextlib.suppress(OSError, ValueError, AttributeError):      # a program without a stderr
+                print(f"bromigos account: {path} can't be kept up to date, so `bromigos doctor` may say the wrong thing "
+                      f"about a sign-in: {e.strerror or type(e).__name__}", file=sys.stderr)
+
+
 def _save(provider, rec, account=DEFAULT):
     title = _p(provider)["title"] + (f" ({account})" if account != DEFAULT else "")
     _ring().set(_service(provider), account, f"bromigOS: {title} sign-in", json.dumps(rec))
     _cache[(provider, account)] = (time.monotonic(), rec)
+    _note(provider, rec, account)
 
 
 def sign_out(provider, account=DEFAULT, revoke=False):
@@ -638,6 +737,7 @@ def sign_out(provider, account=DEFAULT, revoke=False):
                 pass                                # signing out here never waits on the service
     _ring().delete(_service(provider), account)
     _cache[(provider, account)] = (time.monotonic(), None)
+    _note(provider, None, account)
 
 
 def _lock_dirs():
@@ -962,6 +1062,8 @@ def status(provider, account=DEFAULT):
     if _env_token(provider, account):
         return {"signed_in": True, "who": None, "needs": [], "via": "env", "how": "env", "expired": False}
     rec = _load(provider, account=account)
+    if rec:
+        _note(provider, rec, account)               # one from before the note was kept
     over = expired(rec)
     out = {"signed_in": bool(rec) and not over, "who": (rec or {}).get("who"),
            "needs": [] if rec else needs(provider, account), "via": "keyring" if rec else None, "expired": over}

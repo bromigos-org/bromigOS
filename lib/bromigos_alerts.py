@@ -19,6 +19,7 @@ Files:
   /etc/bromigos/alerts.d/, ~/.config/bromigos/alerts.d/   your own checks
 """
 
+import errno
 import hashlib
 import json
 import os
@@ -96,7 +97,7 @@ class Env:
 
     def read(self, p, default=None):
         try:
-            with open(self.path(p), errors="replace") as f:
+            with open_file(self.path(p), errors="replace") as f:
                 return f.read()
         except OSError:
             return default
@@ -180,17 +181,36 @@ def settings(env):
             data = {}
         for section, values in data.items():
             if section in out and isinstance(values, dict):
-                out[section].update(values)
+                out[section].update({k: v for k, v in values.items() if setting_fits(out[section].get(k), v)})
     return out
+
+
+def setting_fits(default, value):
+    """Whether a setting is of its default's kind. One that isn't leaves the default, so a slip never turns a check off."""
+    if isinstance(default, list):
+        return isinstance(value, list) and all(isinstance(x, str) for x in value)
+    if isinstance(default, int):
+        return isinstance(value, (int, float)) and not isinstance(value, bool) and 0 <= value <= 100
+    return True
 
 
 # ------------------------------------------------------------------ files
 
+def open_file(path, **how):
+    """A file, opened to be read as text. Anything else in its place (a folder, a pipe, which is never waited for) is an OSError."""
+    fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC)
+    if not stat.S_ISREG(os.fstat(fd).st_mode):
+        os.close(fd)
+        raise OSError(errno.EINVAL, "Not a file", path)
+    return open(fd, **how)
+
+
 def read_json(path, default=None):
+    """What a JSON file says; `default` where there is none, or none that can be read."""
     try:
-        with open(path) as f:
+        with open_file(path) as f:
             return json.load(f)
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         return default
 
 
@@ -450,6 +470,24 @@ class Context:
 
 # ------------------------------------------------------------------ reading
 
+# What each part of a row is. One that isn't there is no fault of the row; one of another kind is.
+PARTS = {**dict.fromkeys(("id", "check", "severity", "title", "detail", "source", "subject", "state", "error"), str),
+         **dict.fromkeys(("since", "ran_at"), (int, float)), "fix": dict}
+
+
+def row_fits(x):
+    if not isinstance(x, dict) or not all(x.get(k) is None or isinstance(x[k], kind) for k, kind in PARTS.items()):
+        return False
+    fix = x.get("fix") or {}
+    commands = fix["commands"] if fix.get("commands") is not None else []
+    return isinstance(commands, list) and all(isinstance(c, str) for c in commands) and isinstance(fix.get("note") or "", str)
+
+
+def listed(doc, key):
+    """The rows of a pass's document that can be used: one broken line never hides the others."""
+    return [x for x in doc[key] if row_fits(x)] if isinstance(doc.get(key), list) else []
+
+
 def read_merged(env):
     """This computer's alerts, the system pass's and yours, one per id, worst first."""
     docs = [read_json(env.doc_path("system")), read_json(env.doc_path("user"))]
@@ -460,14 +498,14 @@ def read_merged(env):
             continue
         out[f"{scope}_checked_at"] = d.get("checked_at")
         out.setdefault("role", d.get("role"))
-        for c in d.get("checks") or []:
+        for c in listed(d, "checks"):
             checks.append(dict(c, scope=scope))
-        for a in d.get("alerts") or []:
-            if a.get("severity") not in RANK:
+        for a in listed(d, "alerts"):
+            if a.get("severity") not in RANK or not isinstance(a.get("id"), str):
                 continue
             if a["id"] not in by_id or RANK[a["severity"]] > RANK[by_id[a["id"]]["severity"]]:
                 by_id[a["id"]] = a
-    out["alerts"] = sorted(by_id.values(), key=lambda a: (-RANK[a["severity"]], a.get("since", 0), a["id"]))
+    out["alerts"] = sorted(by_id.values(), key=lambda a: (-RANK[a["severity"]], a.get("since") or 0, a["id"]))
     return out
 
 
@@ -480,14 +518,14 @@ def plain(doc, now_ms):
     if not alerts:
         lines.append("Nothing needs you on this computer.")
     for a in alerts:
-        lines.append(f"{WORDS[a['severity']]:<9}  {a['title']}  ({a['source']}, {ago(now_ms - a.get('since', now_ms))})")
+        lines.append(f"{WORDS[a['severity']]:<9}  {a.get('title') or a['id']}  ({a.get('source') or a.get('check') or 'alerts'}, {ago(now_ms - (a.get('since') or now_ms))})")
         if a.get("detail"):
             lines.append(f"           {a['detail']}")
         if a.get("fix"):
-            lines.append(f"           Fix: {' && '.join(a['fix']['commands'][:2])}")
+            lines.append(f"           Fix: {' && '.join((a['fix'].get('commands') or [])[:2])}")
     failed = [c for c in doc["checks"] if c.get("state") == "failed"]
     for c in failed:
-        lines.append(f"couldn't check {c['check']}: {c.get('error') or '?'}")
+        lines.append(f"couldn't check {c.get('check') or '?'}: {c.get('error') or '?'}")
     if doc.get("system_checked_at") is None:
         lines.append("The system checks haven't run yet (bromigos-alerts.timer, as root).")
     return "\n".join(lines)
