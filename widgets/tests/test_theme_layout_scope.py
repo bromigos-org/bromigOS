@@ -7,6 +7,7 @@ import os
 import sys
 import tomllib
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REPO = os.path.dirname(HERE)
@@ -21,6 +22,8 @@ CLEAR = [{"name": "the den's screens and TVs", "rect": [0.385, 0.375, 0.31, 0.51
          {"name": "the desk", "rect": [0.385, 0.85, 0.44, 0.15], "soft": True}]
 
 
+# this checkout's themes, never those of an installed bromigOS or the person's own
+@mock.patch.dict(os.environ, {k: os.path.join(HERE, "no-such-folder") for k in ("BROMIGOS_SHARE_DIR", "XDG_CONFIG_HOME", "XDG_DATA_HOME")})
 class CinderLayout(unittest.TestCase):
     def test_cinder_reads_the_wicks_file(self):
         self.assertEqual(os.path.realpath(L.scene_info("cinder")["file"]), os.path.realpath(WICK))
