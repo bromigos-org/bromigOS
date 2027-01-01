@@ -143,8 +143,8 @@ def load(root: Path) -> Release:
             raise SetupError("Runtime workloads must name deployments or statefulsets.")
         workloads.append(Workload(resource(row), row["kind"], row["role"]))
     roles = {w.role for w in workloads}
-    if roles != {"postgres", "session-store", "broker", "gateway", "worker-controller"}:
-        raise SetupError("Runtime must cover postgres, session-store, broker, gateway and worker-controller roles.")
+    if roles - {"lead"} != {"postgres", "session-store", "broker", "gateway", "worker-controller"}:
+        raise SetupError("Runtime must cover postgres, session-store, broker, gateway and worker-controller roles, and at most a lead besides.")
     claims = []
     for row in data["persistent_claims"]:
         if not isinstance(row, dict) or set(row) != {"name", "namespace"}:

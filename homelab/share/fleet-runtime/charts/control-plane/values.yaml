@@ -2,10 +2,12 @@ images:
   postgres: ""
   sessions: ""
   broker: ""
+  # lead: the lead's image by digest. Left out or empty: no lead runs.
 storageClass: local-path
 storageSize: 10Gi
 sessionsConfig: {}
 brokerConfig: {}
+leadConfig: {}
 secretName: fleet-runtime
 accountSecretName: fleet-accounts
 workerNamespace: fleet-workers

@@ -1914,15 +1914,94 @@ class Change(Base):
         super().setUp()
         self.store_state.seat = True
 
-    def ask(self, pr=None, line=None, live=None, events=(), knows=True, row=None):
+    def ask(self, pr=None, line=None, live=None, events=(), knows=True, row=None, tool="change"):
         self.store_state.knows_change = knows
         with unittest.mock.patch.multiple(F, LINE=line or F.line(), CHANGES={self.PR: live} if live else {}, EVENTS=list(events)), \
                 unittest.mock.patch.dict(F.ROW, row or {}):
-            failed, got = self.call("change", {"company": F.COMPANY, "pr": pr or self.PR})
+            failed, got = self.call(tool, {"company": F.COMPANY, "pr": pr or self.PR})
         return failed, got
 
     LIVE = {"state": "open", "title": "Handle an empty list", "head": F.HEAD, "author": "max", "url": "https://github.com/example-co/widgets/pull/35",
             "checks": {"green": 11, "running": 0, "failing": [{"name": "unit", "lines": ["FAIL test_empty: IndexError"]}]}}
+
+    def test_what_a_shadow_would_have_done_is_not_done(self):
+        """The line says also what a shadow would have merged or put out (agents docs/merge-queue.md)."""
+        live = {"pr": self.PR, "state": "open", "head": "a" * 40, "title": "The importer"}
+        for what in ("merged", "dequeued"):
+            real, shadow = ({"at": "2026-12-08T10:00:00Z", "what": what, "number": 35, "why": "unit failed", "shadow": is_one} for is_one in (False, True))
+            failed, got = self.ask(live={k: v for k, v in live.items() if k != "state"}, line=F.line(events=[shadow]))
+            self.assertFalse(failed, got)
+            self.assertEqual((got["state"], "line" in got, "merged_at" in got), (None, False, False), what)
+            got = self.ask(live={k: v for k, v in live.items() if k != "state"}, line=F.line(events=[real]))[1]
+            self.assertTrue(got["state"] == "merged" if what == "merged" else got["line"]["what"] == "dequeued", got)
+        entry = {"number": 35, "position": 1, "doing": "testing"}
+        line = F.line(entries=[entry])
+        line["repos"][0]["shadow"] = True
+        got = self.ask(live=live, line=line)[1]
+        self.assertNotIn("line", got)
+        self.assertIn("is a shadow", " ".join(got["not_known"]))
+
+    def test_a_line_that_cannot_say_where_it_stands_is_said(self):
+        """"Not in the line" and "nobody knows" are two."""
+        live = {"pr": self.PR, "state": "open", "head": "a" * 40, "title": "The importer"}
+        silent, never = F.line(stale=True), F.line(stale=True)
+        silent["repos"][0]["stepped_at"] = "2026-12-08T09:00:00Z"
+        for line, words in (({"schema": 1, "state": "unavailable", "reason": "the merge queue has not answered yet", "repos": []}, "the merge queue has not answered yet"),
+                            ({"schema": 1, "state": "ok", "company": "other-co", "repos": []}, "another company's"),
+                            (silent, "last heard from 2026-12-08T09:00:00Z"), (never, "never been heard from here")):
+            failed, got = self.ask(live=live, line=line)
+            self.assertFalse(failed, got)
+            self.assertIn(words, " ".join(got["not_known"]))
+        self.assertNotIn("its place in the merge line", " ".join(self.ask(live=live)[1]["not_known"]), "one that is heard and doesn't have it says it isn't there")
+
+    def test_did_it_happen_says_no_more_than_the_line_does(self):
+        """The same two truths, asked as "did it happen"."""
+        nameless = {"pr": self.PR, "head": "a" * 40, "title": "The importer"}
+        for shadow in (False, True):
+            merged = {"at": "2026-12-08T10:00:00Z", "what": "merged", "number": 35, "shadow": shadow}
+            failed, got = self.ask(live=nameless, line=F.line(events=[merged]), tool="did_it_happen")
+            self.assertFalse(failed, got)
+            (step,) = [s for s in got["steps"] if s["step"] == "merged"]
+            self.assertEqual((step["done"], step.get("at")), (None, None) if shadow else (True, "2026-12-08T10:00:00Z"), got)
+            self.assertEqual(got["says"].startswith("It landed"), not shadow, got)
+        silent = F.line(stale=True)
+        silent["repos"][0]["stepped_at"] = "2026-12-08T09:00:00Z"
+        for line, words in (({"schema": 1, "state": "unavailable", "reason": "the merge queue has not answered yet", "repos": []}, "the merge queue has not answered yet"),
+                            ({"schema": 1, "state": "ok", "company": "other-co", "repos": []}, "another company's"), (silent, "last heard from 2026-12-08T09:00:00Z")):
+            failed, got = self.ask(live={**nameless, "state": "open"}, line=line, tool="did_it_happen")
+            self.assertFalse(failed, got)
+            self.assertIs(next(s for s in got["steps"] if s["step"] == "merged")["done"], False, got)
+            self.assertIn(words, " ".join(got["not_known"]))
+
+    def test_a_ticket_without_a_pull_request_is_said_to_have_none(self):
+        """A ticket's number was given back as an open question about a pull request that isn't there (31 December 2026)."""
+        tried = {"seq": 1, "type": "attempt.started", "occurred_at": "2026-12-08T10:00:00Z", "payload": {"repo": "widgets", "issue": 35, "number": 1}}
+        opened = {"seq": 3, "type": "pr.opened", "occurred_at": "2026-12-08T12:00:00Z", "payload": {"repo": "widgets", "issue": 35, "pr": 40}}
+        for said, words in (("unavailable", "no reviewer could give a verdict on it"), ("approve", "it was approved"), ("request_changes", "asked for changes")):
+            failed, got = self.ask(knows=False, events=[tried, F.verdict(2, "gatekeeper", said, F.HEAD, points=[self.POINT])], row={"last_seq": 2})
+            self.assertFalse(failed, got)
+            self.assertEqual((got["pr"], got["ticket"], got["state"]), (None, self.PR, None), said)
+            self.assertIn(words, got["waits_for"])
+            self.assertIn("no pull request is known yet, only commit " + F.HEAD[:12], got["waits_for"])
+            self.assertIn("`why_waiting` with GS-", got["next"], said)
+        got = self.ask(knows=False, events=[tried], row={"last_seq": 1})[1]
+        self.assertEqual((got["pr"], got["ticket"]), (None, self.PR), "nobody has read it yet")
+        self.assertIn("no pull request is known yet", got["waits_for"])
+        self.assertIn("`why_waiting` with GS-", got["next"])
+        one = F.verdict(2, "gatekeeper", "unavailable", F.HEAD)
+        self.assertEqual(self.ask(knows=False, events=[tried, one, opened])[1]["pr"], "example-co/widgets#40")
+        for what, given in (("nobody tried it: it may be anybody's pull request", {"events": [one]}), ("the Git server knows it", {"events": [tried, one], "knows": True, "live": self.LIVE}),
+                            ("the line has it", {"events": [tried, one], "line": F.line(entries=[{"number": 35, "position": 1, "doing": "testing"}])}),
+                            ("not all of its session was read", {"events": [tried, one], "row": {"last_seq": T.CHANGE_EVENTS + 1}}),
+                            ("the page has less than the session says", {"events": [tried, one], "row": {"last_seq": 3}}),
+                            ("one between them is missing", {"events": [tried, {**one, "seq": 3}], "row": {"last_seq": 3}}),
+                            ("the session doesn't say how long it is", {"events": [tried, one], "row": {"last_seq": None}})):
+            got = self.ask(**{"knows": False, "row": {"last_seq": 2}, **given})[1]
+            self.assertEqual((got["pr"], "ticket" in got), (self.PR, False), what)
+        with unittest.mock.patch.object(F, "EVENTS", [tried, one]), unittest.mock.patch.dict(F.ROW, {"last_seq": 2}):
+            self.store_state.knows_change = False
+            failed, got = self.call("did_it_happen", {"company": F.COMPANY, "pr": self.PR})
+        self.assertEqual((failed, got["pr"], got["state"]), (False, self.PR, "not_known"))
 
     def test_what_failed_and_why_in_one_call(self):
         failed, got = self.ask(live=self.LIVE, events=[F.verdict(1, "gatekeeper", "approve", F.HEAD)])
