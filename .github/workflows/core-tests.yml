@@ -63,7 +63,7 @@ jobs:
       - uses: actions/checkout@v5
       - name: cargo cache (GitHub's runners; the homelab's node keeps its own)
         if: github.event_name == 'pull_request'
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             core/.cargo-home/registry
