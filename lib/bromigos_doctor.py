@@ -33,6 +33,7 @@ import json
 import os
 import re
 import shlex
+import stat
 import sys
 import time
 
@@ -100,10 +101,10 @@ def parsed(text):
         return None
 
 
-def there(env, path, stat=os.stat):
+def there(env, path):
     """Whether it's there. One that may not be looked at raises Failed: that isn't "no"."""
     try:
-        stat(env.path(path))
+        os.stat(env.path(path))
         return True
     except (FileNotFoundError, NotADirectoryError):
         return False
@@ -502,11 +503,15 @@ def lab_names(env):
     return found
 
 
+LATE = "late"
+
+
 def name_found(env, name):
-    """True, False, or None when getent doesn't say: it isn't there, or its answer is none that getent(1) names."""
+    """True; False: it was asked and not found; LATE: nobody answered in time; None when getent doesn't say: it isn't
+    there, or its answer is none that getent(1) names."""
     rc, out, _ = env.run(["getent", "ahosts", name], timeout=8)
-    if rc in (2, 124):                          # not found, and nobody answered in time
-        return False
+    if rc in (2, 124):
+        return LATE if rc == 124 else False
     try:
         return bool(rc == 0 and ipaddress.ip_address(out.split()[0].split("%")[0])) or None
     except (ValueError, IndexError):
@@ -543,24 +548,31 @@ def network(look):
                              look="a name is found"))
     if not any(f["status"] == "fail" for f in found):
         asked = [name_found(env, LOOKUPS[0])]
-        if asked[0] is False:
+        if asked[0] in (False, LATE):
             asked.append(name_found(env, LOOKUPS[1]))
         if None in asked:
             found.append(unknown("network.names", "Whether names are found can't be told",
                                  "getent gave no answer that can be read." if env.find("getent") else "getent isn't installed"))
-        elif not any(asked):
+        elif True not in asked:
             _, state, _ = env.run(["nmcli", "-t", "-f", "CONNECTIVITY", "general"], timeout=10)
             if state.strip() == "portal":
                 found.append(finding("network.names", "warn", "This network wants you to sign in on a page first",
                                      detail="Hotels and cafés do that. Until then nothing online is reached.",
                                      say="Open the page in your browser and sign in.",
                                      commands=["bromigos open-url http://ping.archlinux.org"], look="a name is found"))
+            elif LATE in asked:
+                found.append(unknown("network.names", "Whether names are found can't be told", "Nobody answered in time. The name server "
+                                     "or the router may be slow or down.", say="Look again in a minute. If it stays, see which name "
+                                     "server is asked, and restart the router.", commands=["resolvectl status"]))
             else:
                 found.append(finding("network.names", "fail", "Names aren't found", "/etc/resolv.conf", confidence="likely",
                                      detail=f"The network is there, but {' and '.join(LOOKUPS)} weren't found. The name server may be "
                                             "down, or the router has no way out.",
                                      say="See which name server is asked. Restart the router, or choose another name server in "
                                          "Settings › Network.", commands=["resolvectl status", "bromigos net"], look="a name is found"))
+        elif asked[0] is LATE:
+            found.append(unknown("network.names", f"Whether {LOOKUPS[0]} is found can't be told", "Nobody answered in time. Another name is found.",
+                                 say="Look again in a few minutes.", commands=[f"getent ahosts {LOOKUPS[0]}"]))
         elif len(asked) > 1:
             found.append(finding("network.names", "warn", f"{LOOKUPS[0]} isn't found, and other names are", "/etc/resolv.conf", confidence="likely",
                                  detail="bromigOS' own updates come from there. The name may be held back on your network, by a "
@@ -571,9 +583,15 @@ def network(look):
     return found or [finding("network.all", "ok", "The network is there, and names are found")]
 
 
+PULSE = "pipewire-pulse.service"            # what programs play through, and what pactl asks
+
+
 def sound_outputs(env):
     """The names of what sound can play on, without the stand-in PipeWire uses when there is nothing. None: no answer,
-    or one with a line that isn't an output's (its number, a tab, its name)."""
+    or one with a line that isn't an output's (its number, a tab, its name). pactl's question starts the part it asks
+    (pipewire-pulse.service) when that doesn't run, so then it isn't asked."""
+    if part(env, PULSE).get("ActiveState") != "active":
+        return None
     rc, out, _ = env.run(["pactl", "list", "short", "sinks"], timeout=10)
     rows = [x.split("\t") for x in out.splitlines() if x.strip()]
     if rc != 0 or not all(len(r) > 1 and r[0].isdigit() and r[1].strip() for r in rows):
@@ -624,6 +642,11 @@ def sound(look):
         return found + ([unknown("sound.check", "Whether the rest of the sound is well can't be told", unasked)] if unasked else [])
     if waits:
         return [finding("sound.server", "ok", "The sound server starts when something plays")]
+    pulse = part(env, PULSE).get("ActiveState")
+    if pulse == "inactive" and part(env, "pipewire-pulse.socket").get("ActiveState") == "active":
+        return [finding("sound.server", "ok", "The sound server runs, and the part programs play through starts when something plays")]
+    if pulse != "active":
+        raise Failed(f"the part programs play through ({PULSE}) " + ("doesn't run, and asking for the outputs would start it" if pulse else "can't be asked"))
     outputs = sound_outputs(env)
     if outputs is None:
         raise Failed("pactl gave no answer that can be read")
@@ -643,6 +666,23 @@ def sound(look):
                     look="an output is listed", **fix)]
 
 
+def driver(env, path):
+    """Whether a driver runs the device: the kernel's link leads to one of its drivers (a folder in .../drivers/). False:
+    there is no link. Anything else there raises Failed."""
+    try:
+        to = os.readlink(env.path(path))
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+    except OSError as e:
+        raise Failed(f"{path} isn't the kernel's link to a driver: {e.strerror}")
+    try:
+        if os.path.basename(os.path.dirname(to)) == "drivers" and stat.S_ISDIR(os.stat(env.path(path)).st_mode):
+            return True
+    except OSError as e:
+        raise Failed(f"{path} leads to no driver: {e.strerror}")
+    raise Failed(f"{path} leads to something that is no driver")
+
+
 def graphics(look):
     env, found, cards = look.env, [], 0
     base = "/sys/bus/pci/devices"
@@ -655,7 +695,7 @@ def graphics(look):
             continue
         cards += 1
         try:
-            if there(env, f"{base}/{slot}/driver", os.lstat):
+            if driver(env, f"{base}/{slot}/driver"):
                 continue
         except Failed as e:
             found.append(unknown(f"graphics.{slot}", "Whether a graphics card has its driver can't be told", str(e), where=slot,
@@ -871,9 +911,11 @@ def fix(env, doc, sleep=time.sleep):
             break
     after = run(env, {c["check"] for c in doc["checks"]}) if ran else doc
     for f in wanted:
-        still = next((x for x in after["findings"] if x["id"] == f["id"] and x["proof"]), None)
+        # the last word is the last look's: what is listed again wasn't helped, and the rest is asked once more after it
+        still = next((x for x in after["findings"] if x["id"] == f["id"] and x["status"] in ("warn", "fail")), None)
+        f["proof"]["helped"] = False if still else proved(env, f)
         if still:
-            still["proof"]["helped"] = f["proof"]["helped"]
+            still["proof"]["helped"] = False
     return dict(after, fixed=[dict(r, helped=[f["proof"]["helped"] for f in wanted if f["id"] in r["for"]]) for r in ran],
                 before=wanted)
 

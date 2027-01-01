@@ -32,8 +32,8 @@ verb="$1"; shift
 case "$verb" in
   list-units)
     case "$*" in
-      "--state=failed --plain "*) cat "$FAKE/failed$u" ;;
-      "--all --plain "*restic*) ;;                      # no backup is set up on this computer
+      "--state=failed --plain --no-legend --no-pager") cat "$FAKE/failed$u" ;;
+      "--all --plain --no-legend --no-pager --type=service restic* bromigos-backup* bromigos-lab-backup*") ;;   # no backup is set up here
       *) refuse "$all" ;;
     esac ;;
   show)
@@ -41,6 +41,7 @@ case "$verb" in
     [ "$1 $2" = "--no-pager --timestamp=unix" ] && [ $# -gt 2 ] || refuse "$all"
     shift 2
     for ask; do
+      case "$ask" in --property=*) ;; *) refuse "$all" ;; esac
       case "${ask#--property=}" in
         LoadState|ActiveState|SubState|Result|Description|Transient|UnitFileState|ExecMainStatus|ExecMainExitTimestamp|\
         ActiveEnterTimestamp|InactiveEnterTimestamp|LastTriggerUSec) ;;
@@ -52,7 +53,7 @@ case "$verb" in
       if [ -f "$FAKE/show/$unit" ]; then grep "^$name=" "$FAKE/show/$unit" || echo "$name="
       else case "$name" in LoadState) echo LoadState=not-found ;; ActiveState) echo ActiveState=inactive ;; *) echo "$name=" ;; esac; fi
     done ;;
-  status) case "$*" in "$1 --no-pager -n 0"*) echo "x $1" ;; *) refuse "$all" ;; esac ;;
+  status) case "$*" in "$1 --no-pager -n 0 --lines=0") echo "x $1" ;; *) refuse "$all" ;; esac ;;
   is-active)
     [ "$*" = systemd-resolved.service ] || refuse "$all"
     grep -q '^ActiveState=active' "$FAKE/show/$1" 2>/dev/null && { echo active; exit 0; }; echo inactive; exit 3 ;;
@@ -94,7 +95,8 @@ class Computer(FakeMachine):
             (self.bin / name).write_text("#!/bin/sh\nrefuse() " + REFUSE + text)
             (self.bin / name).chmod(0o755)
         (self.tools / "grep").symlink_to(shutil.which("grep"))
-        for unit in ("pipewire.service", "pipewire.socket", "pipewire-pulse.service", "wireplumber.service", "xdg-desktop-portal.service"):
+        for unit in ("pipewire.service", "pipewire.socket", "pipewire-pulse.service", "pipewire-pulse.socket",
+                     "wireplumber.service", "xdg-desktop-portal.service"):
             self.unit(unit)
         self.write("sinks", "47\talsa_output.pci-0000_00_1f.3.analog-stereo\tPipeWire\ts32le 2ch 48000Hz\tSUSPENDED\n")
         self.write("names", "pkgs.bromigos.org\narchlinux.org\n")
@@ -128,6 +130,7 @@ class Computer(FakeMachine):
         link = self.root / f"sys/bus/pci/devices/{slot}/driver"
         link.unlink(missing_ok=True)
         if driver:
+            (self.root / f"sys/bus/pci/drivers/{driver}").mkdir(parents=True, exist_ok=True)
             link.symlink_to(f"../../../../bus/pci/drivers/{driver}")
 
     def signed_in(self, title="Bromigos", ago_h=1, **more):

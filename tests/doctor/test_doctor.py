@@ -179,6 +179,29 @@ class EachFailure(Doctor):
         self.pc.write("connectivity", "portal\n")
         self.assertIn("sign in on a page", self.only("network.names")["what"])
 
+    def late(self, *names):
+        """getent, where these names get no answer in time (Env.run says 124)."""
+        was = D.A.Env.run
+
+        def run(env, argv, **more):
+            return (124, "", "getent: no answer within 8 s") if argv[0] == "getent" and argv[-1] in names else was(env, argv, **more)
+        return mock.patch.object(D.A.Env, "run", run)
+
+    def test_no_answer_in_time_is_not_a_no(self):
+        with self.late(*D.LOOKUPS):
+            f = self.only("network.names")
+            self.assertEqual((f["status"], "answered in time" in f["detail"]), ("unknown", True))
+            self.pc.write("connectivity", "portal\n")                  # that is known all the same
+            self.assertEqual(self.only("network.names")["status"], "warn")
+        self.pc.write("connectivity", "full\n")
+        with self.late(D.LOOKUPS[0]):                                  # the other is found
+            f = self.only("network.names")
+            self.assertEqual((f["status"], f["what"]), ("unknown", "Whether pkgs.bromigos.org is found can't be told"))
+        self.pc.write("names", "")
+        for name in D.LOOKUPS:                                         # one no, and one without an answer
+            with self.late(name):
+                self.assertEqual(self.only("network.names")["status"], "unknown", name)
+
     def test_nobody_to_ask_for_names(self):
         conf = self.pc.rootfile("/etc/resolv.conf", "# nothing\n")
         self.assertIn("NetworkManager", self.only("network.resolver")["fix"]["commands"][0])
@@ -469,6 +492,19 @@ class ThreeOutcomes(Doctor):
         self.pc.unit("wireplumber.service", "failed")
         self.assertEqual(self.rows("sound"), {"sound.manager": "fail"})
 
+    def test_looking_starts_no_part_of_the_sound(self):
+        """pactl's question starts pipewire-pulse when it doesn't run, so it is only asked when it does."""
+        (self.pc.bin / "pactl").write_text('#!/bin/sh\necho pactl >> "$FAKE/log"\ncat "$FAKE/sinks"\n')
+        for state, socket, said in (("inactive", "active", {"sound.server": "ok"}), ("inactive", "inactive", {"sound.check": "unknown"}),
+                                    ("failed", "active", {"sound.check": "unknown"}), ("activating", "active", {"sound.check": "unknown"})):
+            self.pc.unit("pipewire-pulse.service", state)
+            self.pc.unit("pipewire-pulse.socket", socket)
+            self.assertEqual(self.rows("sound"), said, (state, socket))
+        self.assertNotIn("pactl", self.pc.log())
+        self.pc.unit("pipewire-pulse.service")
+        self.assertEqual(self.rows("sound"), {"sound.output": "ok"})
+        self.assertIn("pactl", self.pc.log())
+
     def test_a_broken_part_of_the_sound_is_said_whatever_gives_no_answer_beside_it(self):
         show = (self.pc.bin / "systemctl").read_text()
 
@@ -504,6 +540,22 @@ class ThreeOutcomes(Doctor):
         with mock.patch.object(D.os, "listdir", side_effect=PermissionError(13, "Permission denied")):
             with self.assertRaises(D.Failed):
                 D.graphics(D.Look(self.pc.env()))
+
+    def test_only_the_kernels_link_to_a_driver_is_a_driver(self):
+        slot = self.pc.root / "sys/bus/pci/devices/0000:01:00.0"
+        (slot / "other").mkdir()
+        for to in ("../../../../bus/pci/drivers/gone", "other", "class", "driver"):     # leads nowhere, to no driver, to a file, to itself
+            (slot / "driver").unlink()
+            (slot / "driver").symlink_to(to)
+            self.assertEqual(self.rows("graphics"), {"graphics.0000:01:00.0": "unknown"}, to)
+        (slot / "driver").unlink()
+        (slot / "driver").write_text("")
+        self.assertEqual(self.rows("graphics"), {"graphics.0000:01:00.0": "unknown"})
+        (slot / "driver").unlink()
+        (slot / "driver").mkdir()
+        self.assertEqual(self.rows("graphics"), {"graphics.0000:01:00.0": "unknown"})
+        (slot / "driver").rmdir()
+        self.assertEqual(self.rows("graphics"), {"graphics.0000:01:00.0": "fail"})
 
     def test_sign_ins(self):
         good = self.pc.signed_in
@@ -727,6 +779,24 @@ class Fix(Doctor):
             self.pc.write("no-session", "")
         self.assertEqual(D.fix(self.pc.env(), doc, sleep=blind)["fixed"][0]["helped"], [None])
 
+    def test_a_service_that_falls_over_again_wasnt_helped(self):
+        """It runs after the repair, and is down again by the last look, or right after it."""
+        for when in ("before", "after"):
+            self.pc.unit("pipewire.service", "failed")
+            doc, run = D.run(self.pc.env()), D.run
+
+            def last_look(*args):
+                if when == "before":
+                    self.pc.unit("pipewire.service", "failed")
+                out = run(*args)
+                self.pc.unit("pipewire.service", "failed")
+                return out
+            with mock.patch.object(D, "run", last_look):
+                after = D.fix(self.pc.env(), doc, sleep=lambda s: None)
+            self.assertEqual((after["fixed"][0]["helped"], after["before"][0]["proof"]["helped"]), ([False], False), when)
+            self.assertNotIn("it helped", D.plain(after, NOW))
+            self.assertEqual([f["proof"]["helped"] for f in after["findings"] if f["id"] == "sound.server"], [False] if when == "before" else [])
+
     def test_another_fault_doesnt_pass_for_a_repair(self):
         """No output before, and after it the part that connects one is down: the line about the output is gone, unmended."""
         self.pc.write("sinks", "47\tauto_null\tPipeWire\ts16le 2ch 48000Hz\tIDLE\n")
@@ -772,6 +842,21 @@ class Fix(Doctor):
         for argv in D.SAFE.values():
             self.assertEqual(argv[:3], ["systemctl", "--user", "restart"])
             self.assertTrue(all(u.endswith(".service") for u in argv[3:]))
+
+
+class TheStandIn(Doctor):
+    def test_it_refuses_a_call_the_real_systemctl_wouldnt_take(self):
+        """A call written wrong has to fail a test, so each of these is refused, and written down for close() to find."""
+        env = self.pc.env()
+        show = ["systemctl", "show", "x.service", "--no-pager", "--timestamp=unix"]
+        failed = ["systemctl", "list-units", "--state=failed", "--plain", "--no-legend", "--no-pager"]
+        for argv in ([*show, "ActiveState"], [*show, "--property=ActiveState", "LoadState"], [*show, "--property=Nonsense"], show,
+                     [*failed, "--wrong"], failed[:-1], ["systemctl", "list-units", "--all", "--plain", "--wrong", "restic*"],
+                     ["systemctl", "status", "x.service", "--no-pager", "-n", "0", "--wrong"]):
+            self.assertEqual(env.run(argv)[0], 64, argv)
+        self.assertEqual(len((self.pc.fake / "unexpected").read_text().splitlines()), 8)
+        (self.pc.fake / "unexpected").unlink()
+        self.assertEqual((env.run([*show, "--property=ActiveState"])[0], env.run(failed)[0]), (0, 0))
 
 
 class TheLabsNames(unittest.TestCase):

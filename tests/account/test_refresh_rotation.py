@@ -296,6 +296,32 @@ class Rotation(unittest.TestCase):
         A.sign_out("bromigos")
         self.assertEqual(json.loads(noted()), {})
 
+    def test_asking_for_the_status_never_puts_an_older_line_back(self):
+        """Another program renewed, ended or removed the sign-in while this one still keeps what it saw before."""
+        def line():
+            with open(A.note_path()) as f:
+                return json.load(f).get("bromigos", {}).get("default")
+        A._save("bromigos", {"access_token": "one", "refresh_token": "r1", "got": 100.0})
+        old = A._cache[("bromigos", "default")][1]
+        key = (A._service("bromigos"), "default")
+        for newer, want in (({"access_token": "two", "refresh_token": "r2", "got": 200.0}, ("signed-in", 200.0)),
+                            ({"access_token": "two", "refresh_token": "r2", "got": 200.0, "refresh_failed": {"at": 300.0}}, ("ended", 300.0))):
+            A._save("bromigos", newer)
+            A._cache[("bromigos", "default")] = (time.monotonic(), old)
+            A.status("bromigos")
+            self.assertEqual((line()["state"], line()["at"]), want)
+        A.sign_out("bromigos")
+        A._cache[("bromigos", "default")] = (time.monotonic(), old)
+        A.status("bromigos")
+        self.assertIsNone(line())
+        # the other way round: the keyring has the newer one, and its line couldn't be written then
+        A._save("bromigos", old)
+        A._ring().set(*key, "x", json.dumps({"access_token": "two", "refresh_token": "r2", "got": 400.0}))
+        os.remove(A.note_path())
+        A._cache[("bromigos", "default")] = (time.monotonic(), old)
+        A.status("bromigos")
+        self.assertEqual(line()["at"], 400.0)
+
     def test_a_note_that_cant_be_written_stops_no_sign_in(self):
         rec = A._load("bromigos", fresh=True)
         said = io.StringIO()

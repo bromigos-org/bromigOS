@@ -25,7 +25,7 @@ The manual's [Check this computer](../manual/src/doctor.md) page is the user's s
 | `updates` | A package change that didn't finish, a lock left behind, steps for your own settings that failed or didn't run, a restart that is due, and bromigOS Server's held update | pacman's log and lock, the [migrations](update.md)' record, `bromigos alerts`' checks |
 | `held` | Packages that `IgnorePkg` or `IgnoreGroup` holds back | `pacman-conf` |
 | `network` | A way out, a name server, and whether a name is found. On a lab's private network, also its names | `/proc/net`, `/etc/resolv.conf`, `getent`, and `bromigos lab network names`' check |
-| `sound` | The sound server, the part that connects your speakers, and something to play on | the session's services, `pactl` |
+| `sound` | The sound server, the part that connects your speakers, and something to play on | the session's services, and `pactl` while the part it asks runs |
 | `graphics` | A graphics card without a driver | `/sys/bus/pci` |
 | `sign-ins` | Sign-ins that ran out | a note, and `tailscale status` ([below](#sign-ins)) |
 | `alerts` | The drives, the backups, the UPS and the rest of [the alerts](alerts.md) | the file the alerts' last pass wrote, because most of it needs root |

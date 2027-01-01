@@ -664,10 +664,12 @@ def _noted(path, provider, rec, account):
     return {k: v for k, v in {**notes, provider: rows}.items() if v}
 
 
-def _note(provider, rec, account=DEFAULT):
+def _note(provider, rec, account=DEFAULT, seen=False):
     """Write down how this sign-in stands (rec None: signed out). One program at a time changes the file, so none
-    loses another's line. A note that can't be written never stops a sign-in, and never holds it up for long: the
-    program says so once on stderr, since the note may now call a sign-in good that is over."""
+    loses another's line. `seen`: rec is only what this program saw, maybe a while ago, and another may have renewed or
+    ended the sign-in since. Then the line comes from the keyring, read while no other program can write its own.
+    A note that can't be written never stops a sign-in, and never holds it up for long: the program says so once on
+    stderr, since the note may now call a sign-in good that is over."""
     global _note_told
     import fcntl
     path = note_path()
@@ -685,6 +687,10 @@ def _note(provider, rec, account=DEFAULT):
                     if time.monotonic() > until:        # the next use of the sign-in writes it
                         raise TimeoutError(errno.ETIMEDOUT, "Another program holds it", path) from None
                     time.sleep(0.02)
+            if seen:
+                rec = _load(provider, fresh=True, account=account)
+                if not rec:                             # signed out meanwhile, or no answer: that program's line stands
+                    return
             notes = _noted(path, provider, rec, account)
             if notes is None:
                 return
@@ -1053,7 +1059,7 @@ def status(provider, account=DEFAULT):
         return {"signed_in": True, "who": None, "needs": [], "via": "env", "how": "env", "expired": False}
     rec = _load(provider, account=account)
     if rec:
-        _note(provider, rec, account)               # one from before the note was kept
+        _note(provider, rec, account, seen=True)    # one from before the note was kept
     over = expired(rec)
     out = {"signed_in": bool(rec) and not over, "who": (rec or {}).get("who"),
            "needs": [] if rec else needs(provider, account), "via": "keyring" if rec else None, "expired": over}
