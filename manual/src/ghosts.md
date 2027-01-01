@@ -296,6 +296,22 @@ If the limit passes before your lab reports the value in use, the command says t
 value is stored. It adds what your lab reports now, and that `bromigos lab doctor` checks why.
 It still exits with 0, because storing the value worked.
 
+To test payments, a founder hands your lab a Stripe test key:
+
+```bash
+bromigos connect stripe --company example-co
+```
+
+It asks for the key without showing it. Only a key from a Stripe sandbox is taken: one that
+starts `sk_test_` or `rk_test_`. A live key is refused at once, before anything is sent to
+Stripe or your lab. Then the command asks Stripe once for the sandbox's balance with the key. If
+Stripe doesn't accept the key, nothing is stored and the command exits with 3. If Stripe accepts
+it, your lab keeps it in its secret store, as the connection `stripe_test`, and the command waits
+for your lab's report, as `bromigos connect token` does. The key is never printed: only its last
+four characters, as your lab reports them. A restricted key needs Balance: Read so that the
+check can run. Your lab's settings must name the company's `stripe_test` connection; if they
+don't, your lab refuses it by name.
+
 To connect a company's Google Workspace the first time, a founder runs
 `bromigos connect google setup` ([below](#set-up-a-companys-google-sign-in)).
 
