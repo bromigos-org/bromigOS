@@ -123,6 +123,9 @@ class Panel(unittest.TestCase):
     def setUp(self):
         self.started = []
         self.enterContext(mock.patch.object(C, "start", lambda f: self.started.append(f)))
+        # No background read of this computer's folders: it would outlive its test, and its
+        # zoxide call would be counted among what the next test starts.
+        self.enterContext(mock.patch.object(C.K, "demo", lambda: True))
 
     def panel(self, snap):
         p = T.make(C.GhostPanel)
