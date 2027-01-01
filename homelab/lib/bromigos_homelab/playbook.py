@@ -49,6 +49,7 @@ _RETRY = re.compile(r"^FAILED - RETRYING: \[[^\]]{1,300}\]: .* \(([0-9]{1,6}) re
 WAITING_EVERY = 60  # seconds without a line before it says what it is at
 _RECAP = re.compile(r"^\S{1,200}\s+: ok=[0-9]")
 _HIDDEN_ITEM = "(censored due to no_log"  # Ansible's label for an item of a no_log task
+CUT_OFF = "(its answer was cut off)"
 ITEMS_SAID = 8  # of one task's items that didn't fail
 _PRINTABLE = re.compile(r"[^ -~]")
 # What a key looks like (LiteLLM's sk-..., Vault's hvs./s. tokens), and the body of a certificate or a key.
@@ -78,7 +79,8 @@ def _message(body):
     try:
         data = json.loads(body)
     except ValueError:
-        return _clean(body) if body.strip() not in ("", "{") else ""
+        # A broken answer is never shown as it is: it may hold anything the task was given.
+        return CUT_OFF if body.lstrip().startswith("{") else _clean(body)
     if not isinstance(data, dict):
         return ""
     msg = data.get("msg")

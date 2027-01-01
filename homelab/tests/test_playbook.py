@@ -179,7 +179,12 @@ class Quiet(unittest.TestCase):
 
     def test_a_result_cut_off_hides_nothing_that_comes_after_it(self):
         code, said, _ = self.shell("""echo 'TASK [A] ***'; echo 'ok: [localhost] => {'; echo '    "msg": "a",'; echo 'TASK [B] ***'; echo 'changed: [localhost]'""")
-        self.assertEqual((code, said[-1]), (0, "changed: B (localhost)"))
+        self.assertEqual((code, said), (0, ["A: (its answer was cut off)", "changed: B (localhost)"]))
+
+    def test_a_broken_answer_is_never_shown_as_it_is(self):
+        for body in ('{"msg": "x", "invocation": {"password": "hunter2"}', '{\\n  "password": "hunter2"\\n'):
+            code, said, _ = self.shell(f"""echo 'TASK [A] ***'; printf 'fatal: [h]: FAILED! => %b\\n' '{body}'; echo 'PLAY RECAP ***'; exit 2""")
+            self.assertEqual((code, said), (2, ["failed: A on h: (its answer was cut off)"]))
 
     def test_nothing_key_like_is_shown_by_any_command(self):
         key = "hvs." + "CAESIabcdefgh"
