@@ -187,8 +187,13 @@ def settings(env):
 # ------------------------------------------------------------------ files
 
 def read_json(path, default=None):
+    """What a JSON file says; `default` where there is none, or none that can be read. A pipe put there is never waited for."""
     try:
-        with open(path) as f:
+        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC)
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            os.close(fd)
+            return default
+        with open(fd) as f:
             return json.load(f)
     except (OSError, ValueError):
         return default
@@ -450,9 +455,21 @@ class Context:
 
 # ------------------------------------------------------------------ reading
 
+# What each part of a row is. One that isn't there is no fault of the row; one of another kind is.
+PARTS = {**dict.fromkeys(("id", "check", "severity", "title", "detail", "source", "subject", "state", "error"), str),
+         **dict.fromkeys(("since", "ran_at"), (int, float)), "fix": dict}
+
+
+def row_fits(x):
+    if not isinstance(x, dict) or not all(x.get(k) is None or isinstance(x[k], kind) for k, kind in PARTS.items()):
+        return False
+    commands = (x.get("fix") or {}).get("commands") or []
+    return isinstance(commands, list) and all(isinstance(c, str) for c in commands)
+
+
 def listed(doc, key):
-    """The rows of a pass's document that are rows: one broken line never hides the others."""
-    return [x for x in doc.get(key) or [] if isinstance(x, dict)] if isinstance(doc.get(key), list) else []
+    """The rows of a pass's document that can be used: one broken line never hides the others."""
+    return [x for x in doc[key] if row_fits(x)] if isinstance(doc.get(key), list) else []
 
 
 def read_merged(env):

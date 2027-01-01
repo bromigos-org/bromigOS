@@ -103,12 +103,14 @@ Command line (bin/bromigos-account, which is `bromigos account`):
 """
 import base64
 import contextlib
+import errno
 import hashlib
 import json
 import os
 import re
 import secrets
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -619,6 +621,7 @@ def profile_sub(provider, account=DEFAULT):
 
 
 NOTE_WAIT_S = 2.0                # for another program's line; each takes a moment
+_note_told = False
 
 
 def note_path():
@@ -628,11 +631,20 @@ def note_path():
     return os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "bromigos/sign-ins.json")
 
 
+def _own_file(path, flags):
+    """Opened only if it's a file itself: no link is followed, and a pipe put there is never waited for."""
+    fd = os.open(path, flags | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, 0o600)
+    if not stat.S_ISREG(os.fstat(fd).st_mode):
+        os.close(fd)
+        raise OSError(errno.EINVAL, "Not a file", path)
+    return open(fd, "r" if flags == os.O_RDONLY else "w")
+
+
 def _noted(path, provider, rec, account):
     """The notes with this sign-in's line in them, or None when there is nothing to write: it stands there already, or
     the file is there and can't be read, and then it stays as it is, with the other sign-ins' lines."""
     try:
-        with open(path) as f:
+        with _own_file(path, os.O_RDONLY) as f:
             notes = json.load(f)
     except FileNotFoundError:
         notes = {}
@@ -653,22 +665,24 @@ def _noted(path, provider, rec, account):
 
 def _note(provider, rec, account=DEFAULT):
     """Write down how this sign-in stands (rec None: signed out). One program at a time changes the file, so none
-    loses another's line. A note that can't be written never stops a sign-in, and never holds it up for long."""
+    loses another's line. A note that can't be written never stops a sign-in, and never holds it up for long: the
+    program says so once on stderr, since the note may now call a sign-in good that is over."""
+    global _note_told
     import fcntl
     path = note_path()
     try:
         if _noted(path, provider, rec, account) is None:
             return
         os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
-        with open(os.open(f"{path}.lock", os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600), "w") as lock:
+        with _own_file(f"{path}.lock", os.O_WRONLY | os.O_CREAT) as lock:
             until = time.monotonic() + NOTE_WAIT_S
             while True:
                 try:
                     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
                     break
                 except BlockingIOError:
-                    if time.monotonic() > until:
-                        return                          # the next use of the sign-in writes it
+                    if time.monotonic() > until:        # the next use of the sign-in writes it
+                        raise TimeoutError(errno.ETIMEDOUT, "Another program holds it", path) from None
                     time.sleep(0.02)
             notes = _noted(path, provider, rec, account)
             if notes is None:
@@ -682,8 +696,12 @@ def _note(provider, rec, account=DEFAULT):
             except BaseException:
                 os.unlink(tmp)
                 raise
-    except OSError:
-        pass
+    except OSError as e:
+        if not _note_told:
+            _note_told = True
+            with contextlib.suppress(OSError, ValueError, AttributeError):      # a program without a stderr
+                print(f"bromigos account: {path} can't be kept up to date, so `bromigos doctor` may say the wrong thing "
+                      f"about a sign-in: {e.strerror or type(e).__name__}", file=sys.stderr)
 
 
 def _save(provider, rec, account=DEFAULT):

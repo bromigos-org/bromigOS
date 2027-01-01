@@ -29,6 +29,7 @@ commands SAFE names, never text from a finding, and never as root.
 import argparse
 import concurrent.futures as cf
 import json
+import math
 import os
 import re
 import sys
@@ -531,9 +532,13 @@ def network(look):
 
 
 def sound_outputs(env):
-    """The names of what sound can play on, without the stand-in PipeWire uses when there is nothing; None: no answer."""
+    """The names of what sound can play on, without the stand-in PipeWire uses when there is nothing. None: no answer,
+    or one with a line that isn't an output's (its number, a tab, its name)."""
     rc, out, _ = env.run(["pactl", "list", "short", "sinks"], timeout=10)
-    return [x.split("\t")[1] for x in out.splitlines() if x.count("\t") >= 1 and x.split("\t")[1] != "auto_null"] if rc == 0 else None
+    rows = [x.split("\t") for x in out.splitlines() if x.strip()]
+    if rc != 0 or not all(len(r) > 1 and r[0].isdigit() and r[1].strip() for r in rows):
+        return None
+    return [r[1] for r in rows if r[1] != "auto_null"]
 
 
 def sound(look):
@@ -549,28 +554,34 @@ def sound(look):
     fix = {"say": "Start the sound server again. What plays now stops for a moment.", "commands": [" ".join(SAFE["sound"])],
            "action": "sound"}
     manager = C._show(env, "wireplumber.service", props, user=True)
-    if not manager:
-        raise Failed("the part that connects your speakers (wireplumber.service) can't be asked")
+    unasked = "" if manager else "the part that connects your speakers (wireplumber.service) can't be asked"
     waits = False
     if server.get("ActiveState") == "inactive":
         socket = C._show(env, "pipewire.socket", ["ActiveState"], user=True)
         if not socket:
-            raise Failed("what starts the sound server (pipewire.socket) can't be asked")
-        waits = socket.get("ActiveState") == "active"       # it starts when something plays, and the manager with it
-    if waits and manager.get("ActiveState") != "failed":
+            unasked, waits = unasked or "what starts the sound server (pipewire.socket) can't be asked", None
+        else:
+            waits = socket.get("ActiveState") == "active"       # it starts when something plays, and the manager with it
+    found = []
+    if server.get("ActiveState") != "active" and waits is False:
+        found = [finding("sound.server", "fail", "The sound server isn't running", "pipewire.service",
+                         C._stamp_ms(server.get("InactiveEnterTimestamp")) or None, detail="No program can play or record.",
+                         look="pipewire.service runs", **fix)]
+    elif manager.get("LoadState") == "loaded" and (manager.get("ActiveState") == "failed" if server.get("ActiveState") != "active" else
+                                                   manager.get("ActiveState") != "active"):
+        found = [finding("sound.manager", "fail", "The part that connects your speakers isn't running", "wireplumber.service",
+                         C._stamp_ms(manager.get("InactiveEnterTimestamp")) or None,
+                         detail="Nothing joins the sound server to your speakers and microphone.",
+                         look="wireplumber.service runs", **fix)]
+    if unasked and not found:
+        raise Failed(unasked)
+    if found:           # what is known to be broken is said, whatever couldn't be asked beside it
+        return found + ([unknown("sound.check", "Whether the rest of the sound is well can't be told", unasked)] if unasked else [])
+    if waits:
         return [finding("sound.server", "ok", "The sound server starts when something plays")]
-    if server.get("ActiveState") != "active" and not waits:
-        return [finding("sound.server", "fail", "The sound server isn't running", "pipewire.service",
-                        C._stamp_ms(server.get("InactiveEnterTimestamp")) or None, detail="No program can play or record.",
-                        look="pipewire.service runs", **fix)]
-    if manager.get("LoadState") == "loaded" and manager.get("ActiveState") != "active":
-        return [finding("sound.manager", "fail", "The part that connects your speakers isn't running", "wireplumber.service",
-                        C._stamp_ms(manager.get("InactiveEnterTimestamp")) or None,
-                        detail="Nothing joins the sound server to your speakers and microphone.",
-                        look="wireplumber.service runs", **fix)]
     outputs = sound_outputs(env)
     if outputs is None:
-        raise Failed("pactl gave no answer")
+        raise Failed("pactl gave no answer that can be read")
     if outputs:
         return [finding("sound.output", "ok", "Sound has somewhere to play")]
     cards = env.read("/proc/asound/cards")
@@ -632,7 +643,7 @@ def noted_sign_ins(env):
         for name, row in sorted(rows.items()) if isinstance(rows, dict) and rows else (("default", None),):
             row = row if isinstance(row, dict) else {}
             title = f"{row.get('title') or provider}{'' if name == 'default' else f' ({name})'}"
-            at, until = (int(x * 1000) if isinstance(x, (int, float)) else None for x in (row.get("at"), row.get("until")))
+            at, until = (int(x * 1000) if isinstance(x, (int, float)) and math.isfinite(x) else None for x in (row.get("at"), row.get("until")))
             if row.get("state") == "ended" or row.get("state") == "signed-in" and until is not None and until <= now:
                 found.append(finding(f"sign-ins.{provider}.{name}", "warn", f"Your {title} sign-in ran out", "your login keyring",
                                      at if row["state"] == "ended" else until,

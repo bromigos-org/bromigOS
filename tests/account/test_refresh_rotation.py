@@ -15,7 +15,9 @@ The keyring is a file each program reads and writes, as the login keyring is sha
 
     PYTHONPATH=lib python -m unittest discover -s tests/account
 """
+import contextlib
 import fcntl
+import io
 import json
 import multiprocessing
 import os
@@ -296,9 +298,36 @@ class Rotation(unittest.TestCase):
 
     def test_a_note_that_cant_be_written_stops_no_sign_in(self):
         rec = A._load("bromigos", fresh=True)
-        with mock.patch.object(A, "note_path", lambda: "/dev/null/sign-ins.json"):
+        said = io.StringIO()
+        with mock.patch.object(A, "note_path", lambda: "/dev/null/sign-ins.json"), mock.patch.object(A, "_note_told", False), \
+                contextlib.redirect_stderr(said):
+            A._save("bromigos", rec)
             A._save("bromigos", rec)
         self.assertTrue(A.status("bromigos")["signed_in"])
+        self.assertEqual(said.getvalue().count("\n"), 1, "said, and once")
+        self.assertIn("/dev/null/sign-ins.json can't be kept up to date", said.getvalue())
+        for secret in ("acc-0", "ref-0", "tester"):
+            self.assertNotIn(secret, said.getvalue())
+
+    def test_a_link_or_a_pipe_in_the_notes_place(self):
+        path = A.note_path()
+        mine = os.path.join(os.path.dirname(path), "mine")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(mine, "w") as f:
+            f.write("{}")
+        for name in (path, path + ".lock"):
+            for put in (lambda: os.symlink(mine, name), lambda: os.mkfifo(name)):
+                if os.path.lexists(name):
+                    os.remove(name)
+                put()
+                began = time.monotonic()
+                with mock.patch.object(A, "_note_told", False), contextlib.redirect_stderr(io.StringIO()) as said:
+                    A._note("bromigos", {"access_token": "x"}, "n")
+                self.assertLess(time.monotonic() - began, 1, "nobody writes into that pipe: it isn't waited for")
+                self.assertTrue(said.getvalue())
+                os.remove(name)
+        with open(mine) as f:
+            self.assertEqual(f.read(), "{}")
 
     def test_sign_ins_noted_at_once_lose_no_line(self):
         names = [f"n{i}" for i in range(12)]

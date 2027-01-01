@@ -469,6 +469,33 @@ class ThreeOutcomes(Doctor):
         self.pc.unit("wireplumber.service", "failed")
         self.assertEqual(self.rows("sound"), {"sound.manager": "fail"})
 
+    def test_a_broken_part_of_the_sound_is_said_whatever_gives_no_answer_beside_it(self):
+        show = (self.pc.bin / "systemctl").read_text()
+
+        def silent(unit):
+            (self.pc.bin / "systemctl").write_text(show.replace("#!/bin/sh\n", f'#!/bin/sh\n[ "$3" = {unit} ] && exit 1\n', 1))
+        silent("wireplumber.service")
+        self.pc.unit("pipewire.service", "failed")
+        self.assertEqual(self.rows("sound"), {"sound.server": "fail", "sound.check": "unknown"})
+        self.pc.unit("pipewire.service", "inactive")
+        self.pc.unit("pipewire.socket", "inactive")
+        self.assertEqual(self.rows("sound"), {"sound.server": "fail", "sound.check": "unknown"})
+        silent("pipewire.socket")
+        self.assertEqual(self.rows("sound"), {"sound.check": "unknown"})                # waiting, or off: nobody says
+        self.pc.unit("wireplumber.service", "failed")
+        self.assertEqual(self.rows("sound"), {"sound.manager": "fail", "sound.check": "unknown"})
+
+    def test_outputs_that_cant_be_read_are_not_no_outputs(self):
+        good = "47\talsa_output.usb\tPipeWire\ts32le 2ch 48000Hz\tSUSPENDED\n"
+        for said in ("Connection failure\n", "47 alsa_output.usb PipeWire\n", "47\t\tPipeWire\n", "x\talsa\tPipeWire\n", good + "half"):
+            self.pc.write("sinks", said)
+            (self.pc.fake / "log").unlink(missing_ok=True)
+            _, doc = self.doc("--only", "sound", "--fix")
+            self.assertEqual({f["id"]: f["status"] for f in doc["findings"]}, {"sound.check": "unknown"}, said)
+            self.assertFalse([x for x in self.pc.log() if "restart" in x.split()], said)
+        self.pc.write("sinks", "")                                                       # an answer, and no output in it
+        self.assertEqual(self.rows("sound"), {"sound.output": "warn"})
+
     def test_graphics(self):
         self.pc.rootfile("/sys/bus/pci/devices/0000:02:00.0/vendor", "0x1002\n")        # what it is can't be read
         self.assertEqual(self.rows("graphics"), {"graphics.0000:02:00.0": "unknown"})
@@ -503,6 +530,30 @@ class ThreeOutcomes(Doctor):
         self.assertEqual(self.rows("alerts"), {"alerts.server.game": "unknown"})
         (self.pc.root / "var/lib/bromigos/alerts/system.json").write_text("{half")
         self.assertEqual(self.rows("alerts"), {"alerts.file.system": "unknown"})
+
+    def test_a_line_with_a_part_of_another_kind(self):
+        """It is not known, and the good line beside it is still said. None of it keeps another check from looking."""
+        ups = {"id": "power.ups:rack", "check": "power.ups", "severity": "critical", "title": "The UPS is on its battery", "since": NOW}
+        for part, kinds in (("severity", ([], {})), ("id", ([], 7)), ("check", ([], {})), ("title", ([], {})), ("since", ("x", [])),
+                            ("fix", ("x", {"commands": "rm"}, {"commands": [1]})), ("detail", ([],)), ("subject", ({},))):
+            for kind in kinds:
+                self.system(lambda d: d.update(alerts=[ups, dict(ups, **{"id": "power.ups:desk", part: kind})]))
+                with self.subTest(part=part, kind=kind):
+                    self.assertEqual(self.rows("alerts"), {"alerts.power.ups:rack": "fail", "alerts.file.system": "unknown"})
+                    self.assertEqual(self.rows("disk"), {"disk.space": "ok"})
+        self.system(lambda d: d.update(alerts=[], checks=d["checks"] + [{"check": [], "state": "ran"}, {"check": "x", "state": {}}]))
+        self.assertEqual(self.rows("alerts"), {"alerts.file.system": "unknown"})
+
+    def test_a_pipe_in_a_files_place_is_never_waited_for(self):
+        for path in (self.pc.root / "var/lib/bromigos/alerts/system.json", self.pc.home / ".local/state/bromigos/sign-ins.json"):
+            path.unlink()
+            os.mkfifo(path)
+        self.assertEqual(self.rows("sign-ins"), {"sign-ins.notes": "unknown"})
+        self.assertEqual(self.rows("alerts"), {"alerts.file.system": "unknown"})
+
+    def test_a_time_no_clock_has(self):
+        self.pc.sign_ins({"bromigos": {"default": self.pc.signed_in(), "work": self.pc.signed_in(at=float("inf"))}})
+        self.assertEqual(self.rows("sign-ins"), {"sign-ins.bromigos.work": "unknown"})
 
     def test_your_own_pass(self):
         own = Path(self.pc.env().doc_path("user"))
