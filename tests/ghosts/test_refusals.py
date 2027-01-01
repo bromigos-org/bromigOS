@@ -147,9 +147,9 @@ class Refusals(unittest.TestCase):
     def test_the_field_the_limit_and_who_are_named(self):
         """The body agents' two routes give every refusal of a request or a card (their builder/refusals-say-why)."""
         say = "That note is too long: 508 characters, and a note takes 500. Shorten it and send it again."
-        self.st.refuse = (("POST",), 400, {"error": {"code": "note_too_long", "message": "a note is at most 500 characters; this one is 508"},
-                                           "say": say, "field": "note", "limit": 500})
-        _failed, got = self.call("answer_request", dict(ARGS["answer_request"], note="n" * 508))
+        # The tool refuses such a note itself now, so the store's own answer (its `_note_too_long`) goes to what words it.
+        answer = {"error": {"code": "note_too_long", "message": "a note is at most 500 characters; this one is 508"}, "say": say, "field": "note", "limit": 500}
+        got = T.Tools(lambda: None, environ={}).refusal("answer_request", dict(ARGS["answer_request"], note="n" * 508), G.Problem("refused", status=400, body=answer))
         self.assertIn(f"{say} (field: note, 508 characters given; limit: 500)", got["error"])
         self.assertEqual((got["code"], got["field"], got["limit"], got["status"]), ("note_too_long", "note", 500, 400))
         self.assertNotIn("who", got)
@@ -209,7 +209,10 @@ class Refusals(unittest.TestCase):
     def test_a_note_over_the_tools_own_limit_is_said_to_be(self):
         self.st.refuse = (("POST",), 400, None)
         _failed, got = self.call("answer_request", dict(ARGS["answer_request"], note="n" * 612))
-        self.assertIn("note (612 of at most 500 characters: over it)", got["error"])
+        self.assertIn("note (must be text of at most 500 characters, 612 given)", got["error"])
+        self.assertEqual(got["wrong"], {"note": "text of at most 500 characters, 612 given"})
+        self.assertNotIn("nnnn", got["error"], "never the words themselves")
+        self.assertEqual([r for r in self.st.requests if r[0] == "POST"], [], "said here, before the store is asked")
 
     def test_a_429_is_a_no_and_says_when_to_come_back(self):
         self.st.refuse = (("POST",), 429, None, {"Retry-After": "30"})

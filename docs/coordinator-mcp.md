@@ -123,6 +123,19 @@ A refusal (any 4xx) always says why, for every tool, in one place (`Tools.refusa
 
 `tests/ghosts/test_refusals.py` holds every tool that writes or asks to this, for each 4xx. A tool added without a line there fails the test.
 
+### When the arguments don't fit
+
+A model that doesn't know a tool guesses its fields, and a refusal in the program's own words ("got an unexpected keyword argument") only makes it guess again. So, for every tool, in one place (`held`), before anything is asked of the store:
+
+- **All of it at once.** The refusal names every field the tool doesn't take, every one that is missing and every one of the wrong form or outside the tool's own limits (`not_taken`, `missing`, `wrong`), what the tool takes (`takes`: `company, ref; may take events`), and what each field it needs is. The text says the same, for a client that shows only the text.
+- **An example, and never a guess.** `example` is the call with places to fill in (`<ref>`). Nothing that was given is put into it, also not when its place seems plain: a call built from a guess could aim a write at another company or ticket.
+- **Little is turned into something else:** `7.0` or `"7"` where a whole number goes, and one text where a list of them goes. An optional field that is null is one left out. What a call may open is decided on the arguments as they will be used.
+- **A reference nothing is found for** names the tool to go on with: a session's own id on the computer it runs on (which the store doesn't take), a builder's id, a ticket without a session. A next step only ever names a tool this server has.
+- **A fault of the tool itself** says that it is one (`failure: "broken"`), so that nobody tries the same call again.
+- **Kept for whoever mends it**: one audit line with the fields' names and the tool's, never what was in them. A read that was refused by the store is not kept.
+
+`read` names in its description what each tool that only reads must be given. `search` gives every tool it finds with `takes`, and finds a tool by plain words: small words ("by", "the", "id") don't count, a plural finds its singular, `ASKED_AS` holds what people ask for in other words, and when no tool has every word the few that have some come with `has`. `ArgumentsThatDontFit` in `tests/ghosts/test_coordinator_mcp.py` holds every tool to this: asked with nothing, with a strange field and with every field in the wrong form, and found by plain words. A tool added without its words fails there.
+
 ### The entry set
 
 | Tool | What it does |
