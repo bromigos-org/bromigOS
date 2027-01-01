@@ -846,7 +846,10 @@ What the build does, in the container:
    of `mkarchiso` that signs the kernel and puts shim, the signed GRUB and the
    certificate on the medium ([secureboot.md](secureboot.md#the-medium)).
 7. Runs `mkarchiso`. Its customize script saves `/etc` first (`copyroot.py prep-begin`).
-   At its end, `copyroot.py prep-finish` sorts the profile's files into those to remove
+   At its end, `copyroot.py prep-finish` has fontconfig list every font again, and stops
+   the build if a package's fonts aren't in the list. With the build's fixed date,
+   fontconfig 2.19.0 and later leave out fonts that came after a folder's first listing.
+   The log says whether the list was short. Then it sorts the profile's files into those to remove
    and those to put back from their package, and keeps the packages whose files the image
    lacks. Then it deletes from the store every package file the image has installed. The
    databases keep their entries. The build log ends with the sizes: the squashfs, the

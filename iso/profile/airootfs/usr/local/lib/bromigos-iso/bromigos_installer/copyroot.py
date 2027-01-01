@@ -14,7 +14,8 @@ At build time, inside the image's chroot (both media's customize_airootfs.sh):
   copyroot.py prep-finish   what's the medium's own (the profile's overlay: the live hooks,
                             autologin, the installer), which package files the image lacks
                             (they're kept in the store, to put back), and the store pruned of
-                            every package the image has installed as it is
+                            every package the image has installed as it is. First it has
+                            fontconfig list the image's fonts anew (fonts())
 
 At install time:
 
@@ -313,6 +314,42 @@ def prep_finish(root="/"):
     left = sorted(((os.path.getsize(f), n) for n, f in store_files(store).items()), reverse=True)
     say(f"copyroot: the store keeps {len(left)} package files: "
         + ", ".join(f"{n.split('.pkg.tar.')[0]} {sz // mib} MiB" for sz, n in left))
+
+
+def packages_without_fonts(root, db, run=subprocess.run):
+    """The installed packages with font files of which fontconfig lists none: {name: files}."""
+    r = run(["fc-list", "--format", "%{file}\n"], check=True, capture_output=True, text=True)
+    listed = set(r.stdout.splitlines())
+    out = {}
+    for name, meta in db.items():
+        files = [f for f in meta["files"] if f.startswith("usr/share/fonts/") and f.lower().endswith((".ttf", ".otf", ".ttc"))
+                 and os.path.exists(os.path.join(root, f))]
+        if files and not listed.intersection("/" + f for f in files):
+            out[name] = len(files)
+    return out
+
+
+def fonts(root="/", run=subprocess.run):
+    """fontconfig's list of the image's fonts made anew, and the build stopped if a package's fonts aren't in it.
+
+    The image is built with a fixed date (SOURCE_DATE_EPOCH, mkarchiso's). fontconfig 2.19.0
+    and later see a font folder's time as no later than that date, so a folder that gets more
+    fonts after its first listing, in the middle of the package step, counts as unchanged:
+    `fc-cache -s`, pacman's hook, keeps the short list. The image's folders then have that very
+    date, so the live system and every install of it believe the list too, and Geist Mono and
+    the others are missing with all their files there. `-r` lists every folder again. Both
+    commands run with the date as it is: without it, fc-list would look into the folders itself
+    and find the fault mended.
+
+    This can go once the log says "complete already" with a fontconfig or an archiso that
+    changed this (packages_without_fonts, the check, stays)."""
+    db = local_db(root)
+    before = packages_without_fonts(root, db, run)
+    run(["fc-cache", "-rs"], check=True)
+    missing = packages_without_fonts(root, db, run)
+    if missing:
+        raise SystemExit("copyroot: fontconfig lists no font of " + ", ".join(f"{n} ({c} files)" for n, c in sorted(missing.items())))
+    say("copyroot: the font list made anew: " + (f"it lacked {', '.join(sorted(before))}" if before else "it was complete already"))
 
 
 # ── install time ────────────────────────────────────────────────────────────────────────
@@ -642,6 +679,7 @@ def main(argv=None):
     if a.cmd == "prep-begin":
         prep_begin()
     elif a.cmd == "prep-finish":
+        fonts()
         prep_finish()
     elif a.cmd == "prune":
         names = [x.strip() for x in open(a.strapped).read().split() if x.strip()]
