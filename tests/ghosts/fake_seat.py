@@ -210,6 +210,7 @@ class StoreState:
         self.takes_accept = True   # the store knows a yes that comes with a filing (agents, "Accepted when it is filed")
         self.job = {"job_id": "shift-doctor", "runs": [], "changes": []}     # GET /v1/t/{c}/schedules/shift-doctor's `job`
         self.lock = threading.Lock()
+        self.run_rows = None       # a company's sessions, when a test has a list longer than one page
         self.down = False       # an outage: 503 to everything (2026-12-11, the store crash-looping)
         self.busy = 0           # 503 to this many requests, then answer
         self.retry_after = "1"  # what a 503 asks for
@@ -316,7 +317,16 @@ class StoreHandler(BaseHTTPRequestHandler):
                 rows = [DOCTOR_ROW] if qs.get("kind") == "schedule" else [ROW, ROW2]
                 # As the store does it (its docs, "GET /v1/t/{tenant}/sessions"): `q` is a part of the title, in any case, or a GS-n exactly.
                 q = (qs.get("q") or "").strip()
-                rows = [row for row in rows if q == row["short_id"] or q.lower() in row["title"].lower()]
+                rows = [row for row in (st.run_rows or rows) if q == row["short_id"] or q.lower() in row["title"].lower()]
+                if st.run_rows:         # a long list, in pages as the store gives them
+                    # Its cursor names the last row given, as the store's does, not a place in the list. These rows are in the order of their numbers.
+                    number = lambda row: int(row["short_id"][3:])  # noqa: E731
+                    limit, last = int(qs.get("limit") or 50), int(base64.urlsafe_b64decode(qs["cursor"])) if qs.get("cursor") else 0
+                    rows = [row for row in rows if number(row) > last]
+                    if not 1 <= limit <= 200:
+                        return self.send_json(400, {"schema": 1, "error": {"code": "bad_request", "message": "bad request"}})
+                    on = base64.urlsafe_b64encode(b"%06d" % number(rows[limit - 1])).decode() if len(rows) > limit else None
+                    return self.send_json(200, {"schema": 1, "sessions": rows[:limit], "next": on})
                 return self.send_json(200, {"schema": 1, "sessions": rows, "next": None})
             if rest == ["vector"] and st.rounds:
                 return self.send_json(200, st.rounds)

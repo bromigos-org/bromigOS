@@ -173,6 +173,23 @@ A model that doesn't know a tool guesses its fields, and a refusal in the progra
 | `rounds` | `GET /v1/t/{c}/vector` | what VECTOR did on its own rounds, newest first: what stood still, what it asked for and why, what moved. A round's summary counts what it saw one by one (`folded`); `things: true` gives those lines |
 | `builders` | `GET /v1/t/{c}/builders` | the company's builder sessions ([builders.md](builders.md)): card, kind, repository, state in a line, the computer and ghost session it runs in, branch, pull request, who asked, its newest asks. `flow` adds each company's open ones as `builders` (`unavailable`, with why, where the store doesn't keep builders yet: never a zero) |
 
+### Whole lists
+
+A list that is longer than one answer says so: `more` is true, and `next` is what to give back to go on, with everything else as it was. It goes on after the last one given, not from a place in the list: whoever decides what is on one answer and then asks for the next misses nothing. What changed meanwhile can be given again. The last answer says `more`: false, also when it is full.
+
+| Tool | Goes on with | |
+|---|---|---|
+| `runs`, `sessions` | `after` | a `ghost` or `model` is looked for in page after page of the store, so `more` is false only at the end of the list |
+| `tickets` | `after` | `count` is how many there are in all |
+| `channel` | `before` | |
+| `needs_you` | nothing | read whole |
+| `pages`, `builders` | nothing | the store has no way to go on from its newest 200; `more` and `says` tell when there may be others, and how to find them |
+| `search` | `use` | each list in `more` has the call that gives the rest |
+
+`order`: `longest_waiting` puts first what has waited longest, over the whole list and not one page of it. The store doesn't say when a ticket came to whom it waits for, so the answer names the date it goes by: for `runs` and `sessions` (which need a `lane`) `waits_since`, when the state last changed, and for `tickets` `filed`, the day it was filed. Both can be off, and `says` tells it each time.
+
+What waits for the company's lead is in two lists: `runs` with `lane`: lead (stopped work it sorts out) and `tickets` with `q`: for:lead (what needs its go-ahead). `why_waiting` counts them by cause and names the call for each (`all`).
+
 ### A company's calls, documents, one ticket, and the lab
 
 Read through the company's own broker and its Google connection, or its tracker for `ticket` (agents docs/sessions.md, "The seat's reads", and docs/google.md, "The coordinator's reads"). The seat asks the store, `POST /v1/t/{c}/seat/read` with `{"schema": 1, "op", "args"}`. The store waits up to 50 seconds for the company's broker to answer, and this server waits 60 (`SEAT_READ_TIMEOUT_S`). The reads are the seat's alone: the store refuses every other member. They work in every company the seat's account is a member of, including one where it is a plain member, without `seat: coordinator`; `lab` answers only for the company that runs the lab. A company it is not a member of is `404`.

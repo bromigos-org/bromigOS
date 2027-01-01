@@ -181,14 +181,16 @@ class ReadTools(Base):
             found = self.call("search", {"q": "EXA-12", "companies": ["example-co"], "kinds": ["sessions"], "limit": 1})[1]
             whole = self.call("search", {"q": "EXA-12", "companies": ["example-co"], "kinds": ["sessions"], "limit": 2})[1]
         self.assertEqual(([r["short_id"] for r in got["sessions"]], got["more"]), (["GS-12"], True))
-        self.assertEqual(([i["ref"] for i in found["items"]], found["more"]), (["GS-12"], [{"company": "example-co", "kind": "sessions"}]))
+        self.assertEqual(([i["ref"] for i in found["items"]], found["more"]), (["GS-12"], [{"company": "example-co", "kind": "sessions",
+                                                                                 "use": {"tool": "sessions", "arguments": {"company": "example-co", "q": "EXA-12"}}}]))
         self.assertEqual(([i["ref"] for i in whole["items"]], "more" in whole), (["GS-12", "GS-13"], False))
 
     def test_search_names_every_list_it_cut(self):
         items = [{"company": "example-co", "ref": f"EXA-{n}", "title": "importer", "state": "Todo", "labels": []} for n in (21, 22)]
         with unittest.mock.patch.dict(F.TRACKER, {"items": items}):
             got = self.call("search", {"q": "importer", "companies": ["example-co"], "kinds": ["tickets"], "limit": 1})[1]
-        self.assertEqual((len(got["items"]), got["more"]), (1, [{"company": "example-co", "kind": "tickets"}]))
+        self.assertEqual((len(got["items"]), got["more"]), (1, [{"company": "example-co", "kind": "tickets",
+                                                                    "use": {"tool": "tickets", "arguments": {"companies": ["example-co"], "q": "importer"}}}]))
 
     def test_one_run(self):
         failed, got = self.call("run", {"company": "example-co", "ref": "GS-12"})
@@ -797,6 +799,127 @@ class AskStart(Base):
         with unittest.mock.patch.object(T.Tools, "_its_builder", return_value={"reason": "at work", "next": "Nothing.", "pr": "example-co/widgets#35"}):
             got = self.ask()
         self.assertEqual((got["state"], got["pr"], self.store_state.vector_asks), ("running", "example-co/widgets#35", []))
+
+
+class WholeLists(Base):
+    """A list longer than one answer: `more` is true while it goes on, `next` goes on from there, and nothing is left out or given twice."""
+
+    def setUp(self):
+        super().setUp()
+        self.store_state.run_rows = [dict(F.ROW, session_id=f"ses_{n:026d}", short_id=f"GS-{n}", ghost="max" if n % 3 else "ada", title=f"Ticket {n} (EXA-{n})",
+                                          snapshot={"lane": "lead", "updated_at": f"2026-12-{1 + (n * 7) % 28:02d}T00:00:{n % 60:02d}Z"}) for n in range(1, 451)]
+
+    def whole(self, tool, key, limit, **args):
+        """Every answer of the list, one after another, as somebody who follows `next` gets them."""
+        got, after, answers = [], None, 0
+        while True:
+            failed, answer = self.call(tool, {"company": F.COMPANY, "limit": limit, **args, **({"after": after} if after else {})})
+            self.assertFalse(failed, answer)
+            got += answer[key]
+            answers += 1
+            self.assertEqual(answer["more"], "next" in answer)
+            if not answer["more"]:
+                return got, answers, answer
+            after = answer["next"]
+
+    def test_the_whole_list_is_given_each_once(self):
+        refs = [r["short_id"] for r in self.store_state.run_rows]
+        for tool, key in (("runs", "runs"), ("sessions", "sessions")):
+            got, answers, _last = self.whole(tool, key, 200)
+            self.assertEqual(([r["ref"] for r in got], answers), (refs, 3), tool)
+        # With a ghost or a model the tool reads on by itself, and cuts inside a page.
+        for limit in (7, 60, 150):
+            self.assertEqual([r["ref"] for r in self.whole("runs", "runs", limit, ghost="ada")[0]], refs[2::3], limit)
+        self.assertEqual(self.whole("runs", "runs", 20, model="no such")[0], [])
+
+    def test_what_waited_longest_comes_first_and_the_date_says_which_it_is(self):
+        got, _answers, last = self.whole("runs", "runs", 100, lane="lead", order="longest_waiting")
+        dates = [r["waits_since"] for r in got]
+        self.assertEqual((dates, len({r["ref"] for r in got}), last["count"]), (sorted(dates), 450, 450))
+        self.assertIn("may have waited longer", last["says"])
+        self.store_state.run_rows[0]["closed_at"] = "2026-12-30T00:00:00Z"
+        self.assertEqual(self.whole("runs", "runs", 200, lane="lead", order="longest_waiting")[2]["count"], 449, "what is over waits for nobody")
+        for args, says in (({"order": "longest_waiting"}, "name the `lane`"), ({"after": "newest|2026-12-01|||EXA-1"}, "another order"), ({"after": ":abc", "lane": "lead", "order": "longest_waiting"}, "another order")):
+            failed, answer = self.call("runs", {"company": F.COMPANY, **args})
+            self.assertTrue(failed)
+            self.assertIn(says, answer["error"])
+
+    def test_the_exact_number_comes_first_and_costs_nobody_a_place(self):
+        rows = self.store_state.run_rows
+        for row in rows:
+            row["title"] = "About EXA-12"
+        rows[299]["session_id"] = F.SES          # it is somewhere in the list itself, too
+        for limit in (1, 7, 200):
+            got = [r["session_id"] for r in self.whole("sessions", "sessions", limit, q="EXA-12")[0]]
+            self.assertEqual(got, [F.SES] + [r["session_id"] for r in rows if r["session_id"] != F.SES], limit)
+
+    def test_a_full_last_page_says_that_nothing_follows(self):
+        rows = self.store_state.run_rows
+        for tool, args in (("sessions", {}), ("runs", {"lane": "lead", "order": "longest_waiting"}), ("runs", {"model": "opus"})):
+            got, answers, _last = self.whole(tool, tool, 150, **args)
+            self.assertEqual((len(got), answers), (450, 3), (tool, args))
+        for row in rows[60:]:
+            row["ghost"] = "max"            # ada's last is on the first of the store's pages, and none is on the others
+        self.assertEqual([len(self.whole("runs", "runs", limit, ghost="ada")[0]) for limit in (20, 10)], [20, 20])
+        self.assertEqual([self.whole("runs", "runs", limit, ghost="ada")[1] for limit in (20, 10)], [1, 2])
+
+    def test_what_leaves_the_list_between_two_answers_makes_no_gap(self):
+        """Whoever decides what is on the first answer goes on with the next, and by then those have left the list."""
+        for args in ({"lane": "lead", "order": "longest_waiting"}, {}, {"model": "opus"}):
+            self.setUp()
+            seen, after = [], {}
+            while True:
+                failed, answer = self.call("runs", {"company": F.COMPANY, "limit": 40, **args, **after})
+                self.assertFalse(failed, answer)
+                seen += [r["ref"] for r in answer["runs"]]
+                self.store_state.run_rows = [r for r in self.store_state.run_rows if r["short_id"] not in seen] or [dict(F.ROW, title="x", ghost="none", writer={}, closed_at="2026-12-30T00:00:00Z")]
+                if not answer["more"]:
+                    break
+                after = {"after": answer["next"]}
+            self.assertEqual((len(seen), len(set(seen))), (450, 450), args)
+
+    def test_the_tickets_that_wait_for_the_lead(self):
+        items = [{"company": F.COMPANY, "tracker": "plane", "project": "EXA", "ref": f"EXA-{n}", "title": f"Ticket {n}", "state": "Backlog", "group": "backlog",
+                  "labels": ["for:lead"] if n % 2 else [], "filed": f"2026-12-{1 + (n * 5) % 28:02d}"} for n in range(1, 301)]
+        got, after = [], {}
+        with unittest.mock.patch.dict(F.TRACKER, {"items": items}):
+            while True:
+                failed, answer = self.call("tickets", {"q": "for:lead", "order": "longest_waiting", "limit": 40, **after})
+                self.assertFalse(failed, answer)
+                got += answer["items"]
+                if not answer["more"]:
+                    break
+                after = {"after": answer["next"]}
+                items[:] = [i for i in items if i["ref"] not in {g["ref"] for g in got}]          # decided, and gone from the list
+        self.assertEqual((len(got), len({i["ref"] for i in got}), answer["count"]), (150, 150, 30))
+        self.assertEqual([i["filed"] for i in got], sorted(i["filed"] for i in got))
+        self.assertIn("isn't known here", answer["says"])
+
+    def test_the_other_lists_say_whether_they_go_on(self):
+        real = T.Tools._get
+        rows = [{"page_id": f"pg_{n:08d}", "title": "A page"} for n in range(200)]
+        with unittest.mock.patch.object(T.Tools, "_get", lambda me, path, params=None: {"pages": rows} if path.endswith("/pages") else
+                                        {"items": [], "next": "2026-12-01T00:00:00Z"} if path.endswith("/directions") else {"builders": [], "more": True} if path.endswith("/builders") else real(me, path, params)):
+            answer = self.call("pages", {"company": F.COMPANY})[1]
+            self.assertTrue(answer["more"])
+            self.assertIn("words in `q`", answer["says"])
+            answer = self.call("channel", {"company": F.COMPANY})[1]
+            self.assertEqual((answer["more"], answer["next"]), (True, "2026-12-01T00:00:00Z"))
+            self.assertIn("larger `limit`", self.call("builders", {"company": F.COMPANY})[1]["says"])
+        self.assertFalse(self.call("needs_you")[1]["more"])
+        found = self.call("search", {"q": "ticket", "kinds": ["sessions"], "limit": 5})[1]
+        use = found["more"][0]["use"]
+        self.assertFalse(self.call(use["tool"], use["arguments"])[0], "and the call it names works")
+
+    def test_what_waits_by_cause_names_the_call_for_the_whole_list(self):
+        counted = [{"company": F.COMPANY, "section": "others", "mover": "vector", "waits_for": words, "count": n} for words, n in
+                   (("Lead · Sam is sorting this out", 30), ("Lead · Sam decides whether it goes ahead", 20), ("Something else", 3))]
+        with unittest.mock.patch.dict(F.COMMAND, {"held_counts": counted}):
+            answer = self.call("why_waiting", {"company": F.COMPANY})[1]
+        calls = [c.get("all") for c in answer["causes"]]
+        self.assertEqual([c and c["tool"] for c in calls], ["runs", "tickets", None])
+        for call in calls[:2]:
+            self.assertFalse(self.call(call["tool"], call["arguments"])[0], call)
 
 
 class Related(Base):

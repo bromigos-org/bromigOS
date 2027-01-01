@@ -163,6 +163,15 @@ REF = {"type": "string", "maxLength": 120,
 TICKET_REF = re.compile(r"(?!(?:GS|Q)-)[A-Z][A-Z0-9]{0,11}-[1-9][0-9]{0,8}")          # a tracker's number as people write it
 DAYS = {"type": "integer", "minimum": 7, "maximum": 90, "description": "Days back, 7 to 90 (default 7)."}
 LIMIT = {"type": "integer", "minimum": 1, "maximum": 200}
+# A list that is longer than one answer (docs/coordinator-mcp.md, "Whole lists"): `next` in the answer, given back as `after`.
+AFTER = {"type": "string", "maxLength": 500, "pattern": r"^([a-z0-9_]{0,40}:[A-Za-z0-9_=-]{0,380}|(newest|longest_waiting)(\|[^|]{0,80}){4})$",
+         "description": "Where to go on: the `next` of the last answer, with everything else as it was."}
+ORDER = {"enum": ["newest", "longest_waiting"], "description": "longest_waiting: the one that has waited longest first."}
+# What `why_waiting` counts and one call lists whole: words of the store's cause, and that call.
+WHOLE_LISTS = {"is sorting this out": ("runs", {"lane": "lead", "order": "longest_waiting"}),
+               "decides whether it goes ahead": ("tickets", {"q": "for:lead", "order": "longest_waiting"})}
+PAGE = 200                      # the most rows the store gives at once
+MOST_PAGES = 25                 # of a list that is read whole to be put in order
 MIDDLE = ("review", "merge", "pin", "roll", "publish", "check")
 RESERVED = ("money", "arming", "funds", "legal", "secret", "send_as_person")
 MAX_ITEMS = 50
@@ -297,10 +306,11 @@ TOOLS = {
                    "shorter when the question is only whether work moves.", _obj(companies=COMPANIES), READ),
     "runs": ("Runs", "Work sessions (one per ticket, with every attempt on it), newest change first: by ticket (any "
              "reference: GS-12, org/repo#34, plane:PROJ-5), ghost, model, lane or words of the title. Each with its "
-             "lane, what it waits for, who moves it, the model and plan that wrote it and its reviewers.",
+             "lane, what it waits for, who moves it, the model and plan that wrote it and its reviewers. What waits for the lead: `lane`: lead, "
+             "`order`: longest_waiting. `next`, while the list goes on, is the `after` of the next call.",
              _obj(["company"], company=SLUG, ticket=REF, ghost={"type": "string", "maxLength": 40},
                   model={"type": "string", "maxLength": 60, "description": "Words of the model's name, such as opus."},
-                  lane={"type": "string", "maxLength": 20}, q={"type": "string", "maxLength": 80}, limit=LIMIT), READ),
+                  lane={"type": "string", "maxLength": 20}, q={"type": "string", "maxLength": 80}, limit=LIMIT, order=ORDER, after=AFTER), READ),
     "run": ("One run", "One work session in full: the work and where it came from, every attempt (engine, model, account, "
             "outcome, times, the GitHub run), its references (issue, pull request, tracker item) and where its log, diff "
             "and transcript are. Token counts are given when the run reported them. `tries` says of each start who was planned to write it, in what role, and of each "
@@ -336,11 +346,12 @@ TOOLS = {
                 "them: ref, title, state, priority, labels, assignees, due date, cycle and modules, intake proposals, the "
                 "work session. Words in q narrow by title, ref or label. `synced` says how old each project's list is; "
                 "when one is `stale` (over 30 minutes) `says` puts it in words: what changed since isn't here. `ticket` "
-                "reads one item's description.",
+                "reads one item's description. The tickets that wait for the lead's go-ahead: `q`: for:lead, `order`: longest_waiting. `next`, while the "
+                "list goes on, is the `after` of the next call.",
                 _obj(companies=COMPANIES, q={"type": "string", "maxLength": 80},
                      assignee={"type": "string", "maxLength": 60, "description": "ghost:<id> or a display name."},
                      open={"type": "boolean", "description": "Open items only (default true); false adds the closed and the proposals."},
-                     limit=LIMIT), READ),
+                     limit=LIMIT, order=ORDER, after=AFTER), READ),
     "ticket": ("One ticket's description", "One tracker item whole, by its `ref` as `tickets` lists it: its title, state and "
                "address, and its description read live from the company's Plane or Linear, each line numbered `L0012 | …`, in "
                "parts of at most 20,000 characters: give `offset` (the answer's `next_offset`) for the next part. Credentials "
@@ -354,7 +365,7 @@ TOOLS = {
                 "why there is none. General by default; or a "
                 "line of work (its key) or a goal (O3).",
                 _obj(["company"], company=SLUG, line={"type": "string", "maxLength": 120}, goal={"type": "string", "maxLength": 20},
-                     before={"type": "string", "maxLength": 20, "description": "Older than this time (YYYY-MM-DDTHH:MM:SSZ)."}), READ),
+                     before={"type": "string", "maxLength": 20, "description": "Older than this time (YYYY-MM-DDTHH:MM:SSZ): the `next` of the last answer goes on from there."}), READ),
     "needs_you": ("Needs you", "The open questions of each company, newest first: category, question, cost, recommendation, "
                   "when it expires. `system_may_answer` is true only for one the seat is eligible to answer that is not "
                   "reserved (money, arming, funds, legal, secrets, sending as a person): those stay the founders'.",
@@ -363,9 +374,10 @@ TOOLS = {
                 "what it would cost, and its answer once answered.",
                 _obj(["company", "ref"], company=SLUG, ref={"type": "string", "pattern": "^(Q-[0-9]{1,9}|req_[0-9a-z]{26})$"}), READ),
     "sessions": ("Sessions", "A company's sessions of any kind, newest change first: ghost runs, desk calls, scheduled jobs, "
-                 "reviews, people's own sessions. kind: fleet_task, schedule, review, call, machine_job, own…",
+                 "reviews, people's own sessions. kind: fleet_task, schedule, review, call, machine_job, own… `next`, while the list goes on, is the "
+                 "`after` of the next call.",
                  _obj(["company"], company=SLUG, kind={"type": "string", "maxLength": 30}, lane={"type": "string", "maxLength": 20},
-                      q={"type": "string", "maxLength": 80}, limit=LIMIT), READ),
+                      q={"type": "string", "maxLength": 80}, limit=LIMIT, order=ORDER, after=AFTER), READ),
     "session": ("One session", "One session of any kind (a ghost's run, a builder's, a person's own) by its `ref`, with its newest events (what happened, in order).",
                 _obj(["company", "ref"], company=SLUG, ref=REF, events={"type": "integer", "minimum": 0, "maximum": 200}), READ),
     "transcript": ("A transcript", "A session's live transcript (what its model said and did), after a line number.",
@@ -734,7 +746,8 @@ def _out(required=(), **props):
     return {"type": "object", "properties": props, "required": list(required)}
 
 
-_SESSION_ROW = dict(ref=_S, short_id=_S, session_id=_S, kind=_S, title=_S, lane=_S, ghost=_S, waits_for=_S, mover=_S)
+_SESSION_ROW = dict(ref=_S, short_id=_S, session_id=_S, kind=_S, title=_S, lane=_S, ghost=_S, waits_for=_S, mover=_S, waits_since=_SN)
+_PAGED = dict(more=_B, next=_S, count=_I, says=_S)
 OUTPUTS = {
     "seat": _out(["sub", "companies"], sub=_SN, companies=_rows(company=_S, role=_SN)),
     "flow": _out(["window_days", "companies", "stuck_middle", "held", "needs_a_person", "ci_queue", "basis"],
@@ -747,10 +760,10 @@ OUTPUTS = {
     "search": _out(["q", "tools", "items", "unreadable"], q=_S,
                    tools=_rows(name=_S, title=_S, summary=_S, takes=_S, writes=_B, has={"type": "array", "items": _S}, **{"with": _S}), say=_S,
                    items=_rows(kind=_S, company=_S, ref=_S, page_id=_S, title=_SN, state=_SN, use=_O, **{"with": _S}),
-                   unreadable=_rows(company=_S, kind=_S, error=_S), more=_rows(company=_S, kind=_S)),
+                   unreadable=_rows(company=_S, kind=_S, error=_S), more=_rows(company=_S, kind=_S, use=_O)),
     "read": _out(["tool"], tool=_S, answer=_O, definition=_O),
     "act": _out(["tool"], tool=_S, answer=_O, definition=_O),
-    "runs": _out(["company", "runs", "more"], company=_S, say=_S, runs=_rows(**_SESSION_ROW), more=_B),
+    "runs": _out(["company", "runs", "more"], company=_S, say=_S, runs=_rows(**_SESSION_ROW), **_PAGED),
     "run": _out(["company", "ref", "session_id", "attempts", "refs", "where"], company=_S, ref=_S, session_id=_S, work=_ON,
                 attempts=_rows(attempt_id=_S, engine=_S, model=_S, account=_S, outcome=_S, github_run=_S),
                 tries=_rows(number=_IN, role=_S, planned=_O, wrote=_SN, outcome=_S, not_judged=_I, rounds={"type": "array"}), tries_note=_S, tokens_note=_SN, refs=_rows(provider=_SN, display=_SN, url=_SN), where=_O),
@@ -764,25 +777,25 @@ OUTPUTS = {
                           steps=_rows(step=_S, done={"type": ["boolean", "null"]}, at=_SN, says=_SN), next=_S, not_known={"type": "array", "items": _S}),
     "why_waiting": _out(["company"], waits=_rows(ref=_S, title=_SN, state=_SN, reason=_SN, who=_SN, frees=_S, next=_S, pr=_S, error=_S), tip=_S, company=_S, ref=_S, title=_SN, state=_SN, reason=_SN, who=_SN, frees=_S, next=_S, said_at=_SN,
                         tried=_O, pr=_S, question=_SN, url=_SN, waiting=_I, ready=_IN, comes_next=_rows(ref=_S, title=_SN, why=_SN),
-                        causes=_rows(cause=_S, who=_S, count=_I, oldest=_SN, frees=_S, examples={"type": "array"}), as_of=_SN, cut=_B),
+                        causes=_rows(cause=_S, who=_S, count=_I, oldest=_SN, frees=_S, examples={"type": "array"}, all=_O), as_of=_SN, cut=_B),
     "tickets": _out(["items", "count", "more", "synced"], items=_rows(company=_S, tracker=_S, ref=_S, title=_S, state=_S),
-                    count=_I, more=_B, says=_S,
+                    **_PAGED,
                     synced=_rows(company=_S, tracker=_S, project=_S, synced_at=_SN, age_minutes=_IN, age=_SN, stale=_B)),
     "ticket": _out(["company", "ref", "text", "first_line", "last_line", "total_lines", "next_offset", "by"], company=_S, ref=_S,
                    tracker=_S, project=_S, title=_SN, state=_SN, url=_SN, list=_O, text=_S, first_line=_I, last_line=_I,
                    total_lines=_I, next_offset=_IN, truncated=_B, by=_S),
-    "channel": _out(["company", "channel", "items"], company=_S, channel=_S, items={"type": "array"}),
-    "needs_you": _out(["requests", "count"], count=_I,
+    "channel": _out(["company", "channel", "items"], company=_S, channel=_S, items={"type": "array"}, more=_B, next=_S),
+    "needs_you": _out(["requests", "count", "more"], count=_I, more=_B,
                       requests=_rows(company=_S, ref=_S, short_id=_SN, request_id=_SN, category=_SN, question=_SN,
                                      reserved=_B, system_may_answer=_B)),
     "request": _out(["company", "ref", "request", "reserved", "founder_question", "system_may_answer"], company=_S, ref=_S,
                     request=_O, reserved=_B, founder_question=_B, system_may_answer=_B),
-    "sessions": _out(["company", "sessions", "more"], company=_S, sessions=_rows(**_SESSION_ROW), more=_B),
+    "sessions": _out(["company", "sessions", "more"], company=_S, sessions=_rows(**_SESSION_ROW), **_PAGED),
     "session": _out(["company", "ref", "session_id", "events"], company=_S, ref=_S, session_id=_S, work=_ON,
                     events=_rows(seq=_I, type=_S, occurred_at=_SN)),
     "transcript": _out(["company", "session_id"], company=_S, session_id=_S),
     "notes": _out(["company", "session_id", "messages"], company=_S, session_id=_S, messages={"type": "array"}, next=_IN),
-    "pages": _out(["company", "pages"], company=_S, pages=_rows(page_id=_S, title=_S)),
+    "pages": _out(["company", "pages", "more"], company=_S, pages=_rows(page_id=_S, title=_S), more=_B, says=_S),
     "page": _out(["company", "page_id"], company=_S, page_id=_S),
     "usage": _out(["accounts", "gateway"], accounts=_O, jobs_wrote=_ON, gateway=_O),
     "doctor": _out(["company", "session", "reports"], company=_S, session=_ON, reports=_rows(seq=_I, type=_S)),
@@ -797,7 +810,7 @@ OUTPUTS = {
                       files=_rows(file_id=_S, name=_SN, mime=_SN, modified=_SN, url=_SN, customer_data=_B)),
     "document": _out(["company", "file_id", "text", "first_line", "last_line", "total_lines", "next_offset", "by"], company=_S, file_id=_S,
                      name=_SN, text=_S, first_line=_I, last_line=_I, total_lines=_I, next_offset=_IN, by=_S),
-    "builders": _out(["company", "builders"], company=_S, more=_B, say=_SN,
+    "builders": _out(["company", "builders"], company=_S, more=_B, says=_S, say=_SN,
                      builders=_rows(builder_id=_S, card=_S, kind=_SN, repo=_SN, state=_S, line=_SN, host=_SN, runner=_SN,
                                     ghost_session=_SN, branch=_SN, pr=_SN, session_id=_SN, by=_SN, updated_at=_SN)),
     "files_report": _out(["company", "accounts", "items", "noted", "grouped", "groups", "by"], company=_S, items=_I, noted=_I, grouped=_I, by=_S,
@@ -1231,6 +1244,31 @@ def _ghost_words(ghost):
     if isinstance(ghost, dict):
         return (W.ghost_name(ghost) or None), (W.ghost_id(ghost.get("id")) if isinstance(ghost.get("id"), str) else None)
     return ghost, (W.ghost_id(ghost) if isinstance(ghost, str) else None)
+
+
+def _waits_since(row):
+    """The nearest thing the store says to since when a run waits: when its state last changed."""
+    return (row.get("snapshot") or {}).get("updated_at") or row.get("updated_at")
+
+
+OTHER_ORDER = "`after` is the `next` of an answer in another order or of another tool: give the same ones with it"
+
+
+def _part(rows, limit, after, order, key):
+    """(`limit` of a list that was read whole, in its order; its `more` and `next`). `key`: a row's (date, company, tracker, ref). `next` names
+    the last one given and not its place, so that what left the list meanwhile makes no gap."""
+    newest = order == "newest"
+    keyed = sorted((tuple(str(k or "") for k in key(r)), n) for n, r in enumerate(rows))
+    keyed.sort(key=lambda k: k[0][0] or ("" if newest else "~"), reverse=newest)          # one without a date comes last
+    if after is not None:
+        said, *last = after.split("|")
+        if said != order or len(last) != 4:
+            raise Refused(OTHER_ORDER)
+        last = tuple(last)
+        dated = lambda k: k[0] or ("" if newest else "~")  # noqa: E731
+        keyed = [(k, n) for k, n in keyed if (k[1:] > last[1:] if k[0] == last[0] else (dated(k) < dated(last)) == newest)]
+    part = keyed[:limit]
+    return [rows[n] for _k, n in part], {"more": True, "next": "|".join((order, *part[-1][0]))} if len(keyed) > limit else {"more": False}
 
 
 def _short(row):
@@ -2109,29 +2147,69 @@ class Tools:
         return {"company": slug, "route": first.route, "reason": first.reason,
                 "fleet": {"state": fleet[0], "words": fleet[1]}, "ticket_line": line, "say": say, "steps": steps, "notes": first.notes}
 
-    def t_runs(self, company, ticket=None, ghost=None, model=None, lane=None, q=None, limit=20):
+    def _paged(self, slug, kind, lane, q, limit, order, after, fits=None):
+        """One answer's part of the store's sessions that `fits`: its rows, and `next` while there are more. In the store's order `next` is the last
+        one given of a page and that page's own cursor: when that one has moved on meanwhile, the page is given again, and none is left out."""
+        params = {"kind": kind, "lane": lane, "q": q}
+        path = f"/v1/t/{G.q(slug)}/sessions"
+        if order == "longest_waiting":
+            if not lane:
+                raise Refused("`order`: longest_waiting is about what waits in one lane: name the `lane`, such as lead")
+            rows, cursor = [], None
+            for _ in range(MOST_PAGES):
+                page = self._get(path, {**params, "limit": PAGE, "cursor": cursor})
+                rows += [r for r in G.rows_of(page) if (fits is None or fits(r)) and not r.get("closed_at")]
+                cursor = G.cursor_of(page)
+                if not cursor:
+                    break
+            rows = list({r.get("session_id"): r for r in rows}.values())       # one that moved while the pages were read is there once
+            says = ("`waits_since` is when its state last changed, so it may have waited longer: when it first came to this lane isn't known here."
+                    + (f" Only the {len(rows)} newest were read and put in order." if cursor else ""))
+            part, more = _part(rows, limit, after, order, lambda r: (_waits_since(r), "", "", r.get("short_id")))
+            return [{**_short(r), "waits_since": _waits_since(r)} for r in part], {**more, "count": len(rows), "says": says}
+        last, colon, cursor = (after or ":").partition(":")
+        if not colon or "|" in last:
+            raise Refused(OTHER_ORDER)
+        cursor = cursor or None
+        # The session that carries the exact number asked for comes first, once: a later answer leaves it out.
+        first = [r for r in self._carrying(slug, q, [], kind, lane) if fits is None or fits(r)]
+        out, had = first if after is None else [], {r.get("session_id") for r in first}
+        for _ in range(MOST_PAGES):
+            page = self._get(path, {**params, "limit": PAGE if fits else limit, "cursor": cursor})
+            rows = [r for r in G.rows_of(page) if fits is None or fits(r)]
+            at = next((n for n, r in enumerate(rows, 1) if last and r.get("session_id") == last), 0)
+            for row in rows[at:]:
+                if row.get("session_id") in had:
+                    continue
+                if len(out) == limit:
+                    return [_short(r) for r in out], {"more": True, "next": f"{last}:{cursor or ''}"}
+                out.append(row)
+                last = row.get("session_id")
+            last, cursor = "", G.cursor_of(page)
+            # Full, and the store has more: whether any of that fits is looked up, so that `more` is never said of an empty rest.
+            if not cursor or len(out) == limit and not fits and not had:
+                break
+        return [_short(r) for r in out], {"more": True, "next": f":{cursor}"} if cursor else {"more": False}
+
+    def t_runs(self, company, ticket=None, ghost=None, model=None, lane=None, q=None, limit=20, order="newest", after=None):
         slug = _slug(company)
-        if ticket:
-            _c, sid = self._session(slug, ticket)
-            rows = [G.detail(self.store(), slug, sid)]
-        else:
-            page = self._get(f"/v1/t/{G.q(slug)}/sessions", {"kind": "fleet_task", "lane": lane, "q": q, "limit": 200 if (ghost or model) else limit})
-            rows = self._carrying(slug, q, G.rows_of(page), "fleet_task", lane)
-        out = []
         # The store gives a run's ghost as {id, roster, assigned_by, ...}; an older store or a fixture as a word.
         # A person names it by id, handle, job, name or "Job · Name" (W.ghost_id), or an old lore callsign.
         wanted = (W.ghost_id(ghost) or str(ghost).strip().lower()) if ghost else None
-        for row in rows:
+
+        def fits(row):
             writer = row.get("writer") if isinstance(row.get("writer"), dict) else {}
             if wanted:
                 worn = row.get("ghost")
                 worn = worn.get("id") if isinstance(worn, dict) else worn
                 if not isinstance(worn, str) or wanted not in (worn.lower(), W.ghost_id(worn)):
-                    continue
-            if model and model.lower() not in " ".join(str(writer.get(k) or "") for k in ("model", "family", "harness")).lower():
-                continue
-            out.append(_short(row))
-        return {"company": slug, "runs": out[:limit], "more": len(out) > limit}
+                    return False
+            return not model or model.lower() in " ".join(str(writer.get(k) or "") for k in ("model", "family", "harness")).lower()
+        if ticket:
+            _c, sid = self._session(slug, ticket)
+            return {"company": slug, "runs": [_short(r) for r in [G.detail(self.store(), slug, sid)] if fits(r)], "more": False}
+        rows, more = self._paged(slug, "fleet_task", lane, q, limit, order, after, fits if ghost or model else None)
+        return {"company": slug, "runs": rows, **more}
 
     def t_run(self, company, ref):
         slug, sid = self._session(company, ref)
@@ -2607,7 +2685,9 @@ class Tools:
         for (mover, cause), (count, oldest) in sorted(causes.items(), key=lambda kv: (-kv[1][0], kv[0])):
             who, frees, _then = _moves(mover, cause)
             cards = sorted(shown.get((mover, cause)) or [], key=lambda c: str(c.get("at") or "9"))
+            whole = next((use for said, use in WHOLE_LISTS.items() if said in cause), None)
             rows.append({"cause": G.clean(cause, 200), "who": who, "count": count, "oldest": oldest and str(oldest)[:10], "frees": frees,
+                         **({"all": {"tool": whole[0], "arguments": {**({"company": slug} if whole[0] == "runs" else {"companies": [slug]}), **whole[1]}}} if whole and self._has(whole[0]) else {}),
                          "examples": [f"{c.get('short_id')} {G.clean(c.get('title'), 70)}" for c in cards[:2] if c.get("short_id")]})
         out = {"company": slug, "as_of": doc.get("generated_at"), "waiting": sum(r["count"] for r in rows), "ready": (doc.get("counts") or {}).get("next"),
                "causes": rows, "who": rows[0]["who"] if rows else None, "frees": rows[0]["frees"] if rows else "Nothing waits.",
@@ -2700,7 +2780,7 @@ class Tools:
                        + [c.get("lines", []) for c in (a.get("checks") or {}).get("failing", [])],
                        lambda a: [a.get("reviews", []), (a.get("checks") or {}).get("failing", [])])
 
-    def t_tickets(self, companies=None, q=None, assignee=None, open=True, limit=50):
+    def t_tickets(self, companies=None, q=None, assignee=None, open=True, limit=50, order="newest", after=None):
         slugs = self._companies(companies)
         doc = self._get("/v1/tracker", {"companies": ",".join(slugs), "assignee": assignee, "open": "true" if open else "false"})
         words = (q or "").lower().split()
@@ -2710,14 +2790,17 @@ class Tools:
                 continue
             hay = " ".join([str(it.get("ref") or ""), str(it.get("title") or ""), " ".join(map(str, it.get("labels") or []))]).lower()
             if all(w in hay for w in words):
-                items.append({k: it.get(k) for k in ("company", "tracker", "project", "ref", "title", "state", "group", "priority", "due",
+                items.append({k: it.get(k) for k in ("company", "tracker", "project", "ref", "title", "state", "group", "priority", "due", "filed",
                                                      "labels", "assignees", "intake", "url", "session", "route", "cycle", "modules") if it.get(k) is not None})
         # How old each list is comes from the store (agents docs/sessions.md, "The tracker"); one from before it says only when.
         synced = [{**{k: p.get(k) for k in ("company", "tracker", "project", "synced_at")}, **{k: p[k] for k in ("age_minutes", "age", "stale") if k in p}}
                   for p in doc.get("projects") or [] if isinstance(p, dict)]
         old = [f"{p['company']}'s {p['project']} list is {p['age']} old (as of {p['synced_at']})" for p in synced if p.get("stale") is True and p.get("age")]
-        return {"items": items[:limit], "count": len(items), "more": len(items) > limit, "synced": synced,
-                **({"says": "; ".join(old) + ": what changed since isn't here."} if old else {})}
+        waiting = order == "longest_waiting"
+        says = " ".join(filter(None, ("; ".join(old) + ": what changed since isn't here." if old else None,
+                                      "In order of `filed`, the day it was filed: since when it waits for whom it waits for now isn't known here." if waiting else None)))
+        part, goes_on = _part(items, limit, after, order, lambda it: (it.get("filed"), it.get("company"), it.get("tracker"), it.get("ref")))
+        return {"items": part, "count": len(items), **goes_on, "synced": synced, **({"says": says} if says else {})}
 
     def t_ticket(self, company, ref, offset=None):
         try:
@@ -2735,18 +2818,20 @@ class Tools:
         params = {"line": line} if line else {"goal": goal} if goal else {"company": "general"}
         params["before"] = before
         doc = self._get(f"/v1/t/{G.q(slug)}/directions", params)
-        return {"company": slug, "channel": line or goal or "general", "items": doc.get("items") or doc.get("messages") or []}
+        return {"company": slug, "channel": line or goal or "general", "items": doc.get("items") or doc.get("messages") or [],
+                "more": bool(doc.get("next")), **({"next": doc["next"]} if doc.get("next") else {})}
 
     def t_needs_you(self, companies=None):
-        out = []
+        out, more = [], False
         for slug in self._companies(companies):
-            rows, more = G.list_requests(self.store(), slug, "open", limit=100)
+            rows, cut = G.list_requests(self.store(), slug, "open", limit=PAGE, every=True)
+            more = more or cut
             for r in rows:
                 reserved = bool(r.get("reserved")) or r.get("category") in RESERVED
                 out.append({"company": slug, "ref": r.get("short_id") or r.get("request_id"), **{k: r.get(k) for k in ("short_id", "request_id", "short_session", "category", "question",
                                                                       "cost", "recommendation", "expires_at", "version")},
                             "reserved": reserved, "system_may_answer": bool(r.get("eligible_me")) and not reserved})
-        return {"requests": out, "count": len(out)}
+        return {"requests": out, "count": len(out), "more": more}
 
     def t_request(self, company, ref):
         slug = _slug(company)
@@ -2770,11 +2855,10 @@ class Tools:
         fits = (kind is None or one.get("kind") == kind) and (lane is None or (one.get("snapshot") or {}).get("lane") == lane)
         return [one, *(r for r in rows if r.get("session_id") != one.get("session_id"))] if fits else rows
 
-    def t_sessions(self, company, kind=None, lane=None, q=None, limit=30):
+    def t_sessions(self, company, kind=None, lane=None, q=None, limit=30, order="newest", after=None):
         slug = _slug(company)
-        page = self._get(f"/v1/t/{G.q(slug)}/sessions", {"kind": kind, "lane": lane, "q": q, "limit": limit})
-        rows = self._carrying(slug, q, G.rows_of(page), kind, lane)
-        return {"company": slug, "sessions": [_short(r) for r in rows[:limit]], "more": bool(G.cursor_of(page)) or len(rows) > limit}
+        rows, more = self._paged(slug, kind, lane, q, limit, order, after)
+        return {"company": slug, "sessions": rows, **more}
 
     def t_session(self, company, ref, events=20):
         slug, sid = self._session(company, ref)
@@ -2796,8 +2880,10 @@ class Tools:
 
     def t_pages(self, company, q=None, pinned=None):
         slug = _slug(company)
-        doc = self._get(f"/v1/t/{G.q(slug)}/pages", {"q": q, "pinned": None if pinned is None else ("true" if pinned else "false"), "limit": 100})
-        return {"company": slug, "pages": [dict(p, page_id=p.get("page_id") or p.get("id")) for p in doc.get("pages") or [] if isinstance(p, dict)]}
+        doc = self._get(f"/v1/t/{G.q(slug)}/pages", {"q": q, "pinned": None if pinned is None else ("true" if pinned else "false"), "limit": PAGE})
+        rows = [dict(p, page_id=p.get("page_id") or p.get("id")) for p in doc.get("pages") or [] if isinstance(p, dict)]
+        return {"company": slug, "pages": rows, "more": len(rows) >= PAGE,         # the store has no way to go on from there
+                **({"says": f"These are the {len(rows)} the store gives at once, and there may be more: words in `q` find those."} if len(rows) >= PAGE else {})}
 
     def t_page(self, company, page_id, live=False, version=None):
         slug = _slug(company)
@@ -3320,7 +3406,8 @@ class Tools:
                         "say": "this company's session store doesn't keep builders yet (it needs the store's builders routes)"}
             raise
         return {"company": slug, "builders": [self._builder_row(r) for r in doc.get("builders") or [] if isinstance(r, dict)],
-                "more": bool(doc.get("more")), **self._host_says(doc)}
+                "more": bool(doc.get("more")), **self._host_says(doc),
+                **({"says": f"There are more than {limit}: " + ("give a larger `limit`, 200 at most, or a `card`." if limit < PAGE else "name a `card` to find an older one.")} if doc.get("more") else {})}
 
     @staticmethod
     def _host_says(doc):
@@ -3494,7 +3581,8 @@ class Tools:
         def cut(kind, slug, rows, more=False):
             """The first `limit` of a list; `more` names the lists that go on."""
             if more or len(rows) > limit:
-                out.setdefault("more", []).append({"company": slug, "kind": kind})
+                goes_on = {"tickets": {"companies": [slug]}}.get(kind, {"company": slug})
+                out.setdefault("more", []).append({"company": slug, "kind": kind, **({"use": {"tool": kind, "arguments": {**goes_on, **({"q": q} if q else {})}}} if self._has(kind) else {})})
             return rows[:limit]
 
         def through(tool):
