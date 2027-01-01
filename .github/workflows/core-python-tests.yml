@@ -100,7 +100,7 @@ jobs:
         run: |
           read -ra packages <<< "$PACKAGES"
           pacman -Syu --noconfirm --needed git python "${packages[@]}" >/dev/null
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: unittest (a skipped test fails, unless tools/ci/skips-allowed.txt says why)
         env:
           FOLDERS: ${{ matrix.folders }}

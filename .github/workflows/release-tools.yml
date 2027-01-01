@@ -38,7 +38,7 @@ jobs:
     steps:
       - name: tools
         run: pacman -Syu --noconfirm --needed git git-cliff python python-pytest python-yaml shellcheck jq nodejs >/dev/null
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: tests
         run: |
           git config --global --add safe.directory '*'

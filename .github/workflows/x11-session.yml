@@ -37,7 +37,7 @@ jobs:
     steps:
       - name: Packages (the session's optional dependencies, a virtual X server)
         run: pacman -Syu --noconfirm --needed i3-wm i3status xorg-server-xvfb dunst python >/dev/null
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: The Wick's colours, where the session includes them
         run: |
           mkdir -p "$HOME/.local/state/bromigos/theme/current"

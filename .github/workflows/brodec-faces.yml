@@ -53,7 +53,7 @@ jobs:
     runs-on: ${{ (github.event.repository.private || !startsWith(vars.CI_RUNNER, 'homelab-')) && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           sparse-checkout: packaging/ci
       - run: shellcheck -S warning packaging/ci/brodec-faces.sh packaging/ci/test-brodec-faces.sh
@@ -74,7 +74,7 @@ jobs:
       - name: Main's scripts only
         # `if:` above ignores capitals, and a branch may be called Main
         run: '[ "$GITHUB_REF" = refs/heads/main ]'
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           # The publish step's credentials come from a local action (.github/actions/pkgs-credentials):
           # without it in the checkout every publish failed from #600 on.

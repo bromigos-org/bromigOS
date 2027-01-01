@@ -31,7 +31,7 @@ jobs:
     runs-on: ${{ (github.event.repository.private || !startsWith(vars.CI_RUNNER, 'homelab-')) && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: check
         run: python3 tools/assets/check-blocked.py
 
@@ -42,7 +42,7 @@ jobs:
     runs-on: ${{ (github.event.repository.private || !startsWith(vars.CI_RUNNER, 'homelab-')) && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: check
         run: python3 tools/assets/check-lab-only.py
       - name: its tests

@@ -46,7 +46,7 @@ jobs:
     runs-on: ${{ (github.event.repository.private || !startsWith(vars.CI_RUNNER, 'homelab-')) && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0    # same-commit.sh reads which commit last changed the package
       - name: shellcheck
@@ -97,7 +97,7 @@ jobs:
           if [ "$n" != 0 ]; then echo "skip=true" >> "$GITHUB_OUTPUT"; echo "::notice::packages is building this commit: the image is built when it has published"; fi
       # The commit `packages` built and published, never main's head: a later commit's test.sh against the
       # earlier package failed the run of 2026-12-18 02:50 UTC (same-commit.sh). A push or a dispatch is its own.
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         if: steps.wait.outputs.skip != 'true'
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}

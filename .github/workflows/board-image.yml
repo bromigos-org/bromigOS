@@ -55,7 +55,7 @@ jobs:
     runs-on: ${{ (github.event.repository.private || !startsWith(vars.CI_RUNNER, 'homelab-')) && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: shellcheck
         # one pinned ShellCheck on every runner: the self-hosted one has none installed, and a
         # runner's own copy can be newer than the scripts were checked with (BROMI-1596)
@@ -99,7 +99,7 @@ jobs:
           sleep 30
           n=$(gh api "repos/$REPO/actions/workflows/packages.yml/runs?head_sha=$SHA&per_page=5" -q '[.workflow_runs[] | select(.status != "completed" or .conclusion == "success")] | length')
           if [ "$n" != 0 ]; then echo "skip=true" >> "$GITHUB_OUTPUT"; echo "::notice::packages is building this commit: the image is built when it has published"; fi
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         if: steps.wait.outputs.skip != 'true'
         with:
           sparse-checkout: board/container

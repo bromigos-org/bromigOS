@@ -82,7 +82,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: python3 tools/ci/tmpguard.py --no-skips discover -s .github/scripts -p 'test_rerun_stopped.py' -v
 
   rerun:
@@ -102,7 +102,7 @@ jobs:
     timeout-minutes: 5
     steps:
       # the default branch's script only (workflow_run runs main's files), never the PR's
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           sparse-checkout: .github/scripts/rerun_stopped.py
           sparse-checkout-cone-mode: false

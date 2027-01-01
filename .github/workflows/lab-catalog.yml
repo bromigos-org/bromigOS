@@ -55,7 +55,7 @@ jobs:
       - name: Tools
         run: pacman -Syu --noconfirm --needed git github-cli python python-huggingface-hub python-tomlkit >/dev/null
 
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 

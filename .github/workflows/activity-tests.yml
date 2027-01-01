@@ -64,7 +64,7 @@ jobs:
     steps:
       - name: tools
         run: pacman -Syu --noconfirm --needed git python python-pillow >/dev/null
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: unittest
         # as a normal user, like makepkg's check(): a stand-in root and a stand-in systemd-run
         run: |

@@ -40,7 +40,7 @@ jobs:
     steps:
       - name: tools
         run: pacman -Syu --noconfirm --needed git python >/dev/null
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: unittest
         # a stand-in xdg-open that writes to stdout and stderr: none of it may reach the caller
         run: |
