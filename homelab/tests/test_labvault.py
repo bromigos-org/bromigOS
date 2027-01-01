@@ -186,5 +186,12 @@ class Shared(unittest.TestCase):
         self.assertEqual(L.PLAYBOOK, V.PLAYBOOK)
 
 
+class NothingSecretIsShown(unittest.TestCase):
+    def test_a_token_in_the_last_lines_of_a_failed_run_is_hidden_and_said_once(self):
+        said, token = [], "hvs." + "CAESIabcdefgh"
+        code = V.run_playbook(["sh", "-c", f"echo 'TASK [A] ***'; echo 'changed: [localhost]'; echo 'refused: {token}'; exit 3"], "/", say=said.append)
+        self.assertEqual((code, [line.strip() for line in said]), (3, ["changed: A (localhost)", "refused: [hidden]"]))
+
+
 if __name__ == "__main__":
     unittest.main()

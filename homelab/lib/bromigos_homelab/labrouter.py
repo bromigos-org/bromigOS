@@ -44,7 +44,7 @@ import shutil
 import subprocess
 import sys
 
-from . import labgatewaykeys, labvault, managedrepos, playbook
+from . import labvault, managedrepos, playbook
 
 HOME = os.path.expanduser("~")
 PLAYBOOK = os.path.join("playbooks", "gateway", "udm.yml")
@@ -66,18 +66,13 @@ _MAP_LINE = re.compile(rf"^([+-]) {{4}}({_LABEL}) {{2,}}([A-Za-z0-9][^\s;]*);\s*
 _DIFF_START = re.compile(r"^--- before")
 _DIFF_AFTER = re.compile(r"^\+\+\+ after")
 _DIFF_END = re.compile(r"^(?:TASK \[|PLAY|(?:ok|changed|fatal|failed|skipping): \[)")
-# A certificate's or key's body is never shown, whatever the line.
-_PEM_BODY = re.compile(r"^[A-Za-z0-9+/]{40,}={0,2}$")
 
 
 def say(words):
     print(f"bromigos lab router: {words}")
 
 
-def hide(line):
-    if "PRIVATE KEY" in line or _PEM_BODY.match(line.strip().lstrip("+- ")):
-        return "[hidden]"
-    return labgatewaykeys.hide(line)
+hide = playbook.hide
 
 
 # ------------------------------------------------------------------ what the lab repository declares
@@ -156,22 +151,13 @@ def kubeconfig(homelab, given, own, environ, home=HOME):
 # ------------------------------------------------------------------ the playbook
 
 def run_play(args, cwd, say=say, environ=None, home=HOME):
-    """The playbook, its screen cut down (playbook.run) with anything key-like hidden.
+    """The playbook, its screen cut down (playbook.run_kept) with anything key-like hidden.
     (exit code, its whole output) for plan(); the output is never shown as it is. Vault's CA is
     $VAULT_CACERT, else ~/.config/homelab/homelab-ca.crt when it is there."""
-    seen = {}
     environ = os.environ if environ is None else environ
     ca = os.path.join(home, ".config", "homelab", "homelab-ca.crt")
-
-    def runner(argv, **kwargs):
-        env = dict(kwargs.pop("env", None) or {})
-        if not environ.get("VAULT_CACERT") and os.path.isfile(ca):
-            env["VAULT_CACERT"] = ca
-        p = subprocess.run(argv, env=env, **kwargs)
-        seen["out"] = p.stdout or ""
-        return p
-    code = playbook.run(args, cwd, say=lambda line: say("   " + hide(line)), runner=runner)
-    return code, seen.get("out", "")
+    more = {"VAULT_CACERT": ca} if not environ.get("VAULT_CACERT") and os.path.isfile(ca) else {}
+    return playbook.run_kept(args, cwd, say=lambda line: say("   " + line), environ=more)
 
 
 def plan(output):

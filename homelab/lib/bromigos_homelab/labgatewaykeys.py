@@ -69,8 +69,6 @@ Stop = labvault.Stop
 
 _ALIAS = re.compile(r"^-\s+alias:\s*['\"]?([A-Za-z0-9][A-Za-z0-9._-]{0,99})['\"]?\s*(?:#.*)?$", re.M)
 _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}")
-# What a key looks like (LiteLLM's sk-..., Vault's hvs./s. tokens): never shown, whatever the line.
-_KEYLIKE = re.compile(r"\b(?:sk-[A-Za-z0-9_-]{6,}|hvs\.[A-Za-z0-9_-]{6,}|s\.[A-Za-z0-9]{20,})")
 # The playbook's own report task, one result per key: "ALIAS: NOW -> WANT[ (no change)]".
 _REPORT_TASK = "What changes"
 _TASK = re.compile(r"^TASK \[(.*)\] \**\s*$")
@@ -81,8 +79,7 @@ def say(words):
     print(f"bromigos lab gateway-keys: {words}")
 
 
-def hide(line):
-    return _KEYLIKE.sub("[hidden]", line)
+hide = playbook.hide
 
 
 # ------------------------------------------------------------------ the lab repository
@@ -130,16 +127,9 @@ def managed_aliases(homelab):
 # ------------------------------------------------------------------ the playbook
 
 def run_play(args, cwd, say=say):
-    """The playbook, its screen cut down (playbook.run) with any key-like text hidden.
+    """The playbook, its screen cut down (playbook.run_kept) with any key-like text hidden.
     (exit code, its whole output) for plan(); the output is never shown as it is."""
-    seen = {}
-
-    def runner(argv, **kwargs):
-        p = subprocess.run(argv, **kwargs)
-        seen["out"] = p.stdout or ""
-        return p
-    code = playbook.run(args, cwd, say=lambda line: say("   " + hide(line)), runner=runner)
-    return code, seen.get("out", "")
+    return playbook.run_kept(args, cwd, say=lambda line: say("   " + line))
 
 
 def plan(output):

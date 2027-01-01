@@ -279,16 +279,7 @@ class Keys(unittest.TestCase):
         self.assertEqual(G.hide("made sk-1234567890abcdef and hvs.CAESIabcdefgh"), "made [hidden] and [hidden]")
         said = []
 
-        class P:
-            stdout = screen(leak="sk-live-key-value-123456")
-            returncode = 0
-        import bromigos_homelab.labgatewaykeys as module
-        real = module.subprocess.run
-        module.subprocess.run = lambda *a, **k: P()
-        try:
-            code, out = G.run_play(["ansible-playbook", G.PLAYBOOK], self.ansible, say=said.append)
-        finally:
-            module.subprocess.run = real
+        code, out = G.run_play(["printf", "%s", screen(leak="sk-live-key-value-123456")], self.ansible, say=said.append)
         self.assertEqual(code, 0)
         self.assertTrue(said, "the changed task is said")
         self.assertFalse(any("sk-live" in line for line in said), said)
@@ -296,17 +287,9 @@ class Keys(unittest.TestCase):
     def test_a_key_in_a_failed_items_label_or_reason_is_never_shown(self):
         said = []
 
-        class P:
-            stdout = ('TASK [Each key opens] ***\nfailed: [localhost] (item=desk) => {"msg": "desk: sk-live-key-value-123456 is refused"}\n'
-                      'failed: [localhost] (item=sk-live-key-value-123456) => {"msg": "no hvs.CAESIabcdefgh"}\n')
-            returncode = 2
-        import bromigos_homelab.labgatewaykeys as module
-        real = module.subprocess.run
-        module.subprocess.run = lambda *a, **k: P()
-        try:
-            code, _ = G.run_play(["ansible-playbook", G.PLAYBOOK], self.ansible, say=said.append)
-        finally:
-            module.subprocess.run = real
+        screened = ('TASK [Each key opens] ***\nfailed: [localhost] (item=desk) => {"msg": "desk: sk-live-key-value-123456 is refused"}\n'
+                    'failed: [localhost] (item=sk-live-key-value-123456) => {"msg": "no hvs.CAESIabcdefgh"}\n')
+        code, _ = G.run_play(["sh", "-c", 'printf "%s" "$1"; exit 2', "sh", screened], self.ansible, say=said.append)
         self.assertEqual(code, 2)
         self.assertEqual([line.strip() for line in said], ["failed: Each key opens (desk) on localhost: desk: [hidden] is refused",
                                                            "failed: Each key opens ([hidden]) on localhost: no [hidden]"])

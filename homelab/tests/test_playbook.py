@@ -5,6 +5,7 @@ import os
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
 
 from bromigos_homelab import playbook as P
 
@@ -24,6 +25,7 @@ class Quiet(unittest.TestCase):
         self.assertNotIn("profile_tasks", env["ANSIBLE_CALLBACKS_ENABLED"])
         self.assertEqual((env["ANSIBLE_STDOUT_CALLBACK"], env["ANSIBLE_CALLBACK_RESULT_FORMAT"]), ("default", "json"))
         self.assertEqual(env["PATH"], "/usr/bin")
+        self.assertEqual((env["ANSIBLE_DISPLAY_SKIPPED_HOSTS"], env["PYTHONUNBUFFERED"]), ("true", "1"), "or a task's lines come only at its end")
 
     def test_a_check_says_what_would_change_its_messages_and_the_failure(self):
         self.assertEqual(P.summarize(fixture("check.out"), check=True), [
@@ -143,16 +145,60 @@ class Quiet(unittest.TestCase):
                 open(heard, "w").close()
             # The second task ends only once the first one's line was said.
             code = P.run(["sh", "-c", """echo 'TASK [Look] ***'; echo 'ok: [localhost] => {"msg": "This can take a while."}'; echo 'TASK [Wait] ***'
-                          n=0; while [ ! -e heard ] && [ $n -lt 100 ]; do sleep 0.1; n=$((n+1)); done; [ -e heard ] || exit 9
+                          n=0; while [ ! -e heard ] && [ $n -lt 600 ]; do sleep 0.1; n=$((n+1)); done; [ -e heard ] || exit 9
                           echo 'changed: [localhost]'"""], d, say=say)
             self.assertEqual((code, said), (0, ["Look: This can take a while.", "changed: Wait (localhost)"]))
 
-    def test_a_task_that_waits_says_so_once_a_minute(self):
-        said, now = [], iter(range(0, 10000, 25))         # each look at the clock is 25 seconds later
-        retries = "".join(f"FAILED - RETRYING: [localhost]: vault : Until it was ({n} retries left).\n" for n in range(9, 0, -1))
-        code = P.run(["printf", "%s", f"TASK [Until it was] ***\n{retries}ok: [localhost]\nPLAY RECAP ***\n"], "/", say=said.append, clock=lambda: next(now))
-        self.assertEqual(code, 0)
-        self.assertEqual(said, ["still waiting; it looks up to 6 more times", "still waiting; it looks up to 3 more times"])
+    def shell(self, script, **how):
+        said = []
+        code, output = P.run_kept(["sh", "-c", script], "/", say=said.append, **how)
+        return code, said, output
+
+    def test_a_long_task_says_what_it_is_at_though_ansible_prints_nothing(self):
+        code, said, _ = self.shell("echo 'TASK [Copy it all] ***'; sleep 2; echo 'changed: [localhost]'", every=0.3)
+        self.assertEqual((code, said[-1]), (0, "changed: Copy it all (localhost)"))
+        self.assertEqual(set(said[:-1]), {"still at it: Copy it all"})
+        self.assertEqual(self.shell("echo 'TASK [Copy it all] ***'; echo 'ok: [localhost]'")[1], [], "nothing within the minute")
+
+    def test_a_task_that_looks_again_says_how_often_it_still_will(self):
+        again = "echo 'FAILED - RETRYING: [localhost]: vault : Until it was (%d retries left).'; sleep 1; "
+        code, said, _ = self.shell("echo 'TASK [Until it was] ***'; " + again % 2 + again % 1 + "echo 'ok: [localhost]'; echo 'TASK [Next] ***'; sleep 1", every=0.3)
+        self.assertEqual((code, set(said)), (0, {"still at it: Until it was (it looks up to 2 more times)", "still at it: Until it was (it looks up to 1 more times)", "still at it: Next"}))
+
+    def test_a_failure_without_a_reason_repeats_nothing(self):
+        told = "echo 'PLAY [x] ***'; echo 'TASK [A] ***'; echo 'changed: [localhost] => {'; echo '    \"msg\": \"made\"'; echo '}'; "
+        for last, code, words in (("echo 'no such play: x.yml'; exit 3", 3, "no such play: x.yml"),
+                                  ("echo 'PLAY RECAP ***'; echo 'localhost : ok=1 changed=1'; exit 3", 3, "failed: sh ended with 3 and gave no reason"),
+                                  ("kill $$", -15, "failed: sh ended with -15 and gave no reason")):
+            self.assertEqual(self.shell(told + last)[:2], (code, ["changed: A (localhost): made", words]))
+
+    def test_a_skipped_task_is_not_said(self):
+        skipped = "echo 'TASK [Not here] ***'; echo 'skipping: [localhost]'; echo 'skipping: [localhost] => (item=a) '; "
+        self.assertEqual(self.shell(skipped + "echo 'PLAY RECAP ***'")[1], [])
+        self.assertEqual(self.shell(skipped + "echo 'odd'; exit 1")[1], ["odd"])
+
+    def test_a_result_cut_off_hides_nothing_that_comes_after_it(self):
+        code, said, _ = self.shell("""echo 'TASK [A] ***'; echo 'ok: [localhost] => {'; echo '    "msg": "a",'; echo 'TASK [B] ***'; echo 'changed: [localhost]'""")
+        self.assertEqual((code, said[-1]), (0, "changed: B (localhost)"))
+
+    def test_nothing_key_like_is_shown_by_any_command(self):
+        key = "hvs." + "CAESIabcdefgh"
+        for script in (f"echo 'the token is {key}'; exit 3", f"""echo 'TASK [T] ***'; echo 'fatal: [h]: FAILED! => {{"msg": "{key} is refused"}}'; exit 2"""):
+            _, said, output = self.shell(script)
+            self.assertTrue(said and "[hidden]" in said[0] and key not in "".join(said) and key in output)
+        self.assertEqual(P.hide("-----BEGIN PRIVATE KEY-----"), "[hidden]")
+
+    def test_a_pipe_that_breaks_keeps_what_came_and_the_exit_code(self):
+        class Broken:
+            def __iter__(self):
+                yield "TASK [A] ***\n"
+                yield "changed: [localhost]\n"
+                raise OSError("gone")
+
+        said, ended = [], mock.MagicMock(stdout=Broken(), returncode=4)
+        with mock.patch.object(P.subprocess, "Popen", return_value=ended):
+            self.assertEqual(P.run(["x"], "/", say=said.append), 4)
+        self.assertEqual(said, ["changed: A (localhost)", "failed: x ended with 4 and gave no reason"])
 
     def test_a_command_that_is_not_there(self):
         said = []
