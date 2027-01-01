@@ -314,7 +314,7 @@ class StoreHandler(BaseHTTPRequestHandler):
             asked = [c for c in (qs.get("companies") or "").split(",") if c] or st.members
             if whose not in asked or whose not in st.members:
                 return self.send_json(200, LINE_NOT_THEIRS)
-            return self.send_json(200, {**line, "company": whose})
+            return self.send_json(200, {**line, "company": whose} if st.line_of else line)
         if parts[:3] != ["v1", "t", COMPANY]:
             return self.send_json(404, {"schema": 1, "error": {"code": "not_found", "message": "not found"}})
         rest = parts[3:]
