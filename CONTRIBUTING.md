@@ -246,6 +246,10 @@ or rollback steps when needed, and remove that section when it does not apply.
 | `release-promote` | the schedule, or by hand | Makes a release candidate the stable release, without rebuilding |
 | `ghost-package` | every three hours on weekdays | Opens the pull request that moves bromigos-ghost to ghost's newest release |
 
+Dependabot ([`.github/dependabot.yml`](.github/dependabot.yml)) opens a pull request each
+week for every GitHub Action the workflows use that has a newer release. A person reviews
+and merges these, because they change workflow files.
+
 Pushes to `main` publish to the `edge` channel. Version tags publish `stable` and `rc`.
 [packaging/README.md](packaging/README.md) explains publishing, and
 [docs/release.md](docs/release.md) explains releases.
