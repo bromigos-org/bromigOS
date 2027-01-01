@@ -1,0 +1,22 @@
+# ghost's session host from login (docs/ghosts.md): `ghost serve` in your home folder, with no
+# screen. It holds ghost's control socket ($XDG_RUNTIME_DIR/ghost-shift/control.sock), so BRODEC,
+# VECTOR and scripts can start and steer sessions with no ghost terminal open. A ghost you open
+# in a terminal works beside it. On by default (`bromigos update` enables it); turn it off with
+#   systemctl --user disable --now ghost.service
+[Unit]
+Description=ghost, a session host with no screen (ghost serve)
+Documentation=https://github.com/bromigos-org/ghost/blob/main/docs/control-socket.md
+# a ghost that can't start (no network for its first OpenCode, a broken setup) stops trying
+# after five failures in five minutes instead of starting forever; the next login tries again
+StartLimitIntervalSec=5min
+StartLimitBurst=5
+
+[Service]
+Type=simple
+WorkingDirectory=%h
+ExecStart=/usr/bin/ghost serve
+Restart=on-failure
+RestartSec=5s
+
+[Install]
+WantedBy=default.target

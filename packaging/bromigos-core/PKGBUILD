@@ -35,6 +35,7 @@ checkdepends=('desktop-file-utils' 'rsync' 'npm' 'openssh' 'python-qrcode' 'pyth
               'zbar' 'zxing-cpp'
               'python-rich'    # tests/drift: the shapes come out as rich Text
               'python-mcp>=2.3'  # tests/ghosts: bromigos-ghosts-mcp over stdio, MCP 2026-07-28 and older
+              'systemd'        # ghost_service.rs: the real systemctl links ghost.service for login
               'i3-wm'          # tests/theme_i3: i3 -C checks the X11 session's config with each theme's colours
               'ffmpeg')        # tests/theme-tools: glow-loop.py's loops are made and read back with it
 optdepends=('python-textual: the console welcome tour (bromigos welcome-console)'
