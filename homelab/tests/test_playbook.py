@@ -3,6 +3,7 @@ timing tables, no banners or recap; what it adds or changes, its own messages, a
 The fixtures are ansible-core 2.19's real output under playbook.QUIET_ENV (paths replaced)."""
 import os
 import subprocess
+import tempfile
 import unittest
 
 from bromigos_homelab import playbook as P
@@ -124,6 +125,39 @@ class Quiet(unittest.TestCase):
         P.run(["ansible-playbook", "x.yml"], "/", say=said.append,
               runner=lambda argv, **kw: subprocess.CompletedProcess(argv, 4, "something odd\nmore odd\n"))
         self.assertEqual(said, ["something odd", "more odd"])
+
+    def test_what_is_said_as_it_goes_is_what_is_said_at_the_end(self):
+        for name in sorted(os.listdir(HERE)):
+            for check in (False, True):
+                live, end = [], []
+                code = P.run(["cat", os.path.join(HERE, name)], HERE, say=live.append, check=check)
+                P.run(["x"], HERE, say=end.append, check=check, runner=lambda argv, **kw: subprocess.CompletedProcess(argv, 0, fixture(name)))
+                self.assertEqual((code, live), (0, end), name)
+
+    def test_a_tasks_lines_come_before_the_next_task_is_over(self):
+        with tempfile.TemporaryDirectory() as d:
+            heard, said = os.path.join(d, "heard"), []
+
+            def say(line):
+                said.append(line)
+                open(heard, "w").close()
+            # The second task ends only once the first one's line was said.
+            code = P.run(["sh", "-c", """echo 'TASK [Look] ***'; echo 'ok: [localhost] => {"msg": "This can take a while."}'; echo 'TASK [Wait] ***'
+                          n=0; while [ ! -e heard ] && [ $n -lt 100 ]; do sleep 0.1; n=$((n+1)); done; [ -e heard ] || exit 9
+                          echo 'changed: [localhost]'"""], d, say=say)
+            self.assertEqual((code, said), (0, ["Look: This can take a while.", "changed: Wait (localhost)"]))
+
+    def test_a_task_that_waits_says_so_once_a_minute(self):
+        said, now = [], iter(range(0, 10000, 25))         # each look at the clock is 25 seconds later
+        retries = "".join(f"FAILED - RETRYING: [localhost]: vault : Until it was ({n} retries left).\n" for n in range(9, 0, -1))
+        code = P.run(["printf", "%s", f"TASK [Until it was] ***\n{retries}ok: [localhost]\nPLAY RECAP ***\n"], "/", say=said.append, clock=lambda: next(now))
+        self.assertEqual(code, 0)
+        self.assertEqual(said, ["still waiting; it looks up to 6 more times", "still waiting; it looks up to 3 more times"])
+
+    def test_a_command_that_is_not_there(self):
+        said = []
+        self.assertEqual(P.run(["no-such-ansible"], "/", say=said.append), 127)
+        self.assertEqual(said, ["failed: couldn't start no-such-ansible (FileNotFoundError)"])
 
 
 if __name__ == "__main__":

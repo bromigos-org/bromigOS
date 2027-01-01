@@ -7,6 +7,8 @@ a banner per task and a recap) is not shown. A run prints only:
   - any failure: the task, the host and Ansible's own message, or Ansible's error.
 A task that loops says the same for each of its items, with the item's label. Every failed item is
 said; of the others the first few, then how many more, and items "(no change)" are only counted.
+Each line comes when its task is over, not at the end of the run, and a task that waits for
+something says once a minute that it still does.
 
 The run has ANSIBLE_NOCOWS=1 and no callbacks but the default one, so the lab's
 ansible.cfg (callbacks_enabled = profile_tasks, a YAML result format) changes nothing here.
@@ -18,6 +20,7 @@ import json
 import os
 import re
 import subprocess
+import time
 
 QUIET_ENV = {
     "ANSIBLE_NOCOWS": "1",
@@ -38,6 +41,9 @@ _TASK = re.compile(r"^TASK \[(.{1,300}?)\] \**\s*$")
 # "ok: [host] => (item=LABEL) => {…}". The host may be "host -> where it was delegated to".
 _RESULT = re.compile(r"^(ok|changed|fatal|failed): \[([^\]\s]{1,200})(?: -> [^\]\s]{1,200})?\](?:(?: =>)? \(item=(.*?)\))?"
                      r"(?:: (UNREACHABLE!|FAILED!))?(?: => (.*))?$")
+# A task that looks again and again (until, retries), each time it didn't find what it waits for.
+_RETRY = re.compile(r"^FAILED - RETRYING: \[[^\]]{1,300}\]: .{1,400} \(([0-9]{1,6}) retries left\)\.\s*$")
+WAITING_EVERY = 60  # seconds between two "still waiting"
 _HIDDEN_ITEM = "(censored due to no_log"  # Ansible's label for an item of a no_log task
 ITEMS_SAID = 8  # of one task's items that didn't fail
 _PRINTABLE = re.compile(r"[^ -~]")
@@ -136,22 +142,52 @@ def summarize(output, check=False):
     return out
 
 
-def run(argv, cwd, say=print, check=None, runner=subprocess.run):
-    """Runs one ansible-playbook command quietly; says what summarize() keeps. Its exit code.
-    A failure with nothing recognisable in it says the last lines Ansible printed."""
+def _stream(argv, cwd, say, check, clock):
+    """Runs it and says each task's lines once the task is over. (exit code, the whole output)."""
+    lines, told, waited = [], 0, None
+    with subprocess.Popen(argv, cwd=cwd, env=env(), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                          stderr=subprocess.STDOUT, text=True, errors="replace") as p:
+        for line in p.stdout:
+            lines.append(line)
+            left = _RETRY.match(line)
+            if left:
+                now = clock()
+                if waited is not None and now - waited >= WAITING_EVERY:
+                    say(f"still waiting; it looks up to {left.group(1)} more times")
+                    waited = now
+                waited = now if waited is None else waited
+            elif line.startswith(("TASK [", "PLAY RECAP")):
+                # What stands before a new task is over: its lines don't change any more.
+                waited = None
+                said = summarize("".join(lines[:-1]), check)
+                for words in said[told:]:
+                    say(words)
+                told = len(said)
+    output = "".join(lines)
+    for words in summarize(output, check)[told:]:
+        say(words)
+    return p.returncode, output
+
+
+def run(argv, cwd, say=print, check=None, runner=None, clock=time.monotonic):
+    """Runs one ansible-playbook command quietly; says what summarize() keeps, as it happens. Its exit code.
+    A failure with nothing recognisable in it says the last lines Ansible printed.
+    `runner`: a subprocess.run to use instead, whose output is said at the end."""
     check = ("--check" in argv) if check is None else check
     try:
-        p = runner(argv, cwd=cwd, env=env(), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                   stderr=subprocess.STDOUT, text=True)
+        if runner is None:
+            code, output = _stream(argv, cwd, say, check, clock)
+        else:
+            p = runner(argv, cwd=cwd, env=env(), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                       stderr=subprocess.STDOUT, text=True)
+            code, output = p.returncode, p.stdout or ""
+            for line in summarize(output, check):
+                say(line)
     except OSError as error:
         say(f"failed: couldn't start {argv[0]} ({type(error).__name__})")
         return 127
-    output = p.stdout or ""
-    said = summarize(output, check)
-    for line in said:
-        say(line)
-    if p.returncode != 0 and not any(s.startswith(("failed", "couldn't reach")) for s in said):
+    if code != 0 and not any(s.startswith(("failed", "couldn't reach")) for s in summarize(output, check)):
         tail = [_clean(l) for l in output.splitlines() if l.strip() and not l.startswith("PLAY")][-8:]
         for line in tail:
             say(line)
-    return p.returncode
+    return code
