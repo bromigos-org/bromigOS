@@ -5,7 +5,10 @@ use std::fs;
 use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, SystemTime};
+
+#[path = "support/proc_ready.rs"]
+mod proc_ready;
 
 use bromigos_core::paths::Paths;
 use bromigos_core::session::{self, discover};
@@ -32,35 +35,17 @@ impl Proc {
         // never comes.
         let proc = Proc(child);
         let pid = proc.pid();
-        let deadline = Instant::now() + Duration::from_secs(2);
-        loop {
-            let exec_done =
-                fs::read(format!("/proc/{pid}/cmdline")).is_ok_and(|b| b.starts_with(b"sleep\0"));
-            let environ = fs::read(format!("/proc/{pid}/environ")).unwrap_or_default();
-            let ready = exec_done
-                && if wayland_client {
-                    environ
-                        .split(|&b| b == 0)
-                        .any(|e| e == b"WAYLAND_DISPLAY=wayland-outer")
-                } else {
-                    !environ.is_empty()
-                };
-            if ready {
-                return proc;
-            }
-            if Instant::now() >= deadline {
-                panic!(
-                    "the stand-in `sleep` (pid {pid}) did not show {} in /proc/{pid}/environ \
-                     within 2 s",
-                    if wayland_client {
-                        "WAYLAND_DISPLAY=wayland-outer"
-                    } else {
-                        "a non-empty environment"
-                    }
-                );
-            }
-            std::thread::sleep(Duration::from_millis(5));
+        let read = || {
+            (
+                fs::read(format!("/proc/{pid}/cmdline")).unwrap_or_default(),
+                fs::read(format!("/proc/{pid}/environ")).unwrap_or_default(),
+            )
+        };
+        let want: Option<&[u8]> = wayland_client.then_some(b"WAYLAND_DISPLAY=wayland-outer");
+        if let Err(why) = proc_ready::wait_ready(read, want, Duration::from_secs(2)) {
+            panic!("the stand-in `sleep` (pid {pid}) {why}");
         }
+        proc
     }
     fn pid(&self) -> i32 {
         self.0.id() as i32
