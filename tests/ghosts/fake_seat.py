@@ -151,6 +151,13 @@ TRANSCRIPT = {"schema": 1, "lines": [{"n": 1, "role": "assistant", "text": "Read
 MESSAGES = {"schema": 1, "messages": [{"message_id": "msg_1", "kind": "note", "text": "tests are green", "state": "delivered"}], "next": None}
 
 
+# What each read of the lab takes, as the store holds it (agents docs/sessions.md, "The seat's reads", and sessions/seatqueue.py): anything else is a
+# 400. (all it takes, what it needs)
+LAB_ARGS = {"lab_state": (set(), set()), "lab_apps": (set(), set()), "lab_pods": ({"namespace"}, {"namespace"}), "lab_events": ({"namespace"}, {"namespace"}),
+            "lab_log": ({"namespace", "pod", "container", "previous", "since_minutes"}, {"namespace", "pod"})}
+LAB_VALUES = {"namespace": lambda v: isinstance(v, str) and re.fullmatch(r"[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?", v), "container": lambda v: LAB_VALUES["namespace"](v),
+              "pod": lambda v: isinstance(v, str) and re.fullmatch(r"[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?", v), "previous": lambda v: isinstance(v, bool),
+              "since_minutes": lambda v: isinstance(v, int) and not isinstance(v, bool) and 1 <= v <= 60}
 CUSTOMER_FILE = "doc-cust-000001"
 NOTES = ["# Notes", "", "Decisions", "Ship the brief on Monday.", "", "# Transcript", "", "Founder A: we ship Monday."]
 
@@ -182,6 +189,14 @@ SEAT_READS = {
                                "customer_data": 1, "archive_candidates": 1,
                                "groups": [{"name": "Legal", "kind": "part", "about": None, "files": 2, "samples": [{"title": "Plan", "what": "The plan"}]}]},
     "change": lambda a: json.loads(json.dumps(CHANGES[a["pr"]])),
+    # The shape: agents docs/lab-reads.md, "One more: `lab_state`".
+    "lab_state": lambda a: {"more": False, "elsewhere": 3, "machines": [
+        {"machine": "one", "ready": True, "takes_work": True, "memory_gib": {"all": 64.0, "booked": 60.0, "can_book": 4.0, "free_now": 40.0}, "cpu": {"all": 8.0, "booked": 2.0},
+         "gpus": {"all": 0.0, "booked": 0.0}, "pods": 12, "most_on_it": [{"namespace": "mirror", "pod": f"mirror-{n}", "booked_gib": 2.0} for n in range(4)]},
+        {"machine": "two", "ready": False, "takes_work": False, "memory_gib": {"all": 128.0, "booked": 28.0, "can_book": 100.0, "free_now": None}, "cpu": {"all": 20.0, "booked": 0.0},
+         "gpus": {"all": 1.0, "booked": 1.0}, "pods": 0, "most_on_it": []}],
+        "alerts": [{"alertname": "PodsWaiting", "severity": "warning", "namespace": "mirror", "pod": f"mirror-{n}", "since": f"2026-12-22T1{n}:00:00Z", "value": 7.0} for n in range(3)]
+        + [{"alertname": "PoolShut", "severity": "warning", "since": "2026-12-22T09:00:00Z", "value": 0.0}]},
     "lab_apps": lambda a: {"more": False, "apps": [{"name": "git-mirror", "sync": "Synced", "health": "Degraded", "phase": "Succeeded", "revision": "a1b2c3d4", "since": "2026-12-22T10:00:00Z"}]},
     "lab_pods": lambda a: {"more": False, "pods": [{"name": "mirror-7d9f-abcde", "trouble": True, "phase": "Running",
                                                     "containers": [{"name": "mirror", "ready": False, "restarts": 4, "reason": "CrashLoopBackOff", "exit_code": 1}]}]},
@@ -477,6 +492,8 @@ class StoreHandler(BaseHTTPRequestHandler):
             return self.send_json(403, {"schema": 1, "error": {"code": "forbidden", "message": "VECTOR's seat's reads"}})
         op, args = body.get("op"), body.get("args") or {}
         if body.get("schema") != 1 or op not in SEAT_READS:
+            return self.send_json(400, {"schema": 1, "error": {"code": "bad_request", "message": "bad request"}})
+        if op in LAB_ARGS and (set(args) - LAB_ARGS[op][0] or LAB_ARGS[op][1] - set(args) or not all(LAB_VALUES[k](v) for k, v in args.items())):
             return self.send_json(400, {"schema": 1, "error": {"code": "bad_request", "message": "bad request"}})
         if args.get("file_id") == CUSTOMER_FILE:
             return self.send_json(422, {"schema": 1, "error": {"code": "refused",

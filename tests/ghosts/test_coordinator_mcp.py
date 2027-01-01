@@ -1141,6 +1141,138 @@ class Tries(Base):
         self.assertNotIn("tries", self.tries(self.event(1, "session.opened"), self.event(2, "review.verdict", verdict="approve")))
 
 
+class LabState(Base):
+    """The whole lab in one answer: where there is room, and what is wrong."""
+
+    def test_a_store_from_before_it_is_said_plainly(self):
+        self.store_state.seat = True
+        bare = G.Problem("bad request", 400, {"error": {"code": "bad_request", "message": "bad request"}})
+        for what, at, failure in (("state", {}, "not_served_yet"), ("pods", {"namespace": "mirror"}, "refused")):
+            with unittest.mock.patch.object(G.Store, "send", side_effect=G.Problem(bare.words, 400, bare.body)):
+                failed, got = self.call("lab", {"company": F.COMPANY, "what": what, **at})
+            self.assertEqual((failed, got["failure"]), (True, failure), what)
+            self.assertEqual("no route for `lab` with `what: state` yet" in got["error"] and "`what: apps`" in got["error"], what == "state")
+        with unittest.mock.patch.object(G.Store, "send", side_effect=G.Problem("error 405", 405, {})):
+            self.assertIn(T.NOT_YET["lab"][1], self.call("lab", {"company": F.COMPANY, "what": "state"})[1]["error"], "a store without any of it")
+
+    def test_room_and_alerts_in_one_answer(self):
+        self.store_state.seat = True
+        failed, got = self.call("lab", {"company": F.COMPANY, "what": "state"})
+        self.assertFalse(failed, got)
+        self.assertEqual([(m["machine"], m["can_book_gib"], m["free_now_gib"]) for m in got["machines"]], [("one", 4.0, 40.0), ("two", 100.0, None)], "room on a machine that is down is no room")
+        self.assertEqual((got["machines"][1]["not_ready"], "not_ready" in got["machines"][0], "gpus" in got["machines"][0]), (True, False, False))
+        self.assertEqual([(a["alert"], a["count"], a["since"][11:13], a["value"]) for a in got["alerts"]], [("PodsWaiting", 3, "10", 7.0), ("PoolShut", 1, "09", 0.0)])
+        self.assertEqual(got["says"], "1 of 2 machines are ready, not two. The most a new pod may book on one that takes work is 4.0 GiB, on one. 4 alerts fire here, 3 elsewhere.")
+        self.assertTrue(self.call("lab", {"company": F.COMPANY, "what": "state", "namespace": "mirror"})[0])
+
+    def test_the_machine_with_the_most_room_first(self):
+        machine = F.SEAT_READS["lab_state"]({})["machines"][0]
+        rooms = [dict(machine, machine=name, memory_gib={"all": 64.0, "can_book": room}) for name, room in (("small", 2.0), ("unknown", None), ("large", 30.0))]
+        got = T._lab_state({"company": F.COMPANY, "machines": rooms, "alerts": []})
+        self.assertEqual([m["machine"] for m in got["machines"]][0], "large")
+        self.assertIn("30.0 GiB, on large. 0 alerts", got["says"])
+
+    def test_what_the_answer_leaves_out_is_not_known_and_never_none(self):
+        self.assertEqual(T._lab_state({"company": F.COMPANY})["says"], "How the machines are is not known. Which alerts fire is not known.")
+        two = [{"alertname": "PodsWaiting", "since": at} for at in ("2026-12-22T10:00:00Z", "2026-12-22T11:30:00+02:00")]
+        got = T._lab_state({"company": F.COMPANY, "machines": [], "alerts": two, "more": True})
+        self.assertIn("At least 2 alerts", got["says"])
+        self.assertEqual(got["alerts"][0]["since"], "2026-12-22T11:30:00+02:00", "the earlier one, whatever its form")
+
+    def test_never_more_than_four_kilobytes(self):
+        machine = F.SEAT_READS["lab_state"]({})["machines"][0]
+        big = {"more": False, "elsewhere": 0, "machines": [dict(machine, machine=f"machine-{n}") for n in range(12)],
+               "alerts": [{"alertname": f"Alert{n}", "severity": "warning", "namespace": f"space-{n}", "since": "2026-12-22T10:00:00Z", "value": 1.0} for n in range(40)]}
+        self.assertLessEqual(T._size(T._lab_state({"company": F.COMPANY, **big})), 4096)
+        names = [f"a-machine-with-a-long-name-{n:02}" for n in range(20)]
+        got = T._lab_state({"company": F.COMPANY, "more": True, "machines": [dict(machine, machine=name, memory_gib={"all": 64.0, "can_book": float(n), "free_now": 1.0}) for n, name in enumerate(names)],
+                            "alerts": [{**a, "summary": "x"} for a in big["alerts"]]})
+        self.assertLessEqual(T._size(got), 4096)
+        self.assertEqual([m["machine"] for m in got["machines"]], names[::-1], "every machine stays, the one with the most room first")
+        self.assertEqual({m["can_book_gib"] for m in got["machines"]}, {float(n) for n in range(20)}, "with what it has room for")
+        self.assertEqual((got["cut"], sum(a["count"] for a in got["alerts"]) + got.get("alerts_left_out", 0)), (True, 40), "and no alert goes uncounted")
+        self.assertIn("20 of 20 shown machines are ready", got["says"])
+        self.assertIn("At least 40 alerts", got["says"])
+
+    def test_what_goes_first_when_it_is_too_much(self):
+        machine = F.SEAT_READS["lab_state"]({})["machines"][0]
+        alerts = [{"alertname": f"Alert{n}", "severity": severity, "namespace": "mirror", "pod": f"mirror-{n}-{k}", "since": "2026-12-22T10:00:00Z", "value": 1.0}
+                  for n, severity in enumerate(["info"] * 6 + ["warning"] * 6 + ["critical"] * 3) for k in range(6)]
+        whole = T._lab_state({"company": F.COMPANY, "machines": [dict(machine, machine=f"machine-{n}") for n in range(4)], "alerts": alerts})
+        self.assertNotIn("alerts_left_out", whole)
+        self.assertEqual(([a["severity"] for a in whole["alerts"][:4]], sum(a["count"] for a in whole["alerts"])), (["critical"] * 3 + ["warning"], 90))
+        self.assertTrue(all(a["on"] for a in whole["alerts"]), "each still names a place")
+        self.assertTrue(all(m["all_gib"] for m in whole["machines"]), "the words about a machine go after those about an alert")
+        many = [{**a, "alertname": f"{a['alertname']}-of-a-long-name-{n}"} for n, a in enumerate(alerts)]
+        got = T._lab_state({"company": F.COMPANY, "machines": [machine], "alerts": many})
+        self.assertLessEqual(T._size(got), 4096)
+        self.assertEqual((sum(a["severity"] == "critical" for a in got["alerts"]), len(got["machines"])), (18, 1), "the critical ones and the machine stay")
+        self.assertEqual(len(got["alerts"]) + got["alerts_left_out"], 90)
+
+    def test_twenty_machines_down_with_the_longest_names_fit(self):
+        machine = F.SEAT_READS["lab_state"]({})["machines"][1]
+        got = T._lab_state({"company": F.COMPANY, "machines": [dict(machine, machine=f"{n:02}-{'x' * 60}") for n in range(20)], "alerts": [
+            {"alertname": "A" * 300, "severity": "critical", "namespace": "n" * 63, "pod": f"{n}-{'p' * 250}", "value": 1.0} for n in range(60)]})
+        self.assertLessEqual(T._size(got), 4096)
+        self.assertIn("0 of 20 machines are ready, not ", got["says"])
+        self.assertIn(" and 15 more. ", got["says"])
+        self.assertEqual((len(got["machines"]) + got.get("machines_left_out", 0), sum(a["count"] for a in got["alerts"]) + got.get("alerts_left_out", 0)), (20, 60))
+
+    def test_long_names_that_begin_alike_stay_two(self):
+        long = "a-very-long-name-" * 12
+        alerts = [{"alertname": name, "severity": "warning", "namespace": "mirror", "pod": f"{long}{n}", "value": float(n)} for n, name in enumerate((f"{long}A", f"{long}A", f"{long}B"))]
+        got = T._lab_state({"company": F.COMPANY, "machines": [], "alerts": alerts})
+        self.assertEqual([(a["alert"], a["count"], a["on"]) for a in got["alerts"]], [(f"{long}A", 2, [f"{long}0", f"{long}1"]), (f"{long}B", 1, [f"{long}2"])], "whole, where there is room")
+        many = [{**a, "alertname": f"{a['alertname']}-{n}", "pod": f"{a['pod']}-{n}"} for n in range(8) for a in alerts]
+        got = T._lab_state({"company": F.COMPANY, "machines": [], "alerts": many})
+        self.assertLessEqual(T._size(got), 4096)
+        self.assertEqual((len(got["alerts"]), len({a["alert"] for a in got["alerts"]}), len({a["on"][0] for a in got["alerts"]})), (16, 16, 16), "cut in the middle, where they are alike")
+
+    def test_one_alert_at_two_severities_is_one_row_with_the_worse(self):
+        alerts = [{"alertname": "DiskFull", "severity": severity, "namespace": "mirror", "pod": f"mirror-{n}", "value": 90.0 + n} for n, severity in enumerate(("warning", "critical", "warning"))]
+        got = T._lab_state({"company": F.COMPANY, "machines": [], "alerts": [{"alertname": "Slow", "severity": "warning", "value": 1.0}, *alerts]})["alerts"]
+        self.assertEqual([(a["alert"], a["severity"], a["count"]) for a in got], [("DiskFull", "critical", 3), ("Slow", "warning", 1)])
+
+    def test_the_stand_in_takes_what_the_store_takes_and_no_more(self):
+        self.store_state.seat = True
+        store = self.tools().store()
+
+        def ask(op, **args):
+            try:
+                return store.send("POST", f"/v1/t/{F.COMPANY}/seat/read", {"schema": 1, "op": op, "args": args}) and 200
+            except G.Problem as e:
+                return e.status
+        log = {"namespace": "mirror", "pod": "mirror-1"}
+        self.assertEqual([ask("lab_state"), ask("lab_pods", namespace="mirror"), ask("lab_log", **log, previous=True, since_minutes=60)], [200, 200, 200])
+        for op, args in (("lab_state", {"namespace": "mirror"}), ("lab_pods", {}), ("lab_pods", {"namespace": "Not One"}), ("lab_events", {"namespace": 5}), ("lab_log", {"namespace": "mirror"}),
+                         ("lab_log", {**log, "previous": "yes"}), ("lab_log", {**log, "since_minutes": 61}), ("lab_log", {**log, "since_minutes": True}), ("lab_log", {**log, "container": "a b"})):
+            self.assertEqual(ask(op, **args), 400, (op, args))
+
+    def test_one_alert_on_two_machines_names_both(self):
+        alerts = [{"alertname": "DiskFull", "severity": "critical", "nodename": name, "mountpoint": part, "since": "2026-12-22T10:00:00Z", "value": 97.0} for name, part in (("one", "/"), ("two", "/"), ("two", "/data"))]
+        got = T._lab_state({"company": F.COMPANY, "machines": [], "alerts": [*alerts, {"alertname": "DiskFull", "severity": "critical", "namespace": "mirror", "persistentvolumeclaim": "data"}]})["alerts"]
+        self.assertEqual([(a.get("in"), a["count"], a["on"]) for a in got], [(None, 3, ["one /", "two /", "two /data"]), ("mirror", 1, ["data"])])
+
+    def test_two_pods_on_one_machine_are_two_places(self):
+        same = {"alertname": "PodRestarts", "severity": "warning", "namespace": "mirror", "nodename": "one", "node": "one"}
+        alerts = [{**same, "pod": "mirror-1"}, {**same, "pod": "mirror-2", "container": "web"}, {**same, "pod": "mirror-2", "container": "side"}, {**same, "pod": "mirror-1"}]
+        (got,) = T._lab_state({"company": F.COMPANY, "machines": [], "alerts": alerts})["alerts"]
+        self.assertEqual((got["count"], got["on"]), (4, ["one mirror-1", "one mirror-2 web", "one mirror-2 side"]))
+        labels = {"severity", "alertname", "namespace"}
+        for label in set(T.ALERT_PLACES) - labels:
+            (got,) = T._lab_state({"company": F.COMPANY, "machines": [], "alerts": [{"alertname": "A", label: "x"}, {"alertname": "A", label: "y"}]})["alerts"]
+            self.assertEqual(got["on"], ["x", "y"], label)
+
+    def test_alerts_of_one_kind_are_one_line_with_the_lowest_and_the_highest(self):
+        alerts = [{"alertname": "DiskFull", "namespace": "mirror", "pod": f"mirror-{n}", "since": "2026-12-22T10:00:00Z", **({} if value is None else {"value": value})} for n, value in enumerate((None, 91.0, 97.5, 93.0))]
+        got = T._lab_state({"company": F.COMPANY, "machines": [], "alerts": alerts})["alerts"]
+        self.assertEqual([(a["count"], a["value"], a["value_most"]) for a in got], [(4, 91.0, 97.5)])
+
+    def test_processors_nobody_counted_are_left_out(self):
+        got = T._lab_state({"company": F.COMPANY, "machines": [{"machine": "one", "ready": True, "takes_work": True, "memory_gib": {"all": 8.0, "can_book": 1.0}, "cpu": {"all": None, "booked": 0.0}}]})
+        self.assertNotIn("cpu", got["machines"][0])
+
+
 class WhyWaiting(Base):
     """Why one ticket waits, and everything that waits by its cause: the newest planning round's words, and what frees it."""
 
