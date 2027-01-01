@@ -4,3 +4,5 @@ secretName: fleet-gateway
 runtimeSecretName: fleet-runtime
 workerNamespace: ""
 modelList: []
+# true only when the control plane runs a lead: then the lead may reach the gateway too
+lead: false

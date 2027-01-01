@@ -1,3 +1,4 @@
+{{- $lead := .Values.images.lead | default "" }}
 {{- range $name := list "sessions" "broker" }}
 ---
 apiVersion: apps/v1
@@ -14,7 +15,7 @@ spec:
     metadata:
       labels: {app: fleet-{{ $name }}}
       annotations:
-        checksum/config: {{ dict "sessions.json" ($.Values.sessionsConfig | toJson) "broker.json" ($.Values.brokerConfig | toJson) | toJson | sha256sum | quote }}
+        checksum/config: {{ dict "sessions.json" (include "fleet.sessionsJson" $) "broker.json" ($.Values.brokerConfig | toJson) | toJson | sha256sum | quote }}
     spec:
       automountServiceAccountToken: false
       enableServiceLinks: false
@@ -75,6 +76,9 @@ spec:
             items:
             {{- if eq $name "sessions" }}
               - {key: db_password, path: db_password}
+            {{- if $lead }}
+              - {key: writer_lead, path: writer_lead}
+            {{- end }}
             {{- end }}
               - {key: writer_broker, path: writer_broker}
               - {key: writer_broker_ghosts, path: writer_broker_ghosts}
@@ -82,7 +86,19 @@ spec:
           emptyDir: {sizeLimit: 64Mi}
       {{- if eq $name "broker" }}
         - name: accounts
+        {{- if $lead }}
+          # The broker reads the lead's token beside the company's account files
+          # (<accounts>/<company>/lead_token); the lead holds the same value.
+          projected:
+            defaultMode: 0440
+            sources:
+              - secret: {name: {{ $.Values.accountSecretName }}, optional: true}
+              - secret:
+                  name: {{ $.Values.secretName }}
+                  items: [{key: lead_broker, path: lead_token}]
+        {{- else }}
           secret: {secretName: {{ $.Values.accountSecretName }}, defaultMode: 0440, optional: true}
+        {{- end }}
         - name: state
           persistentVolumeClaim: {claimName: fleet-broker}
       {{- end }}
@@ -101,6 +117,9 @@ spec:
     - {name: broker, port: 8080, targetPort: 8080}
     - {name: media, port: 8084, targetPort: 8084}
     - {name: wake, port: 8087, targetPort: 8087}
+    {{- if $lead }}
+    - {name: lead, port: 8083, targetPort: 8083}
+    {{- end }}
   {{- end }}
 {{- end }}
 ---

@@ -639,6 +639,8 @@ bromigos connect token --company example-co --name studio --project drafts-1
 
 The secret is asked without being shown (or read from a pipe, one value a line). It is never an option, never in a command line or the shell's history, and never kept on this computer. The lab's receiver writes it where the broker reads it (`POST /v1/connect/tools/store`) and answers with how each value ends and the row to watch. The command then waits until the lab itself reports that row connected after the time the lab takes (about seven minutes), and says so. A row the lab refuses ends with its reason (exit 3); no report in time ends with exit 5 and a pointer to `bromigos lab doctor`. Which names a company takes is the lab's to say: an unknown one is refused by name, with the names it does take. `--no-wait` stops after the hand-over.
 
+**Connecting a company's Stripe test key.** `bromigos connect stripe --company NAME` (`lib/bromigos_stripe_connect.py`) asks for the key hidden, or reads one line from a pipe. A live key (`sk_live_`, `rk_live_`), a publishable key (`pk_`) or anything else that isn't a sandbox's secret key (`sk_test_`, `rk_test_`) is refused before anything is sent (exit 2). Then it reads `GET https://api.stripe.com/v1/balance` with the key as a Bearer token. Only a 200 answer with a balance object in test mode (`"livemode": false`) counts. A 401, a 403 (a restricted key without Balance: Read), any other answer, a redirect (never followed, so the key goes nowhere else), an answer cut off before its end or longer than 64 KB, or no answer means nothing is stored (exit 3); only an error type Stripe documents is named back; Stripe's own error message is not passed on, because it repeats part of the key. An accepted key goes to the lab's receiver as the token of the connection `stripe_test` (`POST /v1/connect/tools/store`), and the command waits for the lab's report as `connect token` does; `--no-wait` stops after the hand-over. The lab's settings must name `stripe_test` for the company, or the receiver refuses it by name.
+
 ## Jobs and making things
 
 **`bromigos ghosts schedule`** lists each company's scheduled jobs: on or paused, the model each runs on (Claude, the lab's model, or the lab's gateway), and its next run. It reads `GET /v1/schedules`.
@@ -1068,6 +1070,27 @@ opens Claude Code's login, keys or settings. From each transcript it reads only:
 
 It never reads or prints what was said. Transcript is `available` on this computer;
 Screen is `unavailable`; Events, Stop and Message are `not_enabled`.
+
+### A ghost from login: `ghost.service`
+
+VECTOR, BRODEC and scripts start ghost sessions through ghost's *control socket*,
+`$XDG_RUNTIME_DIR/ghost-shift/control.sock`. A running ghost holds that socket. So
+bromigOS keeps one running from login, with no terminal open: a systemd user service,
+`ghost.service`. The manual's [Keep ghost running with no
+screen](../manual/src/ghosts.md#keep-ghost-running-with-no-screen) says how to use it.
+
+| File | What it does |
+|---|---|
+| `packaging/bromigos-ghost/ghost.service` | The unit. It runs `/usr/bin/ghost serve` in the home folder (`WorkingDirectory=%h`). `Restart=on-failure` starts it again 5 seconds after it fails. After 5 failures in 5 minutes it stops trying until the next login. `WantedBy=default.target` starts it at login. |
+| `packaging/bromigos-ghost/PKGBUILD` | Installs the unit as `/usr/lib/systemd/user/ghost.service`. Its `source+=` and `sha256sums+=` lines sit apart from the tarball's, so the release schedule's move of the pin leaves them alone. |
+| `migrations/20261226120000-ghost-service.sh` | `bromigos install` and `bromigos update` run it once for each user, on new and existing installs. With the user's systemd running, it reloads it and runs `systemctl --user enable --now ghost.service`. With none running yet (an install before the first login), it runs `systemctl --user enable ghost.service`, which links the unit into `~/.config/systemd/user/default.target.wants` without a manager, so the first login starts it. It exits 75 ("not yet") when the unit isn't installed or systemd refuses it, and says what systemd said, so a later update tries again. |
+
+A ghost opened in a terminal works beside the service. The first ghost holds the socket,
+and the next one takes it over when the first exits. Someone who turns the service off
+with `systemctl --user disable --now ghost.service` keeps it off, because a migration
+never runs twice. The tests are in `tests/ghost-setup/test_ghost_service.py` (the unit,
+the package and the migration on its own) and `core/crates/bromigos/tests/ghost_service.rs`
+(the migration run by `bromigos` itself, on a fresh install and on an update).
 
 ## JSON
 

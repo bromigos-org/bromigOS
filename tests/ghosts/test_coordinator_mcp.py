@@ -385,7 +385,7 @@ class StoreContract(Base):
         for days in (2, 0, 91, 7.5, True, "seven"):
             failed, got = self.call("flow", {"companies": ["example-co"], "days": days})
             self.assertTrue(failed, days)
-            self.assertIn("days: a whole number from 7 to 90", got["error"])
+            self.assertIn("days (must be a whole number from 7 to 90)", got["error"])
             failed, got = self.call("act", {"tool": "usage", "arguments": {"companies": ["example-co"], "days": days}})
             self.assertTrue(failed, days)
             self.assertIn("from 7 to 90", got["error"])
@@ -898,6 +898,339 @@ class Related(Base):
         self.assertTrue(all(r["matches"][0]["ref"] and r["found"] for r in got["results"]))
 
 
+class ArgumentsThatDontFit(Base):
+    """What a model hears when it asks a tool wrongly: what is wrong, all of it at once, and what the tool takes. On 30 December a session asked
+    `session` five times running and `related` three, and heard only Python's words for it."""
+
+    PYTHON = re.compile(r"t_[a-z_]+\(\)|positional|keyword argument|unexpected|has no attribute|NoneType|Traceback|object is not|not iterable|indices")
+    # Plain words for each tool, as somebody who doesn't know its name asks.
+    PLAIN = {
+        "seat": "who am I", "evaluation": "how healthy is the system", "runs": "runs of a ticket", "run": "one ghost run in full", "change": "pull request checks",
+        "related": "find similar tickets", "did_it_happen": "was it deployed", "why_waiting": "why is this blocked", "tickets": "list open tickets",
+        "ticket": "ticket description", "channel": "messages to the lead", "needs_you": "open questions", "request": "one question", "sessions": "active work",
+        "session": "ghost session by id", "transcript": "session log", "notes": "notes of a session", "pages": "list dossiers", "page": "read a page",
+        "usage": "plan limits", "doctor": "shift doctor findings", "rounds": "planning rounds", "meetings": "calls this week", "meeting": "call transcript",
+        "documents": "drive files", "document": "text of a document", "builders": "builder state", "files_report": "company files numbers", "lab": "pod logs",
+        "archive_plan": "archive old files", "route_ask": "route an ask", "task": "job progress", "tell_lead": "message the lead", "propose_ticket": "propose a ticket",
+        "decide_proposal": "accept a proposal", "close_card": "close a card", "label_item": "label a ticket", "set_priority": "set the priority",
+        "link_issue": "link a github issue", "file_ticket": "create a new ticket", "answer_request": "answer a question", "note_session": "send a session a note",
+        "order_session": "pause a session", "ask_start": "start a ticket", "put_first": "put a ticket first", "save_page": "write a page",
+        "comment_page": "comment on a page", "start_builder": "start a builder", "steer_builder": "message a builder", "stop_builder": "stop a builder",
+        "queue_pr": "queue a pull request", "run_job": "run a scheduled job",
+    }
+
+    def read(self, tool, **arguments):
+        return self.call("read", {"tool": tool, "arguments": arguments})
+
+    def test_what_a_session_asked_on_30_december_is_answered_so_that_it_can_go_on(self):
+        """`session` five times and `related` three, each time with a field the tools don't have, after a search that didn't find `session`."""
+        found = [t for t in self.call("search", {"q": "ghost session by id", "kinds": ["tools"]})[1]["tools"]]
+        self.assertEqual((found[0]["name"], found[0]["takes"], found[0]["with"]), ("session", "company, ref; may take events", "read"))
+        failed, got = self.read("session", company="example-co", session_id="GS-12")
+        self.assertTrue(failed)
+        self.assertEqual((got["not_taken"], got["missing"], got["takes"]), (["session_id"], ["ref"], "company, ref; may take events"))
+        self.assertEqual(got["example"], {"tool": "session", "arguments": {"company": "<company>", "ref": "<ref>"}})
+        for words in ("it doesn't take session_id; missing: ref", "It takes company, ref; may take events", "ref: A session: GS-12", "company: A company's short name", "An example, with your own values"):
+            self.assertIn(words, got["error"])
+        self.assertIn('"ref": "<ref>"', T.summary("read", failed, got), "a client that shows only the text shows it too")
+        failed, got = self.read("related", company="example-co", query="importer")
+        self.assertEqual((failed, got["not_taken"], got["missing"], got["example"]["arguments"]), (True, ["query"], ["about"], {"company": "<company>", "about": ["<about>"]}))
+        self.assertIn("about: What you look for, in plain words", got["error"])
+        self.assertEqual(self.asked(), [], "nothing was asked of the store")
+        self.assertFalse(self.read("session", company="example-co", ref="GS-12")[0], "and with the names it was told it works")
+        one, many = (self.read("related", company="example-co", about=about)[1]["answer"]["results"] for about in ("importer", ["importer"]))
+        self.assertEqual([r["about"] for r in one], ["importer"], "one text is one description, not one for each letter")
+        self.assertEqual(one, many)
+
+    def test_everything_wrong_is_said_at_once(self):
+        for bad in ({}, [], "many", 1.5, True, -1, 201):
+            got = self.read("session", company="example-co", session_id="GS-12", events=bad)[1]
+            self.assertEqual((got["wrong"], got["missing"], got["not_taken"]), ({"events": "a whole number from 0 to 200"}, ["ref"], ["session_id"]), bad)
+        for good in (3, 3.0, "3", " 3 "):
+            self.assertFalse(self.read("session", company="example-co", ref="GS-12", events=good)[0], "as some clients send it")
+        got = self.read("related", about={"a": 1})[1]
+        self.assertEqual((got["missing"], got["wrong"]), (["company"], {"about": "a list"}))
+        for tool, args, wrong in (("session", {"ref": 12}, {"ref": "text"}), ("session", {"ref": 10 ** 400}, {"ref": "text"}), ("related", {"about": [2.5]}, {"about": "a list of texts"}),
+                                  ("tickets", {"open": "false"}, {"open": "true or false"})):
+            self.assertEqual(self.read(tool, **{"company": "example-co", **args} if tool != "tickets" else args)[1]["wrong"], wrong, "nothing is turned into something else")
+
+    def test_nothing_that_was_given_is_ever_put_into_the_example(self):
+        """A call built from a guess could aim a write at another company or ticket. So the example has places to fill in and nothing else, for every
+        tool, wherever a value came from and whatever it was called."""
+        mine = {"company": "example-co", "ref": "GS-12", "id": "GS-13", "session_id": "GS-14", "ticket": "EXA-7", "text": "Hold it.", "tenant": "partner-co", "events": 201, "zzz": 1}
+        for name in T.TOOLS:
+            calls = [(name, {**mine})]
+            if name not in T.ENTRY:
+                calls += [(door, asked) for door in ("read", "act") for asked in ({"tool": name, **mine}, {"tool": name, "arguments": mine, "zzz": 1}, {"tool": name, "arguments": {"ref": "GS-12"}, "ref": "GS-13"})]
+            for door, asked in calls:
+                failed, got = self.call(door, asked)
+                self.assertTrue(failed, (door, name))
+                if "example" not in got:            # a tool that isn't that door's
+                    continue
+                inner = got["example"]
+                while isinstance(inner, dict) and "arguments" in inner:
+                    self.assertIn(inner["tool"], ("<tool>", *T.TOOLS))
+                    inner = inner["arguments"]
+                for key, value in (inner or {}).items():
+                    self.assertIn(value, (f"<{key}>", [f"<{key}>"]), (door, name))
+                for value in ("GS-13", "GS-14", "Hold it.", "partner-co"):
+                    self.assertNotIn(value, got["error"], (door, name))
+        self.assertEqual(self.asked(), [])
+
+    def test_a_bad_reference_alone_is_refused_like_any_field_and_says_what_it_is(self):
+        for ref, says in (("ses_d38aB2c3D4e5F6g7H8i9J0k1", "on the computer it runs on"), ("bld_" + "0" * 26, "a builder's id"), ("the newest", "isn't a session reference")):
+            for tool in ("session", "run", "transcript", "notes"):
+                got = self.read(tool, company="example-co", ref=ref)[1]
+                self.assertIn("of its shape", got["wrong"]["ref"])
+                self.assertIn(says, got["error"])
+                line = json.loads(pathlib.Path(self.tools().audit_path()).read_text(encoding="utf-8").splitlines()[-1])
+                self.assertEqual((line["tool"], line["status"], line["error"]), (tool, "misfit", "arguments: wrong: ref"))
+        self.assertEqual(self.asked(), [])
+
+    def test_what_is_amiss_inside_is_said_with_the_rest(self):
+        got = self.call("read", {"tool": "session", "arguments": {"company": "Example Co", "events": 201, "id": "GS-12"}, "zzz": 1})[1]
+        self.assertEqual(got["not_taken"], ["zzz"])
+        self.assertEqual(got["inside"], {"not_taken": ["id"], "missing": ["ref"], "wrong": {"company": "of its shape: A company's short name, such as example-co", "events": "a whole number from 0 to 200"}})
+        self.assertIn("There, it doesn't take id; missing: ref; wrong: company (must be of its shape", got["error"])
+        line = json.loads(pathlib.Path(self.tools().audit_path()).read_text(encoding="utf-8").splitlines()[-1])
+        self.assertEqual(line["error"], "arguments: not taken: zzz; inside, not taken: id; inside, missing: ref; inside, wrong: company, events")
+        good = {"company": "example-co", "ref": "GS-12"}
+        self.assertNotIn("inside", self.call("read", {"tool": "session", "arguments": good, "zzz": 1})[1])
+        self.assertNotIn("inside", self.call("read", {"tool": "session", "describe": True, "zzz": 1})[1], "the schemas alone need none")
+        self.assertEqual(self.asked(), [])
+
+    def test_an_example_is_only_of_a_tool_that_door_uses(self):
+        for door, tool, there in (("read", "session", True), ("act", "session", True), ("act", "tell_lead", True), ("read", "tell_lead", False), ("read", "search", False), ("act", "read", False),
+                                  ("read", "no_such", False)):
+            got = self.call(door, {"tool": tool, "zzz": 1})[1]
+            self.assertEqual("inside `arguments`" in got["error"], there, (door, tool))
+            self.assertEqual("arguments" in got["example"], there, (door, tool))
+            self.assertEqual(got.get("wrong"), None if there else {"tool": f"one `{door}` uses here"}, (door, tool))
+        for door, tool, says in (("read", "tell_lead", "`tell_lead` doesn't only read"), ("read", "no_such", "no detailed tool no_such"), ("act", "no_such", "no detailed tool no_such"),
+                                 ("read", "search", "called by its own name"), ("act", "read", "called by its own name")):
+            for more in ({}, {"zzz": 1}, {"describe": True}):
+                got = self.call(door, {"tool": tool, **more})[1]
+                self.assertIn(says, got["error"], (door, tool, more))
+                self.assertEqual(got["wrong"], {"tool": f"one `{door}` uses here"})
+                line = json.loads(pathlib.Path(self.tools().audit_path()).read_text(encoding="utf-8").splitlines()[-1])
+                self.assertEqual((line["tool"], line["status"], line["named"]), (door, "misfit", {}))
+        self.assertEqual(self.asked(), [])
+
+    def test_null_is_no_way_to_leave_out_who_asked_or_which_commit(self):
+        for tool, key, form in (("queue_pr", "sha", "text"), ("queue_pr", "owner_proof", "text"), ("tell_lead", "evidence", "an object")):
+            if key not in T.TOOLS[tool][2]["properties"]:
+                continue
+            got = self.call(tool, {**R.ARGS[tool], key: None, "zzz": 1})[1]
+            self.assertEqual((got["not_taken"], got["wrong"]), (["zzz"], {key: f"{form}, or left out: null is neither"}), (tool, key))
+            self.assertTrue(self.call(tool, {**R.ARGS[tool], key: None})[0])
+        self.assertEqual(self.asked(), [])
+
+    def test_a_persons_session_is_told_of_its_own_tools(self):
+        """`file_ticket` takes other fields from a person, and the seat's own tools aren't there at all."""
+        tools = self.tools()
+        tools.person = True
+        got = tools.call("act", {"tool": "file_ticket", "zzz": 1})[1]
+        self.assertIn("`file_ticket` takes, inside `arguments`: company, title, why, done_when; may take size, accept, key, evidence.", got["error"])
+        self.assertNotIn("inside `arguments`", tools.call("act", {"tool": "label_item", "zzz": 1})[1]["error"], "nothing is said of a tool that isn't there")
+
+    def test_what_read_and_act_carry_is_an_object_and_nothing_else(self):
+        for name, tool, own in (("read", "session", {"company": "<company>", "ref": "<ref>"}), ("act", "tell_lead", {"company": "<company>", "text": "<text>"}), ("read", "related", {"company": "<company>", "about": ["<about>"]})):
+            for bad in (["example-co", "GS-12"], "GS-12", 7, True, "", '{"company": "example-co", "ref": "GS-12", "text": "x", "about": "x"}'):
+                failed, got = self.call(name, {"tool": tool, "arguments": bad})
+                self.assertTrue(failed)
+                self.assertEqual((got["wrong"], got["example"]), ({"arguments": "an object"}, {"tool": tool, "arguments": own}), (name, bad))
+                self.assertIn(f"`{tool}` takes, inside `arguments`: {T.takes(T.TOOLS[tool][2])}", got["error"])
+                line = json.loads(pathlib.Path(self.tools().audit_path()).read_text(encoding="utf-8").splitlines()[-1])
+                self.assertEqual((line["tool"], line["status"], line["error"], line["named"]), (name, "misfit", "arguments: wrong: arguments", {}))
+        got = self.call("read", {"tool": "session", "company": "example-co", "ref": "GS-12"})[1]
+        self.assertEqual(got["not_taken"], ["company", "ref"], "beside `arguments`, and not inside")
+        self.assertEqual(self.asked(), [])
+        for none in (None, {}):
+            self.assertFalse(self.call("read", {"tool": "seat", "arguments": none})[0], none)
+
+    def test_a_value_the_tool_would_refuse_is_named_with_the_rest(self):
+        """A word it doesn't know, a wrong shape, a text or a list too long: said with what is missing and strange, before anything is asked."""
+        for tool, args, wrong in (("lab", {"what": "everything"}, {"what": "one of apps, pods, events, log"}),
+                                  ("session", {"company": "Example Co"}, {"company": "of its shape: A company's short name, such as example-co"}),
+                                  ("page", {"page_id": "x" * 400}, None), ("related", {"about": ["x" * 301]}, {"about": "a list, each text of 2 to 300 characters, 301 given"}),
+                                  ("related", {"about": ["plan"] * 16}, {"about": "a list of 1 to 15, 16 given"}), ("related", {"about": []}, {"about": "a list of 1 to 15, 0 given"}),
+                                  ("sessions", {"q": "x" * 81}, {"q": "text of at most 80 characters, 81 given"}), ("tickets", {"companies": ["example-co"] * 11}, {"companies": "a list of at most 10, 11 given"})):
+            failed, got = self.read(tool, **{"company": "example-co", **args, "zzz": 1} if tool != "tickets" else {**args, "zzz": 1})
+            self.assertTrue(failed)
+            self.assertEqual(got["not_taken"], ["zzz"], (tool, args))
+            if wrong is not None:
+                self.assertEqual(got["wrong"], wrong, (tool, args))
+            self.assertIn(next(iter(args)), got["wrong"])
+            self.assertNotIn("xxxx", got["error"], "never the words themselves")
+            self.assertNotIn("Example Co", got["error"])
+            failed, _got = self.read(tool, **{"company": "example-co", **args} if tool != "tickets" else args)
+            self.assertTrue(failed, "and alone it is refused too")
+        self.assertEqual(self.asked(), [])
+
+    def test_whatever_breaks_inside_a_tool_is_said_to_be_the_tools_fault(self):
+        for fault in (RuntimeError("private words"), KeyError("private words"), RecursionError(), OSError("private words"), ZeroDivisionError()):
+            for tool, args in (("session", {"company": "example-co", "ref": "GS-12"}), ("tell_lead", {"company": "example-co", "text": "x"})):
+                with unittest.mock.patch.object(T.Tools, "t_" + tool, unittest.mock.Mock(side_effect=fault)):
+                    failed, got = self.call(tool, args)
+                self.assertEqual((failed, got["failure"]), (True, "broken"), fault)
+                self.assertIn(f"`{tool}` broke on this call ({type(fault).__name__})", got["error"])
+                self.assertNotIn("private words", json.dumps(got) + pathlib.Path(self.tools().audit_path()).read_text(encoding="utf-8"))
+        with unittest.mock.patch.object(T.Tools, "t_session", unittest.mock.Mock(side_effect=T.Refused("no"))):
+            self.assertEqual(self.call("session", {"company": "example-co", "ref": "GS-12"})[1], {"error": "no"}, "a refusal stays one")
+
+    def test_a_write_that_was_asked_wrongly_says_that_nothing_was_done(self):
+        for name in T.WRITES:
+            failed, got = self.call(name, {"zzz": 1})
+            self.assertTrue(failed)
+            self.assertIn(f"the arguments don't fit `{name}`, and {T.NOT_YET[name][0]}: it doesn't take zzz", got["error"])
+        for name in [n for n in T.WRITES if T.NOT_YET.get(n)]:
+            for more in ({"arguments": 7}, {"zzz": 1}, {"company": "example-co"}):
+                self.assertIn(f"the arguments don't fit `act`, and {T.NOT_YET[name][0]}: ", self.call("act", {"tool": name, **more})[1]["error"], (name, more))
+        self.assertNotIn("nothing was", self.read("session", zzz=1)[1]["error"], "a read does nothing anyway")
+        self.assertNotIn("nothing was", self.call("act", {"tool": "session", "zzz": 1})[1]["error"])
+        self.assertEqual(self.asked(), [])
+
+    def test_every_strange_field_is_named_and_the_audit_line_stays_short(self):
+        strange = {f"field_{n}": 1 for n in range(12)}
+        got = self.read("session", company="example-co", ref="GS-12", **strange)[1]
+        self.assertEqual(got["not_taken"], list(strange))
+        self.assertTrue(all(name in got["error"] for name in strange))
+        line = json.loads(pathlib.Path(self.tools().audit_path()).read_text(encoding="utf-8").splitlines()[-1])
+        self.assertEqual(line["error"], "arguments: not taken: " + ", ".join(list(strange)[:8]) + " and 4 more")
+
+    def test_a_field_that_is_null_is_one_left_out(self):
+        """So the tool's own default stands; a needed one is missing, and one whose tool refuses null is still refused."""
+        for name in [n for n in T.TOOLS if T.only_reads(n)]:
+            schema = T.TOOLS[name][2]
+            for key in [k for k in schema["properties"] if k not in (schema.get("required") or ())]:
+                self.assertNotIn(key, T.held(name, {**{k: v for k, v in R.ARGS[name].items() if k != key}, key: None}, schema, None), (name, key))
+        for tool, args in (("sessions", {"limit": None, "q": None}), ("session", {"ref": "GS-12", "events": None}), ("related", {"about": ["importer"], "limit": None}), ("runs", {"limit": None, "ghost": None})):
+            failed, got = self.read(tool, company="example-co", **args)
+            self.assertFalse(failed, (tool, got))
+        asked = len(self.asked())
+        got = self.read("session", company=None, ref="GS-12")[1]
+        self.assertEqual(got["missing"], ["company"])
+        for tool, key in (("queue_pr", "sha"), ("tell_lead", "evidence"), ("queue_pr", "owner_proof")):
+            failed, got = self.call(tool, {**R.ARGS[tool], key: None})
+            self.assertTrue(failed, (tool, key))
+        self.assertEqual(len(self.asked()), asked)
+
+    def test_no_tool_answers_a_wrong_call_in_pythons_words(self):
+        """Every tool, asked with nothing, with a field it doesn't have, and with every field in every wrong form."""
+        for name in T.TOOLS:
+            schema = T.TOOLS[name][2]
+            good = {k: ["x"] if schema["properties"][k].get("type") == "array" else "x" for k in schema.get("required") or ()}
+            calls = [{"zzz": 1}, *([{}] if schema.get("required") else [])]
+            for key in schema["properties"]:
+                calls += [{**good, key: bad} for bad in ({"a": 1}, [{"a": 1}], [[]], 1.5, True)]
+            for arguments in calls:
+                with self.subTest(tool=name, arguments=arguments):
+                    failed, got = self.call(name, arguments)
+                    words = json.dumps(got) if failed else ""
+                    self.assertIsNone(self.PYTHON.search(words), words[:300])
+                    self.assertNotEqual(got.get("failure"), "broken", got.get("error"))
+                    if "zzz" in arguments or not arguments:
+                        self.assertTrue(failed)
+                        self.assertRegex(got["error"], r"\. It (?:takes|may take) ")
+
+    def test_every_tool_is_found_by_plain_words(self):
+        self.assertEqual(set(self.PLAIN), set(T.TOOLS) - set(T.ENTRY), "a new tool needs its plain words here and in ASKED_AS")
+        self.assertEqual(set(T.ASKED_AS), set(self.PLAIN))
+        for name, words in self.PLAIN.items():
+            with self.subTest(tool=name, words=words):
+                found = [t["name"] for t in self.call("search", {"q": words, "kinds": ["tools"]})[1]["tools"]]
+                self.assertIn(name, found[:5])
+
+    def test_each_tool_found_says_what_it_takes(self):
+        rows = {t["name"]: t for t in self.call("search")[1]["tools"]}
+        self.assertEqual(rows["session"]["takes"], "company, ref; may take events")
+        self.assertEqual(rows["usage"]["takes"].split()[0], "may")
+        got = self.call("search", {"q": "zebra session", "kinds": ["tools"]})[1]
+        self.assertTrue(got["say"])
+        self.assertTrue(all(t["has"] == ["session"] for t in got["tools"]))
+        self.assertLessEqual(len(got["tools"]), 5)
+        for many, tool in (("priorities", "set_priority"), ("companies", "usage"), ("company", "usage"), ("searches", "related"), ("sessions", "session"), ("status", "task"), ("statuses", "task")):
+            self.assertIn(tool, [t["name"] for t in self.call("search", {"q": many, "kinds": ["tools"]})[1]["tools"]], many)
+        for nothing in ("zebra", "by id", "what is it", "the"):
+            self.assertEqual(self.call("search", {"q": nothing, "kinds": ["tools"]})[1]["tools"], [], nothing)
+
+    def test_read_shows_what_each_tool_must_be_given(self):
+        words = T.TOOLS["read"][1]
+        for part in ("session(company, ref)", "related(company, about)", "change(company, pr)"):
+            self.assertIn(part, words)
+        self.assertNotIn("start_builder", words)
+        self.assertLessEqual(len(words), 2048, "some clients cut a description there")
+
+    def test_not_found_names_the_next_tool(self):
+        for ref, says in (("GS-99999", ("no session GS-99999 in example-co", "`sessions`")), ("EXA-999", ("the ticket EXA-999", "`why_waiting`", "`sessions`")),
+                          ("ses_d38aB2c3D4e5F6g7H8i9J0k1", ("on the computer it runs on", "`ghost_session`", "`sessions`")),
+                          ("bld_00000000000000000000000000", ("a builder's id", "`builders`")), ("the newest one", ("isn't a session reference", "GS-12"))):
+            for tool in ("session", "run", "transcript", "notes"):
+                with self.subTest(ref=ref, tool=tool):
+                    failed, got = self.read(tool, company="example-co", ref=ref)
+                    self.assertTrue(failed)
+                    for words in says:
+                        self.assertIn(words, got["error"])
+        for ref, says in (("bld_00000000000000000000000000", "a builder's id"), ("the newest one", "isn't a session reference")):
+            for outer in ({}, {"zzz": 1}):
+                got = self.call("read", {"tool": "session", "arguments": {"company": "example-co", "ref": ref, "yyy": 1}, **outer})[1]
+                self.assertIn(says, got["error"], "with whatever else is amiss, in or out")
+                self.assertIn("yyy", got["error"])
+        failed, got = self.read("page", company="example-co", page_id="pg_00000000000000000000000000")
+        self.assertTrue(failed)
+        self.assertIn("`pages`", got["error"])
+        gone = G.NotFound("no such thing", status=404)
+        for tool in [n for n, t in T.TOOLS.items() if t[2]["properties"].get("ref") is T.ITEM]:
+            self.assertIn("don't file it twice", self.tools().refusal(tool, {"company": "example-co", "ref": "EXA-7"}, gone)["error"], tool)
+
+    def test_a_ticket_without_a_session_names_the_tool_that_says_how_it_stands(self):
+        for tool, field in (("session", "ref"), ("run", "ref"), ("transcript", "ref"), ("notes", "ref"), ("runs", "ticket")):
+            failed, got = self.read(tool, company="example-co", **{field: "EXA-99"})
+            self.assertTrue(failed, tool)
+            self.assertIn("no session for the ticket EXA-99", got["error"], tool)
+            self.assertIn("`why_waiting`", got["error"], tool)
+
+    def test_a_next_step_is_only_a_tool_this_server_has(self):
+        tools = self.tools()
+        tools.only = ("session",)
+        failed, got = tools.call("session", {"company": "example-co", "ref": "GS-99999"})
+        self.assertTrue(failed)
+        self.assertNotIn("`sessions`", got["error"])
+        tools.only = ("read", "act", "session", "label_item", "comment_page", "page")
+        for door, tool in (("read", "tell_lead"), ("act", "tell_lead"), ("read", "search"), ("act", "search"), ("act", "no_such")):
+            got = tools.call(door, {"tool": tool})[1]
+            self.assertNotIn("`search`", got["error"].replace(f"`{tool}`", ""), (door, tool))
+            self.assertIn("no detailed tool", got["error"])
+        gone = {code: G.Problem("no", status=code) for code in (403, 404, 405, 409, 410, 422)}
+        for tool in tools.only[2:]:
+            for code, problem in gone.items():
+                words = tools.refusal(tool, {"company": "example-co"}, problem)["error"]
+                self.assertEqual([t for t in re.findall("`([a-z_]+)`", words) if t in T.TOOLS and t not in tools.only], [], (tool, code, words))
+        self.assertIn("`search`", self.tools().refusal("label_item", {"company": "example-co"}, gone[410])["error"])
+        said = {422: G.Problem("no", status=422, body={"error": {"code": "refused", "message": "it is closed"}}), 404: gone[404]}
+        for code, problem in said.items():
+            for server, there in ((tools, False), (self.tools(), True)):
+                words = server.refusal("page", {"company": "example-co"}, problem, hint="Look again. `tickets` lists what is there.")["error"]
+                self.assertEqual("`tickets`" in words, there, (code, words))
+                self.assertIn("Look again.", words)
+        got = tools.call("session", {"company": "example-co", "id": "GS-12"})[1]
+        self.assertEqual(got["example"], {"company": "<company>", "ref": "<ref>"}, "called by its own name there, not through `read`")
+
+    def test_the_audit_log_keeps_the_names_and_never_what_was_in_them(self):
+        failed, got = self.read("session", company="example-co", session_id="private words", **{"some private words": 1})
+        self.assertEqual((failed, got["not_taken"]), (True, ["session_id", "some private words"]), "the caller hears every name as it gave it")
+        self.assertIn('it doesn\'t take session_id, "some private words"', got["error"])
+        odd = {"session.id": 1, "réf": 1, "two\nlines": 1, "x" * 300: 1}
+        got = self.read("session", company="example-co", ref="GS-12", **odd)[1]
+        self.assertEqual(got["not_taken"], ["session.id", "réf", "two\nlines", "x" * 199 + "…"])
+        self.assertIn('it doesn\'t take "session.id", "réf", "two lines", ', got["error"])
+        self.read("session", company="example-co", session_id="private words", **{"some private words": 1})
+        line = json.loads(pathlib.Path(self.tools().audit_path()).read_text(encoding="utf-8").splitlines()[-1])
+        self.assertEqual((line["tool"], line["ok"], line["status"], line["named"]), ("session", False, "misfit", {}))
+        self.assertEqual(line["error"], "arguments: not taken: session_id, (not a plain name); missing: ref")
+        self.assertNotIn("private", json.dumps(line))
+
+
 class DidItHappen(Base):
     """What became of an earlier write by its key, and how far a change got: never a yes nobody proved."""
 
@@ -1377,15 +1710,94 @@ class Change(Base):
         super().setUp()
         self.store_state.seat = True
 
-    def ask(self, pr=None, line=None, live=None, events=(), knows=True, row=None):
+    def ask(self, pr=None, line=None, live=None, events=(), knows=True, row=None, tool="change"):
         self.store_state.knows_change = knows
         with unittest.mock.patch.multiple(F, LINE=line or F.line(), CHANGES={self.PR: live} if live else {}, EVENTS=list(events)), \
                 unittest.mock.patch.dict(F.ROW, row or {}):
-            failed, got = self.call("change", {"company": F.COMPANY, "pr": pr or self.PR})
+            failed, got = self.call(tool, {"company": F.COMPANY, "pr": pr or self.PR})
         return failed, got
 
     LIVE = {"state": "open", "title": "Handle an empty list", "head": F.HEAD, "author": "max", "url": "https://github.com/example-co/widgets/pull/35",
             "checks": {"green": 11, "running": 0, "failing": [{"name": "unit", "lines": ["FAIL test_empty: IndexError"]}]}}
+
+    def test_what_a_shadow_would_have_done_is_not_done(self):
+        """The line says also what a shadow would have merged or put out (agents docs/merge-queue.md)."""
+        live = {"pr": self.PR, "state": "open", "head": "a" * 40, "title": "The importer"}
+        for what in ("merged", "dequeued"):
+            real, shadow = ({"at": "2026-12-08T10:00:00Z", "what": what, "number": 35, "why": "unit failed", "shadow": is_one} for is_one in (False, True))
+            failed, got = self.ask(live={k: v for k, v in live.items() if k != "state"}, line=F.line(events=[shadow]))
+            self.assertFalse(failed, got)
+            self.assertEqual((got["state"], "line" in got, "merged_at" in got), (None, False, False), what)
+            got = self.ask(live={k: v for k, v in live.items() if k != "state"}, line=F.line(events=[real]))[1]
+            self.assertTrue(got["state"] == "merged" if what == "merged" else got["line"]["what"] == "dequeued", got)
+        entry = {"number": 35, "position": 1, "doing": "testing"}
+        line = F.line(entries=[entry])
+        line["repos"][0]["shadow"] = True
+        got = self.ask(live=live, line=line)[1]
+        self.assertNotIn("line", got)
+        self.assertIn("is a shadow", " ".join(got["not_known"]))
+
+    def test_a_line_that_cannot_say_where_it_stands_is_said(self):
+        """"Not in the line" and "nobody knows" are two."""
+        live = {"pr": self.PR, "state": "open", "head": "a" * 40, "title": "The importer"}
+        silent, never = F.line(stale=True), F.line(stale=True)
+        silent["repos"][0]["stepped_at"] = "2026-12-08T09:00:00Z"
+        for line, words in (({"schema": 1, "state": "unavailable", "reason": "the merge queue has not answered yet", "repos": []}, "the merge queue has not answered yet"),
+                            ({"schema": 1, "state": "ok", "company": "other-co", "repos": []}, "another company's"),
+                            (silent, "last heard from 2026-12-08T09:00:00Z"), (never, "never been heard from here")):
+            failed, got = self.ask(live=live, line=line)
+            self.assertFalse(failed, got)
+            self.assertIn(words, " ".join(got["not_known"]))
+        self.assertNotIn("its place in the merge line", " ".join(self.ask(live=live)[1]["not_known"]), "one that is heard and doesn't have it says it isn't there")
+
+    def test_did_it_happen_says_no_more_than_the_line_does(self):
+        """The same two truths, asked as "did it happen"."""
+        nameless = {"pr": self.PR, "head": "a" * 40, "title": "The importer"}
+        for shadow in (False, True):
+            merged = {"at": "2026-12-08T10:00:00Z", "what": "merged", "number": 35, "shadow": shadow}
+            failed, got = self.ask(live=nameless, line=F.line(events=[merged]), tool="did_it_happen")
+            self.assertFalse(failed, got)
+            (step,) = [s for s in got["steps"] if s["step"] == "merged"]
+            self.assertEqual((step["done"], step.get("at")), (None, None) if shadow else (True, "2026-12-08T10:00:00Z"), got)
+            self.assertEqual(got["says"].startswith("It landed"), not shadow, got)
+        silent = F.line(stale=True)
+        silent["repos"][0]["stepped_at"] = "2026-12-08T09:00:00Z"
+        for line, words in (({"schema": 1, "state": "unavailable", "reason": "the merge queue has not answered yet", "repos": []}, "the merge queue has not answered yet"),
+                            ({"schema": 1, "state": "ok", "company": "other-co", "repos": []}, "another company's"), (silent, "last heard from 2026-12-08T09:00:00Z")):
+            failed, got = self.ask(live={**nameless, "state": "open"}, line=line, tool="did_it_happen")
+            self.assertFalse(failed, got)
+            self.assertIs(next(s for s in got["steps"] if s["step"] == "merged")["done"], False, got)
+            self.assertIn(words, " ".join(got["not_known"]))
+
+    def test_a_ticket_without_a_pull_request_is_said_to_have_none(self):
+        """A ticket's number was given back as an open question about a pull request that isn't there (31 December 2026)."""
+        tried = {"seq": 1, "type": "attempt.started", "occurred_at": "2026-12-08T10:00:00Z", "payload": {"repo": "widgets", "issue": 35, "number": 1}}
+        opened = {"seq": 3, "type": "pr.opened", "occurred_at": "2026-12-08T12:00:00Z", "payload": {"repo": "widgets", "issue": 35, "pr": 40}}
+        for said, words in (("unavailable", "no reviewer could give a verdict on it"), ("approve", "it was approved"), ("request_changes", "asked for changes")):
+            failed, got = self.ask(knows=False, events=[tried, F.verdict(2, "gatekeeper", said, F.HEAD, points=[self.POINT])], row={"last_seq": 2})
+            self.assertFalse(failed, got)
+            self.assertEqual((got["pr"], got["ticket"], got["state"]), (None, self.PR, None), said)
+            self.assertIn(words, got["waits_for"])
+            self.assertIn("no pull request is known yet, only commit " + F.HEAD[:12], got["waits_for"])
+            self.assertIn("`why_waiting` with GS-", got["next"], said)
+        got = self.ask(knows=False, events=[tried], row={"last_seq": 1})[1]
+        self.assertEqual((got["pr"], got["ticket"]), (None, self.PR), "nobody has read it yet")
+        self.assertIn("no pull request is known yet", got["waits_for"])
+        self.assertIn("`why_waiting` with GS-", got["next"])
+        one = F.verdict(2, "gatekeeper", "unavailable", F.HEAD)
+        self.assertEqual(self.ask(knows=False, events=[tried, one, opened])[1]["pr"], "example-co/widgets#40")
+        for what, given in (("nobody tried it: it may be anybody's pull request", {"events": [one]}), ("the Git server knows it", {"events": [tried, one], "knows": True, "live": self.LIVE}),
+                            ("the line has it", {"events": [tried, one], "line": F.line(entries=[{"number": 35, "position": 1, "doing": "testing"}])}),
+                            ("not all of its session was read", {"events": [tried, one], "row": {"last_seq": T.CHANGE_EVENTS + 1}}),
+                            ("the page has less than the session says", {"events": [tried, one], "row": {"last_seq": 3}}),
+                            ("one between them is missing", {"events": [tried, {**one, "seq": 3}], "row": {"last_seq": 3}}),
+                            ("the session doesn't say how long it is", {"events": [tried, one], "row": {"last_seq": None}})):
+            got = self.ask(**{"knows": False, "row": {"last_seq": 2}, **given})[1]
+            self.assertEqual((got["pr"], "ticket" in got), (self.PR, False), what)
+        with unittest.mock.patch.object(F, "EVENTS", [tried, one]), unittest.mock.patch.dict(F.ROW, {"last_seq": 2}):
+            self.store_state.knows_change = False
+            failed, got = self.call("did_it_happen", {"company": F.COMPANY, "pr": self.PR})
+        self.assertEqual((failed, got["pr"], got["state"]), (False, self.PR, "not_known"))
 
     def test_what_failed_and_why_in_one_call(self):
         failed, got = self.ask(live=self.LIVE, events=[F.verdict(1, "gatekeeper", "approve", F.HEAD)])
@@ -1801,7 +2213,9 @@ class ReadsOnly(Base):
         tools.call("start_builder", {"company": "example-co", "card": "EXA-7"})
         self.assertEqual([p for m, p, *_ in self.store_state.requests if m == "POST"], ["/v1/t/example-co/builders"])
         failed, found = tools.call("search", {"q": "builder"})
-        self.assertEqual({t["name"] for t in found["tools"]}, {"builders", *T.BUILDER_ASKS})
+        names = [t["name"] for t in found["tools"]]
+        # A builder's work is a session too: `sessions` and `session` are found with it, and nothing else is.
+        self.assertEqual((names[0], len(names), set(names)), ("builders", 7, {"builders", *T.BUILDER_ASKS, "sessions", "session"}))
 
 
 class SeatSignIn(Base):

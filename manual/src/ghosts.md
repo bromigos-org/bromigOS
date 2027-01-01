@@ -296,6 +296,22 @@ If the limit passes before your lab reports the value in use, the command says t
 value is stored. It adds what your lab reports now, and that `bromigos lab doctor` checks why.
 It still exits with 0, because storing the value worked.
 
+To test payments, a founder hands your lab a Stripe test key:
+
+```bash
+bromigos connect stripe --company example-co
+```
+
+It asks for the key without showing it. Only a key from a Stripe sandbox is taken: one that
+starts `sk_test_` or `rk_test_`. A live key is refused at once, before anything is sent to
+Stripe or your lab. Then the command asks Stripe once for the sandbox's balance with the key. If
+Stripe doesn't accept the key, nothing is stored and the command exits with 3. If Stripe accepts
+it, your lab keeps it in its secret store, as the connection `stripe_test`, and the command waits
+for your lab's report, as `bromigos connect token` does. The key is never printed: only its last
+four characters, as your lab reports them. A restricted key needs Balance: Read so that the
+check can run. Your lab's settings must name the company's `stripe_test` connection; if they
+don't, your lab refuses it by name.
+
 To connect a company's Google Workspace the first time, a founder runs
 `bromigos connect google setup` ([below](#set-up-a-companys-google-sign-in)).
 
@@ -1276,9 +1292,26 @@ named with `@` in a message is not read into it. If the check fails, `ghost doct
 
 ### Keep ghost running with no screen
 
+bromigOS keeps a ghost running for you from the moment you log in, with no terminal open.
+It is a user service called `ghost.service`, and `bromigos update` turns it on. It runs
+`ghost serve` in your home folder and starts it again if it crashes. So VECTOR, BRODEC and
+your scripts can always start a session on this computer.
+
+```bash
+systemctl --user status ghost                 # is it running
+journalctl --user -u ghost                    # what it said
+systemctl --user restart ghost                # start it again, e.g. after changing ghost's settings
+systemctl --user disable --now ghost.service  # turn it off; it stays off after updates
+systemctl --user enable --now ghost.service   # turn it back on
+```
+
+A ghost you open in a terminal works beside it. If the service fails five times in five
+minutes, it stops trying until you log in again. `journalctl` shows why.
+
 `ghost run` ends when its first reply does, and takes any job it handed work to with it.
 For long work, or for a program that starts sessions by itself (BRODEC, a login service, a
-script), keep a ghost running with no terminal:
+script), keep a ghost running with no terminal. The service above does that in your home
+folder. To run one by hand, in another folder:
 
 ```bash
 cd ~/work && ghost serve &
@@ -1304,8 +1337,8 @@ with `"hard_denies":"ask"`: then each one asks you first.
 
 ghost picks the server's password and never prints it; set `OPENCODE_SERVER_PASSWORD` to
 choose your own. Stopping ghost stops the server too. `--port` and OpenCode's other `serve`
-flags pass through. To have it start when you log in, run `/usr/bin/ghost serve` from a user
-service (`ExecStart=/usr/bin/ghost serve`, with `WorkingDirectory=` set to your folder). For
+flags pass through. To have the login service serve another folder, override its folder:
+`systemctl --user edit ghost`, then add `[Service]` and `WorkingDirectory=/path/to/folder`. For
 an untrusted repository, `ghost --sandbox serve` does the same in a box
 ([below](#a-session-in-a-sandbox)). Every method of the socket is in ghost's
 [control socket guide](https://github.com/bromigos-org/ghost/blob/main/docs/control-socket.md).
