@@ -617,40 +617,63 @@ def profile_sub(provider, account=DEFAULT):
     return sub if isinstance(sub, str) and sub else None
 
 
+NOTE_WAIT_S = 2.0                # for another program's line; each takes a moment
+
+
 def note_path():
     """How each sign-in stands, for `bromigos doctor`, which never opens one: {provider: {account:
     {"state": "signed-in" | "ended", "at", "title"}}}. No token and no name of a person."""
     return os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "bromigos/sign-ins.json")
 
 
+def _noted(path, provider, rec, account):
+    """The notes with this sign-in's line in them, or None when there is nothing to write: it stands there already, or
+    the file is there and can't be read, and then it stays as it is, with the other sign-ins' lines."""
+    try:
+        with open(path) as f:
+            notes = json.load(f)
+    except FileNotFoundError:
+        notes = {}
+    except ValueError:
+        return None
+    if not isinstance(notes, dict):
+        return None
+    rows = dict(notes.get(provider)) if isinstance(notes.get(provider), dict) else {}
+    before = rows.pop(account, None)
+    if rec:
+        over = rec.get("refresh_failed") or {}
+        rows[account] = {"state": "ended" if over else "signed-in", "at": over.get("at"), "title": _p(provider)["title"]}
+    if rows.get(account) == before:
+        return None
+    return {k: v for k, v in {**notes, provider: rows}.items() if v}
+
+
 def _note(provider, rec, account=DEFAULT):
-    """Write down how this sign-in stands (rec None: signed out). A note that can't be written
-    never stops a sign-in."""
+    """Write down how this sign-in stands (rec None: signed out). One program at a time changes the file, so none
+    loses another's line. A note that can't be written never stops a sign-in, and never holds it up for long."""
+    import fcntl
     path = note_path()
     try:
-        try:
-            with open(path) as f:
-                notes = json.load(f)
-        except (OSError, ValueError):
-            notes = {}
-        rows = notes.get(provider) if isinstance(notes, dict) else None
-        notes, rows = notes if isinstance(notes, dict) else {}, dict(rows) if isinstance(rows, dict) else {}
-        before = rows.pop(account, None)
-        if rec:
-            over = rec.get("refresh_failed") or {}
-            row = {"state": "ended" if over else "signed-in", "at": over.get("at"), "title": _p(provider)["title"]}
-            if row == before:
-                return
-            rows[account] = row
-        elif before is None:
+        if _noted(path, provider, rec, account) is None:
             return
-        notes[provider] = rows
         os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
-        tmp = f"{path}.{os.getpid()}.{threading.get_ident()}"
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w") as f:
-            json.dump({k: v for k, v in notes.items() if v}, f)
-        os.replace(tmp, path)
+        with open(os.open(f"{path}.lock", os.O_WRONLY | os.O_CREAT, 0o600), "w") as lock:
+            until = time.monotonic() + NOTE_WAIT_S
+            while True:
+                try:
+                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except BlockingIOError:
+                    if time.monotonic() > until:
+                        return                          # the next use of the sign-in writes it
+                    time.sleep(0.02)
+            notes = _noted(path, provider, rec, account)
+            if notes is None:
+                return
+            tmp = f"{path}.new"
+            with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+                json.dump(notes, f)
+            os.replace(tmp, path)
     except OSError:
         pass
 

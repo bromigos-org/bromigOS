@@ -297,6 +297,41 @@ class Rotation(unittest.TestCase):
             A._save("bromigos", rec)
         self.assertTrue(A.status("bromigos")["signed_in"])
 
+    def test_sign_ins_noted_at_once_lose_no_line(self):
+        names = [f"n{i}" for i in range(12)]
+        fork = multiprocessing.get_context("fork")
+        gate = fork.Barrier(len(names))
+        def note(name):
+            gate.wait()
+            A._note("bromigos", {"access_token": "x"}, name)
+        jobs = [fork.Process(target=note, args=(n,)) for n in names]
+        for j in jobs:
+            j.start()
+        for j in jobs:
+            j.join(30)
+        with open(A.note_path()) as f:
+            self.assertLessEqual(set(names), set(json.load(f)["bromigos"]))
+
+    def test_a_note_that_cant_be_read_stays_as_it_is(self):
+        os.makedirs(os.path.dirname(A.note_path()), exist_ok=True)
+        for held in ('{"gitlab": {"work": {"state": "sig', "[]"):
+            with open(A.note_path(), "w") as f:
+                f.write(held)
+            A._note("bromigos", {"access_token": "x"})
+            with open(A.note_path()) as f:
+                self.assertEqual(f.read(), held)
+
+    def test_a_note_another_program_holds_waits_only_a_moment(self):
+        os.makedirs(os.path.dirname(A.note_path()), exist_ok=True)
+        with open(A.note_path() + ".lock", "w") as held, mock.patch.object(A, "NOTE_WAIT_S", 0.1):
+            fcntl.flock(held, fcntl.LOCK_EX)
+            began = time.monotonic()
+            A._note("bromigos", {"access_token": "x"}, "late")
+            self.assertLess(time.monotonic() - began, 2)
+        A._note("bromigos", {"access_token": "x"}, "late")
+        with open(A.note_path()) as f:
+            self.assertIn("late", json.load(f)["bromigos"])
+
     def test_logout_revokes_the_refresh_token_at_the_issuer(self):
         A.sign_out("bromigos", revoke=True)
         self.assertEqual(self.acct.revoked, ["ref-0"])

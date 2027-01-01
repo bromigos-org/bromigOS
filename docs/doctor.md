@@ -31,7 +31,9 @@ The manual's [Check this computer](../manual/src/doctor.md) page is the user's s
 | `alerts` | The drives, the backups, the UPS and the rest of [the alerts](alerts.md) | the file the alerts' last pass wrote, because most of it needs root |
 
 A check that doesn't apply, such as sound on a server, is left out. `checks` in the JSON says
-so. A check that can't look gives a finding with the status `unknown`. It never hides the
+so. A check that can't look gives a finding with the status `unknown`. So does a log or a note
+that is there and can't be read, and each of the alerts' checks of the drives, the backups and
+the UPS that failed or didn't run for a day: no answer is never taken for a good one. It never hides the
 others, and it never counts as fine.
 
 With a network, the doctor looks up two names: `pkgs.bromigos.org`, and `archlinux.org` when
@@ -43,6 +45,7 @@ The doctor never opens a sign-in. It reads two things that are already written d
 
 - `~/.local/state/bromigos/sign-ins.json`. `lib/bromigos_account.py` writes there how each
   sign-in stands: `signed-in`, or `ended` and since when. It holds no token and nobody's name.
+  One program at a time changes it, and a file that can't be read is left as it is.
 - What `tailscale status` says about this computer's own sign-in.
 
 With neither, the answer is `unknown`.
@@ -69,7 +72,7 @@ With neither, the answer is `unknown`.
 | `confidence` | `sure`, `likely`, or `unknown` for a finding that can't be told |
 | `fix` | What to do, and the commands for it. `null` when it's `ok` |
 | `safe_to_automate` | Whether `--fix` does it |
-| `proof` | `look` says what shows that the fix helped. `helped` is `null` until `--fix` tried it and looked again. Then it's `true` or `false`, or still `null` when it couldn't look |
+| `proof` | `look` says what shows that the fix helped. `helped` is `null` until `--fix` tried it and looked again. Then it's `true` or `false`, or still `null` when it couldn't look. It asks the service or the output the finding named, since a finding can also be gone because another fault came first |
 
 Around them: `schema` (1), `checked_at`, `checks` (each check's `state`: `ran`, `skipped` or
 `failed`, and `why`) and `summary` (how many findings have each status). After `--fix` there

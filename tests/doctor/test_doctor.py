@@ -119,6 +119,20 @@ class EachFailure(Doctor):
         self.pc.rootfile("/var/log/pacman.log", began + "[2026-10-30T10:01:00+0000] [ALPM] transaction completed\n")
         self.assertEqual(self.ask()[0], 0)
 
+    def test_logs_that_cant_be_read_are_not_a_finished_update(self):
+        (self.pc.root / "var/log/pacman.log").unlink()
+        f = self.only("updates.log")
+        self.assertEqual((f["status"], f["where"]), ("unknown", "/var/log/pacman.log"))
+        self.pc.rootfile("/var/log/pacman.log", "")
+        self.pc.rootfile("/usr/share/bromigos/migrations/20261001000000-first.sh", "")
+        state = self.pc.home / ".local/state/bromigos/migrations"
+        (state / "log").mkdir(parents=True)                   # there, and no file that can be read
+        f = self.only("updates.steps")
+        self.assertEqual(f["status"], "unknown")
+        self.assertIn("can't be read", f["detail"])
+        (state / "20261001000000-first").write_text("x")      # no step is left: what the log says doesn't matter
+        self.assertEqual(self.ask()[0], 0)
+
     def test_a_lock_left_behind_and_one_in_use(self):
         lock = self.pc.rootfile("/var/lib/pacman/db.lck", "")
         os.utime(lock, (NOW // 1000 - 3600,) * 2)
@@ -233,6 +247,7 @@ class EachFailure(Doctor):
         f = self.only("alerts.power.ups:rack")
         self.assertEqual((f["status"], f["since"], f["confidence"]), ("fail", NOW, "sure"))
         self.pc.write("ups/list", "")
+        self.assertEqual(self.doc("--only", "alerts")[1]["summary"]["unknown"], 0)
         (self.pc.bin / "upsc").write_text("#!/bin/sh\nexit 9\n")
         self.pc.run("system")                                 # the check can't look any more: its alert stands, less sure
         self.assertEqual(self.doc("--only", "alerts")[1]["findings"][0]["confidence"], "likely")
@@ -241,6 +256,28 @@ class EachFailure(Doctor):
 
 
 class Unknown(Doctor):
+    def test_a_system_check_that_couldnt_look(self):
+        """Nothing was found, and yet the drives and backups may need something: one of the looks failed."""
+        system = self.pc.root / "var/lib/bromigos/alerts/system.json"
+        doc = json.loads(system.read_text())
+        for row in doc["checks"]:
+            if row["check"] in ("backup.restic", "disk.smart"):
+                row.update(state="failed", error="smartctl: no answer")
+        system.write_text(json.dumps(doc))
+        _, said = self.doc("--only", "alerts")
+        self.assertEqual({f["id"]: (f["status"], f["detail"]) for f in said["findings"]},
+                         {"alerts.disk.smart": ("unknown", "smartctl: no answer"), "alerts.backup.restic": ("unknown", "smartctl: no answer")})
+        self.assertIn("Whether the drives are healthy can't be told", self.ask("--only", "alerts")[1])
+
+    def test_a_system_pass_that_stopped_coming(self):
+        self.pc.now += 3 * 24 * HOUR
+        self.assertIn("last checked 3 d ago", self.only("alerts.system")["what"])
+
+    def test_a_note_of_the_sign_ins_that_cant_be_read(self):
+        note = self.pc.home / ".local/state/bromigos/sign-ins.json"
+        note.write_text("{half")
+        self.assertEqual(self.only("sign-ins.notes")["where"], str(note))
+
     def test_outside_a_session(self):
         self.pc.write("no-session", "")
         _, doc = self.doc()
@@ -291,13 +328,39 @@ class Fix(Doctor):
 
     def test_it_doesnt_say_it_helped_when_it_cant_look(self):
         self.pc.unit("pipewire.service", "failed")
-        real = D.run
-        def blind(env, only=None):
+        doc = D.run(self.pc.env())
+        def blind(_):
             self.pc.write("no-session", "")
-            return real(env, only)
-        doc = real(self.pc.env())
-        with mock.patch.object(D, "run", blind):
-            self.assertEqual(D.fix(self.pc.env(), doc, sleep=lambda s: None)["fixed"][0]["helped"], [None])
+        self.assertEqual(D.fix(self.pc.env(), doc, sleep=blind)["fixed"][0]["helped"], [None])
+
+    def test_another_fault_doesnt_pass_for_a_repair(self):
+        """No output before, and after it the part that connects one is down: the line about the output is gone, unmended."""
+        self.pc.write("sinks", "47\tauto_null\tPipeWire\ts16le 2ch 48000Hz\tIDLE\n")
+        self.pc.write("stays-down/wireplumber.service", "")
+        doc = D.run(self.pc.env())
+        self.pc.unit("wireplumber.service", "failed")
+        after = D.fix(self.pc.env(), doc, sleep=lambda s: None)
+        self.assertEqual([f["id"] for f in after["findings"] if f["status"] != "ok"], ["sound.manager"])
+        self.assertEqual((after["before"][0]["id"], after["fixed"][0]["helped"]), ("sound.output", [False]))
+
+    def test_an_output_that_came_back(self):
+        sinks = (self.pc.fake / "sinks").read_text()
+        self.pc.write("sinks", "47\tauto_null\tPipeWire\ts16le 2ch 48000Hz\tIDLE\n")
+        self.pc.write("sinks-after", sinks)
+        code, doc = self.doc("--fix")
+        self.assertEqual((code, doc["fixed"][0]["helped"]), (0, [True]))
+
+    def test_each_service_is_looked_at_by_itself(self):
+        """One repair for two services: the one that stays down isn't helped because the other is."""
+        for unit in ("pipewire-pulse.service", "xdg-desktop-portal.service"):
+            self.pc.unit(unit, "failed")
+        self.pc.write("failed.user", "".join(f"{u} loaded failed failed x\n" for u in ("pipewire-pulse.service", "xdg-desktop-portal.service", "syncthing.service")))
+        self.pc.write("stays-down/xdg-desktop-portal.service", "")
+        _, doc = self.doc("--fix")
+        self.assertEqual({r["for"][0]: r["helped"] for r in doc["fixed"]},
+                         {"services.user.pipewire-pulse.service": [True], "services.user.xdg-desktop-portal.service": [False]})
+        self.assertEqual({f["id"] for f in doc["findings"] if f["status"] == "fail"},
+                         {"services.user.xdg-desktop-portal.service", "services.user.syncthing.service"})
 
     def test_everything_else_is_left_to_the_person(self):
         self.pc.disk_space(98)
