@@ -354,8 +354,8 @@ class StoreHandler(BaseHTTPRequestHandler):
                 rows = [DOCTOR_ROW] if qs.get("kind") == "schedule" else [ROW, ROW2]
                 # As the store does it (its docs, "GET /v1/t/{tenant}/sessions"): `q` is a part of the title, in any case, or a GS-n exactly.
                 q = (qs.get("q") or "").strip()
-                rows = [row for row in (st.run_rows or rows) if q == row["short_id"] or q.lower() in row["title"].lower()]
-                if st.run_rows:         # a long list, in pages as the store gives them (LISTS)
+                rows = [row for row in (rows if st.run_rows is None else st.run_rows) if q == row["short_id"] or q.lower() in row["title"].lower()]
+                if st.run_rows is not None:         # a long list, in pages as the store gives them (LISTS)
                     place = lambda row: [row["updated_at"], row["session_id"]]  # noqa: E731
                     rows = sorted((row for row in rows if qs.get("lane") in (None, row["snapshot"]["lane"]) and qs.get("kind") in (None, row["kind"])
                                    and row["updated_at"] > qs.get("updated_after", "")), key=place, reverse=True)

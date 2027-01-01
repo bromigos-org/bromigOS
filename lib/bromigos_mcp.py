@@ -2210,7 +2210,7 @@ class Tools:
         cursor = (after or ":")[1:] or None
         # The session that carries the exact number asked for comes first, once: a later answer leaves it out.
         first = [r for r in self._carrying(slug, q, [], kind, lane) if fits is None or fits(r)]
-        out, had, picks, known = first if after is None else [], {r.get("session_id") for r in first}, bool(fits or first), False
+        out, had, picks = first if after is None else [], {r.get("session_id") for r in first}, bool(fits or first)
         size = PAGE if picks else limit
         for _ in range(MOST_PAGES):
             got = self._get(path, {**params, "limit": size, "cursor": cursor})
@@ -2223,11 +2223,12 @@ class Tools:
                     return [_short(r) for r in out], {"more": True, "next": f":{cursor or ''}"}
                 # More than there is room for: read again only as far as the last one that has room, so that the store's cursor stands right behind it.
                 # Should more of these fit by then, it is read shorter still.
-                got, known = self._get(path, {**params, "limit": rows[room - 1][0], "cursor": cursor}), True
+                got = self._get(path, {**params, "limit": rows[room - 1][0], "cursor": cursor})
             out += [r for _n, r in rows]
             cursor = G.cursor_of(got)
-            # Full, and the store has more: whether any of that fits is looked up, so that `more` is never said of an empty rest.
-            if not cursor or len(out) == limit and (known or not picks):
+            # Full, and the store has more: whether any of that fits is looked up behind the cursor, also when one was seen before the page was read
+            # again (it may have left since), so that `more` is never said of an empty rest.
+            if not cursor or len(out) == limit and not picks:
                 break
         else:
             return [_short(r) for r in out], {"more": "not known", "next": f":{cursor}", "says": f"{MOST_PAGES * size} sessions were looked through and the list "
@@ -2237,7 +2238,8 @@ class Tools:
     def _whole_lane(self, path, params):
         """({session: its row} of every page, what is missing of it: "" when nothing is). One that changes while the pages are read goes to the front of
         the list, past the pages still to come, or out of it. So what changed in the company since just before the first page is asked for after the last
-        one, until nothing of this list did: whatever of it changed is taken out, and put back when it is in the list still."""
+        one: whatever of the list changed is taken out, and put back when it is in the list still. The last thing read is always what changed in the
+        company. When it has nothing that left the list and nothing that may have come into it, the list is whole as of that read."""
         def pages(most, **more):
             """The rows of up to `most` pages, and whether that is all."""
             rows, cursor = [], None
@@ -2250,22 +2252,32 @@ class Tools:
         anyones = {"kind": params["kind"]}              # a session's kind stays; its lane and title may change
         newest = next((r.get("updated_at") for r in G.rows_of(self._get(path, {**anyones, "limit": 1}))), None)
         rows, whole = pages(MOST_PAGES, **params)
-        kept = {r.get("session_id"): r for r in rows}
+        kept, looked_up = {r.get("session_id"): r for r in rows}, {}
+
+        def may_be_new(row):
+            """Is it in this lane, as it is now, and not yet looked for in the list as it is now? Only the store says whether `q` finds it."""
+            lane = (row.get("snapshot") or {}).get("lane")
+            return lane in (None, params["lane"]) and row not in (kept.get(row.get("session_id")), looked_up.get(row.get("session_id")))
         for _ in range(CATCH_UPS if newest else 0):
             # A little earlier: what changed about then is there again, and only counts when it isn't as it was.
             since = (datetime.fromisoformat(newest.replace("Z", "+00:00")) - timedelta(seconds=5)).strftime("%Y-%m-%dT%H:%M:%SZ")
-            changed, all_changed = pages(CATCH_UP_PAGES, **anyones, updated_after=since)
+            changed, whole_change = pages(CATCH_UP_PAGES, **anyones, updated_after=since)
+            # Over several pages one can move past those still to come: then this is the last look only when its first page is as it was.
+            stood = len(changed) <= PAGE or G.rows_of(self._get(path, {**anyones, "updated_after": since, "limit": PAGE})) == changed[:PAGE]
             newest = next((r.get("updated_at") for r in changed), newest)               # the first one given is the one that changed last
             gone = [r.get("session_id") for r in changed if kept.get(r.get("session_id"), r) != r]
+            new = any(may_be_new(r) for r in changed)
             for session in gone:
                 del kept[session]
-            here, all_here = pages(CATCH_UP_PAGES, **params, updated_after=since)        # asked after the other, so what left meanwhile isn't put back
-            new = [r for r in here if kept.get(r.get("session_id")) != r]
-            kept.update((r.get("session_id"), r) for r in new)
-            if not (all_changed and all_here):
+            if not whole_change:
                 return kept, LANE_BUSY
-            if not gone and not new:
+            if stood and not gone and not new:
                 break
+            looked_up.update((r.get("session_id"), r) for r in changed)
+            here, whole_change = pages(CATCH_UP_PAGES, **params, updated_after=since)        # asked after the other, so what left meanwhile isn't put back
+            kept.update((r.get("session_id"), r) for r in here)
+            if not whole_change:
+                return kept, LANE_BUSY
         else:
             return kept, LANE_BUSY if newest else ""
         return kept, "" if whole else LANE_LONG

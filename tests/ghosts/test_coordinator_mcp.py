@@ -874,11 +874,13 @@ class WholeLists(Base):
                 failed, answer = self.call("runs", {"company": F.COMPANY, "limit": 40, **args, **after})
                 self.assertFalse(failed, answer)
                 seen += [r["ref"] for r in answer["runs"]]
-                self.store_state.run_rows = [r for r in self.store_state.run_rows if r["short_id"] not in seen] or [dict(F.ROW, title="x", ghost="none", writer={}, closed_at="2026-12-30T00:00:00Z")]
+                self.store_state.run_rows = [r for r in self.store_state.run_rows if r["short_id"] not in seen]
                 if not answer["more"]:
                     break
                 after = {"after": answer["next"]}
-            self.assertEqual((len(seen), len(set(seen))), (450, 450), args)
+            self.assertEqual((len(seen), len(set(seen)), self.store_state.run_rows), (450, 450, []), args)
+            failed, answer = self.call("runs", {"company": F.COMPANY, **args})
+            self.assertEqual((failed, answer["runs"], answer["more"], answer.get("count", 0)), (False, [], False, 0), "all are decided")
 
     def test_the_tickets_that_wait_for_the_lead(self):
         items = [{"company": F.COMPANY, "tracker": "plane", "project": "EXA", "ref": f"EXA-{n}", "title": f"Ticket {n}", "state": "Backlog", "group": "backlog",
@@ -940,8 +942,7 @@ class WholeLists(Base):
 
     def test_what_leaves_the_lane_while_it_is_read_is_not_kept(self):
         """One goes to another lane, one gets a title without the word asked for, and one comes in."""
-        still = lambda: None  # noqa: E731
-        for when in range(5):               # after the look for the newest, after each of the three pages, and between the two looks at what changed
+        for when in range(6):
             self.setUp()
             rows = self.store_state.run_rows
             rows[449]["snapshot"]["lane"] = "working"
@@ -949,10 +950,53 @@ class WholeLists(Base):
             def changed():
                 for n, more in ((3, {"snapshot": {"lane": "working"}}), (4, {"title": "Another name"}), (449, {"snapshot": {"lane": "lead", "updated_at": "2026-11-01T00:00:00Z"}})):
                     rows[n].update(more, updated_at=f"2026-12-31T10:00:00.00000{n % 10}Z")
-            self.store_state.meanwhile = [still] * when + [changed]
+            self.moments(when, changed)
             got = self.whole("runs", "runs", 200, lane="lead", q="ticket", order="longest_waiting")[0]
             refs = [r["ref"] for r in got]
             self.assertEqual((refs[0], len(refs), {"GS-4", "GS-5"} & set(refs), self.store_state.meanwhile), ("GS-450", 448, set(), []), when)
+
+    def moments(self, when, change):
+        """`change` happens after the `when`th read of a lane of three pages: the newest one, the pages, what changed in the company, the same in the lane.
+        A note early on moves one past the pages still to come, so that the lane is always asked about what changed."""
+        rows = self.store_state.run_rows
+
+        def noted():
+            rows[440]["updated_at"] = "2026-12-31T09:00:00Z"
+        steps = [[] for _ in range(max(when, 1) + 1)]
+        steps[1].append(noted)
+        steps[when].append(change)
+        self.store_state.meanwhile = [lambda step=step: [do() for do in step] for step in steps]
+
+    def test_one_that_only_leaves_is_noticed_whenever_it_does(self):
+        """Nothing comes in, so only what changed in the company tells that one left: after each read up to the last one."""
+        for when in range(6):
+            self.setUp()
+            rows = self.store_state.run_rows
+            self.moments(when, lambda: rows[3].update(snapshot={"lane": "working"}, updated_at="2026-12-31T10:00:00Z"))
+            got, _answers, last = self.whole("runs", "runs", 200, lane="lead", order="longest_waiting")
+            self.assertEqual((last["count"], "GS-4" in {r["ref"] for r in got}, self.store_state.meanwhile), (449, False, []), when)
+
+    def test_one_that_only_leaves_between_the_two_looks_is_noticed(self):
+        """Nothing had changed when the company was read, and the one that is gone by the time the lane is read comes back in neither."""
+        rows = self.store_state.run_rows
+        rows[0]["title"] = "Another name"           # in the lane and changed last, so the lane is asked whether `q` finds it
+        still = lambda: None  # noqa: E731
+        self.store_state.meanwhile = [still] * 4 + [lambda: rows[3].update(snapshot={"lane": "working"}, updated_at="2026-12-31T10:00:00Z")]
+        got, _answers, last = self.whole("runs", "runs", 200, lane="lead", q="ticket", order="longest_waiting")
+        self.assertEqual((last["count"], {"GS-1", "GS-4"} & {r["ref"] for r in got}, self.store_state.meanwhile), (448, set(), []))
+
+    def test_many_that_change_at_once_are_held_against_a_second_look(self):
+        """What changed fills more than one page, and one of its second page leaves the lane after the first was read."""
+        self.store_state.run_rows = rows = self.many(450)
+        for row in rows:
+            row["updated_at"] = "2026-12-30T23:59:58Z"
+
+        def left():
+            rows[3].update(snapshot={"lane": "working"}, updated_at="2026-12-31T10:00:00Z")
+        still = lambda: None  # noqa: E731
+        self.store_state.meanwhile = [still] * 4 + [left]               # the newest one, three pages, and the first page of what changed
+        last = self.call("runs", {"company": F.COMPANY, "lane": "lead", "order": "longest_waiting"})[1]
+        self.assertEqual((last["count"], self.store_state.meanwhile), (449, []))
 
     def test_a_lane_that_never_stands_still_says_so(self):
         rows, beat = self.store_state.run_rows, []
@@ -996,6 +1040,19 @@ class WholeLists(Base):
         self.store_state.meanwhile = [handed]
         got = [r["ref"] for r in self.whole("runs", "runs", 7, ghost="ada")[0]]
         self.assertEqual(got, [r["short_id"] for r in rows if r["ghost"] == "ada"])
+
+    def test_another_one_that_leaves_before_the_page_is_read_again_is_no_more(self):
+        """Ada has eight. Seven fill the answer, and the eighth is another ghost's when the page is read again."""
+        rows = self.store_state.run_rows
+        for n, row in enumerate(rows):
+            row["ghost"] = "ada" if n < 8 else "max"
+
+        def handed():
+            rows[7]["ghost"] = "max"
+        self.store_state.meanwhile = [handed]
+        failed, got = self.call("runs", {"company": F.COMPANY, "ghost": "ada", "limit": 7})
+        self.assertFalse(failed, got)
+        self.assertEqual((len(got["runs"]), got["more"], "next" in got), (7, False, False))
 
     def test_the_exact_number_is_found_in_the_order_of_waiting_too(self):
         """EXA-12's session is found by its number, and no title says it."""
