@@ -1218,6 +1218,14 @@ def _owner_proof_header(proof):
     return {"Ghost-Owner": proof}
 
 
+NO_LIST = "`companies` is a list of short names, such as [\"NAME\"]"
+
+
+def _no_list(given):
+    """Whether `companies` was given as something else than a list."""
+    return given is not None and not isinstance(given, (list, tuple))
+
+
 def _slug(value):
     if not isinstance(value, str) or not G._SLUG.fullmatch(value):
         raise Refused(f"{G.clean(value, 40)!r} isn't a company's short name")
@@ -1617,6 +1625,7 @@ class Tasks:
         self.dir = directory
         self.clock = clock
         self.lock = threading.Lock()
+        self.begun = set()                  # the ids of those this process began itself
 
     def _path(self, task_id):
         if not isinstance(task_id, str) or not re.fullmatch(r"task_[0-9a-z]{26}", task_id):
@@ -1644,6 +1653,7 @@ class Tasks:
         with self.lock:
             self._sweep(now)
             self._write(rec)
+            self.begun.add(rec["task_id"])
         return rec
 
     def get(self, task_id):
@@ -1715,8 +1725,14 @@ class Tools:
     """What the tools do, apart from MCP, so they can be tested without a transport."""
 
     def __init__(self, store_for, clock=time.time, environ=os.environ, seat=BY, spawn=None, sleep=time.sleep, only=None,
-                 person=False):
+                 person=False, own=None, opened=dict, must_name=False):
         self._store_for = store_for
+        # The one company this session belongs to (lib/bromigos_own_company.py), or None: VECTOR, who works across all of them.
+        # `opened` answers the others a person has open now.
+        self.own = own
+        self.opened = opened
+        # A session of one company whose company isn't known: it reads none by itself, so each call names one.
+        self.must_name = must_name
         # As a person's delegation (`--delegation`): their own role, without the seat's own tools.
         self.person = person
         # The tools this server answers when it serves named sets (`--tools reads,builders`): any other is refused
@@ -1849,6 +1865,11 @@ class Tools:
             return True, {"error": f"{name} is VECTOR's seat's own: the store closes it to a person's delegation. "
                                    "Tickets are filed with file_ticket; a tracker item is labelled in the tracker"}
         arguments = arguments if isinstance(arguments, dict) else {}
+        if other := self._another(arguments):
+            if name in WRITES or name in SEAT_READS:
+                other["by"] = BY
+                self.audit(name, arguments, True, other)
+            return True, other
         with self.lock:
             if caller is not None:
                 self.caller = caller
@@ -2005,9 +2026,60 @@ class Tools:
             raise self.once[key]
         return self.once[key]
 
+    def _another(self, names):
+        """The refusal when `names` (a call's arguments) has a company that isn't this session's and that nobody opened, or None. For every
+        session: a `companies` that is empty but no list names nothing, and isn't "all of them" for that."""
+        inner = names.get("arguments")
+        for given in (names.get("companies"), inner.get("companies") if isinstance(inner, dict) else None):
+            if not given and _no_list(given):
+                return {"error": NO_LIST}
+        if self.own is None:
+            return None
+        given = names.get("companies")
+        for company in [names.get("company"), *(given if isinstance(given, (list, tuple)) else [given])]:
+            if not isinstance(company, str) or not company.strip() or company.strip().lower() == self.own:
+                continue
+            try:
+                opened, trouble = self.opened(), ""
+            except ValueError as e:         # lib/bromigos_own_company.py, Unreadable
+                opened, trouble = {}, f" {e}, so none counts as open; the same command writes it anew."
+            if company.strip().lower() not in opened:
+                name = G.clean(company.strip(), 40)
+                if name.lower() in PRIVATE:
+                    return {"error": f"{name} is a person's private space: it is opened only in a session of that space", "failure": "another_company", "company": self.own}
+                if not re.fullmatch(SLUG["pattern"], name.lower()):         # no company has such a name, and a command never carries it
+                    return {"error": f"this session belongs to {self.own}, and what was given is no company's short name: nothing was read or done",
+                            "failure": "another_company", "company": self.own}
+                name = name.lower()
+                return {"error": f"this session belongs to {self.own}, and {name} is another company: nothing was read or done. Ask the person to open {name}: "
+                                 f"they type `bromigos mcp open {name}` in a terminal of their own, and it stays open for 12 hours. Don't type it for them.{trouble}",
+                        "failure": "another_company", "company": self.own}
+        return None
+
+    def _others_task(self, rec):
+        """The refusal of a task, asked for by its id alone, that is another company's, or None. Its id names no company, so one a person
+        opened doesn't open its tasks: only those this server began itself are shown. Where the session's company isn't known, that holds for every task."""
+        if rec["task_id"] in self.tasks.begun:
+            return None
+        if self.must_name:
+            return {"error": "that task wasn't begun in this session, and nothing says which company the folder of this session belongs to, so it is neither "
+                             "shown nor ended here. A session in a folder of its company can read it.", "failure": "another_company"}
+        if self.own is None or rec.get("company") in (None, self.own):
+            return None
+        return {"error": f"that task is of {G.clean(rec['company'], 40)}, and this session belongs to {self.own}: it is neither shown nor ended here, also while a "
+                         "person has that company open. The session that began it can read it, and so can one in a folder of its company.",
+                "failure": "another_company", "company": self.own}
+
     def _companies(self, given):
+        if _no_list(given):
+            raise Refused(NO_LIST)
         if given:
             return [_slug(c) for c in given]
+        if self.own is not None:
+            return [self.own]
+        if self.must_name:
+            raise Refused("nothing says which company the folder of this session belongs to, so none was read: name one, `companies`: [\"NAME\"]. "
+                          "`read` with `tool`: seat lists them")
         me = self._get("/v1/me")
         slugs = [t.get("slug") for t in me.get("tenants") or [] if isinstance(t, dict) and isinstance(t.get("slug"), str)]
         if not slugs:
@@ -2053,7 +2125,8 @@ class Tools:
     def t_seat(self):
         me = self._get("/v1/me")
         return {"sub": me.get("sub"), "companies": [{"company": t.get("slug"), "role": t.get("role")}
-                                                    for t in me.get("tenants") or [] if isinstance(t, dict)]}
+                                                    for t in me.get("tenants") or [] if isinstance(t, dict)
+                                                    and self.own in (None, t.get("slug"))]}
 
     def t_flow(self, companies=None, days=7):
         slugs = self._companies(companies)
@@ -2679,7 +2752,7 @@ class Tools:
             missing.append("its checks and its commit as the Git server has them now: only VECTOR's seat may ask that")
         else:
             live = self._try("its checks and its commit as the Git server has them now", missing, refused, self._seat_read, slug, "change", {"pr": name}) or {}
-        line = self._try("the merge line", missing, refused, self._get, "/v1/line") or {}
+        line = self._try("the merge line", missing, refused, self._get, "/v1/line", {"companies": slug}) or {}
         entry, event, stale = _line_place(line, repo, number)
         found = self._try("its ghost's run", missing, refused, self._session, slug, name)
         opened = re.search(r"/s/(ses_[0-9a-z]{26})$", str(((entry or {}).get("work") or {}).get("open") or ""))
@@ -3480,6 +3553,8 @@ class Tools:
         rec = self.tasks.get(task_id)
         if rec is None:
             raise Refused(f"no task {G.clean(task_id, 40)} on this computer (tasks are kept {TASK_KEEP_S // 3600} hours)")
+        if other := self._others_task(rec):         # it is asked for by its id alone
+            raise Failed(other)
         return {k: rec.get(k) for k in ("task_id", "status", "status_message", "tool", "company", "created_at", "updated_at",
                                         "poll_interval_s", "result", "error")}
 

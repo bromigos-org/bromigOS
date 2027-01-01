@@ -89,6 +89,7 @@ HOME = os.path.expanduser("~")
 RULES_NAME = "coordinator-rules.md"
 STATE_NAME = "coordinator.json"
 SERVER = "bromigos"
+OWN_COMPANY = "--folder-company"      # its tools stay in the company of the folder a session works in (docs/coordinator-mcp.md)
 PROTOCOL = "2026-07-28"               # the MCP version bromigos-mcp serves (docs/coordinator-mcp.md)
 START_MS = 120_000                    # how long OpenCode waits for bromigos-mcp to start (its own default is 30 s)
 READ_ONLY_TOOLS = ["flow", "read", "search"]
@@ -394,6 +395,22 @@ def renew_repositories(priv, environ=os.environ, run=subprocess.run):
         return False
     write_atomic(config_path, dumps({**config, "repositories": now}))
     write_atomic(state_path, dumps({**kept, "copies": mine}))
+    return True
+
+
+def renew_tools(environ=os.environ):
+    """ghost.json's entry for VECTOR's tools as this version writes it: each session's stay in its folder's company. True when it was
+    written; only an entry `bromigos ghost setup coordinator` wrote itself is, and nothing where setup never ran."""
+    state_path, config_path = (os.path.join(ghost_dir(environ), name) for name in (STATE_NAME, "ghost.json"))
+    kept, config = read_json(state_path, "the coordinator's settings"), read_json(config_path, "ghost's settings")
+    servers = (config.get("mcp") or {}).get("servers") if isinstance(config.get("mcp"), dict) else None
+    entry = servers.get(SERVER) if isinstance(servers, dict) else None
+    command = entry.get("command") if isinstance(entry, dict) else None
+    if not kept.get("company") or not isinstance(entry, dict) or entry.get("type") != "local" \
+            or command != [mcp_command(environ), "serve", "--seat", kept.get("seat") or DEFAULT_SEAT]:
+        return False
+    entry["command"] = [*command, OWN_COMPANY]
+    write_atomic(config_path, dumps(config))
     return True
 
 
@@ -744,7 +761,7 @@ def ghost_config(config, v, rules_path, kept, version=()):
     servers = mcp.get("servers") if isinstance(mcp.get("servers"), dict) else {}
     old = servers.get(SERVER) if isinstance(servers.get(SERVER), dict) else {}
     entry = {k: val for k, val in old.items() if k not in ("type", "command", "environment", "readOnlyTools", "url", "headers", "oauth")}
-    entry.update({"type": "local", "command": [mcp_command(), "serve", "--seat", v["seat"]]})
+    entry.update({"type": "local", "command": [mcp_command(), "serve", "--seat", v["seat"], OWN_COMPANY]})
     env = {k: val for k, val in (old.get("environment") or {}).items() if k not in ("VAULT_CONFIG_PATH", "BROMIGOS_PLATFORM_REPO")}
     if v["platform"]:
         env["BROMIGOS_PLATFORM_REPO"] = v["platform"]

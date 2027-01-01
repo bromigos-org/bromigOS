@@ -36,6 +36,16 @@ If your lab's session store goes down, the tools say so (`store unreachable`, `s
 
 The session sees four tools first: `flow` (is work flowing), `search` (find a tool, a ticket, a run or a page), `read` (use a tool that only reads, by name) and `act` (use any tool). Everything `search` finds says which tool opens it, with what. A helper that may only read gets `flow`, `search` and `read`. So the session's list of tools stays short, and the rest is one search away. It speaks MCP 2026-07-28, the current version, and the older handshake too.
 
+## A session that works for one company
+
+Your Lead in ghost, and the jobs it starts, stay in the company of the folder they work in: with no company named the tools read that one alone, and another one is refused. When you want such a session to see another company, type this in a terminal of your own:
+
+```
+bromigos mcp open example-co
+```
+
+It is open to the sessions on that computer for 12 hours. In a folder that ghost.json gives no company, the tools read nothing until the session names one; only which companies VECTOR is a member of is said there, so that it knows the names. This keeps mistakes out; what VECTOR may read at all is decided by the company's members list.
+
 ## What it can read
 
 | Tool | Answers |

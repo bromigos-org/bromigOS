@@ -106,12 +106,15 @@ def renew(say=None):
 
 
 def renew_repositories(say=None):
-    """Where ghost reads each repository from, as it is now; a problem with it never keeps the session shut."""
-    try:
-        C.renew_repositories(PRIV)
-    except (C.Stop, OSError, ValueError) as e:
-        if say:
-            say(f"the repositories ghost keeps copies of couldn't be brought up to date: {e}")
+    """Where ghost reads each repository from and how it starts VECTOR's tools, as they are now. Each on its own: a problem with one keeps
+    neither the other from being written nor the session shut."""
+    for what, write in (("where ghost reads the repositories from", lambda: C.renew_repositories(PRIV)),
+                        ("how ghost starts VECTOR's tools, which may still reach every company from here,", C.renew_tools)):
+        try:
+            write()
+        except (C.Stop, OSError, ValueError) as e:
+            if say:
+                say(f"{what} couldn't be brought up to date: {e}")
 
 
 def aloud(line):
