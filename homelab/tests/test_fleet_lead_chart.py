@@ -180,6 +180,23 @@ class NoLeadImageNoLead(unittest.TestCase):
             self.assertNotIn("writer_lead", [i["key"] for i in items])
 
 
+    def test_taking_the_image_away_from_lead_values_leaves_no_lead_writer(self) -> None:
+        # Values that ran a lead, with its image then left out or emptied: the session
+        # store must not keep a lead writer whose token file is no longer mounted.
+        never = Rendered("control-plane", chart_values(with_lead=False))
+        never_sessions = never.get("ConfigMap", "fleet-service-config")["data"]["sessions.json"]
+        never_pod = never.pod("fleet-sessions")  # the pod spec is compared whole below
+        for disable in (lambda images: images.pop("lead"), lambda images: images.update(lead="")):
+            values = chart_values(with_lead=True)
+            disable(values["images"])
+            out = Rendered("control-plane", values)
+            sessions = json.loads(out.get("ConfigMap", "fleet-service-config")["data"]["sessions.json"])
+            self.assertNotIn("lead", sessions["writers"])
+            self.assertEqual(out.get("ConfigMap", "fleet-service-config")["data"]["sessions.json"], never_sessions)
+            self.assertEqual(out.pod("fleet-sessions"), never_pod)
+            self.assertEqual(out.named("fleet-lead"), [])
+
+
 class TheChartRefusesABrokenLead(unittest.TestCase):
     def refused(self, change) -> str:
         values = chart_values(with_lead=True)

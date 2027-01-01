@@ -15,7 +15,7 @@ spec:
     metadata:
       labels: {app: fleet-{{ $name }}}
       annotations:
-        checksum/config: {{ dict "sessions.json" ($.Values.sessionsConfig | toJson) "broker.json" ($.Values.brokerConfig | toJson) | toJson | sha256sum | quote }}
+        checksum/config: {{ dict "sessions.json" (include "fleet.sessionsJson" $) "broker.json" ($.Values.brokerConfig | toJson) | toJson | sha256sum | quote }}
     spec:
       automountServiceAccountToken: false
       enableServiceLinks: false

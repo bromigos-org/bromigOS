@@ -18,7 +18,7 @@ metadata:
   name: fleet-service-config
   namespace: {{ .Release.Namespace }}
 data:
-  sessions.json: {{ .Values.sessionsConfig | toJson | quote }}
+  sessions.json: {{ include "fleet.sessionsJson" . | quote }}
   broker.json: {{ .Values.brokerConfig | toJson | quote }}
   {{- if .Values.images.lead }}
   lead.json: {{ .Values.leadConfig | toJson | quote }}
