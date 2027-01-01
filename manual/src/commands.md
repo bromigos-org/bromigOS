@@ -139,6 +139,7 @@ This page lists the commands by task first, then each one in full.
 | [`bromigos aur`](#bromigos-aur) | See which [AUR](apps.md#install-an-app-from-the-aur) packages have updates waiting. `bromigos aur off` leaves the AUR out of updates and removes bromigOS's paru; `on` brings it back. |
 | [`bromigos restart`](#bromigos-restart) | Restart the parts of the desktop that still run old code after an update. |
 | [`bromigos status`](#bromigos-status) | Check that the background, VECTOR and the session are running. |
+| [`bromigos doctor`](#bromigos-doctor) | [Check this computer](doctor.md): disks, services, updates, network, sound, graphics and sign-ins, each problem with its fix. `--fix` does the safe ones. |
 | [`bromigos alerts`](#bromigos-alerts) | See what [needs you](alerts.md) on this computer: failing drives, full disks, updates, backups, stopped services. `check` looks again now. |
 | [`bromigos activity`](#bromigos-activity) | See the [long jobs](activity.md) this computer is running or ran: their steps, and how each ended. `answer` replies to a job that asks you something, and `cancel` stops one when that is safe. `run` starts a command as a job that carries on when you close the terminal. |
 | [`bromigos about`](#bromigos-about) | Show the version, the update channel, this machine's hardware and bromigOS's packages. |
@@ -1109,6 +1110,25 @@ bromigos display revert
 ```
 
 From the `bromigos-desktop` package.
+
+### bromigos doctor
+
+Check this computer: disks, services, updates, network, sound, graphics and sign-ins, each problem with its fix.
+
+```text
+bromigos doctor [--fix] [--only CHECK] [--json]
+```
+
+For example:
+
+```text
+bromigos doctor
+bromigos doctor --fix
+bromigos doctor --only sound
+bromigos doctor --json
+```
+
+From the `bromigos-core` package.
 
 ### bromigos emblem
 

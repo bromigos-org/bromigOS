@@ -13,6 +13,9 @@ bromigOS only finds and describes problems. It never fixes one by itself. On the
 it* asks VECTOR, the desktop's AI assistant, for a plan, and nothing runs until you approve it
 (BRODEC's `docs/MACHINE_JOBS.md`).
 
+[`bromigos doctor`](doctor.md) uses some of these checks when you ask for them, and shows
+what the last passes found.
+
 The manual's [Alerts](../manual/src/alerts.md) page is the user's side.
 
 ## What it checks

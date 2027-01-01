@@ -617,10 +617,49 @@ def profile_sub(provider, account=DEFAULT):
     return sub if isinstance(sub, str) and sub else None
 
 
+def note_path():
+    """How each sign-in stands, for `bromigos doctor`, which never opens one: {provider: {account:
+    {"state": "signed-in" | "ended", "at", "title"}}}. No token and no name of a person."""
+    return os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "bromigos/sign-ins.json")
+
+
+def _note(provider, rec, account=DEFAULT):
+    """Write down how this sign-in stands (rec None: signed out). A note that can't be written
+    never stops a sign-in."""
+    path = note_path()
+    try:
+        try:
+            with open(path) as f:
+                notes = json.load(f)
+        except (OSError, ValueError):
+            notes = {}
+        rows = notes.get(provider) if isinstance(notes, dict) else None
+        notes, rows = notes if isinstance(notes, dict) else {}, dict(rows) if isinstance(rows, dict) else {}
+        before = rows.pop(account, None)
+        if rec:
+            over = rec.get("refresh_failed") or {}
+            row = {"state": "ended" if over else "signed-in", "at": over.get("at"), "title": _p(provider)["title"]}
+            if row == before:
+                return
+            rows[account] = row
+        elif before is None:
+            return
+        notes[provider] = rows
+        os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+        tmp = f"{path}.{os.getpid()}.{threading.get_ident()}"
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as f:
+            json.dump({k: v for k, v in notes.items() if v}, f)
+        os.replace(tmp, path)
+    except OSError:
+        pass
+
+
 def _save(provider, rec, account=DEFAULT):
     title = _p(provider)["title"] + (f" ({account})" if account != DEFAULT else "")
     _ring().set(_service(provider), account, f"bromigOS: {title} sign-in", json.dumps(rec))
     _cache[(provider, account)] = (time.monotonic(), rec)
+    _note(provider, rec, account)
 
 
 def sign_out(provider, account=DEFAULT, revoke=False):
@@ -638,6 +677,7 @@ def sign_out(provider, account=DEFAULT, revoke=False):
                 pass                                # signing out here never waits on the service
     _ring().delete(_service(provider), account)
     _cache[(provider, account)] = (time.monotonic(), None)
+    _note(provider, None, account)
 
 
 def _lock_dirs():
@@ -962,6 +1002,8 @@ def status(provider, account=DEFAULT):
     if _env_token(provider, account):
         return {"signed_in": True, "who": None, "needs": [], "via": "env", "how": "env", "expired": False}
     rec = _load(provider, account=account)
+    if rec:
+        _note(provider, rec, account)               # one from before the note was kept
     over = expired(rec)
     out = {"signed_in": bool(rec) and not over, "who": (rec or {}).get("who"),
            "needs": [] if rec else needs(provider, account), "via": "keyring" if rec else None, "expired": over}

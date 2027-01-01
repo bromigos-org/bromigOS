@@ -151,6 +151,9 @@ check() {
   # bromigos alerts: every check against stand-in commands and a stand-in root, the custom
   # checks' rules and the desktop notification's dedup (fake notify-send; nothing shown)
   PYTHONPATH="$_root/lib" python -m unittest discover -s "$_root/tests/alerts"
+  # bromigos doctor: each failure it names and the healthy computer, on the alerts' stand-in
+  # machine; what --fix runs, and that looking changes nothing
+  PYTHONPATH="$_root/lib" python -m unittest discover -s "$_root/tests/doctor"
   # bromigos activity: the progress lines the installers and the lab print, a job's record
   # and its ends, the bounds, what keeps secrets out, and the Server tour's apply as a job; a
   # job that asks and is answered, two jobs on one lock, cancel and retry, the alert on failure;
@@ -300,6 +303,8 @@ package() {
   install -Dm0644 "$startdir/81-bromigos-wake-on-lan.rules" \
     "$pkgdir/usr/lib/udev/rules.d/81-bromigos-wake-on-lan.rules"
   install -Dm0755 -t "$pkgdir/usr/lib/bromigos/bin/" "$_root"/bin/bromigos-wol
+  # `bromigos doctor` (docs/doctor.md): this computer's checks, run when you ask
+  install -Dm0755 -t "$pkgdir/usr/lib/bromigos/bin/" "$_root"/bin/bromigos-doctor
   # `bromigos alerts` (docs/alerts.md): what needs you, for the desktop's notification and
   # BRODEC's machine agent. The system checks as root (every 15 minutes and after each boot),
   # yours as you (every 30 minutes, and the notification): on for everyone, as shipped links
