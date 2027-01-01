@@ -164,13 +164,16 @@ TICKET_REF = re.compile(r"(?!(?:GS|Q)-)[A-Z][A-Z0-9]{0,11}-[1-9][0-9]{0,8}")    
 DAYS = {"type": "integer", "minimum": 7, "maximum": 90, "description": "Days back, 7 to 90 (default 7)."}
 LIMIT = {"type": "integer", "minimum": 1, "maximum": 200}
 # A list that is longer than one answer (docs/coordinator-mcp.md, "Whole lists"): `next` in the answer, given back as `after`.
-AFTER = {"type": "string", "maxLength": 500, "pattern": r"^([a-z0-9_]{0,40}:[A-Za-z0-9_=-]{0,380}|(newest|longest_waiting)(\|[^|]{0,80}){4})$",
+AFTER = {"type": "string", "maxLength": 500, "pattern": r"^(:[A-Za-z0-9_=-]{0,420}|(newest|longest_waiting)(\|[^|]{0,80}){4})$",
          "description": "Where to go on: the `next` of the last answer, with everything else as it was."}
 ORDER = {"enum": ["newest", "longest_waiting"], "description": "longest_waiting: the one that has waited longest first."}
 # What `why_waiting` counts and one call lists whole: words of the store's cause, and that call.
 WHOLE_LISTS = {"is sorting this out": ("runs", {"lane": "lead", "order": "longest_waiting"}),
                "decides whether it goes ahead": ("tickets", {"q": "for:lead", "order": "longest_waiting"})}
 PAGE = 200                      # the most rows the store gives at once
+CATCH_UPS, CATCH_UP_PAGES = 20, 25      # how often what changed while a lane was read is looked up, and how much of it at a time
+LANE_LONG = "the lane has more than {n} sessions, and only those that changed last were read and put in order. Words in `q` make it shorter."
+LANE_BUSY = "the list kept changing while it was read, so one of it may be missing or be here that left it. Ask again in a while."
 MOST_PAGES = 500                # of a list that is read to its end: 100,000 sessions. Past that the answer says what isn't known
 MIDDLE = ("review", "merge", "pin", "roll", "publish", "check")
 RESERVED = ("money", "arming", "funds", "legal", "secret", "send_as_person")
@@ -2184,14 +2187,14 @@ class Tools:
                 "fleet": {"state": fleet[0], "words": fleet[1]}, "ticket_line": line, "say": say, "steps": steps, "notes": first.notes}
 
     def _paged(self, slug, kind, lane, q, limit, order, after, fits=None):
-        """One answer's part of the store's sessions that `fits`: its rows, and `next` while there are more. In the store's order `next` is the last
-        one given of a page and that page's own cursor: when that one has moved on meanwhile, the page is given again, and none is left out."""
+        """One answer's part of the store's sessions that `fits`: its rows, and `next` while there are more. In the store's order `next` is the store's
+        own cursor, which goes on behind the date and number of the last one given, whether or not that one is still in the list."""
         params = {"kind": kind, "lane": lane, "q": q}
         path = f"/v1/t/{G.q(slug)}/sessions"
         if order == "longest_waiting":
             if not lane:
                 raise Refused("`order`: longest_waiting is about what waits in one lane: name the `lane`, such as lead")
-            kept, whole = self._whole_lane(path, params)
+            kept, missing = self._whole_lane(path, params)
             # As in the store's own order, the session that carries the exact number asked for counts also when no title has it.
             for row in self._carrying(slug, q, [], kind, lane):
                 kept[row.get("session_id")] = row
@@ -2199,58 +2202,73 @@ class Tools:
             says = "`waits_since` is when its state last changed, so it may have waited longer: when it first came to this lane isn't known here."
             part, more = _part(rows, limit, after, order, lambda r: (_waits_since(r), "", "", r.get("short_id")))
             rows_out = [{**_short(r), "waits_since": _waits_since(r)} for r in part]
-            if whole:
+            if not missing:
                 return rows_out, {**more, "count": len(rows), "says": says}
-            return rows_out, {**more, "count_at_least": len(rows), "says": f"Which one has waited longest isn't known: the lane has more than {len(kept)} sessions, and only those "
-                              f"that changed last were read and put in order. Words in `q` make it shorter. {says}"}
-        last, colon, cursor = (after or ":").partition(":")
-        if not colon or "|" in last:
+            return rows_out, {**more, **({"count_at_least": len(rows)} if missing == LANE_LONG else {}), "says": f"Which one has waited longest isn't known: {missing.format(n=len(kept))} {says}"}
+        if after is not None and not after.startswith(":"):
             raise Refused(OTHER_ORDER)
-        cursor = cursor or None
+        cursor = (after or ":")[1:] or None
         # The session that carries the exact number asked for comes first, once: a later answer leaves it out.
         first = [r for r in self._carrying(slug, q, [], kind, lane) if fits is None or fits(r)]
-        out, had = first if after is None else [], {r.get("session_id") for r in first}
+        out, had, picks, known = first if after is None else [], {r.get("session_id") for r in first}, bool(fits or first), False
+        size = PAGE if picks else limit
         for _ in range(MOST_PAGES):
-            page = self._get(path, {**params, "limit": PAGE if fits else limit, "cursor": cursor})
-            rows = [r for r in G.rows_of(page) if fits is None or fits(r)]
-            at = next((n for n, r in enumerate(rows, 1) if last and r.get("session_id") == last), 0)
-            for row in rows[at:]:
-                if row.get("session_id") in had:
-                    continue
-                if len(out) == limit:
-                    return [_short(r) for r in out], {"more": True, "next": f"{last}:{cursor or ''}"}
-                out.append(row)
-                last = row.get("session_id")
-            last, cursor = "", G.cursor_of(page)
+            got = self._get(path, {**params, "limit": size, "cursor": cursor})
+            while True:
+                rows = [(n, r) for n, r in enumerate(G.rows_of(got), 1) if r.get("session_id") not in had and (fits is None or fits(r))]
+                room = limit - len(out)
+                if len(rows) <= room:
+                    break
+                if not room:
+                    return [_short(r) for r in out], {"more": True, "next": f":{cursor or ''}"}
+                # More than there is room for: read again only as far as the last one that has room, so that the store's cursor stands right behind it.
+                # Should more of these fit by then, it is read shorter still.
+                got, known = self._get(path, {**params, "limit": rows[room - 1][0], "cursor": cursor}), True
+            out += [r for _n, r in rows]
+            cursor = G.cursor_of(got)
             # Full, and the store has more: whether any of that fits is looked up, so that `more` is never said of an empty rest.
-            if not cursor or len(out) == limit and not fits and not had:
+            if not cursor or len(out) == limit and (known or not picks):
                 break
         else:
-            return [_short(r) for r in out], {"more": "not known", "next": f":{cursor}", "says": f"{MOST_PAGES * (PAGE if fits else limit)} sessions were looked through and the list "
+            return [_short(r) for r in out], {"more": "not known", "next": f":{cursor}", "says": f"{MOST_PAGES * size} sessions were looked through and the list "
                                               "goes on: whether another one fits isn't known. `next` looks on from there."}
         return [_short(r) for r in out], {"more": True, "next": f":{cursor}"} if cursor else {"more": False}
 
     def _whole_lane(self, path, params):
-        """({session: its row} of every page, whether that is all of them). One that changes while the pages are read goes to the front of the list, past
-        the pages still to come: so what changed since the first page is asked for after the last one, until nothing did."""
-        kept, since, pages = {}, None, 0
-        while True:
-            cursor, new, newest = None, False, None
-            while True:
-                if pages == MOST_PAGES:
-                    return kept, False
-                page, pages = self._get(path, {**params, "limit": PAGE, "cursor": cursor, "updated_after": since}), pages + 1
-                for row in G.rows_of(page):
-                    newest = newest or row.get("updated_at")            # the first one given is the one that changed last
-                    new = new or kept.get(row.get("session_id")) != row
-                    kept[row.get("session_id")] = row
-                cursor = G.cursor_of(page)
+        """({session: its row} of every page, what is missing of it: "" when nothing is). One that changes while the pages are read goes to the front of
+        the list, past the pages still to come, or out of it. So what changed in the company since just before the first page is asked for after the last
+        one, until nothing of this list did: whatever of it changed is taken out, and put back when it is in the list still."""
+        def pages(most, **more):
+            """The rows of up to `most` pages, and whether that is all."""
+            rows, cursor = [], None
+            for _ in range(most):
+                page = self._get(path, {**more, "limit": PAGE, "cursor": cursor})
+                rows, cursor = rows + G.rows_of(page), G.cursor_of(page)
                 if not cursor:
-                    break
-            if not new or not newest:
-                return kept, True
-            # A second earlier: what changed within the same one is there again, and is only new when it isn't as it was.
-            since = (datetime.fromisoformat(newest.replace("Z", "+00:00")) - timedelta(seconds=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+                    return rows, True
+            return rows, False
+        anyones = {"kind": params["kind"]}              # a session's kind stays; its lane and title may change
+        newest = next((r.get("updated_at") for r in G.rows_of(self._get(path, {**anyones, "limit": 1}))), None)
+        rows, whole = pages(MOST_PAGES, **params)
+        kept = {r.get("session_id"): r for r in rows}
+        for _ in range(CATCH_UPS if newest else 0):
+            # A little earlier: what changed about then is there again, and only counts when it isn't as it was.
+            since = (datetime.fromisoformat(newest.replace("Z", "+00:00")) - timedelta(seconds=5)).strftime("%Y-%m-%dT%H:%M:%SZ")
+            changed, all_changed = pages(CATCH_UP_PAGES, **anyones, updated_after=since)
+            newest = next((r.get("updated_at") for r in changed), newest)               # the first one given is the one that changed last
+            gone = [r.get("session_id") for r in changed if kept.get(r.get("session_id"), r) != r]
+            for session in gone:
+                del kept[session]
+            here, all_here = pages(CATCH_UP_PAGES, **params, updated_after=since)        # asked after the other, so what left meanwhile isn't put back
+            new = [r for r in here if kept.get(r.get("session_id")) != r]
+            kept.update((r.get("session_id"), r) for r in new)
+            if not (all_changed and all_here):
+                return kept, LANE_BUSY
+            if not gone and not new:
+                break
+        else:
+            return kept, LANE_BUSY if newest else ""
+        return kept, "" if whole else LANE_LONG
 
     def t_runs(self, company, ticket=None, ghost=None, model=None, lane=None, q=None, limit=20, order="newest", after=None):
         slug = _slug(company)

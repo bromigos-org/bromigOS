@@ -364,7 +364,7 @@ class StoreHandler(BaseHTTPRequestHandler):
                         last = json.loads(base64.urlsafe_b64decode(qs["cursor"] + "=" * (-len(qs["cursor"]) % 4)))
                         rows = [row for row in rows if place(row) < last]
                     on = base64.urlsafe_b64encode(json.dumps(place(rows[limit - 1])).encode()).decode().rstrip("=") if len(rows) > limit else None
-                    answer = {"schema": 1, "sessions": rows[:limit], "next": on}
+                    answer = {"schema": 1, "sessions": json.loads(json.dumps(rows[:limit])), "next": on}          # as they are now
                     if st.meanwhile:        # what happens in the company between this page and the next
                         st.meanwhile.pop(0)()
                     return self.send_json(200, answer)
