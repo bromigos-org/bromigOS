@@ -134,6 +134,33 @@ class Folders(Home):
         (trees / "job1" / ".git").write_text(kept.replace(str(self.root / "work" / "shop"), str(alias)))
         self.assertRaisesRegex(W.Unreadable, "belongs to another one", W.company_of, trees / "job1", self.env)
 
+    def test_a_git_folder_that_is_a_link_gives_a_worktree_to_nobody(self):
+        """Also when it leads to a repository further down in the same folder, which may be another company's."""
+        job, outer, inner = self.folder(".local", "state", "ghost-shift", "worktrees") / "job1", self.folder("work", "outer"), self.folder("work", "outer", "vendor", "inner")
+        self.worktree(inner, job)
+        self.config({"companyFolders": {"~/work": "example-co", "~/work/outer/vendor": "third-co"}, "company": "other-co"})
+        self.assertEqual(W.company_of(job, self.env), "third-co", "the repository's own")
+        kept, git = (job / ".git").read_text(), inner / ".git"
+
+        def refused():
+            self.assertRaisesRegex(W.Unreadable, "is a link or belongs to another one", W.company_of, job, self.env)
+        (job / ".git").write_text(kept.replace(str(git), str(outer / ".git")))
+        os.symlink("vendor/inner/.git", outer / ".git")
+        refused()
+        (outer / ".git").unlink()
+        for part in ("worktrees", os.path.join("worktrees", "job1")):        # the same by a link within the outer one's own git folder
+            at = outer / ".git" / part
+            at.parent.mkdir(parents=True, exist_ok=True)
+            os.symlink(git / part, at)
+            refused()
+            at.unlink()
+        # And one that lies right, but says that it shares another repository's files.
+        (job / ".git").write_text(kept)
+        (git / "worktrees" / "job1" / "commondir").write_text(f"{outer}/.git\n")
+        refused()
+        (git / "worktrees" / "job1" / "commondir").unlink()
+        self.assertRaisesRegex(W.Unreadable, "couldn't be read", W.company_of, job, self.env)
+
     def test_a_worktrees_folder_is_its_repositorys_whatever_the_checkout_has_there_now(self):
         shop, theirs, job = self.folder("work", "shop"), self.folder("theirs", "part"), self.folder(".local", "state", "ghost-shift", "worktrees") / "job1"
         for part in ("part", "named"):

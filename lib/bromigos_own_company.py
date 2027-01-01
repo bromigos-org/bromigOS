@@ -64,7 +64,7 @@ def _repository(folder, environ):
             if os.path.islink(os.path.join(at, ".git")):
                 raise Unreadable(f"{at}/.git is a link and no file of its own, so the company of this folder isn't known")
             with open(os.path.join(at, ".git"), encoding="utf-8") as f:
-                kept = re.fullmatch(r"gitdir: ((.+)/(?:\.git|mirror\.git)/worktrees/[^/]+)", f.read().strip())
+                kept = re.fullmatch(r"gitdir: ((.+)/((?:\.git|mirror\.git)/worktrees/[^/]+))", f.read().strip())
             other = other or at
         except (FileNotFoundError, NotADirectoryError, IsADirectoryError):
             kept = None                     # no worktree's top
@@ -77,12 +77,15 @@ def _repository(folder, environ):
             try:
                 with open(os.path.join(own, "gitdir"), encoding="utf-8") as f:
                     named = os.path.join(own, f.read().strip())
+                with open(os.path.join(own, "commondir"), encoding="utf-8") as f:
+                    shared = os.path.realpath(os.path.join(own, f.read().strip()))
             except (OSError, ValueError) as e:
                 raise Unreadable(f"the repository of {at} couldn't be read ({type(e).__name__}), so the company of this folder isn't known") from None
             if (os.path.realpath(os.path.dirname(named)), os.path.basename(named)) != (at, ".git"):
                 raise Unreadable(f"the repository {at} says it is of doesn't name it, so the company of this folder isn't known")
-            if not _within(os.path.realpath(own), repository):
-                raise Unreadable(f"{at}/.git names {repository}, whose git folder belongs to another one, so the company of this folder isn't known")
+            # Git's own folder for it has to be right there, with no link on the way: a link leads to another repository's, also to one further down in this one.
+            if os.path.realpath(own) != os.path.join(repository, kept[3]) or shared != os.path.dirname(os.path.dirname(os.path.join(repository, kept[3]))):
+                raise Unreadable(f"{at}/.git names {repository}, whose git folder is a link or belongs to another one, so the company of this folder isn't known")
             return os.path.normpath(os.path.join(repository, os.path.relpath(folder, at))), repository
         at = os.path.dirname(at)
     if other:
