@@ -33,6 +33,7 @@ bromigos install --with bromigos-apps
 | `ttf-geist` | Geist, a sans-serif typeface by Vercel | *with bromigOS* (through `bromigos-desktop`) |
 | `ttf-geist-mono` | Geist Mono, a monospaced typeface by Vercel | *with bromigOS* (through `bromigos-desktop`) |
 | `bromigos-boot` | bromigOS boot menu and text console: the GRUB theme, advanced boot options, the Field Kit entry, the console font and colours | *with bromigOS* (through `bromigos-settings`) |
+| `bromigos-ghost-opencode` | OpenCode at the version ghost runs, for ghost alone | *with bromigOS* (through `bromigos-ghost`) |
 | `bromigos-lab` | Standalone homelab console, adapters, model catalog and reviewed provisioning | *with bromigOS* (through `bromigos-homelab`) |
 | `bromigos-lab-catalog` | bromigOS lab model catalog: the best open models per AI capability and GPU size, with licences | *with bromigOS* (through `bromigos-homelab`) |
 | `bromigos-apps` | bromigOS app bundle: LazyVim, tmux, lazygit, mise (bromigos-apps-terminal), Chromium, Spotify and Signal, configured and themed | optional: `bromigos install --with bromigos-apps` |

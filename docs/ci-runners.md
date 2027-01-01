@@ -37,11 +37,11 @@ workflows, because a test fails when it doesn't.
 
 <!-- ci-runners (tools/release/ci_runners.py; don't edit by hand) -->
 
-84 jobs in 51 workflows:
+85 jobs in 51 workflows:
 
 - 34 ask for the paid runner.
 - 21 ask for a lab runner, which they get only while the repository is private.
-- 28 name a fixed runner in the workflow.
+- 29 name a fixed runner in the workflow.
 - 1 call another workflow, whose jobs are listed on their own.
 
 | Where the runner is set | Job | Runner while the repository is public | Back to the lab | Billed minutes |
@@ -71,14 +71,14 @@ workflows, because a test fails when it doesn't.
 | `browser-tests.yml:37` | `unit` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
 | `core-python-tests.yml:77` | `unit` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
 | `core-tests.yml:55` | `cargo-test` | `ubuntu-latest` (`CI_RUNNER_PACKAGES` only when private) | when private | unavailable |
-| `desktop-tests.yml:42` | `unit` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
+| `desktop-tests.yml:46` | `unit` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
 | `diagrams.yml:36` | `render` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
 | `docs.yml:67` | `commands` | `ubuntu-24.04` (`CI_RUNNER_PACKAGES`, `CI_RUNNER` only when private) | when private | unavailable |
 | `docs.yml:106` | `docs` | `ubuntu-24.04` (`CI_RUNNER_SMOKE`, `CI_RUNNER` only when private) | when private | unavailable |
 | `every-test-runs.yml:26` | `check` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
 | `ghost-package.yml:32` | `bump` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
-| `ghost-setup-tests.yml:46` | `unit` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
-| `ghost-setup-tests.yml:62` | `package` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
+| `ghost-setup-tests.yml:48` | `unit` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
+| `ghost-setup-tests.yml:64` | `package` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
 | `ghosts-tests.yml:106` | `unit` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
 | `ghosts-tests.yml:132` | `builder-scopes` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
 | `ghosts-tests.yml:160` | `site-browser` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
@@ -100,14 +100,15 @@ workflows, because a test fails when it doesn't.
 | `lab-catalog.yml:50` | `refresh` | `ubuntu-latest` (`CI_RUNNER_PACKAGES` only when private) | when private | unavailable |
 | `launcher.yml:67` | `entries` | `ubuntu-latest` (`CI_RUNNER_SMOKE` only when private) | when private | unavailable |
 | `live-tests.yml:34` | `unit` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
-| `main-watch.yml:28` | `watch` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
+| `main-watch.yml:32` | `watch` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
 | `manual.yml:45` | `manual` | `ubuntu-24.04` (`CI_RUNNER_PACKAGES`, `CI_RUNNER` only when private) | when private | unavailable |
 | `mcp-image.yml:46` | `test` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
 | `mcp-image.yml:74` | `publish` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
-| `mcp-standalone.yml:50` | `linux` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
-| `mcp-standalone.yml:69` | `build` | `macos-latest` | no: fixed in the workflow | unavailable |
-| `mcp-standalone.yml:96` | `install` | `macos-latest`, `macos-15` | no: fixed in the workflow | unavailable |
-| `mcp-standalone.yml:150` | `release` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
+| `mcp-standalone.yml:65` | `linux` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
+| `mcp-standalone.yml:90` | `which` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
+| `mcp-standalone.yml:115` | `build` | `macos-latest` | no: fixed in the workflow | unavailable |
+| `mcp-standalone.yml:142` | `install` | `macos-latest`, `macos-15` | no: fixed in the workflow | unavailable |
+| `mcp-standalone.yml:196` | `release` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
 | `media.yml:28` | `manifest` | `ubuntu-24.04` (`CI_RUNNER` only when private) | when private | unavailable |
 | `package-builds.yml:56` | `makepkg` | `ubuntu-24.04` (`CI_RUNNER` only when private) | when private | unavailable |
 | `package-checks.yml:85` | `check` | `ubuntu-24.04` (`CI_RUNNER` only when private) | when private | unavailable |

@@ -17,6 +17,7 @@ and to $GITHUB_OUTPUT when it is set. A skip is not a failure: the exit is 0 eit
 The network: GitHub, through gh with GH_TOKEN (VECTOR_GH_TOKEN for bromigos-org/vector).
 """
 import argparse
+import base64
 import datetime
 import json
 import os
@@ -242,19 +243,62 @@ def running_releases():
     return out
 
 
-def blockers(vector_token=None):
+# A blocker may name its own end, on a line of its own in the issue's text: "Holds until: 2027-01-08 00:00 Pacific"
+UNTIL_LINE = re.compile(r"^Holds until: (\d{4}-\d{2}-\d{2} \d{2}:\d{2}) Pacific$")
+UNTIL_LIKE = re.compile(r"^\W*holds\s+until\b", re.I)
+# whose text may end a hold: the repository is public, and an issue's author can edit it at any time
+WORKS_HERE = {"OWNER", "MEMBER", "COLLABORATOR"}
+
+
+def holds_until(issue):
+    """(the end this blocker names or None, why a line that looks like one doesn't count or ''). Without
+    exactly one line that reads as a time, from someone who works here, it holds until it is closed."""
+    lines = [s.strip() for s in str(issue.get("body") or "").splitlines()]
+    like = [s for s in lines if UNTIL_LIKE.match(s)]
+    if not like:
+        return None, ""
+    if issue.get("author_association") not in WORKS_HERE:
+        return None, 'its "Holds until" line isn\'t from someone who works on this repository'
+    found = UNTIL_LINE.match(like[0])
+    if len(like) > 1 or not found:
+        return None, 'its "Holds until" line isn\'t one time like "Holds until: 2027-01-08 00:00 Pacific"'
+    try:
+        from zoneinfo import ZoneInfo
+        end = datetime.datetime.strptime(found.group(1), "%Y-%m-%d %H:%M").replace(tzinfo=ZoneInfo(release.TZ))
+    except Exception:  # no such day, or no tz database: no end is guessed
+        return None, 'its "Holds until" line names no time that could be worked out'
+    return end.astimezone(datetime.timezone.utc), ""
+
+
+def open_blockers(repo, token=None):
+    items = gh_json(f"repos/{repo}/issues?state=open&labels={BLOCKER_LABEL}&per_page=100", token) or []
+    return len(items), [i for i in items if "pull_request" not in i]
+
+
+def blockers(vector_token=None, when=None, ended=None):
+    """What holds a stable release at `when` (default: now). Those whose own end has passed by then
+    don't; they are added to `ended`, when given, in words."""
+    when = when or datetime.datetime.now(datetime.timezone.utc)
     out = []
     for repo, token in ((REPO, None), (VECTOR, vector_token)):
         try:
-            items = gh_json(f"repos/{repo}/issues?state=open&labels={BLOCKER_LABEL}&per_page=100", token) or []
-            if len(items) >= 100:  # a full page: what's past it can't be read here, so it holds
+            total, items = open_blockers(repo, token)
+            if total >= 100:  # a full page: what's past it can't be read here, so it holds
                 out.append(f"{repo} has more open items labelled {BLOCKER_LABEL} than one read takes (100 or more)")
                 continue
         except RuntimeError as e:
             out.append(f"{repo}'s blockers couldn't be read ({e})")
             continue
         # numbers only: an issue's title is its author's words, and these lines are posted publicly
-        out += [f"{repo}#{i['number']}" for i in items if "pull_request" not in i]
+        for i in items:
+            until, why = holds_until(i)
+            name = f"{repo}#{i['number']}"
+            if until and until <= when:
+                if ended is not None:
+                    ended.append(f"{name} held until {say_time(until)}")
+            else:
+                note = f"until {say_time(until)}" if until else why
+                out.append(name + (f" ({note})" if note else ""))
     return out
 
 
@@ -472,8 +516,9 @@ def vector_release(tag, token):
     return "", published
 
 
-def candidate(now, vector_dir=None, vector_token=None, deep=True):
-    """The newest release candidate and what holds it back, or None."""
+def candidate(now, vector_dir=None, vector_token=None, deep=True, when=None):
+    """The newest release candidate and what holds it back, or None. `when`: the moment its blockers
+    are asked about, when that isn't now (Friday's stable run, for a hold in the week before it)."""
     tags = rc_tags(ROOT)
     if not tags:
         return None
@@ -542,7 +587,7 @@ def candidate(now, vector_dir=None, vector_token=None, deep=True):
             vsha = release.git(vector_dir, "rev-parse", "-q", "--verify", f"refs/tags/{tag}^{{commit}}", check=False)
             rc["commit_red"] += commit_red(VECTOR, vsha, vector_token) if vsha else [f"{VECTOR} has no {tag}"]
     # the blockers last, after the long reads: one opened meanwhile is still seen
-    rc["blockers"] = blockers(vector_token)
+    rc["blockers"] = blockers(vector_token, when or now)
     return rc
 
 
@@ -623,12 +668,14 @@ def rc_cmd(a):
     if any(s for _, s in merges.values()):
         red = [w for w in (ci_red(REPO), ci_red(VECTOR, vtoken) if a.vector else "") if w]
     # the deep checks (rollbacks, the candidate's CI) only when a hold is in question
-    hold = hold_for(now, lambda deep: candidate(now, a.vector, vtoken, deep=deep))
+    # a blocker that ends before Friday's run doesn't stop it: without the hold, today's candidate would,
+    # too young for its 48 hours
+    hold = hold_for(now, lambda deep: candidate(now, a.vector, vtoken, deep=deep, when=next_stable_run(now)))
     due, reason = rc_decision(now, a.event, merges, open_release_prs(), running_releases(), red, hold)
     emit(due="1" if due else "0", version=next_version(ROOT, a.vector) if due else "", reason=reason)
 
 
-def refresh_last(rc, vector_token=None, vector_dir=None):
+def refresh_last(rc, vector_token=None, vector_dir=None, when=None):
     """Read again, after the long reads and main's CI, what can change at any moment, the slowest
     first: a rollback since (every older tag), then whether either candidate release is still
     published and not withdrawn (and the later of their times), then the release blockers. The
@@ -636,7 +683,7 @@ def refresh_last(rc, vector_token=None, vector_dir=None):
     tag = rc["tag"]
     if not rc.get("published") or rc.get("withdrawn"):
         # not promotable from the first reads (whose CI checks then never ran): nothing to bring back
-        rc["blockers"] = blockers(vector_token)
+        rc["blockers"] = blockers(vector_token, when)
         return rc
     rc["rollback"] = rollback(tag, rc.get("first_published") or rc["published"], vector_token,
                               vector_tags=all_tags(ROOT, vector_dir) if vector_dir else None)
@@ -659,7 +706,8 @@ def refresh_last(rc, vector_token=None, vector_dir=None):
             rc.update(withdrawn=True, withdrawn_why=why)
         else:
             rc["published"] = max(rc["published"], vpublished)
-    rc["blockers"] = blockers(vector_token)
+    rc["ended"] = []
+    rc["blockers"] = blockers(vector_token, when, rc["ended"])
     return rc
 
 
@@ -672,8 +720,10 @@ def stable_cmd(a):
     if rc:
         rc["running"] = running_releases()
         if not rc.get("stable"):
-            refresh_last(rc, vtoken, a.vector)
+            refresh_last(rc, vtoken, a.vector, now if a.now else None)
     due, reason = stable_decision(now, a.event, rc)
+    if (rc or {}).get("ended"):
+        reason += "; no longer holding: " + "; ".join(rc["ended"])
     emit(due="1" if due else "0", rc=(rc or {}).get("tag", ""), reason=reason)
 
 
@@ -701,11 +751,34 @@ def status_line(kind, due, reason, run_url, now):
     return f"**{head}**, {say_time(now)}: {reason}.{link}"
 
 
+def close_ended(now, dry):
+    """Close this repository's blockers whose own end has passed, each read again here: an end moved
+    since the decision counts. VECTOR's stay open (this run can't write there); they don't hold either."""
+    try:
+        _, items = open_blockers(REPO)
+    except RuntimeError as e:
+        print(f"::warning::the ended blockers couldn't be read, so none is closed ({e})")
+        return
+    for i in items:
+        until, _ = holds_until(i)
+        if not until or until > now:
+            continue
+        said = f"The end this issue names has passed ({say_time(until)}), so it no longer holds the stable release. Closed by the release schedule."
+        if dry:
+            print(f"would close #{i['number']}: {said}")
+            continue
+        r = subprocess.run(["gh", "issue", "close", str(i["number"]), "-R", REPO, "--comment", said], capture_output=True, text=True)
+        # it doesn't hold any more, closed or not
+        print(f"schedule: closed #{i['number']}: {said}" if r.returncode == 0 else f"::warning::#{i['number']} couldn't be closed (gh exit {r.returncode})")
+
+
 def status_cmd(a):
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = now_of(a)
     line = status_line(a.kind, a.due == "1", a.reason.rstrip("."), a.run_url, now)
-    if a.dry_run:
+    if a.dry_run or a.now:  # another day's clock never writes
         print(f"would post on the {STATUS_LABEL} issue: {line}")
+        if a.kind == "stable":
+            close_ended(now, dry=True)
         return
     def gh(*args):
         return release.run(["gh", *args, "-R", REPO]).strip()
@@ -726,26 +799,53 @@ def status_cmd(a):
     if a.kind == "stable":  # the week's one stable decision, where people watching it see it
         release.run(["gh", "issue", "comment", number, "-R", REPO, "--body", line])
     print(f"schedule: posted on #{number}: {line}")
+    if a.kind == "stable":
+        close_ended(now, dry=False)
 
 
 # ------------------------------------------------------------------ bromigos-ghost
 
 PKG_VER = re.compile(r"(?m)^pkgver=(\S+)$")
+OPENCODE = re.compile(r"(?m)^_opencode=(\S+)$")
 
 
-def bump_pkgbuild(text, version, commit, digest, date):
-    """The PKGBUILD moved to ghost `version` at `commit`: _commit, pkgver, pkgrel 1, sha256sums."""
+def bump_pkgbuild(text, version, commit, digest, date, opencode=None):
+    """The PKGBUILD moved to ghost `version` at `commit`: _commit, pkgver, pkgrel 1, sha256sums, and the OpenCode it pins."""
     text = re.sub(r"(?m)^_commit=\S+(\s+#.*)?$", f"_commit={commit}   # v{version} ({date})", text, count=1)
     text = PKG_VER.sub(f"pkgver={version}", text, count=1)
     text = re.sub(r"(?m)^pkgrel=\S+$", "pkgrel=1", text, count=1)
     text = re.sub(r"(?m)^sha256sums=\('[0-9a-f]{64}'\)$", f"sha256sums=('{digest}')", text, count=1)
+    if opencode:
+        text = OPENCODE.sub(f"_opencode={opencode}", text, count=1)
     return text
 
 
+def bump_opencode(text, version, program, licence):
+    """bromigos-ghost-opencode's PKGBUILD moved to OpenCode `version`: pkgver, pkgrel 1, its two checksums."""
+    text = PKG_VER.sub(f"pkgver={version}", text, count=1)
+    text = re.sub(r"(?m)^pkgrel=\S+$", "pkgrel=1", text, count=1)
+    return re.sub(r"(?m)^sha256sums=\('[0-9a-f]{64}'\n\s+'[0-9a-f]{64}'\)$",
+                  f"sha256sums=('{program}'\n            '{licence}')", text, count=1)
+
+
+def fetched(url):
+    with urllib.request.urlopen(url, timeout=300) as r:  # noqa: S310 (fixed https URLs)
+        return r.read()
+
+
 def archive_sha256(commit):
-    url = f"https://github.com/{GHOST}/archive/{commit}.tar.gz"
-    with urllib.request.urlopen(url, timeout=120) as r:  # noqa: S310 (a fixed https URL)
-        return hashlib.sha256(r.read()).hexdigest()
+    return hashlib.sha256(fetched(f"https://github.com/{GHOST}/archive/{commit}.tar.gz")).hexdigest()
+
+
+def opencode_sha256(version):
+    """The checksums of OpenCode's program, checked against npm's own, and of its licence."""
+    name = "@opencode/cli-linux-x64"
+    said = json.loads(fetched(f"https://registry.npmjs.org/{name}/{version}"))["dist"]["integrity"]
+    program = fetched(f"https://registry.npmjs.org/{name}/-/cli-linux-x64-{version}.tgz")
+    if said != "sha512-" + base64.b64encode(hashlib.sha512(program).digest()).decode():
+        die(f"{name} {version} isn't the file npm says it is: not moving")
+    licence = fetched(f"https://raw.githubusercontent.com/anomalyco/opencode/v{version}/LICENSE")
+    return hashlib.sha256(program).hexdigest(), hashlib.sha256(licence).hexdigest()
 
 
 def ghost_bump_cmd(a):
@@ -767,7 +867,17 @@ def ghost_bump_cmd(a):
     if first != second:
         die(f"the archive of {commit[:7]} gave two checksums ({first[:12]}, {second[:12]}): not moving")
     date = (utc(rel.get("published_at")) or datetime.datetime.now(datetime.timezone.utc)).date().isoformat()
-    new = bump_pkgbuild(text, version, commit, first, date)
+    # ghost runs one OpenCode, which its own package brings: it moves in the same pull request when ghost's pin does
+    pin = json.loads(fetched(f"https://raw.githubusercontent.com/{GHOST}/{commit}/contract/hosts.json"))["pin"]
+    if not re.fullmatch(r"\d+\.\d+\.\d+", pin):
+        die(f"ghost {tag} pins OpenCode {pin!r}, which isn't a version")
+    new = bump_pkgbuild(text, version, commit, first, date, pin)
+    if pin != OPENCODE.search(text).group(1):
+        with open(a.opencode) as f:
+            other = bump_opencode(f.read(), pin, *opencode_sha256(pin))
+        if not a.dry_run:
+            with open(a.opencode, "w") as f:
+                f.write(other)
     if not a.dry_run:
         with open(a.pkgbuild, "w") as f:
             f.write(new)
@@ -793,9 +903,11 @@ def main():
     s.add_argument("--due", required=True, choices=["0", "1"])
     s.add_argument("--reason", required=True)
     s.add_argument("--run-url", default="")
+    s.add_argument("--now")
     s.add_argument("--dry-run", action="store_true")
     s = sub.add_parser("ghost-bump")
     s.add_argument("--pkgbuild", default=os.path.join(ROOT, "packaging/bromigos-ghost/PKGBUILD"))
+    s.add_argument("--opencode", default=os.path.join(ROOT, "packaging/bromigos-ghost-opencode/PKGBUILD"))
     s.add_argument("--dry-run", action="store_true")
     a = p.parse_args()
     {"rc": rc_cmd, "stable": stable_cmd, "status": status_cmd, "ghost-bump": ghost_bump_cmd}[a.cmd](a)

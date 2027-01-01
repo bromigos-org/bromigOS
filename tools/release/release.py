@@ -277,6 +277,19 @@ def facts(repo, since):
     return out
 
 
+def standing_issues(repo):
+    """The known issues of the newest release on the manual's page: each stands until somebody takes it off there.
+    The model writes every candidate's notes anew, and one it left out isn't solved by that (v0.1.10-rc4)."""
+    try:
+        with open(os.path.join(repo, "manual/src/whats-new.md")) as f:
+            text = f.read()
+    except OSError:
+        return []
+    newest = re.search(r"(?ms)^## (?!#).*?(?=^## |\Z)", text.partition(MARKER)[2])
+    part = re.search(r"(?ms)^### Known issues\n(.*?)(?=^#|\Z)", newest[0]) if newest else None
+    return [" ".join(item.split()) for item in re.findall(r"(?m)^- (.*(?:\n  \S.*)*)", part[1])] if part else []
+
+
 def known_issues(slug):
     """Open issues labelled known-issue (none when gh can't tell)."""
     r = subprocess.run(["gh", "issue", "list", "-R", slug, "--label", "known-issue", "--state", "open",
@@ -424,10 +437,14 @@ def notes_cmd(a):
         t = time.time()
         highlights = [{**h, "text": private(h["text"], rs)} for h in fx["highlights"]]
         fx["highlights"] = highlights
+        # The page is one for both: what stands on it, VECTOR's too, stays bromigOS's to say.
+        fx["standing_issues"] = [private(i, rs) for i in standing_issues(ROOT)]
         out[key] = include_highlights(
             draft(product, plan, cs, fx, issues, rs, names) if have_model else fallback(cs), highlights)
+        if key == "bromigos":
+            out[key]["known_issues"] = list(dict.fromkeys(fx["standing_issues"] + out[key]["known_issues"]))
         if problems(out[key], rs):
-            die(f"{product}: reviewed highlights did not pass the privacy check")
+            die(f"{product}: reviewed highlights or standing issues did not pass the privacy check")
         out[key + "_highlights"] = highlights
         print(f"release: {product}: notes drafted in {time.time() - t:.0f} s", file=sys.stderr)
         out[key + "_changelog"] = changelog(repo, since, plan["tag"], URL[key], rs)
@@ -471,7 +488,7 @@ def notes_section(plan, notes):
         for k, title in SECTIONS[1:4]:
             if nv[k]:
                 out += [f"#### {title}", "", bullets(nv[k]), ""]
-    issues = merged("known_issues")
+    issues = list(dict.fromkeys(merged("known_issues")))
     out += ["### Known issues", "", bullets(issues) if issues else "None known.", ""]
     return "\n".join(out)
 
@@ -896,7 +913,9 @@ def ci_green_cmd(a):
         said, said_at = None, 0.0
         while True:
             runs = gh_api(f"repos/{repo}/actions/runs?head_sha={a.wait_sha}&per_page=100")["workflow_runs"]
-            runs = [r for r in runs if r["name"] not in IGNORED_WORKFLOWS and str(r["id"]) != me]
+            # a scheduled run that began on this commit is no check of it (docs/release.md): the weekly
+            # ISO, up to an hour, held v0.1.10-rc2 (2026-12-28), and a red one would have refused it
+            runs = [r for r in runs if r["name"] not in IGNORED_WORKFLOWS and str(r["id"]) != me and r.get("event") != "schedule"]
             pending = [r for r in runs if r["status"] != "completed"]
             if not pending:
                 break

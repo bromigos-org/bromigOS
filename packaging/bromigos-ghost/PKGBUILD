@@ -10,28 +10,28 @@
 # /usr/lib/ghost-shift/harness, the system layout ghost documents (docs/control-socket.md);
 # /usr/bin/ghost links to it. ghost has no npm dependencies of its own.
 #
-# Left per user, as ghost does it: OpenCode, the program a session runs in. `ghost host
-# pin` fetches ghost's pinned build into ~/.local/share/ghost-shift (npm, from the
-# registry); `bromigos ghost setup` runs it the first time. Nothing system-wide beyond
-# this package. Connecting to a gateway is per user too: `ghost setup`, or on a lab with
+# OpenCode, the program a session runs in, comes from bromigos-ghost-opencode at the version
+# ghost pins (_opencode, checked below), beside this in /usr/lib/ghost-shift: ghost runs that one
+# and fetches none into the home folder. Connecting to a gateway is per user too: `ghost setup`, or on a lab with
 # a key in Vault `bromigos ghost setup` (bromigos-core, bin/bromigos-ghost-setup).
 # Done for each user by itself: ghost's tools in Claude Code and Codex, at sign-in and after
 # an update (bromigos-ghost-tools.service and its hook).
 #
 # Moving the pin: a release tag's commit and its version in pkgver (pkgrel back to 1),
-# then `updpkgsums`.
+# _opencode if ghost's contract/hosts.json has another, then `updpkgsums`.
 
 pkgname=bromigos-ghost
-_commit=3edfd3535fbf3720a09c5127b3245f229ff2d16c   # v0.1.32 (2026-12-28)
-pkgver=0.1.32
+_commit=2bc8f0fc162166bb79441219a9efb0e5eeff4373   # v0.1.42 (2026-12-31)
+pkgver=0.1.42
 pkgrel=1
+_opencode=2.4.5
 pkgdesc='ghost: a coding agent for your terminal that hands each job to the right model'
 arch=('any')
 url='https://github.com/bromigos-org/ghost'
 license=('MIT OR Apache-2.0')
-# npm: `ghost host pin` fetches OpenCode with it. libsecret: secret-tool, which keeps the
+# npm: ghost installs plugins with it. libsecret: secret-tool, which keeps the
 # gateway key in the keyring (oo7 on bromigOS).
-depends=('nodejs>=22' 'npm' 'libsecret')
+depends=('nodejs>=22' 'npm' 'libsecret' "bromigos-ghost-opencode=$_opencode")
 optdepends=('bubblewrap: ghost --sandbox, a session in a box with the keys kept outside'
             'util-linux: script, for the terminal screen of ghost --sandbox')
 makedepends=('npm')
@@ -39,7 +39,7 @@ checkdepends=('git')
 provides=('ghost')
 options=('!debug' '!strip' '!emptydirs')
 source=("ghost-${_commit}.tar.gz::https://github.com/bromigos-org/ghost/archive/${_commit}.tar.gz")
-sha256sums=('b9fe8acf634ad5c4e45c288c3540a83c694ae9750211c82368f0865d53983bd8')
+sha256sums=('6baa7bf314ce40411911e665e4e948b470f36ea52fbee3bfe28442d8c3658751')
 
 build() {
   cd "ghost-$_commit"
@@ -53,6 +53,9 @@ check() {
   cd "ghost-$_commit"
   export npm_config_cache="$srcdir/npm-cache" HOME="$srcdir/home"
   mkdir -p "$HOME"
+  local pin
+  pin=$(node -p 'require("./contract/hosts.json").pin')
+  [[ $pin == "$_opencode" ]] || { echo "ghost pins OpenCode $pin, this package asks for $_opencode: move bromigos-ghost-opencode and _opencode" >&2; return 1; }
   npm test
 }
 

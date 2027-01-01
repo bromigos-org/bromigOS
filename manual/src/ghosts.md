@@ -1409,8 +1409,11 @@ A script, or another coding session, can leave a message in it:
 bromigos lead tell --from night-script "The backup failed twice."
 ```
 
-ghost shows such a message as a program's, with its name, and starts, steers, stops and queues no builder in your
-name because of it, until you write yourself. The first message in the session has to be yours. After that,
+ghost shows such a message as a program's, with its name. It is information for your Lead, not your word: nothing is
+done in your name because of it, until you write yourself. Your Lead may start a builder by its own judgement after
+reading it. The builder's record then says "The Lead, on a message of night-script", not you. It never starts one that
+way for money, legal matters, secrets, sign-ins, who may approve, your private space or deleting data. This needs a
+ghost and a session store that both know it; older ones start nothing after such a message. The first message in the session has to be yours. After that,
 `tell` starts the session without a window when it isn't running. A ghost too old to know the difference gets no
 message, and the command says so.
 
@@ -1479,7 +1482,8 @@ says "kept" for each part that was already right. In order, it:
    waits in line while it is full; a builder on this computer takes what
    needs this computer (a desktop render, your devices, this workstation's setup, secrets kept here,
    hardware) or a file no ghost can change yet, and anything when the fleet is stuck. You are
-   asked only about money, legal matters, a secret only you hold, or arming.
+   asked only about money, legal matters, a secret only you hold, arming, and what only you can say
+   yes to (a sign-in as you, who may approve, your private space, deleting data).
    An update of bromigOS brings this file up to date by itself. If you changed it by hand, yours
    stays, and `bromigos lead` tells you once that there are new rules.
    `--also-read FILE` adds rules files of your own;
@@ -1497,6 +1501,13 @@ says "kept" for each part that was already right. In order, it:
    sessions and of the Claude Code and Codex sessions in your companies' folders that you
    continued in ghost or worked in during the last 30 days. Never a personal folder's, and only your account can read them back.
    `false` in ghost.json keeps either on this machine;
+   It also names the repositories ghost keeps a current, read-only copy of for its jobs
+   (`repositories`, ghost 0.1.36): the company's own, active or maintained, as the engine's
+   `projects.yml` lists them, and each `--repository NAME` you give. When that list can't be read it's
+   your engine's and your lab's, and setup says so. A job that answers "is this so in the code?" then reads the code as it is now, not a
+   checkout you left weeks ago, and says which commit it read. Each is fetched from where its
+   changes go now, your own Git server or GitHub, and `bromigos lead` looks that up again each time
+   it starts the session. `ghost repositories` shows them. An entry you wrote yourself stays;
 5. turns on ghost sessions in BRODEC's machine agent (`[ghost]` in
    `/etc/brodec-machine/machine.toml`), so your phone and desktop list and steer them. That
    file is root's, so `sudo` asks for your password once. `--no-machine` skips this.
@@ -1512,9 +1523,9 @@ It sets no models: your lab's gateway already answers to ghost's role names with
 your fleet uses, so each job falls back the same way, from a ChatGPT plan to Copilot to your
 lab's own models. `--print` shows everything it would write, with nothing secret in it, and
 changes nothing. What you give once (`--folder`, `--company`, `--wrapper`, `--vault-config`,
-`--also-read`, `--lab-repo`) is remembered for later runs. In your private overlay you can set
-`ghost.coordinator.push_wrapper`, `ghost.coordinator.vault_config` and
-`ghost.coordinator.rules` instead.
+`--also-read`, `--repository`, `--lab-repo`) is remembered for later runs. In your private overlay you can set
+`ghost.coordinator.push_wrapper`, `ghost.coordinator.vault_config`,
+`ghost.coordinator.rules` and `ghost.coordinator.repositories` instead.
 
 ## On this computer
 

@@ -205,6 +205,21 @@ class Plan(unittest.TestCase):
         r = R.route([], "Render the list", "brodec", OK)
         self.assertEqual(R.plan(r, "example-co", "Render the list", "w", "d", "a", "2026-12-21", tracked="EXA-7")[0], [])
 
+    def test_a_price_and_a_sign_in_as_a_person_are_the_owners(self):
+        for words in ("Subscribe to the voice service's Pro plan, 75 dollars a month, with the company card", "Upgrade the plan for $20",
+                      "Sign in at the voice service with the owner's Google account and make a key", "log in with my account and look",
+                      "It costs €12.50: order it"):
+            r = R.route([], words, "brodec", OK)
+            self.assertEqual(r.route, "owner", words)
+            steps, _ = R.plan(r, "example-co", words[:60], "Why.", "It is done.", words, "2026-12-28", repo="brodec", asked_by="the Claude Code session")
+            self.assertEqual([s["tool"] for s in steps], ["file_ticket"], "nothing starts it")
+            self.assertNotIn("accept", steps[0]["arguments"], "no yes goes with the filing")
+            self.assertIn("Who can start it: Not yet", steps[0]["arguments"]["why"])
+        # A price or a sign-in that is the work itself is a ghost's.
+        for words in ("Hold Blacksmith at its cap of $250 a month", "Subscribe to the store's event stream", "Order the list by name",
+                      "The sign-in page forgets the account's name", "Log in screen: show their name in bold", "A signed-in computer stays signed in"):
+            self.assertEqual(R.route([], words, "brodec", OK).route, "fleet", words)
+
     def test_the_owners_ticket_waits_for_the_owner(self):
         r = R.route(["money"], "Buy a second GPU", None, OK)
         steps, line = R.plan(r, "example-co", "Buy a second GPU", "w", "d", "a", "2026-12-21")

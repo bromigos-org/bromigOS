@@ -685,6 +685,20 @@ post = ["crop 0 0 1280 840", "quality 86"]
 sources = ["board/web/components/", "board/web/views/", "board/web/pages/", "board/web/styles/", "board/web/shell/", "board/web/lib/", "board/web/tests/", "board/web/scripts/make-fixtures.mjs"]
 
 [[assets]]
+# Two pages show it: The Lab board (Shift place's tabs) and Ghosts › "Set up a company's
+# Google sign-in". When you replace it, check both.
+id = "lab-board-accounts"
+out = ["manual/src/images/lab-board-accounts.webp"]
+shows = "The Lab board's Accounts tab, what each company's ghosts are connected to, from its test copy and fixtures"
+shown_in = ["manual/src/lab-board.md", "manual/src/ghosts.md"]
+how = "test"
+job = "board"
+make = "accounts"
+pick = "desktop/command-room_connections.png"
+post = ["crop 0 0 1280 840", "quality 86"]
+sources = ["board/web/components/", "board/web/views/", "board/web/pages/", "board/web/styles/", "board/web/shell/", "board/web/lib/", "board/web/tests/", "board/web/scripts/make-fixtures.mjs"]
+
+[[assets]]
 id = "manual-lab-console"
 out = ["manual/src/images/lab-console.webp"]
 shows = "bromigos lab's dashboard on the recorded fake lab"

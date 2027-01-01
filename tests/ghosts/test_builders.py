@@ -1256,7 +1256,7 @@ class OwnGitServer(Base):
         self.assertEqual(git("--git-dir", str(self.remote), "branch", "--list", "builder/*"), "")
         pr = self.forge()["pr"]
         self.assertEqual((pr["title"], pr["draft"], pr["labels"]), ("Count the widgets (EXA-7)", True, ["builder-review"]))
-        self.assertIn("## Commits\n\n- Count", pr["text"])
+        self.assertIn("Its builder didn't say which points of the order are met.\n\n## Commits\n\n- Count", pr["text"])
         self.assertIn(f"`{self.cfg['forge_tool']} git fetch origin`", self.ghost.started[0]["text"])
         state, said, _rec = self.queue(host, rec)
         self.assertEqual((state, self.forge()["pr"]["draft"]), ("done", False), said)
@@ -1429,6 +1429,75 @@ class OwnGitServer(Base):
 
 
 class HostOverGhost(Base):
+    def said(self, *events, sid="ses_ghost1"):
+        """More of what ghost writes in a session's log, as its `readEvents` gives it (ghost packages/session)."""
+        have = self.ghost.events[sid]
+        for kind, data in events:
+            have.append({"seq": have[-1]["seq"] + 1, "at": "2026-12-29T18:59:23.512Z", "type": kind, "data": data})
+
+    def test_what_a_builder_says_and_does_reaches_its_session_in_the_store(self):
+        bid = self.call("start_builder", {"company": "example-co", "card": "EXA-7", "text": "Blue plan: read CSV"})[1]["builder_id"]
+        host = self.host()
+        host.tick()
+        key = "ghp_" + "a1B2" * 9
+        self.said(("message.user", {"text": "Blue plan: read CSV", "by": "the builder host"}),
+                  ("message.assistant", {"message": "m1", "text": "I read the ticket and begin."}),
+                  ("tool.started", {"call": "c1", "tool": "bash", "summary": f"npm test --token {key}"}),
+                  ("tool.finished", {"call": "c1", "tool": "bash", "ok": False, "summary": "", "error": "exit 1"}),
+                  ("question.asked", {"request_id": "q1", "title": "Which one?", "questions": [{"question": "CSV or TSV?"}]}),
+                  ("run.ended", {"outcome": "succeeded"}))
+        host.follow()
+        lines = list(self.st.words[bid].values())
+        self.assertEqual([(x["kind"], x["text"]) for x in lines if x["kind"] != "run"],
+                         [("note", "A message reached it. Its words aren't kept here."), ("say", "I read the ticket and begin."), ("output", "exit 1"),
+                          ("system", "It asks at the machine: CSV or TSV?"), ("system", "Its turn ended: succeeded")])
+        call, back = lines[2], lines[3]
+        self.assertEqual((call["tool"], call["ref"], back["error"]), ("bash", back["ref"], True), "a call and what came back belong together")
+        self.assertTrue(lines[-1]["end"])
+        self.assertNotIn(key, json.dumps(self.st.words))
+        self.assertNotIn("Blue plan", json.dumps(self.st.words), "the words of an ask are kept until it is answered and no longer")
+        self.said(("message.assistant", {"message": "m2", "text": "x" * 20000}))
+        self.host().follow()                    # the next host goes on where this one stopped
+        self.assertEqual(len(self.st.words[bid]), 7)
+        long = self.st.words[bid][max(self.st.words[bid])]
+        self.assertLessEqual(len(long["text"]), 8000)
+        self.assertGreater(long["cut"], 12000)
+
+    def test_a_store_that_takes_no_words_holds_nothing_up_and_gets_them_later(self):
+        bid = self.call("start_builder", {"company": "example-co", "card": "EXA-7"})[1]["builder_id"]
+        said, now = [], [time.time()]
+        host = self.host(clock=lambda: now[0], log=said.append)
+        self.st.takes_words = False
+        host.tick()
+        self.said(*[("message.assistant", {"message": f"m{n}", "text": f"line {n} " + "y" * 900}) for n in range(450)])
+        for _ in range(3):
+            host.follow()
+        self.assertEqual((self.st.words, len([x for x in said if "doesn't take what a builder says yet" in x])), ({}, 1), "said once, and not asked at every pass")
+        self.assertEqual(self.st.builders[0]["state"], "working", "its state is followed as before")
+        self.st.takes_words = True
+        now[0] += B.WORDS_AGAIN_S + 1
+        for _ in range(4):
+            host.follow()
+        self.assertEqual(len(self.st.words[bid]), 450, "nothing it said was lost, in batches the store takes")
+
+    def test_a_builder_stopped_is_heard_to_its_last_word(self):
+        bid = self.call("start_builder", {"company": "example-co", "card": "EXA-7"})[1]["builder_id"]
+        host = self.host()
+        host.tick()
+        self.said(("message.assistant", {"message": "m1", "text": "Half of it is done."}))
+        self.call("stop_builder", {"company": "example-co", "builder": bid})
+        host.tick()
+        self.assertEqual([x["text"] for x in self.st.words[bid].values()], ["Half of it is done."])
+
+    def test_a_second_try_runs_in_the_lane_with_another_model(self):
+        for n, (said, lane) in enumerate(((None, None), (2, "deep"), (3, None), ("2", None))):
+            state, line, _rec = self.host().carry("example-co", {"ask_id": f"a{n}", "op": "start", "card": f"EXA-{70 + n}", "card_title": "Work stands still", "kind": "lab",
+                                                                "by": "doctor", "asked_by": None, **({} if said is None else {"attempt": said})})
+            self.assertEqual(state, "done", line)
+            self.assertEqual(self.ghost.started[-1].get("lane"), lane, said)
+            self.ghost.finish(f"ses_ghost{n + 1}")
+            self.host().follow()
+
     def test_start_follow_push_pull_request_and_queue_without_a_merge(self):
         failed, got = self.call("start_builder", {"company": "example-co", "card": "EXA-7", "kind": "lab", "text": "Make the importer read CSV"})
         self.assertFalse(failed, got)
@@ -1453,7 +1522,10 @@ class HostOverGhost(Base):
         # the session commits and ends its turn: the host pushes as the builders and opens the pull request
         (worktree / "importer.py").write_text("print('csv')\n")
         git("-C", str(worktree), "add", "importer.py")
-        git("-C", str(worktree), "commit", "-q", "-m", "Read CSV in the importer")
+        self.assertIn("Done when:", start["text"])
+        self.assertIn("also where the order or a repository's notes name one", start["text"], "the first orders named one, and a builder held its commit for it")
+        git("-C", str(worktree), "commit", "-q", "-m", "Read CSV in the importer\n\nIt read only TSV.\n\nDone when:\n\n"
+            "- met: a CSV file is read: test_importer.py, 3 tests\n- not met: two readers share a file: only one was\n  written\n\nA last word.")
         self.assertEqual(git("-C", str(worktree), "log", "-1", "--format=%an <%ae>").strip(),
                          "builder-bot <42+builder-bot@users.noreply.github.com>")
         self.ghost.finish("ses_ghost1")
@@ -1465,6 +1537,8 @@ class HostOverGhost(Base):
         body = create[create.index("--body") + 1]
         self.assertIn(bid, body)
         self.assertIn("EXA-7", body)
+        self.assertIn("## Done when\n\n- met: a CSV file is read: test_importer.py, 3 tests\n- not met: two readers share a file: only one was written\n\n## Commits",
+                      body, "what is met and what isn't, for a reviewer who can't read the card")
         self.assertTrue(body.rstrip().endswith("🤖 Generated with [Claude Code](https://claude.com/claude-code)"))
         self.assertEqual(create[create.index("--base") + 1], "main")
         self.assertEqual(self.st.states[-1][1]["state"], "pr_open")
@@ -1614,6 +1688,7 @@ class HostOverGhost(Base):
                     self.assertEqual(self.later(host), [], "once for each commit")
                     rec = host.registry.get(bid)
                     self.assertEqual((rec["state"], rec["line"]), ("queued", f"example-co/widgets#35: {why}; its builder was told"))
+                    self.assertEqual({k: self.st.states[-1][1][k] for k in ("state", "line")}, {"state": "pr_open", "line": rec["line"]}, "nobody reads that it is in the queue")
 
         # Without the Apps' names nobody's word is taken.
         host.registry.put({k: v for k, v in host.registry.get(bid).items() if k != "told"})
@@ -1839,8 +1914,45 @@ class HostOverGhost(Base):
         host = self.host()
         self.assertEqual(host.carry("example-co", {**SYSTEM, "ask_id": "a1", "op": "start", "card": "EXA-1"})[0], "done")
         state, said, _ = host.carry("example-co", {**SYSTEM, "ask_id": "a2", "op": "start", "card": "EXA-2"})
-        self.assertEqual(state, "refused")
+        self.assertEqual(state, B.WAITS)
         self.assertIn("at most 1", said)
+
+    def offered_again(self):
+        """The store's TAKE_AGAIN: an ask taken and not answered for ten minutes is given out once more."""
+        for a in self.st.asks:
+            if a["state"] == "taken":
+                a["state"] = "pending"
+
+    def test_a_start_with_no_room_waits_in_line_and_starts_by_itself(self):
+        """On 29 December 2026 the fourth of four starts was refused with "asked again later": its builder failed, nobody asked again."""
+        self.cfg["max_running"] = 1
+        said = []
+        host = self.host(log=said.append)
+        first, second = (self.call("start_builder", {"company": "example-co", "card": c})[1] for c in ("EXA-1", "EXA-2"))
+        self.assertEqual(host.tick()["example-co"], [(first["ask_id"], "done"), (second["ask_id"], B.WAITS)])
+        row = next(b for b in self.st.builders if b["builder_id"] == second["builder_id"])
+        self.assertEqual(row["state"], "starting", "open, not failed")
+        self.assertIn("waits in line: 1 of at most 1 builders runs on this computer", row["line"])
+        self.assertEqual([r[0] for r in self.st.results], [first["ask_id"]], "no answer, so the store offers it again")
+        self.offered_again()
+        self.assertEqual(host.tick()["example-co"], [(second["ask_id"], B.WAITS)], "still no room")
+        self.assertEqual(len([x for x in said if "waits in line" in x]), 1, "said once in the log")
+        self.ghost.finish("ses_ghost1")
+        host.follow()                           # its turn ended: it doesn't count any more
+        self.offered_again()
+        self.assertEqual(host.tick()["example-co"], [(second["ask_id"], "done")])
+        self.assertEqual((row["state"], len(self.ghost.started)), ("working", 2))
+
+    def test_a_stop_takes_a_start_out_of_the_line(self):
+        self.cfg["max_running"] = 1
+        host = self.host()
+        self.call("start_builder", {"company": "example-co", "card": "EXA-1"})
+        second = self.call("start_builder", {"company": "example-co", "card": "EXA-2"})[1]
+        host.tick()
+        stop = self.call("stop_builder", {"company": "example-co", "builder": second["builder_id"]})[1]
+        self.assertEqual(host.tick()["example-co"], [(stop["ask_id"], "done")])
+        self.assertEqual([a["state"] for a in self.st.asks if a["ask_id"] == second["ask_id"]], ["refused"], "answered, so it is never offered again")
+        self.assertEqual(len(self.ghost.started), 1)
 
     def test_steer_and_stop_reach_the_session(self):
         failed, got = self.call("start_builder", {"company": "example-co", "card": "EXA-7"})
@@ -1870,6 +1982,42 @@ class HostOverGhost(Base):
         self.assertEqual(changed[0]["state"], "idle")
         self.assertIn("no commit", changed[0]["line"])
         self.assertFalse([c for c in self.gh_calls() if c[:2] == ["pr", "create"]])
+
+    def test_a_turn_that_ends_with_uncommitted_changes_is_sent_on_once(self):
+        """One of the first four builders held back finished work, and nobody could tell it to commit (29 December 2026)."""
+        _failed, got = self.call("start_builder", {"company": "example-co", "card": "EXA-7"})
+        host = self.host()
+        host.tick()
+        rec = host.registry.get(got["builder_id"])
+        worktree = pathlib.Path(rec["worktree"])
+        (worktree / "importer.py").write_text("csv = True\n")
+        self.ghost.finish("ses_ghost1")
+        changed = host.follow()
+        self.assertEqual([s["text"] for s in self.ghost.steers], [B.REMIND])
+        for words in ("A commit lands nothing", "deliver a preview first", "`sealed.sh` can't work here"):    # the first one it was sent to still held back
+            self.assertIn(words, B.REMIND)
+        self.assertIn("A commit lands nothing", self.ghost.started[0]["text"], "and every builder is told from the start")
+        self.assertEqual(changed[0]["state"], "working")
+        self.assertIn("it was sent on, once", changed[0]["line"])
+        self.ghost.finish("ses_ghost1")
+        changed = host.follow()
+        host.follow()
+        self.assertEqual(len(self.ghost.steers), 1, "not again: it has said why")
+        self.assertEqual(changed[0]["state"], "idle")
+        self.assertIn("a steer can send it on", changed[0]["line"])
+        # One that stood still before the host did this is sent on too, once.
+        rec = host.registry.get(got["builder_id"])
+        rec.pop("reminded")
+        host.registry.put(rec)
+        host.follow()
+        host.follow()
+        self.assertEqual(len(self.ghost.steers), 2)
+        # After a person's steer it may be reminded again.
+        self.call("steer_builder", {"company": "example-co", "builder": got["builder_id"], "text": "Go on"})
+        host.tick()
+        self.ghost.finish("ses_ghost1")
+        host.follow()
+        self.assertEqual([s["text"] for s in self.ghost.steers[2:]], ["Go on", B.REMIND])
 
     def test_ghost_refusing_the_job_is_a_failed_ask_in_its_words(self):
         self.ghost.refuse_start = "no live agent for the job builder: its chain needs chatgpt-main"
@@ -2255,6 +2403,19 @@ class Tools(Base):
         self.assertEqual({t["name"] for t in found["tools"]} >= {"builders", "start_builder", "steer_builder", "stop_builder"}, True)
         failed, found = self.call("search", {"q": "pull request"})
         self.assertIn("queue_pr", [t["name"] for t in found["tools"]])
+
+    def test_a_start_waits_as_long_as_the_store_may_and_says_who_decided(self):
+        waited, send = [], T.G.Store.send
+        words = "The Lead, on a message of night-script (a program on the owner's computer)"
+
+        def noted(store, method, path, body, **more):
+            waited.append((body["op"], more.get("timeout")))
+            return {**send(store, method, path, body, **more), "by_words": words}
+        with unittest.mock.patch.object(T.G.Store, "send", noted):
+            got = self.call("start_builder", {"company": "example-co", "card": "EXA-7"})[1]
+            self.call("stop_builder", {"company": "example-co", "builder": got["builder_id"]})
+        self.assertEqual((got["by_words"], waited), (words, [("start", 40), ("stop", None)]))
+        self.assertNotIn("by_words", self.call("start_builder", {"company": "example-co", "card": "EXA-8"})[1])
 
     def test_the_same_key_is_the_same_ask(self):
         a = self.call("start_builder", {"company": "example-co", "card": "EXA-7", "key": "start-exa-7-0001"})[1]
@@ -3027,6 +3188,7 @@ class HostRestartsWithItsPackage(unittest.TestCase):
             host.log = lambda words: None
             host.clock = time.time
             host._sweep = lambda companies: None
+            host.post_words = lambda rec: None
             host._stop = B.StopFlag()
             told = []
 

@@ -839,6 +839,29 @@ class MirrorTest(unittest.TestCase):
                 fleet.read_url(bad)
             self.assertIn("http:// or https://", str(e.exception))
 
+    def test_a_large_answer_is_read_whole_and_one_over_8_mib_is_refused(self):
+        def big(size):
+            """A mirror answer of at least `size` bytes: one feed whose `working` list is long."""
+            row = work("coding", title="A task " + "x" * 400)
+            each = len(json.dumps(dict(row, issue=0))) + 2          # the shortest row
+            many = dict(feed(), working=[dict(row, issue=n) for n in range(size // each + 1)])
+            body = json.dumps({"schema": 1, "feeds": [
+                {"business": "Example", "received_at": "2026-11-28T11:40:09Z", "feed": many}]}).encode()
+            self.assertGreater(len(body), size)
+            return body, many
+        five, whole = big(5 * 1024 * 1024)
+        self.assertLess(len(five), 6 * 1024 * 1024)
+        with Mirror(five) as m:
+            got = fleet.read_url(m.url)
+        self.assertEqual(len(got), 1)
+        self.assertEqual(got[0]["feed"], whole)                       # the ends of its lists are there too
+        self.assertEqual(got[0]["feed"]["working"][-1]["issue"], len(whole["working"]) - 1)
+        over, _ = big(8 * 1024 * 1024)
+        with Mirror(over) as m, self.assertRaises(fleet.ReadError) as e:
+            fleet.read_url(m.url)
+        self.assertEqual((e.exception.kind, str(e.exception)),
+                         ("bad-feed", "the mirror's answer is larger than any feed"))
+
     def test_an_unchanged_answer_is_not_sent_again(self):
         with Mirror(MIRROR) as m:
             entries, tag = fleet.fetch_url(m.url)

@@ -12,9 +12,10 @@ ticket:
             this computer (a desktop or GUI render, the owner's own devices or this workstation's setup,
             secrets kept here, hardware), a file no ghost can change yet (`guarded_file`, only when the
             Lead names it), or a fleet that is stuck.
-    owner   the owner: money, legal matters, a secret only they hold or may change, arming. Nothing else
-            is asked of them. (Sending as them is theirs too: no ghost or builder may, and the store and
-            the builder host refuse it, so it is filed for them rather than started.)
+    owner   the owner: money, legal matters, a secret only they hold or may change, arming, and what only
+            they say yes to: a sign-in as them, who may approve, sending or signing as them, their private
+            space, deleting data. Nothing else is asked of them. The ticket's own line says "Who can start
+            it: Not yet", which the fleet's grooming keeps from every ghost until they have answered.
 
     route(needs=..., words=..., repo=..., fleet=...) -> Route
     fleet_state(flow_answer, company) -> (state, words)     state: ok, stuck, full or unknown
@@ -40,6 +41,7 @@ OWNER_NEEDS = {
     "legal": "it is a legal matter",
     "secret": "it needs a secret only the owner holds or may change",
     "arming": "it arms something that acts with real money",
+    "owner_only": "only the owner says yes to it: a sign-in as them, who may approve, sending or signing as them, their private space, deleting data",
 }
 LOCAL_NEEDS = {
     "this_computer": "it needs this computer itself",
@@ -65,6 +67,12 @@ OWNER_WORDS = RESERVED_WORDS
 MONEY_WORDS = re.compile(r"(?i)\b(pay|buy|purchase|invoice|refund)\b")
 # Sending as the owner, in their own words ("send it as me"): nobody but them may.
 SEND_AS_WORDS = re.compile(r"(?i)\b(send(?:ing)? (?:it |this |that |them )?as (?:me|myself|him|her|them|the owner))\b")
+# A price beside a word for taking it on ("subscribe to the plan, 75 dollars a month"). A price alone says nothing: caps and costs are work.
+_PRICE = r"(?:[$€£]\s?\d[\d.,]*|\b\d[\d.,]*\s?(?:dollars|usd|euros?|eur)\b)"
+_TAKE_ON = r"\b(?:subscribe|sign(?:ing)? up|upgrade|order|top up|book)\b"
+PRICE_WORDS = re.compile(rf"(?i)({_TAKE_ON}[^.!?]{{0,120}}{_PRICE}|{_PRICE}[^.!?]{{0,120}}{_TAKE_ON})")
+# Signing in somewhere as a person.
+SIGN_IN_WORDS = re.compile(r"(?i)\b((?:sign(?:ing)?|log(?:ging)?)[ -]?in\b[^.!?]{0,60}\b(?:(?:the )?owner'?s?|my|his|her|their|personal) (?:own )?(?:[\w-]+ )?(?:account|log-?in|sign-?in|identity|password))\b")
 SECRET_WORDS = re.compile(r"(?i)^(secrets?|credentials?|passwords?)$")
 # Work only this computer can do, read in the ask's words when the Lead named no need.
 LOCAL_WORDS = re.compile(
@@ -121,7 +129,7 @@ def route(needs=(), words="", repo=None, fleet=("unknown", "")):
     owner = [n for n in needs if n in OWNER_NEEDS]
     if owner:
         return Route("owner", "; ".join(OWNER_NEEDS[n] for n in owner), notes=notes)
-    hits = sorted({m.group(1).lower() for pattern in (OWNER_WORDS, MONEY_WORDS, SEND_AS_WORDS) for m in pattern.finditer(words or "")})
+    hits = sorted({m.group(1).lower() for pattern in (OWNER_WORDS, MONEY_WORDS, PRICE_WORDS, SEND_AS_WORDS, SIGN_IN_WORDS) for m in pattern.finditer(words or "")})
     # Secrets kept on this computer are a builder's to use, not the owner's to give; the builder host still
     # refuses a card that speaks of them, so the ticket says it without those words.
     if hits and "local_secret" in needs and all(SECRET_WORDS.match(h) for h in hits):

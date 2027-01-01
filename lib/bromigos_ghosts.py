@@ -446,6 +446,7 @@ class Store:
         self.timeout = timeout
         self._token = None
         self.down = None           # why the store didn't answer, once it hasn't
+        self.asked = 0             # requests sent, each try counted
         self.stale = None          # the oldest cached answer shown instead: its time
         self.offline_ok = True     # answer from the cache when the store doesn't (not while watching)
         # A long-lived client (the coordinator's MCP server) turns these on; a one-shot command keeps them off:
@@ -480,6 +481,7 @@ class Store:
         data = json.dumps(body).encode() if body is not None else None
         refreshed, tries = False, 0
         while True:
+            self.asked += 1
             auth = (self.delegation.headers(method, self.url + path) if self.delegation is not None
                     else {"Authorization": f"Bearer {self.token()}"})
             req = urllib.request.Request(self.url + path, data=data, method=method, headers={
@@ -693,7 +695,7 @@ def detail(store, slug, sid):
     """The session with its work, attempts, provider refs and capabilities, flattened."""
     d = store.get(f"/v1/t/{q(slug)}/sessions/{q(sid)}")
     s = dict(d.get("session") if isinstance(d.get("session"), dict) else d)
-    for key in ("work", "attempts", "provider_refs", "capabilities", "children"):
+    for key in ("work", "attempts", "provider_refs", "capabilities", "edges", "children"):
         if key not in s or s.get(key) is None:
             s[key] = d.get(key)
     s.pop("schema", None)

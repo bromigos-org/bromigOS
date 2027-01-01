@@ -7,6 +7,9 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
 use std::time::{Duration, SystemTime};
 
+#[path = "support/proc_ready.rs"]
+mod proc_ready;
+
 use bromigos_core::paths::Paths;
 use bromigos_core::session::{self, discover};
 
@@ -25,15 +28,24 @@ impl Proc {
         let child = c.spawn().unwrap();
         // spawn() returns once the child exists, before it has exec'd `sleep`: until
         // then /proc/<pid>/environ is still this test's own environment, so a check
-        // could miss the WAYLAND_DISPLAY just set (CI, 2026-10-08). Wait for the exec.
-        let cmdline = format!("/proc/{}/cmdline", child.id());
-        for _ in 0..400 {
-            if std::fs::read(&cmdline).is_ok_and(|b| b.starts_with(b"sleep\0")) {
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(5));
+        // could miss the WAYLAND_DISPLAY just set (CI, 2026-10-08). And cmdline saying
+        // `sleep` is not enough either: the kernel can show the new command line a
+        // moment before the new environment, which discover() then reads as empty.
+        // So wait for exactly what the tests need from environ, and say so if it
+        // never comes.
+        let proc = Proc(child);
+        let pid = proc.pid();
+        let read = || {
+            (
+                fs::read(format!("/proc/{pid}/cmdline")).unwrap_or_default(),
+                fs::read(format!("/proc/{pid}/environ")).unwrap_or_default(),
+            )
+        };
+        let want: Option<&[u8]> = wayland_client.then_some(b"WAYLAND_DISPLAY=wayland-outer");
+        if let Err(why) = proc_ready::wait_ready(read, want, Duration::from_secs(2)) {
+            panic!("the stand-in `sleep` (pid {pid}) {why}");
         }
-        Proc(child)
+        proc
     }
     fn pid(&self) -> i32 {
         self.0.id() as i32

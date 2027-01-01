@@ -17,6 +17,7 @@ The store's side (agents docs/sessions.md, "Builders"):
     GET  /v1/t/{c}/builders/asks?wait=N              the asks for this host (VECTOR's seat only)
     POST /v1/t/{c}/builders/asks/{ask_id}/result     how one went, with the builder's state
     POST /v1/t/{c}/builders/{builder_id}/state       a state the follow loop saw, with no ask
+    POST /v1/t/{c}/builders/{builder_id}/transcript  what the builder said and did since the last pass (`words_of`)
 
 Each builder is a session of a ghost of its own: `ghost serve`, started for it in an area of its own
 (lib/bromigos_area.py: its own processes, no way to the login, a memory limit, its own /tmp), never a session of
@@ -92,6 +93,8 @@ REVIEW_LABEL = "builder-review"
 PIN_BY = ("vector", "owner", "ghost-owner")          # whose ask may name a head: as the engine reads it (agents scripts/agentlib/builderprs.py)
 # A builder whose ghost ended in the middle of its turn (a restart, a power cut) is sent on by itself, at most this many
 # times before it ends a turn: one that brings the computer down each time stands still instead, and says so.
+DONE_MOST = 20            # at most this many points of a builder's `Done when:` go into its pull request
+WAITS = "waits"           # a start this computer has no room for yet: no answer to the store, which offers it again
 CUT_OFF = "cut_off"
 SENT_ON_MOST = 3
 GO_ON = ("Your session was cut off: ghost ended in the middle of your turn (a restart). Your worktree and branch are as you left "
@@ -114,6 +117,14 @@ PUBLIC_RULE = ("This repository is public: anyone can read its files, branches a
 HELD = ("Not pushed: this repository is public, and your commits hold what may not go there:\n{found}\n\nTake it out of each of these "
         "commits, not with a new one on top: what one commit adds and the next takes out can still be read. They aren't pushed yet, so "
         "you may rewrite them (`git reset --soft` to the last pushed commit, or `git commit --amend`). Then end your turn. The host looks again.")
+# A turn that ended with changes and no commit: what its builder is told, once until a commit or a steer.
+REMIND = ("Your turn ended with changes you didn't commit, so nobody can see your work: the host hands in commits only. If it does what was "
+          "asked, or a part of it, commit it now. A commit lands nothing: it only lets the host show your work for review, so an order to hold the "
+          "submission, or to deliver a preview first, doesn't forbid it. A check that couldn't run here is no reason to wait: run the same tests "
+          "without the wrapper that seals them off (`sealed.sh` can't work here), and say under `Done when:` what is met and what isn't. "
+          "If the changes shouldn't go in, or only a person can decide something, leave "
+          "them and say so in one sentence.")
+NO_COMMIT, LEFT = "finished its turn with no commit", " (it left changes it didn't commit)"
 HELD_MOST = 3
 HELD_SAID = 20
 PUBLIC = "it is public"
@@ -134,9 +145,15 @@ BACKOFF_MAX_S = 300
 SAID_EVERY_S = 600
 GH_TIMEOUT_S = 120
 GHOST_UP_S = 90           # how long a builder's own ghost may take to answer after it is started
+WORDS_RUN = "1.1"         # one run a builder: the store numbers its lines by this and the event's number, so one sent twice is kept once
+WORDS_LINES, WORDS_BYTES, WORDS_TEXT = 200, 60 * 1024, 8000        # the store takes 200 lines, 72 KB and 8,000 characters a line
+WORDS_BATCHES = 5         # at most this many batches a builder in one pass: the rest goes with the next ones
+WORDS_PAUSE_S = 60        # after a send that failed
+WORDS_AGAIN_S = 3600      # a store that has no such route yet is asked again after this long
 REST_S = 600              # a builder's ghost with no turn under way is closed after this long without a new event
 PR_CHECK_S = 300          # a queued pull request's state is asked of GitHub at most this often (the rate limit is shared)
 GIT_TIMEOUT_S = 600
+SECOND_LANE = "deep"      # the lane of ghost's builder job a second try runs in
 
 DEFAULTS = {
     "root": "~/.local/share/bromigos/builders",   # the host's clones and the builders' worktrees
@@ -193,15 +210,90 @@ RULES = (
     "and validate tests.",
     "Run tests plainly, with a time limit and no wrapper: you and all you start are in an area of your own (own processes, own "
     "/tmp, a memory limit: `Killed` means it was reached, so run fewer at once). The desktop, systemd and the person's login can't be "
-    "reached from it: what needs them is tested in CI or a container.",
+    "reached from it: what needs them is tested in CI or a container. A wrapper that seals tests off (`sealed.sh`) can't work here and "
+    "isn't needed, also where the order or a repository's notes name one: run the same tests without it, and count them as run.",
     "A config change that needs new engine code says so on a `Needs agents#N` line in its commit message: it merges only "
     "after that engine code is pinned in the lab.",
     "Nothing you run may open a window on this computer's screen.",
+    "End your last commit's message with a line `Done when:` and under it one line for each point of what the work is done by (the "
+    "order's or the card's \"Done when\"): `- met: <the point>: <the test or run that shows it>`, or `- not met: <the point>: <why>`. A point "
+    "nobody saw working is not met. A commit lands nothing, it only lets the host show the work for review: an order to hold the submission "
+    "or to deliver a preview first doesn't forbid it; put the preview's file or what is missing into those lines. A check that can't run here is no reason to hold back the commit: say it there. Do less than was asked only when you must, and say it here: the reviewer reads this, not the "
+    "card. If you couldn't read the points, say that.",
 )
+
+
+_TOOL_KIND = {"bash": "run", "edit": "edit", "write": "edit", "apply_patch": "edit", "read": "read"}
+_AT = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,6})?Z")
+
+
+def _clip(text):
+    """The text as one line of the store's transcript holds it: over WORDS_TEXT its head and its tail, and how much went."""
+    if len(text) <= WORDS_TEXT:
+        return {"text": text}
+    head, tail = WORDS_TEXT // 2, WORDS_TEXT // 2 - 60
+    cut = len(text) - head - tail
+    return {"text": f"{text[:head]}\n... {cut} characters left out ...\n{text[-tail:]}", "cut": cut}
+
+
+def words_of(events):
+    """A builder's events as the store's transcript lines (agents docs/sessions.md, "Transcripts"), so the owner and the
+    Lead read what it does on its session like any ghost's: what it says, the calls it makes, what came back, what it asks.
+    The words it was given (its brief, a steer) are not among them, only that they came: the store keeps those until the
+    ask is answered and no longer. ghost blanks secret shapes in its events, this does it again, and so does the store."""
+    import bromigos_activity as activity
+    out = []
+    for ev in events:
+        data, what, at = ev.get("data") or {}, ev.get("type"), ev.get("at")
+        if not isinstance(ev.get("seq"), int) or not _AT.fullmatch(str(at)):
+            continue
+        call = {"ref": f"t{int(hashlib.sha256(str(data.get('call')).encode()).hexdigest(), 16) % 10 ** 7}"} if data.get("call") else {}
+        tool = {"tool": data["tool"]} if re.fullmatch(r"[A-Za-z0-9_.:-]{1,64}", str(data.get("tool") or "")) else {}
+        kind, text, more = None, "", {}
+        if what == "message.assistant":
+            kind, text = "say", data.get("text")
+        elif what == "message.user":
+            kind, text = "note", "A message reached it. Its words aren't kept here."
+        elif what == "tool.started":
+            kind, text, more = _TOOL_KIND.get(data.get("tool"), "tool"), data.get("summary") or data.get("tool"), {**call, **tool}
+        elif what == "tool.finished":
+            failed = data.get("ok") is False
+            kind, text, more = "output", (data.get("error") if failed else None) or data.get("summary"), {**call, **tool, **({"error": True} if failed else {})}
+        elif what in ("question.asked", "permission.asked"):
+            asked = [str(q.get("question") or "") for q in data.get("questions") or [] if isinstance(q, dict)]
+            kind, text = "system", "It asks at the machine: " + ("\n".join(q for q in asked if q) or str(data.get("title") or data.get("summary") or "a question"))
+        elif what == "job.delegated":
+            kind, text = "system", f"It handed work to a helper: {data.get('name') or data.get('job')}{' (' + str(data['topic']) + ')' if data.get('topic') else ''}"
+        elif what == "check.finished":
+            kind, text = "system", f"{data.get('kind') or 'check'} {'passed' if data.get('ok') else 'failed'}: {data.get('command') or ''}"
+        elif what == "run.ended":
+            why = data.get("error") or data.get("reason")
+            kind, text, more = "system", f"Its turn ended: {data.get('outcome') or 'ended'}{', ' + str(why) if why else ''}", {"end": True}
+        if kind is None or not isinstance(text, str) or not text.strip():
+            continue
+        out.append({"k": ev["seq"], "at": at, "kind": kind, **_clip(activity.redact(text)), **more})
+    return out
+
+
+def words_batches(lines):
+    """The lines in batches the store takes."""
+    out, size = [], 0
+    for one in lines:
+        weight = len(json.dumps(one).encode()) + 2
+        if not out or len(out[-1]) >= WORDS_LINES or size + weight > WORDS_BYTES:
+            out.append([])
+            size = 0
+        out[-1].append(one)
+        size += weight
+    return out
 
 
 class BuilderError(Exception):
     """Why something couldn't be done, in words (never a token, never a secret)."""
+
+
+class NoRoom(BuilderError):
+    """This computer runs as many builders as it may: a start waits in line, it isn't refused."""
 
 
 class NotReady(BuilderError):
@@ -604,6 +696,8 @@ class GhostRunner:
         try:
             session = GhostSocket(got["socket"]).call("session.start", {
                 "folder": rec["worktree"], "job": self.job, "mode": "auto",
+                # A second try at what a first builder didn't mend: ghost's deep lane, whose first model is another company's.
+                **({"lane": SECOND_LANE} if rec.get("attempt") == 2 and self.job == "builder" else {}),
                 "title": line(f"Builder: {rec['card']} {rec.get('card_title') or ''}", 120), "text": text, "by": HOST_NAME}).get("session")
             if not session:
                 raise BuilderError("ghost started no session")
@@ -656,6 +750,13 @@ class GhostRunner:
                 said = f"its run failed: {line(data.get('error') or data.get('reason'), 120)}"
         rec["seq"] = int(got.get("last_seq") or rec.get("seq") or 0)
         return (CUT_OFF, None) if cut else (state, said)
+
+    def said_since(self, rec, seq):
+        """(its session's events after `seq`, whether there are more), or ([], False) while its ghost isn't running."""
+        if not rec.get("ghost_session") or not self.awake(rec):
+            return [], False
+        got = self._sock(rec).call("events.read", {"session": rec["ghost_session"], "after": seq, "limit": 500})
+        return [ev for ev in got.get("events") or [] if isinstance(ev, dict)], bool(got.get("more"))
 
     def steer(self, rec, text, env=None):
         if not self.awake(rec):
@@ -1158,6 +1259,26 @@ class Git:
         out = self.run(["git", "-C", worktree, "log", "--format=%s", f"-{most}", f"origin/{base}..HEAD"], check=False)
         return [line(s, 120) for s in out.splitlines() if s.strip()]
 
+    def done_when(self, worktree, base):
+        """What the builder says of each point its work is done by: the lines under `Done when:` in its newest commit that has them."""
+        out = self.run(["git", "-C", worktree, "log", "-20", "--format=%B%x00", f"origin/{base}..HEAD"], check=False)
+        for message in out.split("\0"):
+            rows = message.splitlines()
+            at = next((n for n, row in enumerate(rows) if re.fullmatch(r"\s*done when:?\s*", row, re.I)), None)
+            if at is None:
+                continue
+            said = []
+            for row in rows[at + 1:]:
+                if re.match(r"\s*[-*] ", row):
+                    said.append(re.sub(r"^\s*[-*] ", "", row))
+                elif said and row.startswith(" ") and row.strip():
+                    said[-1] += " " + row.strip()       # a point on two lines
+                elif said or row.strip():
+                    break
+            if said:
+                return [line(s, 400) for s in said[:DONE_MOST]]
+        return []
+
     def dirty(self, worktree):
         return bool(self.run(["git", "-C", worktree, "status", "--porcelain"], check=False).strip())
 
@@ -1439,6 +1560,8 @@ class Host:
         self._no_board = {}                     # pull request -> the commit nobody could be told of, as the log said
         self._conflicts = {}                    # pull request -> the commit its own server said a conflict of once
         self._others_at = 0.0                   # when the pull requests of sessions this host didn't start were last asked for
+        self._in_line = {}                      # builder -> its start's ask, taken while this computer had no room
+        self._no_words = {}                     # company -> (until when no builder's words are sent, why, as the log said it)
         self._said = {}                         # company -> (the failure's words, when last logged, times since)
 
     # -- the store
@@ -1468,7 +1591,9 @@ class Host:
         return [a for a in got.get("asks") or [] if isinstance(a, dict) and isinstance(a.get("ask_id"), str)]
 
     def _builder_fields(self, rec):
-        out = {"state": rec["state"], "host": self.host_name}
+        # One that was queued and then refused (or red, or in conflict) at its newest commit waits for its builder, not for the queue.
+        waits = rec["state"] == "queued" and rec.get("pushed") and rec.get("told") == rec["pushed"]
+        out = {"state": "pr_open" if waits else rec["state"], "host": self.host_name}
         for key in ("runner", "ghost_session", "branch", "pr"):
             if rec.get(key):
                 out[key] = rec[key]
@@ -1487,6 +1612,39 @@ class Host:
         body = {"schema": 1, "key": key, **{k: v for k, v in self._builder_fields(rec).items() if k != "host"}}
         return self.store.send("POST", f"/v1/t/{self._q(rec['company'])}/builders/{self._q(rec['builder_id'])}/state", body)
 
+    def post_words(self, rec):
+        """What a builder said and did since the last time, to its session in the store. Never stops the host's work: what
+        couldn't be sent stays in the builder's own ghost, and goes with a later pass."""
+        company = rec.get("company")
+        until, said = self._no_words.get(company, (0, None))
+        if rec.get("runner") != "ghost" or self.clock() < until:
+            return
+        before = rec.get("words_seq")
+        path = f"/v1/t/{self._q(company)}/builders/{self._q(rec['builder_id'])}/transcript"
+        sent, more = 0, True
+        try:
+            while more and sent < WORDS_BATCHES:
+                events, more = self.ghost.said_since(rec, int(rec.get("words_seq") or 0))
+                if not events:
+                    return
+                for batch in words_batches(words_of(events)):
+                    if self._stopping():
+                        return
+                    self.store.send("POST", path, {"run": WORDS_RUN, "lines": batch})
+                    sent += 1
+                    rec["words_seq"] = batch[-1]["k"]
+                rec["words_seq"] = events[-1]["seq"]
+            self._no_words.pop(company, None)
+        except Exception as e:
+            old = getattr(e, "status", None) == 404
+            words = "its store doesn't take what a builder says yet" if old else f"what a builder said wasn't sent ({type(e).__name__})"
+            self._no_words[company] = (self.clock() + (WORDS_AGAIN_S if old else WORDS_PAUSE_S), words)
+            if words != said:
+                self.log(f"{company}: {words}: it goes with a later pass")
+        finally:
+            if rec.get("words_seq") != before:
+                self.registry.put(rec)
+
     # -- one ask
 
     def carry(self, company, ask):
@@ -1503,12 +1661,19 @@ class Host:
             if op == "steer":
                 rec = self._mine(rec, ask)
                 self.runner_of(rec).steer(rec, str(ask.get("text") or ""), self._builder_env())
+                rec.pop("reminded", None)
                 rec["line"] = "steered: a message reached its session"
                 rec["updated_at"] = now_iso(self.clock)
                 self.registry.put(rec)
                 return "done", rec["line"], rec
             if op == "stop":
+                if rec is None and ask.get("builder_id") in self._in_line:
+                    # Never started: its start is answered first, so the store doesn't offer it again.
+                    self.post_result(company, self._in_line[ask["builder_id"]], "refused", "stopped before it started")
+                    del self._in_line[ask["builder_id"]]
+                    return "done", "stopped before it started: it waited in line", None
                 rec = self._mine(rec, ask)
+                self.post_words(rec)            # while its ghost still answers
                 self.runner_of(rec).stop(rec)
                 rec.update(state="stopped", line=line(f"stopped{': ' + ask['why'] if ask.get('why') else ''}; its worktree "
                                                       f"{rec['worktree']} is kept"), updated_at=now_iso(self.clock))
@@ -1520,6 +1685,8 @@ class Host:
             return "refused", f"no ask {line(op, 20)!r} here: start, steer, stop or queue_pr", None
         except (Refused, NotReady) as e:
             return "refused", str(e), None
+        except NoRoom as e:
+            return WAITS, str(e), None
         except BuilderError as e:
             return "failed", str(e), None
 
@@ -1565,7 +1732,8 @@ class Host:
             raise Refused(f"{card} has a builder already: {other['builder_id']} ({other['state']}). One session per card")
         running = [r for r in self.registry.open() if r.get("state") in ("starting", "working", "needs_you")]
         if len(running) >= int(self.cfg["max_running"]):
-            raise Refused(f"{len(running)} builders run on this computer already (at most {self.cfg['max_running']}): asked again later")
+            raise NoRoom(f"waits in line: {len(running)} of at most {self.cfg['max_running']} builders run{'s' if len(running) == 1 else ''} on this computer. It starts by itself, "
+                         "within some minutes of a free place")
         repo = repo_for(ask, self.cfg)
         try:
             own = self.server.home(repo)
@@ -1589,7 +1757,8 @@ class Host:
         rec = {"builder_id": builder_id, "company": company, "card": card, "card_title": line(ask.get("card_title"), 200),
                "card_url": ask.get("card_url"), "kind": ask.get("kind") if ask.get("kind") in KINDS else "engine",
                "repo": repo, **({"home": OWN} if own else {}), **({} if private else {"public": True}), "base": base, "branch": branch, "worktree": worktree, "state": "starting",
-               "asked_by": ask.get("by"), **({"via": ask["via"]} if ask.get("via") in KNOWN_VIAS else {}), "started_at": now_iso(self.clock), "updated_at": now_iso(self.clock)}
+               "asked_by": ask.get("by"), **({"via": ask["via"]} if ask.get("via") in KNOWN_VIAS else {}),
+               **({"attempt": 2} if ask.get("attempt") == 2 else {}), "started_at": now_iso(self.clock), "updated_at": now_iso(self.clock)}
         git.add_worktree(clone, branch, worktree, base)
         text = brief(ask, rec, self.cfg)
         try:
@@ -1716,6 +1885,11 @@ class Host:
                 continue
             rec.pop("unsaid", None)
             self.registry.put(rec)
+        for rec in self.registry.load().values():       # before the sweep closes the ghost of one that ended
+            if self._stopping():
+                break
+            if rec.get("company") in companies:
+                self.post_words(rec)
         self._sweep(companies)
         return changed
 
@@ -1832,6 +2006,8 @@ class Host:
             self._tell(rec, waits)
         if state is None and rec.get("unpushed"):
             state = "idle"              # its turn ended in an earlier pass, and what it wrote isn't at GitHub yet
+        if state is None and rec.get("state") == "idle" and not rec.get("reminded") and str(rec.get("line")).startswith(NO_COMMIT + LEFT):
+            state = "idle"              # it couldn't be sent on then, or the host didn't do that yet
         if state is None:
             return
         if state != "idle":
@@ -1847,9 +2023,13 @@ class Host:
         rec.pop("sent_on", None)
         ahead = self.git.ahead(rec["worktree"], rec["base"])
         if ahead == 0:
-            left = " (it left changes it didn't commit)" if self.git.dirty(rec["worktree"]) else ""
-            rec.update(state="idle", line=f"finished its turn with no commit{left}: a steer can send it on")
+            dirty = self.git.dirty(rec["worktree"])
+            rec.update(state="idle", line=f"{NO_COMMIT}{LEFT if dirty else ''}: a steer can send it on")
+            if dirty and rec.get("runner") == "ghost" and not rec.get("reminded"):
+                self.runner_of(rec).steer(rec, REMIND, self._builder_env())
+                rec.update(state="working", reminded=True, line=f"{NO_COMMIT}{LEFT}: it was sent on, once")
             return
+        rec.pop("reminded", None)
         head = self.git.head(rec["worktree"])
         if head == rec.get("held") or (head == rec.get("pushed") and rec.get("pr")):
             rec.pop("unpushed", None)
@@ -1944,10 +2124,12 @@ class Host:
 
     def _pr_body(self, rec):
         subjects = self.git.subjects(rec["worktree"], rec["base"])
+        points = self.git.done_when(rec["worktree"], rec["base"])
+        done = ["## Done when", "", *([f"- {p}" for p in points] or ["Its builder didn't say which points of the order are met."]), ""]
         if rec.get("public"):
             return "\n".join(["Written by a builder: a coding session of its own, in its own worktree. A reviewer of another model family "
                               "reads it, and the merge queue merges it once it is approved and green.", "",
-                              "## Commits", "", *[f"- {s}" for s in subjects], "",
+                              *done, "## Commits", "", *[f"- {s}" for s in subjects], "",
                               "🤖 Generated with [Claude Code](https://claude.com/claude-code)"])
         card = f"[{rec['card']}]({rec['card_url']})" if rec.get("card_url") else rec["card"]
         return "\n".join([
@@ -1957,6 +2139,7 @@ class Host:
             f"in its own worktree. It is not merged by a person: `queue_pr` sends it to a reviewer of another model family "
             f"and the merge queue.",
             "",
+            *done,
             "## Commits",
             "",
             *[f"- {s}" for s in subjects],
@@ -2071,6 +2254,12 @@ class Host:
                     break
                 state, said, rec = self.carry(company, ask)
                 via = f" via {ask['via']}" if ask.get("via") in KNOWN_VIAS else ""      # a known value, never the ask's own text
+                if state == WAITS:
+                    self._wait_in_line(company, ask, said)
+                    done.setdefault(company, []).append((ask["ask_id"], state))
+                    continue
+                if ask.get("op") == "start":
+                    self._in_line.pop(ask.get("builder_id"), None)
                 self.log(f"{company} {ask.get('op')} {ask['ask_id']}{via}: {state}: {said}")
                 try:
                     self.post_result(company, ask["ask_id"], state, said, rec)
@@ -2087,6 +2276,19 @@ class Host:
                 self.log(f"the pull requests of sessions this host didn't start: {e}")
         self.failing = self.failing + 1 if companies and all(c in self._said for c in companies) else 0
         return done
+
+    def _wait_in_line(self, company, ask, said):
+        """A start with no room: not answered, so the store offers it again (its TAKE_AGAIN, 10 minutes) and checks it again
+        first, as whose it is and whether its computer's key still counts. Its builder says why it waits. Until 29 December
+        2026 it was refused with "asked again later", its builder failed, and nobody asked again."""
+        first = ask.get("builder_id") not in self._in_line
+        self._in_line[ask.get("builder_id")] = ask["ask_id"]
+        if first:
+            self.log(f"{company} start {ask['ask_id']}: {said}")
+        try:
+            self.post_state({"company": company, "builder_id": ask["builder_id"], "state": "starting", "line": said})
+        except Exception as e:
+            self.log(f"{company} {ask['ask_id']}: the store didn't take that it waits ({type(e).__name__})")
 
     def _no_asks(self, company, words):
         """Log a company's failure to give its asks: a new one at once, the same one again once every SAID_EVERY_S."""

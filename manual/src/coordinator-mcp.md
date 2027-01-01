@@ -42,6 +42,10 @@ The session sees four tools first: `flow` (is work flowing), `search` (find a to
 |---|---|
 | `flow` | per company and day: work started, merged and live; what's stuck between merged and live; what holds the rest and who moves it next; the runners' queue; the ghosts' merges a day |
 | `runs`, `run` | the runs, by ticket, ghost, model or lane; one run's attempts, model, account, outcome and logs |
+| `change` | one pull request, whole: its state and exact commit, what failed and why, what the reviewers asked for, its place in the merge line, and who moves it next |
+| `related` | tickets and pages about the same thing as your description, several at once, or that nothing fits |
+| `did_it_happen` | whether something you sent earlier was carried out, or how far a pull request got: merged, running and with which version |
+| `why_waiting` | why a ticket waits, or up to twelve at once, who moves it and what frees it; or everything that waits, by cause |
 | `tickets` | your trackers' items, as your lab indexes them |
 | `channel` | a channel: messages to the lead, its answers and what came of them |
 | `needs_you`, `request` | the open questions, each marked whether the system may answer it (never a reserved one) |
@@ -73,6 +77,7 @@ When your lab says no to one of these, the tool says why in plain words. If your
 | `file_ticket` | file a decision-ready ticket in your tracker directly, not through the lead; it never starts work by itself |
 | `answer_request` | answer a question on the system's behalf: never a reserved one, never a question for the founders |
 | `note_session`, `order_session` | leave a session a note; ask to stop, pause or resume it (your yes carries it out) |
+| `ask_start` | hand an existing ticket to the fleet to look at now, and hear whether it was taken, declined and why, or already runs |
 | `put_first` | put a ticket first in the fleet's line: only when you typed it yourself in your ghost, and your company turned that on |
 | `save_page`, `comment_page` | make or update a members' page or Dossier; comment on one |
 | `run_job` | run a scheduled job now, such as the shift doctor (yours alone until you grant it to the seat); it answers at once, and `task` says when the run ends and how |
