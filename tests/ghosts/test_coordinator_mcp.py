@@ -248,6 +248,18 @@ class ReadTools(Base):
         self.call("page", {"company": "example-co", "page_id": "pg_abcd1234", "live": True})
         self.assertIn("/v1/t/example-co/pages/pg_abcd1234/live", [p for m, p, q in self.asked()])
 
+    def test_an_answer_of_the_stores_says_its_age(self):
+        """The store gives its last answer, up to two minutes old, when a new one takes long: nobody takes it for new."""
+        mine = {"companies": ["example-co"]}
+        self.assertEqual([self.call(name, asked)[1]["age_seconds"] for name, asked in (("flow", mine), ("usage", mine), ("why_waiting", {"company": "example-co"}))], [None] * 3,
+                         "a store from before doesn't say it")
+        with unittest.mock.patch.dict(F.STATS, age_seconds=3), unittest.mock.patch.dict(F.COMMAND, age_seconds=95):
+            _f, got = self.call("flow", mine)
+            self.assertEqual(got["age_seconds"], 95, "the older of the two it is made of")
+            self.assertTrue(T.summary("flow", False, got).startswith("95 seconds old: flow over 7 days: "))
+            self.assertEqual(self.call("usage", mine)[1]["age_seconds"], 3)
+            self.assertEqual(self.call("why_waiting", {"company": "example-co"})[1]["age_seconds"], 95)
+
     def test_usage_says_what_the_store_cannot(self):
         _f, got = self.call("usage", {"companies": ["example-co"]})
         self.assertEqual(got["accounts"]["items"][0]["week"]["used_pct"], 41)

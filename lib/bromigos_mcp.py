@@ -287,7 +287,7 @@ TOOLS = {
              "requests) and live (its change runs where it ships and its Done-when passed). The stuck middle (waiting at "
              "review, merge, the lab pin, the roll-out, publish or the Done-when check), what holds the open cards grouped "
              "by who moves them next, what waits on a person, the runner pools' queue, and the ghosts' merges a day (what "
-             "the shift doctor's work_flowing reads).", _obj(companies=COMPANIES, days=DAYS), READ),
+             "the shift doctor's work_flowing reads). `age_seconds`: how old this is; say so when it is over 30.", _obj(companies=COMPANIES, days=DAYS), READ),
     "evaluation": ("Evaluate the system", "How each company's ghosts and machines did over the last 24 hours and 7 days, each beside "
                    "the same time before it, as numbers with when they were read. `places`: where the hours of the ghosts' "
                    "places went (the ghost at work, its run's other steps, waiting for a machine, empty while a ticket was "
@@ -715,7 +715,7 @@ _SESSION_ROW = dict(ref=_S, short_id=_S, session_id=_S, kind=_S, title=_S, lane=
 OUTPUTS = {
     "seat": _out(["sub", "companies"], sub=_SN, companies=_rows(company=_S, role=_SN)),
     "flow": _out(["window_days", "companies", "stuck_middle", "held", "needs_a_person", "ci_queue", "basis"],
-                 window_days=_I, companies=_O, live_state=_SN, live_reason=_SN, stuck_middle=_O,
+                 age_seconds=_IN, window_days=_I, companies=_O, live_state=_SN, live_reason=_SN, stuck_middle=_O,
                  held=_rows(company=_S, section=_S, mover=_S, waits_for=_S, count=_I),
                  needs_a_person=_rows(company=_S, kind=_S, count=_I), needs_you_count=_IN, waiting_line=_SN, ci_queue=_O, basis=_S,
                  builders=_O),
@@ -741,7 +741,7 @@ OUTPUTS = {
                           steps=_rows(step=_S, done={"type": ["boolean", "null"]}, at=_SN, says=_SN), next=_S, not_known={"type": "array", "items": _S}),
     "why_waiting": _out(["company"], waits=_rows(ref=_S, title=_SN, state=_SN, reason=_SN, who=_SN, frees=_S, next=_S, pr=_S, error=_S), tip=_S, company=_S, ref=_S, title=_SN, state=_SN, reason=_SN, who=_SN, frees=_S, next=_S, said_at=_SN,
                         tried=_O, pr=_S, question=_SN, url=_SN, waiting=_I, ready=_IN, comes_next=_rows(ref=_S, title=_SN, why=_SN),
-                        causes=_rows(cause=_S, who=_S, count=_I, oldest=_SN, frees=_S, examples={"type": "array"}), as_of=_SN, cut=_B),
+                        causes=_rows(cause=_S, who=_S, count=_I, oldest=_SN, frees=_S, examples={"type": "array"}), as_of=_SN, age_seconds=_IN, cut=_B),
     "tickets": _out(["items", "count", "more", "synced"], items=_rows(company=_S, tracker=_S, ref=_S, title=_S, state=_S),
                     count=_I, more=_B, says=_S,
                     synced=_rows(company=_S, tracker=_S, project=_S, synced_at=_SN, age_minutes=_IN, age=_SN, stale=_B)),
@@ -761,7 +761,7 @@ OUTPUTS = {
     "notes": _out(["company", "session_id", "messages"], company=_S, session_id=_S, messages={"type": "array"}, next=_IN),
     "pages": _out(["company", "pages"], company=_S, pages=_rows(page_id=_S, title=_S)),
     "page": _out(["company", "page_id"], company=_S, page_id=_S),
-    "usage": _out(["accounts", "gateway"], accounts=_O, jobs_wrote=_ON, gateway=_O),
+    "usage": _out(["accounts", "gateway"], age_seconds=_IN, accounts=_O, jobs_wrote=_ON, gateway=_O),
     "doctor": _out(["company", "session", "reports"], company=_S, session=_ON, reports=_rows(seq=_I, type=_S)),
     "rounds": _out(["company", "mode", "record"], company=_S, mode=_S, off_by_an_owner=_B, next=_IN, say=_S,
                    record=_rows(at=_SN, kind=_S, line=_S, ref=_SN, title=_SN, model=_SN, mode=_SN, folded=_I, cut=_B)),
@@ -1040,6 +1040,12 @@ def _slug(value):
     if not isinstance(value, str) or not G._SLUG.fullmatch(value):
         raise Refused(f"{G.clean(value, 40)!r} isn't a company's short name")
     return value
+
+
+def _age(*docs):
+    """How old the oldest of these store answers is, in seconds; None from a store that doesn't say it. When an answer takes
+    long the store gives the last one, up to two minutes old, and says its age."""
+    return max((d["age_seconds"] for d in docs if isinstance(d.get("age_seconds"), int)), default=None)
 
 
 def _count(block):
@@ -1759,6 +1765,7 @@ class Tools:
         fleet = stats.get("fleet") or {}
         builders = self._flow_builders(slugs)
         return {
+            "age_seconds": _age(stats, command),
             "window_days": days,
             "companies": {s: {"days": sorted(per[s].values(), key=lambda d: d["date"]),
                               "ghost_merged": ghost_merged.get(s, 0),
@@ -2308,7 +2315,7 @@ class Tools:
             cards = sorted(shown.get((mover, cause)) or [], key=lambda c: str(c.get("at") or "9"))
             rows.append({"cause": G.clean(cause, 200), "who": who, "count": count, "oldest": oldest and str(oldest)[:10], "frees": frees,
                          "examples": [f"{c.get('short_id')} {G.clean(c.get('title'), 70)}" for c in cards[:2] if c.get("short_id")]})
-        out = {"company": slug, "as_of": doc.get("generated_at"), "waiting": sum(r["count"] for r in rows), "ready": (doc.get("counts") or {}).get("next"),
+        out = {"company": slug, "as_of": doc.get("generated_at"), "age_seconds": _age(doc), "waiting": sum(r["count"] for r in rows), "ready": (doc.get("counts") or {}).get("next"),
                "causes": rows, "who": rows[0]["who"] if rows else None, "frees": rows[0]["frees"] if rows else "Nothing waits.",
                "comes_next": [{"ref": c.get("ref") or c.get("short_id"), "title": G.clean(c.get("title"), 90), "why": c.get("why_next")}
                               for c in (doc.get("next") or [])[:3] if isinstance(c, dict)],
@@ -2512,7 +2519,7 @@ class Tools:
         stats = self._get("/v1/stats", {"companies": ",".join(slugs), "days": days, "bucket": "day"})
         accounts = stats.get("accounts") or {}
         totals = ((stats.get("schedules") or {}).get("totals") or {})
-        return {"accounts": accounts, "jobs_wrote": totals.get("wrote"),
+        return {"age_seconds": _age(stats), "accounts": accounts, "jobs_wrote": totals.get("wrote"),
                 "gateway": {"state": "unavailable",
                             "reason": "the store and the broker don't serve the model gateway's spend per route and per role yet",
                             "needs": "a read of the gateway's spend (tokens and requests per route and per role) on the store's people's port"}}
@@ -3338,7 +3345,8 @@ def summary(name, failed, answer):
             tot = {k: sum(d.get(k) or 0 for d in days) for k in ("started", "merged", "live")}
             bits.append(f"{slug}: started {tot['started']}, merged {tot['merged']}, live {tot['live']}")
         stuck = ", ".join(f"{k} {v}" for k, v in (answer.get("stuck_middle") or {}).items() if v)
-        return (f"flow over {answer.get('window_days')} days: " + "; ".join(bits)
+        old = answer.get("age_seconds") or 0
+        return ((f"{old} seconds old: " if old > 30 else "") + f"flow over {answer.get('window_days')} days: " + "; ".join(bits)
                 + (f"; stuck: {stuck}" if stuck else "") + f"; held cards: {sum(h.get('count', 0) for h in answer.get('held') or [])}")
     if name == "evaluation":
         bits = []
