@@ -5,7 +5,7 @@ use std::fs;
 use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use bromigos_core::paths::Paths;
 use bromigos_core::session::{self, discover};
@@ -25,15 +25,42 @@ impl Proc {
         let child = c.spawn().unwrap();
         // spawn() returns once the child exists, before it has exec'd `sleep`: until
         // then /proc/<pid>/environ is still this test's own environment, so a check
-        // could miss the WAYLAND_DISPLAY just set (CI, 2026-10-08). Wait for the exec.
-        let cmdline = format!("/proc/{}/cmdline", child.id());
-        for _ in 0..400 {
-            if std::fs::read(&cmdline).is_ok_and(|b| b.starts_with(b"sleep\0")) {
-                break;
+        // could miss the WAYLAND_DISPLAY just set (CI, 2026-10-08). And cmdline saying
+        // `sleep` is not enough either: the kernel can show the new command line a
+        // moment before the new environment, which discover() then reads as empty.
+        // So wait for exactly what the tests need from environ, and say so if it
+        // never comes.
+        let proc = Proc(child);
+        let pid = proc.pid();
+        let deadline = Instant::now() + Duration::from_secs(2);
+        loop {
+            let exec_done =
+                fs::read(format!("/proc/{pid}/cmdline")).is_ok_and(|b| b.starts_with(b"sleep\0"));
+            let environ = fs::read(format!("/proc/{pid}/environ")).unwrap_or_default();
+            let ready = exec_done
+                && if wayland_client {
+                    environ
+                        .split(|&b| b == 0)
+                        .any(|e| e == b"WAYLAND_DISPLAY=wayland-outer")
+                } else {
+                    !environ.is_empty()
+                };
+            if ready {
+                return proc;
             }
-            std::thread::sleep(std::time::Duration::from_millis(5));
+            if Instant::now() >= deadline {
+                panic!(
+                    "the stand-in `sleep` (pid {pid}) did not show {} in /proc/{pid}/environ \
+                     within 2 s",
+                    if wayland_client {
+                        "WAYLAND_DISPLAY=wayland-outer"
+                    } else {
+                        "a non-empty environment"
+                    }
+                );
+            }
+            std::thread::sleep(Duration::from_millis(5));
         }
-        Proc(child)
     }
     fn pid(&self) -> i32 {
         self.0.id() as i32
