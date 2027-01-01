@@ -4,7 +4,8 @@ ghost starts one tool server for each folder a session or one of its jobs works 
 folder belongs to. So the server asks nobody: `bromigos mcp serve --folder-company` reads it there, and its tools then stay
 in that company. The folders are read as ghost reads them (packages/transfer/src/mirror.js, `companyNamed`). Before them comes
 one thing ghost doesn't look at there: the company of the copy of a repository a job works in (`repositories`). In a folder
-nothing names, no company is guessed and none is read by itself: each call has to name one.
+nothing names, no company is guessed and none is read by itself: each call has to name one
+(`seat` alone answers without: it says which companies the account is a member of, so that one can be named, and reads nothing of any).
 
 A person opens another one for a while with `bromigos mcp open COMPANY`, at a terminal. That is a wall against
 mistakes, not against intent: a program that makes itself a terminal gets through. What an account may read at all is
@@ -52,8 +53,8 @@ def _repository(folder, environ):
     """`folder`, in a worktree ghost made for a job, as the same folder of the repository it was made from; else as it is. The
     worktree's .git file names the repository, and counts only when that repository names the worktree too. Where the person has no
     checkout, that is ghost's own copy of the repository (`mirror.git` in the copy's folder). A worktree whose repository can't be read,
-    is gone, isn't named in a form known here or names another one is said (Unreadable): whose it is isn't guessed, nor is a default
-    company taken for it. (A repository inside a worktree, such as a submodule, has a .git file of its own: the worktree around it counts.)"""
+    is gone, isn't named in a form known here or names another one is said (Unreadable), and so is a folder among the worktrees with no
+    .git file to say whose it is: that isn't guessed, nor is a default company taken for it. (A repository inside a worktree, such as a submodule, has a .git file of its own: the worktree around it counts.)"""
     top = os.path.realpath(os.path.join(environ.get("XDG_STATE_HOME") or os.path.join(_home(environ), ".local", "state"), "ghost-shift", "worktrees"))
     at, other = folder, ""
     while at != top and _within(at, top):
@@ -77,6 +78,8 @@ def _repository(folder, environ):
         at = os.path.dirname(at)
     if other:
         raise Unreadable(f"{other}/.git names no repository in a form known here, so the company of this folder isn't known")
+    if folder != top and _within(folder, top):
+        raise Unreadable(f"{folder} is among the worktrees of ghost's jobs, and no .git file says of which repository, so the company of this folder isn't known")
     return folder
 
 

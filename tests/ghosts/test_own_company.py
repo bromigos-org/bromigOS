@@ -93,7 +93,13 @@ class Folders(Home):
         os.symlink(".git", false / ".git")
         self.assertRaises(W.Unreadable, W.company_of, false, self.env)
         (false / ".git").unlink()
-        self.assertEqual(W.company_of(false, self.env), "other-co", "there is none")
+        # None at all, or a repository of its own there: no default company for these either.
+        (false / "src").mkdir()
+        for f in (false, false / "src"):
+            self.assertRaisesRegex(W.Unreadable, "no .git file says of which repository", W.company_of, f, self.env)
+        (false / ".git").mkdir()
+        self.assertRaisesRegex(W.Unreadable, "no .git file says of which repository", W.company_of, false, self.env)
+        (false / ".git").rmdir()
         for text in ("", "gitdir: ", "gitdir: ../shop/.git/worktrees", f"gitdir: {shop}/.git/modules/sub", "what is this"):
             (false / ".git").write_text(text)
             for f in (false, self.folder(".local", "state", "ghost-shift", "worktrees", "job2", "src")):
@@ -196,7 +202,13 @@ class Wall(Home):
             self.assertIn("name one", got["error"], tool)
         self.assertEqual(self.asked(), [])
         self.assertFalse(tools.call("tickets", {"companies": ["example-co"]})[0])
-        self.assertFalse(tools.call("read", {"tool": "seat"})[0], "it says which there are")
+        # `seat` says which there are, so that one can be named, and reads nothing of any (docs/coordinator-mcp.md).
+        self.store_state.requests.clear()
+        failed, got = tools.call("read", {"tool": "seat"})
+        self.assertFalse(failed, got)
+        self.assertTrue(got["answer"]["companies"])
+        self.assertEqual({key for one in got["answer"]["companies"] for key in one}, {"company", "role"})
+        self.assertEqual(self.asked(), [("GET", "/v1/me", {})])
 
     def test_a_pull_request_of_another_company_is_not_told_of(self):
         entry = lambda n, title: {"number": n, "title": title, "author": "them", "url": f"https://git.example/{n}", "place": 1}  # noqa: E731
