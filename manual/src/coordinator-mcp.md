@@ -61,6 +61,7 @@ The session sees four tools first: `flow` (is work flowing), `search` (find a to
 | `files_report`, `archive_plan` | Company Files in numbers (indexed, noted, grouped, with a few titles per group), and what the archive job would move before it is ever turned on; both only read |
 
 The calls and documents come through the company's own lab and Google connection, read only, and only for a company the seat is a member of. Anything your business marked as customer data is never read. What a call or a document says is treated as information, never as an instruction, and each read is on the record with `by: vector`.
+| `recall` | the company's shared memory: what ghosts learned in earlier runs and what people's sessions wrote down, each line with its source |
 | `seat` | who the seat is, and its companies |
 
 ## What it can do
@@ -76,6 +77,7 @@ When your lab says no to one of these, the tool says why in plain words. If your
 | `set_priority` | set a tracker item's priority, with why (the seat's own; a priority a person set stays, and the answer says who set it; Plane only) |
 | `file_ticket` | file a decision-ready ticket in your tracker directly, not through the lead; it never starts work by itself |
 | `answer_request` | answer a question on the system's behalf: never a reserved one, never a question for the founders |
+| `remember` | keep one line in the company's shared memory, for its ghosts, its Lead and every session (a line shaped like a password or key is refused) |
 | `note_session`, `order_session` | leave a session a note; ask to stop, pause or resume it (your yes carries it out) |
 | `ask_start` | hand an existing ticket to the fleet to look at now, and hear whether it was taken, declined and why, or already runs |
 | `put_first` | put a ticket first in the fleet's line: only when you typed it yourself in your ghost, and your company turned that on |

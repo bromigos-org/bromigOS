@@ -789,7 +789,7 @@ class AskStart(Base):
                 self.assertIn(f"no route for `{name}` yet: nothing was", got["error"])
                 self.assertNotIn("method_not_allowed", got["error"])
             said.add(name)
-        self.assertEqual(set(T.WRITES) - said, set(), "every one that writes")
+        self.assertEqual(set(T.WRITES) - said, {"remember"}, "every one that writes to the store")
 
     def test_what_does_it_today_is_said_for_each_and_names_tools_there_are(self):
         self.assertEqual({*T.WRITES, *T.SEAT_READS} - set(T.NOT_YET), set(), "a new tool that asks by a POST says it for itself")

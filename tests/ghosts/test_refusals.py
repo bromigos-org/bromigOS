@@ -28,6 +28,7 @@ PR = "example-co/widgets#35"
 # and with one it is held to every refusal below.
 ARGS = {
     "seat": {}, "runs": C, "run": {**C, "ref": "GS-12"}, "change": {**C, "pr": PR}, "why_waiting": C, "related": {**C, "about": ["the preview"]}, "did_it_happen": {**C, "pr": PR}, "tickets": {}, "ticket": {**C, "ref": "EXA-7"}, "channel": C, "needs_you": {}, "request": {**C, "ref": "Q-7"},
+    "recall": {**C, "words": TEXT}, "remember": {**C, "text": TEXT},
     "sessions": C, "session": {**C, "ref": "GS-12"}, "transcript": {**C, "ref": "GS-12"}, "notes": {**C, "ref": "GS-12"}, "pages": C,
     "page": {**C, "page_id": "pg_abcd1234"}, "usage": {}, "evaluation": {}, "doctor": C, "rounds": C, "builders": C, "task": {"task_id": "task_" + "0" * 26},
     "meetings": {**C, "since": "2026-12-01"}, "meeting": {**C, "record": "rec-1"}, "documents": {**C, "words": TEXT},
@@ -59,7 +60,7 @@ def detailed(tools=None):
 
 def asks(name):
     """Can this tool write, or ask the company's broker? (Those send the store a POST.)"""
-    return not T.TOOLS[name][3]["readOnlyHint"] or name in T.SEAT_READS
+    return name not in T.SHARED_MEMORY and (not T.TOOLS[name][3]["readOnlyHint"] or name in T.SEAT_READS)
 
 
 class Refusals(unittest.TestCase):
@@ -223,7 +224,7 @@ class Refusals(unittest.TestCase):
             self.assertEqual(got["failure"], "refused")
 
     def test_a_read_the_store_refuses_says_so_too(self):
-        for name in sorted(n for n in ARGS if not asks(n) and n not in ("task", "route_ask")):
+        for name in sorted(n for n in ARGS if not asks(n) and n not in ("task", "route_ask", *T.SHARED_MEMORY)):
             for status in (400, 403, 409, 410, 422, 429):
                 with self.subTest(tool=name, status=status):
                     self.st.refuse = (("GET",), status, BARE[2])
