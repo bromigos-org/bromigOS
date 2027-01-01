@@ -1069,6 +1069,27 @@ opens Claude Code's login, keys or settings. From each transcript it reads only:
 It never reads or prints what was said. Transcript is `available` on this computer;
 Screen is `unavailable`; Events, Stop and Message are `not_enabled`.
 
+### A ghost from login: `ghost.service`
+
+VECTOR, BRODEC and scripts start ghost sessions through ghost's *control socket*,
+`$XDG_RUNTIME_DIR/ghost-shift/control.sock`. A running ghost holds that socket. So
+bromigOS keeps one running from login, with no terminal open: a systemd user service,
+`ghost.service`. The manual's [Keep ghost running with no
+screen](../manual/src/ghosts.md#keep-ghost-running-with-no-screen) says how to use it.
+
+| File | What it does |
+|---|---|
+| `packaging/bromigos-ghost/ghost.service` | The unit. It runs `/usr/bin/ghost serve` in the home folder (`WorkingDirectory=%h`). `Restart=on-failure` starts it again 5 seconds after it fails. After 5 failures in 5 minutes it stops trying until the next login. `WantedBy=default.target` starts it at login. |
+| `packaging/bromigos-ghost/PKGBUILD` | Installs the unit as `/usr/lib/systemd/user/ghost.service`. Its `source+=` and `sha256sums+=` lines sit apart from the tarball's, so the release schedule's move of the pin leaves them alone. |
+| `migrations/20261226120000-ghost-service.sh` | `bromigos install` and `bromigos update` run it once for each user, on new and existing installs. With the user's systemd running, it reloads it and runs `systemctl --user enable --now ghost.service`. With none running yet (an install before the first login), it runs `systemctl --user enable ghost.service`, which links the unit into `~/.config/systemd/user/default.target.wants` without a manager, so the first login starts it. It exits 75 ("not yet") when the unit isn't installed or systemd refuses it, and says what systemd said, so a later update tries again. |
+
+A ghost opened in a terminal works beside the service. The first ghost holds the socket,
+and the next one takes it over when the first exits. Someone who turns the service off
+with `systemctl --user disable --now ghost.service` keeps it off, because a migration
+never runs twice. The tests are in `tests/ghost-setup/test_ghost_service.py` (the unit,
+the package and the migration on its own) and `core/crates/bromigos/tests/ghost_service.rs`
+(the migration run by `bromigos` itself, on a fresh install and on an update).
+
 ## JSON
 
 Every `--json` output is an object with `"schema": 1` and a `kind`:

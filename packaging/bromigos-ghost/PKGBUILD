@@ -10,6 +10,11 @@
 # /usr/lib/ghost-shift/harness, the system layout ghost documents (docs/control-socket.md);
 # /usr/bin/ghost links to it. ghost has no npm dependencies of its own.
 #
+# A session host from login: ghost.service (here, beside this file), a systemd user unit that
+# runs `ghost serve` in the home folder and restarts it when it fails, so ghost's control socket
+# is there with no terminal open. `bromigos update` enables it once per user
+# (migrations/20261226120000-ghost-service.sh, in bromigos-core); docs/ghosts.md.
+#
 # OpenCode, the program a session runs in, comes from bromigos-ghost-opencode at the version
 # ghost pins (_opencode, checked below), beside this in /usr/lib/ghost-shift: ghost runs that one
 # and fetches none into the home folder. Connecting to a gateway is per user too: `ghost setup`, or on a lab with
@@ -23,7 +28,7 @@
 pkgname=bromigos-ghost
 _commit=2bc8f0fc162166bb79441219a9efb0e5eeff4373   # v0.1.42 (2026-12-31)
 pkgver=0.1.42
-pkgrel=1
+pkgrel=2
 _opencode=2.4.5
 pkgdesc='ghost: a coding agent for your terminal that hands each job to the right model'
 arch=('any')
@@ -40,6 +45,10 @@ provides=('ghost')
 options=('!debug' '!strip' '!emptydirs')
 source=("ghost-${_commit}.tar.gz::https://github.com/bromigos-org/ghost/archive/${_commit}.tar.gz")
 sha256sums=('6baa7bf314ce40411911e665e4e948b470f36ea52fbee3bfe28442d8c3658751')
+# the login service, kept here; on lines of its own so the release schedule's move of the pin
+# (tools/release/schedule.py, bump_pkgbuild) finds the two lines above as they always were
+source+=('ghost.service')
+sha256sums+=('81880f86980e679f28eccc7bc1cd7b55c107c1d26b9ec5f9342ec8a603cc5649')
 
 build() {
   cd "ghost-$_commit"
@@ -65,6 +74,7 @@ package() {
   tar -xzf "$srcdir"/bromigos-ghost-*.tgz -C "$lib" --strip-components=1 --no-same-owner
   chmod 0755 "$lib/bin/ghost.mjs"
   ln -s /usr/lib/ghost-shift/harness/bin/ghost.mjs "$pkgdir/usr/bin/ghost"
+  install -Dm0644 -t "$pkgdir/usr/lib/systemd/user/" "$srcdir/ghost.service"
   install -Dm0644 -t "$pkgdir/usr/lib/systemd/user/" "$startdir/bromigos-ghost-tools.service"
   install -d "$pkgdir/usr/lib/systemd/user/default.target.wants"
   ln -s ../bromigos-ghost-tools.service "$pkgdir/usr/lib/systemd/user/default.target.wants/bromigos-ghost-tools.service"
