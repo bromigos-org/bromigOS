@@ -299,6 +299,15 @@ class Router(unittest.TestCase):
                          "changed: Deploy homelab wildcard TLS key to UDM (udm)")
         self.assertNotIn("hvs.abcdefgh", R.hide("token hvs.abcdefghij"))
 
+    def test_the_playbook_gets_the_labs_certificate_and_its_lines_come_hidden(self):
+        os.makedirs(os.path.join(self.root, ".config", "homelab"))
+        ca = os.path.join(self.root, ".config", "homelab", "homelab-ca.crt")
+        open(ca, "w").close()
+        for environ, want in (({}, ca), ({"VAULT_CACERT": "/mine"}, os.environ.get("VAULT_CACERT", ""))):
+            said = []
+            code, out = R.run_play(["sh", "-c", 'echo "$VAULT_CACERT"; echo "token hvs.abcdefghij"; exit 1'], self.root, say=said.append, environ=environ, home=self.root)
+            self.assertEqual((code, out.splitlines()[0], said[-1].strip()), (1, want, "token [hidden]"))
+
     def test_main_help_and_shared_stop(self):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
