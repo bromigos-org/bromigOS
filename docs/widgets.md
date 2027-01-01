@@ -29,6 +29,7 @@ list of shortcuts, in ember orange">
 | `lab` | Your homelab at a glance, and any panels you declare ([homelab.md](homelab.md)) | With `bromigos-homelab` and a configured homelab |
 | `gpu` | The graphics card: load, video memory, temperature, power, and which programs use it ([below](#gpu)) | No |
 | `updates` | Updates waiting, what needs a restart, and your last updates with their snapshots ([below](#updates)) | No |
+| `ghost` | ghost, the coding agent: whether it's installed, its version, and your recent projects to start it in ([below](#ghost)) | No |
 | `vector` | VECTOR's state, his emergency switch, his recent actions and his pull requests ([below](#vector)) | No |
 | `ci` | CI & PRs: the build-status board for the repositories you list ([below](#ci--prs)) | No |
 | `shift` | The shift: a company's sessions by who moves next, from the session store ([shift.md](shift.md#on-the-desktop)) | No |
@@ -553,7 +554,7 @@ applies the target layout before capturing the current widgets.
 | Layout | What it puts on |
 |---|---|
 | `minimal` | SYSTEM, WEATHER, NOW PLAYING |
-| `developer` | SYSTEM, WORKBENCH, GITHUB or GITLAB, CI & PRS, SHORTCUTS, UPDATES |
+| `developer` | SYSTEM, WORKBENCH, GITHUB or GITLAB, CI & PRS, GHOST, SHORTCUTS, UPDATES |
 | `homelab` | LAB (large), ALERTS, LAB JOBS, STORAGE, NETWORK, GAME SERVERS |
 | `streamer` | TWITCH, YOUTUBE, DISCORD, NOW PLAYING, SYSTEM (compact) |
 | `media` | NOW PLAYING, MEDIA (the den TV and your library), SPOTIFY, YOUTUBE |
@@ -864,6 +865,33 @@ Checking syncs a throwaway copy of the package databases, so the panel checks at
 every 3 hours while it's on screen, and again when packages change. It keeps the answer
 in `~/.cache/bromigos/widgets/updates.json`, so starting the panels again doesn't check
 again. It uses `checkupdates` from `pacman-contrib`, which bromigos-widgets installs.
+
+### Ghost
+
+The ghost panel puts ghost, the coding agent, on the desktop. It shows:
+
+- whether ghost is installed, and its version. The panel looks where `bromigos code`
+  looks: `ghost` on your `PATH`, then the package's own copy in
+  `/usr/lib/ghost-shift/harness`. The version comes from that package's `package.json`.
+  When it can't be read, the panel says INSTALLED and no number;
+- your recent projects, then the folders you visit most. It is the same list WORKBENCH and
+  Start ghost show (`lib/bromigos_projects.py`).
+
+A project's **Start**, or a click on its row, starts ghost there. It runs the same command
+as the menu's LAUNCH › Start ghost, `bromigos-ghost-start <folder>`, which runs `bromigos
+code` in your terminal. **Other folder** opens Start ghost's folder list, where you can
+also type a path. **Home** starts ghost in your home folder. At the compact size, **Start**
+opens the folder list, and the last project is one click away. Without
+`bromigos-ghost-start` (it comes with bromigos-desktop), the panel runs `bromigos terminal
+--keep -- bromigos code` in the folder, and **Other folder** opens a folder chooser
+instead. Cancel it and nothing starts.
+
+Without ghost, the panel says so. **Install** runs `sudo pacman -S bromigos-ghost` in a
+terminal, which asks before it installs anything. Then connect ghost to your models with
+`ghost setup`. The panel looks again every minute while it's on screen; a click on its
+title looks now.
+
+The Developer layout includes it. Add it to any layout with `bromigos panels add ghost`.
 
 ### VECTOR
 

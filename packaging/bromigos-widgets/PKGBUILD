@@ -25,6 +25,10 @@ makedepends=('git' 'python')
 checkdepends=('desktop-file-utils'
              # the tests draw every panel offscreen (tests/: cairo, Pango, psutil)
              'python-cairo' 'python-gobject' 'pango' 'python-psutil'
+             # a font for them to measure: Geist Mono is the AUR's, and makepkg --nodeps (the
+             # packages workflow) leaves out gtk3, which brings this one in. With no font at all,
+             # Pango's missing-glyph boxes run text past the panels' edges (tests/test_fit_content.py)
+             'adwaita-fonts'
              # CALENDAR's parsing tests
              'python-icalendar' 'python-dateutil')
 options=('!debug')

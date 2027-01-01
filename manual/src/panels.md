@@ -32,6 +32,7 @@ choose them.
 | LAB | Your homelab at a glance. | none | when you've [connected a homelab](homelab.md) |
 | GPU | The graphics card: how busy it is, its memory, temperature and power, and which programs use it. | none | no |
 | UPDATES | Updates waiting, and a button to install them. | none | no |
+| GHOST | ghost, the coding agent: whether it's installed, and your recent projects. Click one to start ghost there. See [Start a coding session](ghosts.md#start-a-coding-session). | none | no; in the Developer layout |
 | VECTOR | What VECTOR is doing, his emergency switch, what he did lately, and his pull requests. | none | no |
 | CI & PRS | Whether your projects' builds pass, and pull requests waiting for you. | none | no |
 | SHIFT | What your company's AI workers are doing, by who moves next. Click a row to open it. See [The shift](lab.md#the-shift). | none | no |
