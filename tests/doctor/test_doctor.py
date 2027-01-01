@@ -535,6 +535,10 @@ class ThreeOutcomes(Doctor):
     def test_graphics(self):
         self.pc.rootfile("/sys/bus/pci/devices/0000:02:00.0/vendor", "0x1002\n")        # what it is can't be read
         self.assertEqual(self.rows("graphics"), {"graphics.0000:02:00.0": "unknown"})
+        for kind in ("0x03", "0x0300zz", "0x0300001"):                                  # begins as a graphics card's, and is no kind
+            self.pc.rootfile("/sys/bus/pci/devices/0000:02:00.0/class", kind + "\n")
+            doc = self.doc("--only", "graphics")[1]
+            self.assertEqual([(f["id"], f["status"]) for f in doc["findings"]], [("graphics.0000:02:00.0", "unknown")], kind)
         self.pc.card("0000:03:00.0", "0x1002", driver=None)
         self.assertEqual(self.rows("graphics"), {"graphics.0000:03:00.0": "fail", "graphics.0000:02:00.0": "unknown"})
         with mock.patch.object(D.os, "listdir", side_effect=PermissionError(13, "Permission denied")):
@@ -726,6 +730,16 @@ class ThreeOutcomes(Doctor):
                         self.assertIn(good, [f["id"] for f in said["findings"]])
                         D.plain(said, NOW).encode()
 
+    def test_a_sign_ins_line_with_a_part_missing_counts_as_no_sign_in(self):
+        for part in ("state", "at", "until"):
+            line = self.pc.signed_in()
+            self.assertIn(part, line)
+            del line[part]
+            self.pc.sign_ins({"bromigos": {"default": line}})
+            doc = self.doc("--only", "sign-ins")[1]
+            self.assertEqual([(f["id"], f["status"]) for f in doc["findings"] if f["id"].startswith("sign-ins.bromigos")],
+                             [("sign-ins.bromigos.default", "unknown")], part)
+
     def test_a_line_with_a_part_missing_is_still_listed_by_the_alerts(self):
         self.system(lambda d: d.update(alerts=[{"id": "power.ups:rack", "severity": "critical", "since": None, "fix": {"note": "x"}}],
                                        checks=[{"state": "failed"}]))
@@ -858,6 +872,12 @@ class TheStandIn(Doctor):
         (self.pc.fake / "unexpected").unlink()
         self.assertEqual((env.run([*show, "--property=ActiveState"])[0], env.run(failed)[0]), (0, 0))
 
+    def test_its_status_ends_as_the_real_one(self):
+        """systemctl(1), Exit status: 0 it runs, 3 it doesn't, 4 there is no such unit."""
+        self.pc.unit("wireplumber.service", "failed")
+        for unit, code in (("pipewire.service", 0), ("wireplumber.service", 3), ("nobody.service", 4)):
+            self.assertEqual(self.pc.env().run(["systemctl", "--user", "status", unit, "--no-pager", "-n", "0", "--lines=0"])[0], code, unit)
+
 
 class TheLabsNames(unittest.TestCase):
     def test_the_labs_check_has_three_outcomes_too(self):
@@ -890,6 +910,14 @@ class TheLabsNames(unittest.TestCase):
         rows = D.lab_names(pc.env())
         self.assertIn("network.names.self", [f["id"] for f in rows])
         self.assertIn("bromigos lab network names --fix", rows[0]["fix"]["say"])
+        was = D.A.Env.run
+        for code in (124, 127):                                         # no answer in time, and no getent: nobody said "not found"
+            def run(env, argv, **more):
+                return (code, "", "") if argv[0] == "getent" else was(env, argv, **more)
+            with mock.patch.object(D.A.Env, "run", run):
+                rows = {f["id"]: f for f in D.lab_names(pc.env())}
+            self.assertNotIn("network.names.self", rows)
+            self.assertEqual((rows["network.lab"]["status"], "desk.example.ts.net" in rows["network.lab"]["detail"]), ("unknown", True))
 
 
 if __name__ == "__main__":

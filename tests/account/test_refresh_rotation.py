@@ -55,9 +55,11 @@ class FileKeyring:
         except (OSError, ValueError):
             return {}
 
-    def _write(self, doc):
+    def _change(self, key, value):
+        """One entry changes and every other stays, however many programs write at once, as in the real one."""
         with open(self.path + ".lock", "a") as lk:
             fcntl.flock(lk, fcntl.LOCK_EX)
+            doc = {k: v for k, v in {**self._all(), key: value}.items() if v is not None}
             tmp = f"{self.path}.{os.getpid()}.tmp"
             with open(tmp, "w") as f:
                 json.dump(doc, f)
@@ -67,14 +69,10 @@ class FileKeyring:
         return self._all().get(f"{service}/{account}")
 
     def set(self, service, account, label, value):
-        doc = self._all()
-        doc[f"{service}/{account}"] = value
-        self._write(doc)
+        self._change(f"{service}/{account}", value)
 
     def delete(self, service, account):
-        doc = self._all()
-        doc.pop(f"{service}/{account}", None)
-        self._write(doc)
+        self._change(f"{service}/{account}", None)
 
 
 def expire_now():
@@ -276,6 +274,14 @@ class Rotation(unittest.TestCase):
         self.assertEqual(got["access_token"], winner)
         self.assertFalse(A.status("bromigos")["expired"])
 
+    def noted(self, provider, rec, account="default"):
+        """Another sign-in, kept and noted as `_save` and `sign_out` do it."""
+        if rec:
+            A._ring().set(A._service(provider), account, "x", json.dumps(rec))
+        else:
+            A._ring().delete(A._service(provider), account)
+        A._note(provider, rec, account)
+
     def test_how_the_sign_in_stands_is_noted_without_a_token(self):
         """What `bromigos doctor` reads, so it never opens the keyring."""
         def noted():
@@ -288,9 +294,9 @@ class Rotation(unittest.TestCase):
         self.assertEqual(os.stat(A.note_path()).st_mode & 0o777, 0o600)
         A._save("bromigos", dict(rec, refresh_failed={"at": 1793390400.0, "error": "invalid_grant"}))
         self.assertEqual(json.loads(noted())["bromigos"]["default"], {"state": "ended", "at": 1793390400.0, "until": None, "title": "Bromigos"})
-        A._note("bromigos", {"access_token": "x", "got": 5.0, "expires_at": 9.0}, "short")      # it can't renew itself
+        self.noted("bromigos", {"access_token": "x", "got": 5.0, "expires_at": 9.0}, "short")      # it can't renew itself
         self.assertEqual(json.loads(noted())["bromigos"]["short"], {"state": "signed-in", "at": 5.0, "until": 9.0, "title": "Bromigos"})
-        A._note("bromigos", None, "short")
+        self.noted("bromigos", None, "short")
         for secret in ("acc-0", "ref-0", "tester"):
             self.assertNotIn(secret, noted())
         A.sign_out("bromigos")
@@ -322,6 +328,41 @@ class Rotation(unittest.TestCase):
         A.status("bromigos")
         self.assertEqual(line()["at"], 400.0)
 
+    def test_a_save_or_a_sign_out_that_comes_late_says_how_it_is_now(self):
+        """Each changes the keyring first and the note after it. Here the other program does both in between."""
+        def line():
+            with open(A.note_path()) as f:
+                return json.load(f).get("bromigos", {}).get("default")
+        one, two = ({"access_token": a, "refresh_token": r, "got": g} for a, r, g in (("one", "r1", 100.0), ("two", "r2", 200.0)))
+        note = A._note
+
+        def between(other):
+            """The next note waits until `other` is through."""
+            def late(*args):
+                A._note = note
+                other()
+                note(*args)
+            A._note = late
+            self.addCleanup(setattr, A, "_note", note)
+        A._save("bromigos", two)
+        between(lambda: A.sign_out("bromigos"))
+        A._save("bromigos", one)
+        self.assertIsNone(line(), "signed out after that save: no line comes back")
+        between(lambda: A._save("bromigos", two))
+        A._save("bromigos", one)
+        self.assertEqual(line()["at"], 200.0)
+        between(lambda: A._save("bromigos", one))
+        A.sign_out("bromigos")
+        self.assertEqual(line()["at"], 100.0, "signed in again after that sign-out: its line stays")
+
+    def test_a_keyring_without_an_answer_changes_neither_the_note_nor_what_is_kept(self):
+        A._save("bromigos", {"access_token": "one", "refresh_token": "r1", "got": 100.0})
+        os.remove(A.note_path())
+        with mock.patch.object(A, "_kept", return_value=None):
+            self.assertTrue(A.status("bromigos")["signed_in"])
+            self.assertTrue(A.status("bromigos")["signed_in"])
+        self.assertFalse(os.path.exists(A.note_path()))
+
     def test_a_note_that_cant_be_written_stops_no_sign_in(self):
         rec = A._load("bromigos", fresh=True)
         said = io.StringIO()
@@ -348,7 +389,7 @@ class Rotation(unittest.TestCase):
                 put()
                 began = time.monotonic()
                 with mock.patch.object(A, "_note_told", False), contextlib.redirect_stderr(io.StringIO()) as said:
-                    A._note("bromigos", {"access_token": "x"}, "n")
+                    self.noted("bromigos", {"access_token": "x"}, "n")
                 self.assertLess(time.monotonic() - began, 1, "nobody writes into that pipe: it isn't waited for")
                 self.assertTrue(said.getvalue())
                 os.remove(name)
@@ -361,7 +402,7 @@ class Rotation(unittest.TestCase):
         gate = fork.Barrier(len(names))
         def note(name):
             gate.wait()
-            A._note("bromigos", {"access_token": "x"}, name)
+            self.noted("bromigos", {"access_token": "x"}, name)
         jobs = [fork.Process(target=note, args=(n,)) for n in names]
         for j in jobs:
             j.start()
@@ -377,13 +418,13 @@ class Rotation(unittest.TestCase):
             f.write("keep")
         os.remove(A.note_path())
         os.symlink(mine, A.note_path() + ".new")
-        A._note("bromigos", {"access_token": "x"}, "linked")
+        self.noted("bromigos", {"access_token": "x"}, "linked")
         with open(A.note_path()) as f:
             self.assertIn("linked", json.load(f)["bromigos"])
         lock = A.note_path() + ".lock"
         os.remove(lock)
         os.symlink(mine, lock)
-        A._note("bromigos", {"access_token": "x"}, "by-the-lock")       # not written, and nothing raised
+        self.noted("bromigos", {"access_token": "x"}, "by-the-lock")       # not written, and nothing raised
         with open(mine) as f:
             self.assertEqual(f.read(), "keep")
         self.assertEqual([n for n in os.listdir(folder) if n.startswith(".sign-ins-")], [])
@@ -393,28 +434,28 @@ class Rotation(unittest.TestCase):
         for held in ('{"gitlab": {"work": {"state": "sig', "[]"):
             with open(A.note_path(), "w") as f:
                 f.write(held)
-            A._note("bromigos", {"access_token": "x"})
+            self.noted("bromigos", {"access_token": "x"})
             with open(A.note_path()) as f:
                 self.assertEqual(f.read(), held)
 
     def test_a_sign_in_or_a_note_of_another_shape_stops_nothing(self):
         for over in ("invalid_grant", ["x"], 7):
-            A._note("bromigos", {"access_token": "x", "refresh_failed": over}, "odd")
+            self.noted("bromigos", {"access_token": "x", "refresh_failed": over}, "odd")
             with open(A.note_path()) as f:
                 self.assertEqual(json.load(f)["bromigos"]["odd"]["state"], "ended")
-            A._note("bromigos", None, "odd")
+            self.noted("bromigos", None, "odd")
         with open(A.note_path(), "w") as f:
             f.write("[" * 100_000)
-        A._note("bromigos", {"access_token": "x"}, "odd")     # it stays as it is, and the doctor says it can't be read
+        self.noted("bromigos", {"access_token": "x"}, "odd")     # it stays as it is, and the doctor says it can't be read
 
     def test_a_note_another_program_holds_waits_only_a_moment(self):
         os.makedirs(os.path.dirname(A.note_path()), exist_ok=True)
         with open(A.note_path() + ".lock", "w") as held, mock.patch.object(A, "NOTE_WAIT_S", 0.1):
             fcntl.flock(held, fcntl.LOCK_EX)
             began = time.monotonic()
-            A._note("bromigos", {"access_token": "x"}, "late")
+            self.noted("bromigos", {"access_token": "x"}, "late")
             self.assertLess(time.monotonic() - began, 2)
-        A._note("bromigos", {"access_token": "x"}, "late")
+        self.noted("bromigos", {"access_token": "x"}, "late")
         with open(A.note_path()) as f:
             self.assertIn("late", json.load(f)["bromigos"])
 

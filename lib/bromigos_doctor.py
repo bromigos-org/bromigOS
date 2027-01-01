@@ -490,16 +490,22 @@ def lab_names(env):
             raise FileNotFoundError(argv[0])
         return subprocess.CompletedProcess(argv, rc, out, err)
 
+    unasked = []            # names nobody answered for in time, or getent couldn't ask for: that isn't "not found"
+
     def resolve(name):
         rc, out, _ = env.run(["getent", "ahosts", name], timeout=8)
+        if rc not in (0, 2):
+            unasked.append(name)
         return sorted({line.split()[0] for line in out.splitlines() if line.split()}) if rc == 0 else []
     try:
         rows = labnames.check(env.root, run, resolve)
-        found = [row(f) for f in rows if f["status"] in ("warn", "fail")]
+        found = [row(f) for f in rows if f["status"] in ("warn", "fail") and not any(f["detail"].startswith(f"{n} ") for n in unasked)]
     except Exception as e:  # its own fault never hides what the network's other looks found
         return [blank(f"the check broke: {type(e).__name__}: {e}"[:300])]
     if asked[0]["BackendState"] == "Running" and any(f["status"] not in ("ok", "warn", "fail") for f in rows):
         found.append(blank("Tailscale runs, and the check couldn't ask it."))
+    elif unasked:
+        found.append(blank(f"Nobody answered for {', '.join(unasked)}."))
     return found
 
 
@@ -691,6 +697,7 @@ def graphics(look):
         if not re.fullmatch(r"0x[0-9a-f]{6}", kind):
             found.append(unknown(f"graphics.{slot}", "Whether a device is a graphics card without a driver can't be told",
                                  "What kind of device it is can't be read.", where=slot, say="See what it is.", commands=[f"lspci -k -s {slot}"]))
+            continue
         if not kind.startswith("0x03"):
             continue
         cards += 1
@@ -734,7 +741,8 @@ def noted_sign_ins(env):
             row = row if isinstance(row, dict) else {}
             title = f"{row['title'] if row.get('title') and isinstance(row['title'], str) else provider}{'' if name == 'default' else f' ({name})'}"
             at, until = milliseconds(row.get("at")), milliseconds(row.get("until"))
-            half = row.get("state") != "signed-in" or until is None and row.get("until") is not None
+            # `until` is always written, None for a sign-in that renews itself: without it nobody knows whether it ended
+            half = row.get("state") != "signed-in" or "until" not in row or until is None and row["until"] is not None
             if row.get("state") == "ended" or row.get("state") == "signed-in" and until is not None and until <= now:
                 found.append(finding(f"sign-ins.{provider}.{name}", "warn", f"Your {title} sign-in ran out", "your login keyring",
                                      at if row["state"] == "ended" else until,

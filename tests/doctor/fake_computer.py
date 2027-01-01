@@ -19,7 +19,7 @@ ROUTE = ("Iface\tDestination\tGateway \tFlags\tRefCnt\tUse\tMetric\tMask\t\tMTU\
 # Each answers the calls the doctor and the alerts make, and no other: anything else is written to `unexpected` and ends
 # with 64, and Computer.close() fails the test. Where the answers come from: systemctl(1) (`show` prints only what
 # `--property=` asked for, an empty value for what isn't set; a unit that isn't there says LoadState=not-found and ends with
-# 0; `restart` of one fails with 5, and the others named beside it are started all the
+# 0; `status` of one ends with 4, and of one that doesn't run with 3; `restart` of one fails with 5, and the others named beside it are started all the
 # same), pactl(1) `list short sinks` (tab-separated, the name second), getent(1) (2: not found), nmcli(1) `-t -f FIELD
 # general`, pacman-conf(8) (one value a line, nothing when it isn't set), and tailscale's `status --json` and `debug prefs`.
 REFUSE = '{ echo "$(basename "$0") $*" >> "$FAKE/unexpected"; echo "stand-in: not a call it knows: $*" >&2; exit 64; }\n'
@@ -53,7 +53,9 @@ case "$verb" in
       if [ -f "$FAKE/show/$unit" ]; then grep "^$name=" "$FAKE/show/$unit" || echo "$name="
       else case "$name" in LoadState) echo LoadState=not-found ;; ActiveState) echo ActiveState=inactive ;; *) echo "$name=" ;; esac; fi
     done ;;
-  status) case "$*" in "$1 --no-pager -n 0 --lines=0") echo "x $1" ;; *) refuse "$all" ;; esac ;;
+  status) case "$*" in "$1 --no-pager -n 0 --lines=0") ;; *) refuse "$all" ;; esac
+    grep -q '^LoadState=loaded' "$FAKE/show/$1" 2>/dev/null || grep -q "^$1 " "$FAKE/failed$u" || { echo "Unit $1 could not be found." >&2; exit 4; }
+    echo "x $1"; grep -q '^ActiveState=active' "$FAKE/show/$1" 2>/dev/null || exit 3 ;;
   is-active)
     [ "$*" = systemd-resolved.service ] || refuse "$all"
     grep -q '^ActiveState=active' "$FAKE/show/$1" 2>/dev/null && { echo active; exit 0; }; echo inactive; exit 3 ;;

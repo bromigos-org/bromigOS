@@ -601,13 +601,18 @@ def _load(provider, fresh=False, account=DEFAULT):
     hit = _cache.get(key)
     if hit and not fresh and time.monotonic() - hit[0] < 30:
         return hit[1]
-    try:
-        raw = _ring().get(_service(provider), account)
-        rec = json.loads(raw) if raw else None
-    except (RuntimeError, ValueError, OSError, subprocess.SubprocessError):
-        rec = None
+    rec = _kept(provider, account)
     _cache[key] = (time.monotonic(), rec)
     return rec
+
+
+def _kept(provider, account):
+    """What the keyring holds now; None: nothing, or it gives no answer."""
+    try:
+        raw = _ring().get(_service(provider), account)
+        return json.loads(raw) if raw else None
+    except (RuntimeError, ValueError, OSError, subprocess.SubprocessError):
+        return None
 
 
 def profile_sub(provider, account=DEFAULT):
@@ -664,10 +669,10 @@ def _noted(path, provider, rec, account):
     return {k: v for k, v in {**notes, provider: rows}.items() if v}
 
 
-def _note(provider, rec, account=DEFAULT, seen=False):
+def _note(provider, rec, account=DEFAULT):
     """Write down how this sign-in stands (rec None: signed out). One program at a time changes the file, so none
-    loses another's line. `seen`: rec is only what this program saw, maybe a while ago, and another may have renewed or
-    ended the sign-in since. Then the line comes from the keyring, read while no other program can write its own.
+    loses another's line. rec is what this program saw or did, and another may have renewed or ended the sign-in since:
+    the line comes from the keyring, read while no other program can write its own. So the last one to write says how it is.
     A note that can't be written never stops a sign-in, and never holds it up for long: the program says so once on
     stderr, since the note may now call a sign-in good that is over."""
     global _note_told
@@ -687,11 +692,10 @@ def _note(provider, rec, account=DEFAULT, seen=False):
                     if time.monotonic() > until:        # the next use of the sign-in writes it
                         raise TimeoutError(errno.ETIMEDOUT, "Another program holds it", path) from None
                     time.sleep(0.02)
-            if seen:
-                rec = _load(provider, fresh=True, account=account)
-                if not rec:                             # signed out meanwhile, or no answer: that program's line stands
-                    return
-            notes = _noted(path, provider, rec, account)
+            now = _kept(provider, account)
+            if rec and not now:                         # signed out meanwhile, or no answer: that program's line stands
+                return
+            notes = _noted(path, provider, now, account)
             if notes is None:
                 return
             # a name nobody can know beforehand, made here or not at all: no link put there is followed
@@ -1059,7 +1063,7 @@ def status(provider, account=DEFAULT):
         return {"signed_in": True, "who": None, "needs": [], "via": "env", "how": "env", "expired": False}
     rec = _load(provider, account=account)
     if rec:
-        _note(provider, rec, account, seen=True)    # one from before the note was kept
+        _note(provider, rec, account)               # one from before the note was kept
     over = expired(rec)
     out = {"signed_in": bool(rec) and not over, "who": (rec or {}).get("who"),
            "needs": [] if rec else needs(provider, account), "via": "keyring" if rec else None, "expired": over}
