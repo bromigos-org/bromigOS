@@ -84,6 +84,29 @@ as ready. Setup also requires both agent App secrets in the default-branch-only
 pass. It names the exact repository where autonomous work will start. Readiness
 then requires a recent successful heartbeat on your company's runner.
 
+## The lead
+
+The lead is the fleet's service that reads what you say and asks for work to
+start. It never starts work itself, and it holds no GitHub key. It leaves start
+requests with the account broker, and the fleet's tick decides each one.
+
+The runtime installs the lead only when your runtime version includes a lead
+image. Ghost Shift 0.1.0 has none, so a fleet on 0.1.0 has no lead. On a
+version with one, **Review plan** lists `fleet-lead` among the services, and
+**Refresh cluster** shows whether it's ready.
+
+How it's wired:
+
+- It runs as `fleet-lead` in your company's namespace, with its own storage.
+- It reaches the broker on the broker's lead port (8083). Only the lead may
+  reach that port. Your workers can't.
+- It writes to the session store as its own `lead` writer.
+- It asks models through your gateway with a key of its own, `lead_key` in
+  the `fleet-accounts` secret. It never gets the reviewers' or the writers'
+  key. Setup doesn't make a lead key yet, so for now the lead asks no model.
+- Setup generates its three tokens (broker, session store, intake) in this
+  computer's encrypted store when you apply.
+
 ## Walls around the ghost shells
 
 Your fleet's shells are the virtual machines where its workers write and test code. They

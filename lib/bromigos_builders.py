@@ -153,6 +153,7 @@ WORDS_AGAIN_S = 3600      # a store that has no such route yet is asked again af
 REST_S = 600              # a builder's ghost with no turn under way is closed after this long without a new event
 PR_CHECK_S = 300          # a queued pull request's state is asked of GitHub at most this often (the rate limit is shared)
 GIT_TIMEOUT_S = 600
+SECOND_LANE = "deep"      # the lane of ghost's builder job a second try runs in
 
 DEFAULTS = {
     "root": "~/.local/share/bromigos/builders",   # the host's clones and the builders' worktrees
@@ -695,6 +696,8 @@ class GhostRunner:
         try:
             session = GhostSocket(got["socket"]).call("session.start", {
                 "folder": rec["worktree"], "job": self.job, "mode": "auto",
+                # A second try at what a first builder didn't mend: ghost's deep lane, whose first model is another company's.
+                **({"lane": SECOND_LANE} if rec.get("attempt") == 2 and self.job == "builder" else {}),
                 "title": line(f"Builder: {rec['card']} {rec.get('card_title') or ''}", 120), "text": text, "by": HOST_NAME}).get("session")
             if not session:
                 raise BuilderError("ghost started no session")
@@ -1588,7 +1591,9 @@ class Host:
         return [a for a in got.get("asks") or [] if isinstance(a, dict) and isinstance(a.get("ask_id"), str)]
 
     def _builder_fields(self, rec):
-        out = {"state": rec["state"], "host": self.host_name}
+        # One that was queued and then refused (or red, or in conflict) at its newest commit waits for its builder, not for the queue.
+        waits = rec["state"] == "queued" and rec.get("pushed") and rec.get("told") == rec["pushed"]
+        out = {"state": "pr_open" if waits else rec["state"], "host": self.host_name}
         for key in ("runner", "ghost_session", "branch", "pr"):
             if rec.get(key):
                 out[key] = rec[key]
@@ -1752,7 +1757,8 @@ class Host:
         rec = {"builder_id": builder_id, "company": company, "card": card, "card_title": line(ask.get("card_title"), 200),
                "card_url": ask.get("card_url"), "kind": ask.get("kind") if ask.get("kind") in KINDS else "engine",
                "repo": repo, **({"home": OWN} if own else {}), **({} if private else {"public": True}), "base": base, "branch": branch, "worktree": worktree, "state": "starting",
-               "asked_by": ask.get("by"), **({"via": ask["via"]} if ask.get("via") in KNOWN_VIAS else {}), "started_at": now_iso(self.clock), "updated_at": now_iso(self.clock)}
+               "asked_by": ask.get("by"), **({"via": ask["via"]} if ask.get("via") in KNOWN_VIAS else {}),
+               **({"attempt": 2} if ask.get("attempt") == 2 else {}), "started_at": now_iso(self.clock), "updated_at": now_iso(self.clock)}
         git.add_worktree(clone, branch, worktree, base)
         text = brief(ask, rec, self.cfg)
         try:
