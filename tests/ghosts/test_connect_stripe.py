@@ -76,6 +76,9 @@ class StripeStandIn:
         # an answer cut off before its end (a dropped connection).
         self.redirect_to = None   # answer 302 with this Location
         self.truncate = None      # answer this status chunked, promise a 500-byte chunk, send 15 bytes, close
+        self.short_length = False  # send the whole balance, but promise 100 bytes more in Content-Length, close
+        self.padded = 0           # pad the balance's JSON with this many spaces (an answer too long to take)
+        self.reflect = None       # answer 500 with this text as the error's type (a body echoing the key back)
         stand_in = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -120,6 +123,24 @@ class StripeStandIn:
                     self.wfile.write(b'1f4\r\n{"object": "bal')     # a chunk of 500 bytes, cut off after 15
                     self.wfile.flush()
                     self.close_connection = True
+                elif stand_in.short_length:
+                    raw = json.dumps(BALANCE).encode()
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(raw) + 100))
+                    self.end_headers()
+                    self.wfile.write(raw)
+                    self.wfile.flush()
+                    self.close_connection = True
+                elif stand_in.reflect:
+                    self.answer(500, {"error": {"message": "reflected", "type": stand_in.reflect}})
+                elif stand_in.padded:
+                    raw = json.dumps(BALANCE).encode() + b" " * stand_in.padded
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(raw)))
+                    self.end_headers()
+                    self.wfile.write(raw)
                 elif self.command != "GET" or path != "/v1/balance":
                     self.answer(404, {"error": {"message": NO_ROUTE["error"]["message"].replace("GET: /v1/no_such_route",
                                                                                                 f"{self.command}: {path}"),
@@ -368,6 +389,37 @@ class ConnectStripe(Base):
         self.assertEqual(code, G.DENIED, err)
         self.assertIn("401", err)
         self.assertFalse(self.store.command.tools)
+
+    def test_a_balance_short_of_its_content_length_is_not_stored(self):
+        """The whole balance arrives, but fewer bytes than Content-Length promised: the answer is
+        incomplete, so the key is not taken as proved."""
+        self.stripe.short_length = True
+        code, _out, err = self.run_connect("stripe", "--company", "example-co", stdin=Pipe(TEST_KEY + "\n"))
+        self.assertEqual(code, G.DENIED, err)
+        self.assertIn("cut off", err)
+        self.assertFalse(self.store.command.tools)
+
+    def test_a_balance_too_long_to_take_is_not_stored(self):
+        self.stripe.padded = 70000
+        code, _out, err = self.run_connect("stripe", "--company", "example-co", stdin=Pipe(TEST_KEY + "\n"))
+        self.assertEqual(code, G.DENIED, err)
+        self.assertIn("too long", err)
+        self.assertFalse(self.store.command.tools)
+
+    def test_a_key_reflected_in_the_error_type_is_not_printed(self):
+        lower = "sk" + "_test_" + "reflectedkey" * 3
+        self.stripe.keys[lower] = "full"
+        self.stripe.reflect = lower
+        code, _out, err = self.run_connect("stripe", "--company", "example-co", stdin=Pipe(lower + "\n"))
+        self.assertEqual(code, G.DENIED, err)
+        self.assertIn("HTTP 500", err)
+        self.assertNotIn("reflectedkey", err)
+        self.assertFalse(self.store.command.tools)
+
+    def test_a_known_error_type_is_named(self):
+        self.stripe.reflect = "api_error"
+        ok, why = SK.accepts(TEST_KEY, base=self.stripe.url)
+        self.assertEqual((ok, why), (False, "Stripe answered HTTP 500 (api_error), so the key wasn't proved"))
 
     def test_another_companys_key_is_checked_then_refused_by_the_lab(self):
         code, _out, err = self.run_connect("stripe", "--company", "other-co", stdin=Pipe(TEST_KEY + "\n"))

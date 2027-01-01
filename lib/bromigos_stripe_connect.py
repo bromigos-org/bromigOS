@@ -35,6 +35,10 @@ CONNECTION = "stripe_test"
 TEST_KEY = re.compile(r"(sk|rk)_test_[A-Za-z0-9]{10,247}")
 LIVE_KEY = re.compile(r"(sk|rk)_live_")
 PUBLISHABLE = re.compile(r"pk_(test|live)_")
+LIMIT = 65536          # a balance is a few hundred bytes; a longer answer is not one
+# The error types Stripe documents (https://docs.stripe.com/api/errors, read 2026-12-27). Only these
+# are named back; anything else in the field is not printed, since a body may echo the key.
+ERROR_TYPES = frozenset({"api_error", "card_error", "idempotency_error", "invalid_request_error"})
 
 
 def refusal(key: str) -> str:
@@ -71,7 +75,10 @@ def accepts(key: str, base: str | None = None, timeout: float = 20.0) -> tuple[b
                                  headers={"Authorization": "Bearer " + key, "Accept": "application/json"})
     try:
         with _OPENER.open(req, timeout=timeout) as resp:
-            status, raw = resp.status, resp.read(65536)
+            status, raw = resp.status, resp.read(LIMIT + 1)
+            # http.client's read(n) returns what arrived when the connection closes early: bytes
+            # Content-Length promised and never sent are left in `length`. Such an answer is incomplete.
+            short = resp.length not in (None, 0)
     except urllib.error.HTTPError as e:
         status, raw = e.code, b""
         try:
@@ -84,6 +91,10 @@ def accepts(key: str, base: str | None = None, timeout: float = 20.0) -> tuple[b
     except (urllib.error.URLError, OSError) as e:
         reason = getattr(e, "reason", None) or e
         return False, f"Stripe couldn't be reached ({str(reason)[:80]}), so the key wasn't checked"
+    if len(raw) > LIMIT:
+        return False, f"Stripe's answer was too long to be a balance (over {LIMIT} bytes), so the key wasn't proved"
+    if short:
+        return False, "Stripe's answer was cut off (shorter than it said), so the key wasn't checked"
     try:
         doc = json.loads(raw.decode("utf-8"))
     except ValueError:
@@ -99,8 +110,8 @@ def _refused(status: int, raw: bytes) -> str:
     kind = ""
     try:
         err = json.loads(raw.decode("utf-8")).get("error")
-        if isinstance(err, dict) and isinstance(err.get("type"), str):
-            kind = re.sub(r"[^a-z_]", "", err["type"])[:40]
+        if isinstance(err, dict) and err.get("type") in ERROR_TYPES:
+            kind = err["type"]
     except (ValueError, AttributeError):
         pass
     if status == 401:
