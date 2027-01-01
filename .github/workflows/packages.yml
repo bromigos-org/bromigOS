@@ -119,7 +119,7 @@ jobs:
       - name: git
         run: pacman -Syu --noconfirm --needed git >/dev/null
 
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -197,7 +197,7 @@ jobs:
       contents: read
       actions: read
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0    # which of their runs came before this commit
       - name: Wait for them
@@ -238,7 +238,7 @@ jobs:
       - name: git
         run: pacman -Syu --noconfirm --needed git >/dev/null
 
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -301,7 +301,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           token: ${{ secrets.RELEASE_TOKEN || github.token }}

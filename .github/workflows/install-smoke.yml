@@ -43,7 +43,7 @@ jobs:
     steps:
       - name: tools
         run: pacman -Syu --noconfirm --needed git shellcheck python sudo gnupg >/dev/null
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: shellcheck
         run: shellcheck install.sh test/vm/arch-vm.sh test/vm/checks.sh
       - name: a stand-in repository

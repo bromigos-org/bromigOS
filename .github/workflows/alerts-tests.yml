@@ -56,7 +56,7 @@ jobs:
       - name: tools
         # dosfstools and mtools: bromigos-fieldkit-tools' checkdepends (make-stick --image)
         run: pacman -Syu --noconfirm --needed git python dosfstools mtools >/dev/null
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: unittest
         # as a normal user, like makepkg's check(): stand-in roots and stand-in commands, and
         # the real pacman only ever asked about a stand-in root

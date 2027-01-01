@@ -140,7 +140,7 @@ jobs:
           fi
           [[ $import == true && $channel != stable ]] && { echo "::error::import_release_parts is for a stable release"; exit 1; }
           for k in channel tag ref version publish tests import; do echo "$k=${!k}" | tee -a "$GITHUB_OUTPUT"; done
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         if: steps.plan.outputs.import != 'true'
         with:
           ref: ${{ steps.plan.outputs.ref }}
@@ -183,10 +183,10 @@ jobs:
       VERSION: ${{ needs.plan.outputs.version }}
       PROFILE: ${{ matrix.profile.dir }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           path: ci
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.plan.outputs.ref }}
           path: src
@@ -400,7 +400,7 @@ jobs:
       id-token: write   # pkgs.bromigos.org's short-lived credentials
       contents: write
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       # short-lived bucket credentials from this job's OIDC token; until PKGS_OIDC_URL is
       # set, the stored PKGS_PUBLIC_* key below (the fallback; docs/public.md)
       - name: pkgs.bromigos.org credentials
@@ -456,7 +456,7 @@ jobs:
       id-token: write   # pkgs.bromigos.org's short-lived credentials
       contents: write
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: A build failed; the desktop medium is published
         if: needs.build.result == 'failure'
         shell: bash

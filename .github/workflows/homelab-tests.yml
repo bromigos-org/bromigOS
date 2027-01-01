@@ -179,7 +179,7 @@ jobs:
           pacman -Syu --noconfirm --needed git python python-pytest helm kubectl python-textual desktop-file-utils python-mcp python-qrcode adwaita-icon-theme
           python-cairo python-gobject pango python-psutil python-zeroconf python-tomlkit rsync restic age
           python-yaml python-jsonschema >/dev/null
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: tests
         # as a normal user, like makepkg's check()
         run: |
@@ -197,7 +197,7 @@ jobs:
     runs-on: ${{ (github.event.repository.private || !startsWith(vars.CI_RUNNER, 'homelab-')) && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: podman and quadlet
         run: |
           podman --version
@@ -225,7 +225,7 @@ jobs:
     runs-on: ${{ (github.event.repository.private || !startsWith(vars.CI_RUNNER, 'homelab-')) && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: room for the images
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL

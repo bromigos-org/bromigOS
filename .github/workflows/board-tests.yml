@@ -84,7 +84,7 @@ jobs:
         # bromigos-board's depends and checkdepends (packaging/bromigos-board/PKGBUILD); caddy
         # checks that it reads the site
         run: pacman -Syu --noconfirm --needed git python python-starlette uvicorn python-httpx caddy python-websockets python-pillow python-cryptography >/dev/null
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: unittest
         # as a normal user, like makepkg's check(): a stand-in root, nothing listens on a port
         run: |
@@ -104,7 +104,7 @@ jobs:
     runs-on: ${{ (github.event.repository.private || !startsWith(vars.CI_RUNNER, 'homelab-')) && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: starlette and uvicorn
         run: |
           # (--ignore-installed: the runner's own python3-typing-extensions can't be replaced in place)

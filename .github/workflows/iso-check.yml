@@ -40,7 +40,7 @@ jobs:
     steps:
       - name: tools
         run: pacman -Syu --noconfirm --needed git shellcheck python python-pillow archinstall archiso grub rsync >/dev/null
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: shellcheck
         run: |
           shellcheck -S warning iso/build.sh iso/build-in-container.sh iso/check-medium.sh iso/test.sh iso/test/live-checks.sh \

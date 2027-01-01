@@ -54,14 +54,14 @@ jobs:
       - name: tools
         run: pacman -Syu --noconfirm --needed git python github-cli rclone >/dev/null
 
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           ref: main
           fetch-depth: 0
           token: ${{ secrets.RELEASE_TOKEN || github.token }}
       - name: VECTOR's repository
         if: env.HAVE_RELEASE_TOKEN
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           repository: bromigos-org/vector
           ref: main

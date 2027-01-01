@@ -72,6 +72,6 @@ jobs:
         run: >-
           pacman -Syu --noconfirm --needed git python python-gobject desktop-file-utils lua
           procps-ng >/dev/null
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: entries, their commands, the menu, the listing
         run: python3 tools/launcher/check.py

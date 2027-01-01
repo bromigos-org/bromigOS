@@ -44,7 +44,7 @@ jobs:
           pacman -Syu --noconfirm --needed git python python-numpy python-gobject gdk-pixbuf2 gtk3 gtk-layer-shell python-opengl python-psutil python-cairo librsvg python-pillow
           desktop-file-utils python-opengl python-cairo python-pillow gtk3 mpv ffmpeg
           yt-dlp deno python-mpv >/dev/null
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: unittest
         # as a normal user, like makepkg's check()
         run: |

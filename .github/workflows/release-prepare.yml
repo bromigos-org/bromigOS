@@ -64,14 +64,14 @@ jobs:
 
       # RELEASE_TOKEN (fine-grained, bromigOS and vector) pushes the release branches and
       # opens the PRs, so the PRs run the repositories' CI.
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           ref: main
           fetch-depth: 0
           token: ${{ secrets.RELEASE_TOKEN || github.token }}
       - name: VECTOR's repository
         if: env.HAVE_RELEASE_TOKEN
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           repository: bromigos-org/vector
           ref: main

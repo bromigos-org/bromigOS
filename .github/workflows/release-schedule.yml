@@ -53,14 +53,14 @@ jobs:
       HAVE_RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN != '' && '1' || '' }}
     steps:
       # main's scripts, whichever branch the run is started from: the job holds a key (test_workflow_keys.py)
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           ref: main
           fetch-depth: 0
           persist-credentials: false
       - name: VECTOR's repository
         if: env.HAVE_RELEASE_TOKEN
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           repository: bromigos-org/vector
           ref: main
@@ -130,14 +130,14 @@ jobs:
       HAVE_RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN != '' && '1' || '' }}
     steps:
       # main's scripts, whichever branch the run is started from: the job holds a key (test_workflow_keys.py)
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           ref: main
           fetch-depth: 0
           persist-credentials: false
       - name: VECTOR's repository
         if: env.HAVE_RELEASE_TOKEN
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           repository: bromigos-org/vector
           ref: main
