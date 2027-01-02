@@ -338,7 +338,7 @@ firewall = ["cockpit"]
 [[services]]
 id = "ghost"
 title = "ghost, the coding agent"
-words = "The coding agent you run in a terminal, here over SSH: it hands each job to the right model, starting with your lab's own, and your sessions show in BRODEC once you sign in (ghost login). Every bromigOS desktop has it; on a server it's yours to add."
+words = "The coding agent you run in a terminal, here over SSH: it hands each job to the right model, starting with your lab's own, and your sessions show in BRODEC once you sign in (ghost login). Turn this on to install Ghost on this server."
 roles = ["*"]
 on = false
 packages = ["bromigos-ghost"]

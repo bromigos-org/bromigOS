@@ -41,6 +41,7 @@
     "bluez-utils",
     "brightnessctl",
     "bromigos",
+    "bromigos-ghost",
     "bromigos-keyring",
     "btop",
     "btrfs-progs",

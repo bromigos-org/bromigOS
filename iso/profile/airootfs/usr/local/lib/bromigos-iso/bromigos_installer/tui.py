@@ -1053,6 +1053,18 @@ class Installer(server_tui.ServerPages, App):
             row.mount(hint(Choice(t, value=e["id"] == self.a["edition"], id=f"ed-{e['id']}"),
                            f"{e['title']}: {e.get('summary', '')} ← → choose.".strip()))
 
+        ghost = Horizontal(
+            hint(Switch(self.a["install_ghost"], id="install-ghost"), common.GHOST_HINT),
+            Label("  " + common.GHOST_OPTION),
+            id="ghost-option", classes="card",
+        )
+        ghost.display = self.a["edition"] == "desktop"
+        box.mount(ghost)
+
+    @on(Switch.Changed, "#install-ghost")
+    def ghost_switched(self, ev):
+        self.a["install_ghost"] = ev.value
+
     def build_keyboard(self, box):
         self.heading(box, "keyboard")
         if not self.a.get("keyboard_chosen"):
@@ -1322,6 +1334,7 @@ class Installer(server_tui.ServerPages, App):
                 self._rail(self.steps(), self.step)
         elif cid.startswith("ed-"):
             self.a["edition"] = cid.removeprefix("ed-")
+            self.query_one("#ghost-option").display = self.a["edition"] == "desktop"
 
     def on_split_changed(self, ev):  # SplitChanged
         self.a["bromigos_bytes"] = ev.split.value
@@ -1670,7 +1683,7 @@ class Installer(server_tui.ServerPages, App):
     # ── Ready to install: the briefing ─────────────────────────────────────────────────
     BRIEF_STEP = {"Kind": "edition", "Language": "guide", "Time zone": "welcome", "Keyboard": "keyboard", "Disk": "disk",
                   "Boot menu": "disk", "Name": "user", "User name": "user", "Computer name": "user", "Encryption": "encryption",
-                  "Remote access (SSH)": "ssh", "Firewall": "ssh", "Automatic updates": "ssh", "Packages": "edition"}
+                  "Remote access (SSH)": "ssh", "Firewall": "ssh", "Automatic updates": "ssh", "Packages": "edition", "Coding agent": "edition"}
     BRIEF_TITLE = {"guide": ("Language", "language"), "welcome": ("Time zone", "clock"), "edition": ("Kind", "edition"), "keyboard": ("Keyboard", "keyboard"),
                    "disk": ("Where", "disk"), "user": ("You", "user"), "encryption": ("Encryption", "encryption"),
                    "ssh": ("Remote access", "ssh"), None: ("Packages", "copy")}

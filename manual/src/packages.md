@@ -24,7 +24,6 @@ bromigos install --with bromigos-apps
 | `bromigos-vector` | VECTOR, the desktop's caretaker, and the hologram renderer he lives in (from the `vector` repository) | *with bromigOS* |
 | `bromigos-manual` | bromigOS manual: how to use the desktop, as HTML, for reading offline | *with bromigOS* |
 | `bromigos-mascot-art` | bromigOS mascot art: STATIC's painted shells hosting Den TV's guide, and Den TV's night-block bumps | *with bromigOS* |
-| `bromigos-ghost` | ghost: a coding agent for your terminal that hands each job to the right model | *with bromigOS* |
 | `bromigos-mirrorlist` | bromigOS package repository mirrors | *with bromigOS* (through `bromigos-keyring`) |
 | `bromigos-homelab` | bromigOS homelab integrations: desktop panels, homelab decks and VECTOR tools | *with bromigOS* (through `bromigos-desktop`) |
 | `bromigos-bar-hover` | bromigOS bar hover popups: a waybar module that opens a popup when the pointer rests on another | *with bromigOS* (through `bromigos-desktop`) |
@@ -33,9 +32,9 @@ bromigos install --with bromigos-apps
 | `ttf-geist` | Geist, a sans-serif typeface by Vercel | *with bromigOS* (through `bromigos-desktop`) |
 | `ttf-geist-mono` | Geist Mono, a monospaced typeface by Vercel | *with bromigOS* (through `bromigos-desktop`) |
 | `bromigos-boot` | bromigOS boot menu and text console: the GRUB theme, advanced boot options, the Field Kit entry, the console font and colours | *with bromigOS* (through `bromigos-settings`) |
-| `bromigos-ghost-opencode` | OpenCode at the version ghost runs, for ghost alone | *with bromigOS* (through `bromigos-ghost`) |
 | `bromigos-lab` | Standalone homelab console, adapters, model catalog and reviewed provisioning | *with bromigOS* (through `bromigos-homelab`) |
 | `bromigos-lab-catalog` | bromigOS lab model catalog: the best open models per AI capability and GPU size, with licences | *with bromigOS* (through `bromigos-homelab`) |
+| `bromigos-ghost` | ghost: a coding agent for your terminal that hands each job to the right model | optional: `bromigos install --with bromigos-ghost` |
 | `bromigos-apps` | bromigOS app bundle: LazyVim, tmux, lazygit, mise (bromigos-apps-terminal), Chromium, Spotify and Signal, configured and themed | optional: `bromigos install --with bromigos-apps` |
 | `herdr` | Terminal workspace manager for AI coding agents | optional: `bromigos install --with herdr` |
 | `paru` | Feature packed AUR helper | by `bromigos install` (its `aur` step), unless `--no-aur` or `bromigos setup aur` leaves it out |
@@ -44,6 +43,7 @@ bromigos install --with bromigos-apps
 | `bromigos-board` | bromigOS Server's own web page, the Lab board: its API, sign-in with a one-time code, and the site Caddy serves | on bromigOS Server, with the Home services, Media, Storage and Game server roles (the provisioning catalogue's `board` item; docs/board.md) |
 | `bromigos-board-web` | bromigOS Lab board: the page the server serves to browsers at home | on bromigOS Server, with the Lab board's service (docs/board.md) |
 | `bromigos-fieldkit-tools` | bromigOS Field Kit engine: repair an install (black screen, last boot, rollback, boot menu, disks, backups), the stick and remote help | with `bromigos-server` |
+| `bromigos-ghost-opencode` | OpenCode at the version ghost runs, for ghost alone | with `bromigos-ghost` |
 | `bromigos-secureboot` | bromigOS on Secure Boot: shim, a GRUB built and signed on the computer, kernels signed after every update | by the installer, on a computer that starts the newer way (UEFI); elsewhere by `sudo pacman -S bromigos-secureboot` (docs/secureboot.md) |
 | `bromigos-server` | bromigOS Server: bromigOS without a desktop for servers and lab machines (SSH, firewall, safe automatic updates, roles, backups, disk watch, containers, the lab) | on its own |
 | `dislocker` | Read BitLocker-encrypted volumes (FUSE) | on its own |

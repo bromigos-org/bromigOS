@@ -635,7 +635,8 @@ class Window(server_gui.ServerPages, Adw.ApplicationWindow):
                 "User name": ("user-info-symbolic", "user"), "Computer name": ("network-workgroup-symbolic", "user"),
                 "Encryption": ("system-lock-screen-symbolic" if self.a.get("encrypt") else "changes-allow-symbolic", "encryption"),
                 "Remote access (SSH)": ("network-server-symbolic", "ssh"), "Firewall": ("security-high-symbolic", "ssh"),
-                "Automatic updates": ("view-refresh-symbolic", "ssh"), "Packages": ("folder-download-symbolic", None)}
+                "Automatic updates": ("view-refresh-symbolic", "ssh"), "Packages": ("folder-download-symbolic", None),
+                "Coding agent": ("utilities-terminal-symbolic", "edition")}
         look.update(server_gui.BRIEF_LOOK)
         out = []
         for k, v in rows:
@@ -1032,6 +1033,15 @@ class Window(server_gui.ServerPages, Adw.ApplicationWindow):
         row = Gtk.Box(spacing=18, homogeneous=True)
         row.update_property([Gtk.AccessibleProperty.LABEL], ["What kind of computer is this"])
         first = None
+        ghost = Adw.SwitchRow(title=common.GHOST_OPTION, subtitle=common.GHOST_HINT, active=self.a["install_ghost"])
+        ghost.connect("notify::active", lambda sw, _: self.a.update(install_ghost=sw.get_active()))
+        hint(ghost, common.GHOST_HINT)
+
+        def pick(card, eid):
+            if card.get_active():
+                self.a["edition"] = eid
+                ghost.set_visible(eid == "desktop")
+
         look = {"desktop": ("kind-desktop.jpg", "video-display-symbolic"), "server": ("kind-server.jpg", "network-server-symbolic")}
         for e in self.eds:
             pic, ic = look.get(e["id"], ("kind-desktop.jpg", "computer-symbolic"))
@@ -1041,10 +1051,14 @@ class Window(server_gui.ServerPages, Adw.ApplicationWindow):
             card = glass.holo_card(pic, ic, e["title"], [x for x in lines if x], e["id"] == self.a["edition"], first,
                                    width=300 if getattr(self, "compact", False) else 420)
             first = first or card
-            card.connect("toggled", lambda b, eid=e["id"]: b.get_active() and self.a.update(edition=eid))
+            card.connect("toggled", pick, e["id"])
             hint(card, f"Install {e['title']}: {e.get('summary', '')}")
             row.append(card)
         page.append(row)
+        group = Adw.PreferencesGroup()
+        group.add(ghost)
+        page.append(group)
+        ghost.set_visible(self.a["edition"] == "desktop")
 
     def build_keyboard(self, page):
         self.heading(page, "keyboard")

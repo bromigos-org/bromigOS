@@ -1137,8 +1137,9 @@ When the session ends, watching ends too.
 ## ghost, the coding agent you drive
 
 Your ghosts work without you. `ghost` is the one you drive yourself: a coding agent in
-your terminal that hands each job to the right model, starting with your lab's own. It
-comes with bromigOS in the `bromigos-ghost` package, and system updates keep it current.
+your terminal that hands each job to the right model, starting with your lab's own.
+The desktop USB installer selects Ghost by default. If you skipped it or installed from
+the command line, run `sudo pacman -S bromigos-ghost`. System updates keep it current.
 Its own guide is [ghost's first session](https://github.com/bromigos-org/ghost/blob/main/docs/first-session.md).
 
 To connect it to your lab's model gateway, run this once:

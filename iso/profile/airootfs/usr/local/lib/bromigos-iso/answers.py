@@ -241,6 +241,7 @@ def main(argv=None):
     ap.add_argument("--out", required=True)
     a = ap.parse_args(argv)
     answers_path = a.answers
+    doc = json.loads(_read(answers_path)) if answers_path else {}
     if a.answers:
         a = ap.parse_args(from_answers(a.answers) + ["--out", a.out, "--template", a.template, "--firmware", a.firmware]
                           + (["--disk-bytes", str(a.disk_bytes)] if a.disk_bytes else []))
@@ -299,6 +300,8 @@ def main(argv=None):
         cfg["audio_config"] = {"audio": ed["audio"]} if ed.get("audio") else None
     else:
         cfg["packages"] = sorted(set(cfg.get("packages", [])) | {"os-prober", "ntfs-3g"})
+    if not a.edition and doc.get("install_ghost") is False:
+        cfg["packages"] = [p for p in cfg["packages"] if p != "bromigos-ghost"]
     extra = optional_packages(a.online)
     cfg["packages"] = sorted(set(cfg["packages"]) | set(extra))
     if a.screen_reader:                        # from the medium (it carries them), or the mirrors when online
@@ -309,15 +312,15 @@ def main(argv=None):
             cfg["services"] = sorted(set(cfg.get("services", [])) | {"espeakup"})
     if a.console_font and (a.online or in_store("terminus-font")):
         cfg["packages"] = sorted(set(cfg["packages"]) | {"terminus-font"})
-    reach = json.loads(_read(answers_path)).get("reach") if answers_path else None
+    reach = doc.get("reach")
     if reach:                     # Reach it from anywhere: its choice's packages (reach.CHOICES), from the medium
         from bromigos_installer import server as _srv
         cfg["packages"] = sorted(set(cfg.get("packages", [])) | {p for p in _srv.reach_packages(reach) if a.online or in_store(p)})
-    if answers_path and json.loads(_read(answers_path)).get("server"):
+    if doc.get("server"):
         # bromigOS Server: linux-lts first and linux as the spare, the role's packages that are on the
         # medium (the rest: server_apply.py, from the network or at the first update)
         from bromigos_installer import server_apply
-        server_apply.archinstall(cfg, json.loads(_read(answers_path))["server"], in_store, a.online)
+        server_apply.archinstall(cfg, doc["server"], in_store, a.online)
     cfg["packages"] = firmware(cfg["packages"], a.online)
     if a.ssh:
         cfg["services"] = sorted(set(cfg.get("services", [])) | {"sshd"})

@@ -139,6 +139,7 @@ zsh
 # dependencies: Hyprland, the bar, the live layer, VECTOR, the login screen, fonts)
 bromigos-keyring
 bromigos
+bromigos-ghost
 # optional pieces the installer offers (they're on the medium either way)
 bromigos-homelab
 herdr
