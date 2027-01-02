@@ -2467,10 +2467,10 @@ Options:
 
 ### bromigos power
 
-Power: the power profile, batteries, what closing the lid does, suspend.
+Power: the power profile, batteries, what closing the lid does, Wi-Fi power save, suspend.
 
 ```text
-bromigos power [status] | profile NAME | lid ACTION [--on-power ACTION] [--docked ACTION] [--print] | suspend  [--json]
+bromigos power [status] | profile NAME | lid ACTION [--on-power ACTION] [--docked ACTION] [--print] | wifi [on|off|apply] | suspend  [--json]
 ```
 
 For example:
@@ -2479,6 +2479,7 @@ For example:
 bromigos power
 bromigos power profile power-saver
 bromigos power lid lock --on-power ignore
+bromigos power wifi off
 ```
 
 From the `bromigos-desktop` package.

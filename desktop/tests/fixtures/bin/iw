@@ -1,0 +1,37 @@
+#!/usr/bin/env python3
+"""A stand-in iw (tests, offscreen renders): the Wi-Fi cards fixtures/iw.json says, and only
+what `bromigos power wifi` asks of them: `dev NAME get power_save` and `dev NAME set
+power_save on|off`. It answers and refuses as iw 6.7 does (its `iw help` and its messages:
+"Power save: %s", "command failed: %s (%d)", "Invalid parameter: %s"):
+
+- a card that isn't there: "command failed: No such device (-19)", exit 237 (iw exits with
+  the negative errno);
+- `set` by a user who isn't root: nl80211 refuses it without CAP_NET_ADMIN, "command failed:
+  Operation not permitted (-1)", exit 255. The state's "root": true pretends the udev rule
+  runs it, as root;
+- anything but on or off: "Invalid parameter: X" and the command's usage, exit 1."""
+import os
+import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), ".."))
+import fixture as F  # noqa: E402
+
+a = sys.argv[1:]
+F.log("iw", a)
+st = F.load("iw")
+if len(a) < 4 or a[0] != "dev" or a[3] != "power_save" or a[2] not in ("get", "set"):
+    F.die(f"iw stand-in: {' '.join(a)} isn't pretended")
+dev = st["devices"].get(a[1])
+if dev is None:
+    F.die("command failed: No such device (-19)", 237)
+if a[2] == "get":
+    print(f"Power save: {dev['power_save']}")
+    sys.exit(0)
+if len(a) != 5 or a[4] not in ("on", "off"):
+    if len(a) == 5:
+        print(f"Invalid parameter: {a[4]}")
+    F.die("Usage:\tiw [options] dev <devname> set power_save <on|off>\n\n\tSet power save state to on or off.", 1)
+if not st.get("root"):
+    F.die("command failed: Operation not permitted (-1)", 255)
+dev["power_save"] = a[4]
+F.save("iw", st)

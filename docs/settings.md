@@ -310,7 +310,7 @@ PipeWire's cards (`pactl list cards`), and an Xbox controller's driver: `xpadneo
 
 ### Power
 
-`bromigos power` has the power profile and batteries, the lid and sleep.
+`bromigos power` has the power profile and batteries, the lid, Wi-Fi power save and sleep.
 
 - The power profile is a three-way switch: Power saver, Balanced and Performance. It
   offers what power-profiles-daemon offers. Without the daemon, the page says why and
@@ -322,6 +322,14 @@ PipeWire's cards (`pactl list cards`), and an Xbox controller's driver: `xpadneo
   That's logind's setting for the whole machine. It's written to
   `/etc/systemd/logind.conf.d/50-bromigos-lid.conf` through pkexec, so it asks for your
   password.
+- "Wi-Fi" shows each Wi-Fi card, whether it saves power now, and why. Wi-Fi saves power
+  only on battery. On mains power it never does, and it never does on a radio known to
+  freeze with it: a Qualcomm QCC2072 or an Intel BE211. The switch "Save Wi-Fi power on
+  battery" turns it off on battery too. That's the machine's setting, in
+  `/etc/bromigos/wifi-power-save.conf` (`bromigos power wifi on|off`, through pkexec). A
+  udev rule, `/usr/lib/udev/rules.d/82-bromigos-wifi-power-save.rules`, runs
+  `bromigos power wifi apply` as root when a charger is plugged in or pulled out and when
+  a Wi-Fi card appears. It sets each card with `iw dev CARD set power_save on|off`.
 - Sleep links to the suspend timer on Idle & lock. It says whether hibernation is set up,
   and has Suspend now, which asks first.
 

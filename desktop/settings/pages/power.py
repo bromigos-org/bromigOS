@@ -3,7 +3,8 @@
 
 Everything goes through `bromigos power … --json`: the profile is power-profiles-daemon's,
 the batteries are read from the kernel, the lid is logind's setting (a file in /etc, so it
-asks for your password), the suspend timer is Idle & lock's (linked, not copied)."""
+asks for your password), Wi-Fi power save is the machine's too (on battery only, never on a
+radio known to freeze with it), the suspend timer is Idle & lock's (linked, not copied)."""
 from gi.repository import GLib, Gtk
 
 from bromigos_settings import Entry, Page
@@ -48,6 +49,17 @@ class PowerPage:
         self.lid_group = ctx.group(self.page, "The lid", "What closing the lid does. It's logind's setting, for the "
                                                          "whole machine: changing it asks for your password.", key="lid")
         self.lid_rows = []
+        self.wifi_group = ctx.group(self.page, "Wi-Fi", "Wi-Fi saves power only on battery, never on mains power, "
+                                                        "and never on a radio known to freeze with it.", key="wifi")
+        self.wifi_switch = ctx.switch_row(
+            self.wifi_group, "Save Wi-Fi power on battery", "Off keeps it off on battery too (a little more battery "
+            "against a steadier connection). The machine's setting: changing it asks for your password",
+            key="wifi-power-save", active=True, on_toggle=self._wifi_change,
+            hint="Whether Wi-Fi may save power while the machine runs on battery; on mains power it never does",
+            advanced={"file": "/etc/bromigos/wifi-power-save.conf", "runs": "bromigos power wifi on|off",
+                      "note": "through pkexec; a udev rule runs bromigos power wifi apply (iw) when the charger "
+                              "is plugged in or pulled out"})
+        self.wifi_rows = []
         g = ctx.group(self.page, "Sleep", GLib.markup_escape_text("When the machine sleeps by itself is Idle & lock's."))
         self.idle_row = ctx.row(g, "Suspend when idle", "", key="idle-suspend", activate=lambda: ctx.open_page("idle"),
                                 hint="Opens Idle & lock, where the suspend timer is (with the screensaver, the lock "
@@ -161,6 +173,36 @@ class PowerPage:
                                     "runs": "bromigos power lid ACTION --on-power ACTION --docked ACTION",
                                     "note": "through pkexec; logind reloads it"}))
 
+    def _wifi(self, d):
+        ctx = self.ctx
+        w = d.get("wifi") or {}
+        self.wifi_switch.set_quiet(w.get("on_battery_allowed", True))
+        ctx.clear_group(self.wifi_group, self.wifi_rows)
+        if not w.get("radios"):
+            self.wifi_rows.append(ctx.row(self.wifi_group, "No Wi-Fi card", "Nothing here saves Wi-Fi power",
+                                          hint="No wireless network card is reported (/sys/class/net)"))
+        for r in w.get("radios", []):
+            now = {"on": "saving power now", "off": "not saving power now"}.get(r.get("now"), "its state is unknown")
+            sub = f"{now} · {'on' if r['want'] == 'on' else 'off'}: {r['why']}"
+            self.wifi_rows.append(ctx.row(self.wifi_group, r["name"], sub,
+                                          hint=f"{r['name']} ({r.get('driver') or 'driver unknown'}, {r['pci']}): "
+                                               "whether it saves power now, and why",
+                                          advanced={"runs": f"iw dev {r['name']} get power_save"}))
+            if r.get("bad"):
+                self.wifi_rows.append(ctx.note(self.wifi_group, f"This radio ({r['bad']}) can freeze with power "
+                                               "save on, so bromigOS keeps it off, on battery too.", "note",
+                                               hint="Radios known to freeze with Wi-Fi power save: Qualcomm QCC2072, "
+                                                    "Intel BE211"))
+
+    def _wifi_change(self, on):
+        old = ((self.doc or {}).get("wifi") or {}).get("on_battery_allowed", True)
+        if on == old:
+            return
+        self.ctx.toast("Asking for your password (Wi-Fi power save is the machine's)…", timeout=3)
+        self.ctx.change(CMD + ["wifi", "on" if on else "off", "--json"], lambda d: d.get("said"),
+                        undo=CMD + ["wifi", "on" if old else "off", "--json"], done=self.sync,
+                        failed=lambda *_: self.refresh())
+
     # ------------------------------------------------------------------ state
     def refresh(self):
         self.ctx.json(CMD + ["--json"], self._got)
@@ -182,6 +224,7 @@ class PowerPage:
         self._profiles(d["profiles"])
         self._batteries(d)
         self._lid(d)
+        self._wifi(d)
         s = d.get("suspend")
         self.idle_row.set_subtitle(GLib.markup_escape_text(
             "Idle & lock didn't answer" if s is None else
@@ -248,15 +291,18 @@ def refresh(widget):
 PAGE = Page(
     id="power", title="Power", group="system", order=50, build=build, refresh=refresh, docs="settings.md#power",
     icon="battery-good-symbolic power-profile-balanced-symbolic system-shutdown-symbolic",
-    summary="profile, battery, the lid, sleep",
-    intro="The power profile, the battery, what closing the lid does, and sleep.",
-    keywords=["battery", "energy", "laptop", "lid", "suspend", "sleep", "power profile", "charger"],
+    summary="profile, battery, the lid, Wi-Fi, sleep",
+    intro="The power profile, the battery, what closing the lid does, Wi-Fi power save, and sleep.",
+    keywords=["battery", "energy", "laptop", "lid", "suspend", "sleep", "power profile", "charger", "wifi"],
     entries=[
         Entry("profile", "Power profile", ["power saver", "balanced", "performance", "power mode"], "Power profile"),
         Entry("battery", "Battery", ["charge", "battery level", "time left", "percentage", "battery health",
                                      "cycles", "charger"], "Battery"),
         Entry("lid", "What closing the lid does", ["lid", "laptop lid", "close the lid", "docked", "clamshell"],
               "The lid"),
+        Entry("wifi-power-save", "Save Wi-Fi power on battery", ["wifi power save", "wi-fi power saving",
+                                                                  "wireless power", "wifi drops", "wifi freezes"],
+              "Wi-Fi"),
         Entry("idle-suspend", "Suspend when idle", ["sleep timer", "auto suspend", "inactivity"], "Sleep"),
         Entry("hibernation", "Hibernation", ["hibernate", "suspend to disk"], "Sleep"),
         Entry("suspend", "Suspend now", ["sleep now", "standby"], "Sleep"),

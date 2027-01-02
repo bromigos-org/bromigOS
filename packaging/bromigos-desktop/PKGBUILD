@@ -30,6 +30,9 @@ depends=('qrencode' 'bromigos-core' 'bromigos-live' 'bromigos-widgets' 'bromigos
          'xdg-desktop-portal-hyprland' 'xdg-desktop-portal-gtk' 'hyprpolkitagent'
          'pipewire' 'pipewire-pulse' 'pipewire-audio' 'wireplumber' 'libpulse'
          'networkmanager' 'xdg-utils'
+         # Wi-Fi power save on battery only, off on radios known to freeze with it (bromigos
+         # power wifi, run by udev/82-bromigos-wifi-power-save.rules)
+         'iw'
          # the keyring that keeps sign-ins (bromigos login, the widgets' accounts): oo7, the
          # Secret Service, started in every session (below) and unlocked by the login
          # (bromigos keyring setup); gcr: the password window it opens when it must ask;
@@ -282,6 +285,10 @@ package() {
   for f in "${_settings_cmds[@]}"; do
     install -Dm0755 "bin/bromigos-$f" "$lib/bin/bromigos-$f"
   done
+  # Wi-Fi power save on battery only (bromigos power wifi apply, as root, when a charger is
+  # plugged in or pulled out and when a Wi-Fi card appears; docs/settings.md, "Power")
+  install -Dm0644 udev/82-bromigos-wifi-power-save.rules \
+    "$pkgdir/usr/lib/udev/rules.d/82-bromigos-wifi-power-save.rules"
   ln -s /usr/lib/bromigos/bin/bromigos-fleet-setup "$pkgdir/usr/bin/bromigos-fleet-setup"
   ln -s /usr/lib/bromigos/settings/bromigos-settings "$pkgdir/usr/bin/bromigos-settings"
   python -m compileall -q -o 0 -o 1 -s "$pkgdir" -p / "$lib/settings" >/dev/null

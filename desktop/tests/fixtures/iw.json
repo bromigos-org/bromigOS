@@ -1,0 +1,4 @@
+{
+ "root": false,
+ "devices": {"wlan0": {"power_save": "on"}}
+}
