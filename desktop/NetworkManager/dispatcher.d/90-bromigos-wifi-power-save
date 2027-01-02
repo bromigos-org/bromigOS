@@ -1,0 +1,9 @@
+#!/bin/sh
+# Wi-Fi power save on battery only, never on a radio known to freeze with it (bromigos power
+# wifi; docs/settings.md, "Power"). NetworkManager sets a connection's wifi.powersave while it
+# activates it, so when a connection comes up bromigOS sets each card again, as root.
+# NetworkManager's dispatcher runs it with the interface and the action (NetworkManager-dispatcher(8)).
+case "$2" in
+  up|reapply) exec "${BROMIGOS_POWER:-/usr/lib/bromigos/bin/bromigos-power}" wifi apply ;;
+esac
+exit 0

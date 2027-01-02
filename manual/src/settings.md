@@ -154,6 +154,10 @@ version. (`bromigos bluetooth`)
   batteries show here too.
 - **The lid**: what closing a laptop's lid does, on battery, plugged in, and docked. This
   setting is for the whole machine, so it asks for your password.
+- **Wi-Fi**: Wi-Fi saves power only on battery. Plugged in it never does, and it never
+  does on radios known to freeze with it (Qualcomm QCC2072, Intel BE211). **Save Wi-Fi
+  power on battery** turns it off on battery too. It's the whole machine's setting, so it
+  asks for your password. (`bromigos power wifi on|off`)
 - **Suspend now** puts the machine to sleep.
 
 When the machine sleeps by itself is set on the Idle & lock page. (`bromigos power`)

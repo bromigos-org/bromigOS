@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-# bromigos:summary=Power: the power profile, batteries, what closing the lid does, suspend
-# bromigos:args=[status] | profile NAME | lid ACTION [--on-power ACTION] [--docked ACTION] [--print] | suspend  [--json]
-# bromigos:examples=bromigos power; bromigos power profile power-saver; bromigos power lid lock --on-power ignore
+# bromigos:summary=Power: the power profile, batteries, what closing the lid does, Wi-Fi power save, suspend
+# bromigos:args=[status] | profile NAME | lid ACTION [--on-power ACTION] [--docked ACTION] [--print] | wifi [on|off|apply] | suspend  [--json]
+# bromigos:examples=bromigos power; bromigos power profile power-saver; bromigos power lid lock --on-power ignore; bromigos power wifi off
 """bromigos-power (`bromigos power`): the machine's power. Settings › Power drives it.
 
   bromigos power [status]       the power profile (power-profiles-daemon), each battery's
@@ -16,6 +16,14 @@
                                 /etc/systemd/logind.conf.d/50-bromigos-lid.conf: it asks for
                                 your password (pkexec), then logind reloads it. --print shows
                                 the file without writing it
+  bromigos power wifi [on|off|apply]
+                                Wi-Fi power save: on only on battery, off on mains power, and
+                                never on a radio known to freeze with it (Qualcomm QCC2072,
+                                Intel BE211). off keeps it off on battery too, on allows it
+                                again: the machine's setting, in /etc/bromigos/wifi-power-save.conf
+                                (it asks for your password). apply sets each card now with iw
+                                (as root: a udev rule runs it when the charger is plugged in or
+                                pulled out and when a Wi-Fi card appears)
   bromigos power suspend        suspend now (systemctl suspend; Settings asks first)
 
 The suspend timer is the idle policy's (bromigos idle set suspend.minutes …, Settings ›
@@ -40,6 +48,15 @@ LID_ACTIONS = ["suspend", "lock", "ignore", "poweroff", "hibernate"]
 LID_KEYS = {"on_battery": "HandleLidSwitch", "on_power": "HandleLidSwitchExternalPower",
             "docked": "HandleLidSwitchDocked"}
 DROPIN = "50-bromigos-lid.conf"
+WIFI_CONF = "wifi-power-save.conf"       # in /etc/bromigos
+# Wi-Fi radios that freeze with power save on (on battery, where it is on): it stays off on
+# them. (vendor, device, subsystem vendor, subsystem device) as /sys shows them; None is any.
+# QCC2072: the chip's own id (ath12k's QCC2072_DEVICE_ID; pci.ids). BE211: a module behind the
+# CNVi of Core Ultra (Series 3), so the device is the CNVi's (iwlwifi's "Sc" ids) and the
+# subsystem names the module (pci.ids: e440 8086:0114; Intel's Windows driver: 8086:0314).
+_SC = ("0xe440", "0xe340", "0xd340", "0x6e70", "0xd240")
+KNOWN_BAD = [(("0x17cb", "0x1112", None, None), "Qualcomm QCC2072")] + \
+    [(("0x8086", dev, "0x8086", sub), "Intel BE211") for dev in _SC for sub in ("0x0114", "0x0314")]
 
 
 def _read(*parts):
@@ -172,6 +189,142 @@ def dropin_path():
     return os.path.join(ETC, "systemd", "logind.conf.d", DROPIN)
 
 
+# ---------------------------------------------------------------- Wi-Fi power save
+def wifi_conf():
+    return os.path.join(ETC, "bromigos", WIFI_CONF)
+
+
+def wifi_allowed():
+    """Whether Wi-Fi may save power on battery (the switch in Settings › Power; yes when unset)."""
+    for line in (C.read_file(wifi_conf()) or "").splitlines():
+        k, _, v = line.partition("=")
+        if k.strip() == "on_battery":
+            return v.strip().lower() not in ("no", "off", "false", "0")
+    return True
+
+
+def on_battery():
+    """True when nothing feeds the machine but its battery: every charger is offline (Mains, a
+    USB or USB-C/PD port: USB, USB_DCP, USB_CDP, USB_ACA, USB_C, USB_PD, USB_PD_DRP, or a
+    Wireless pad: the kernel's power_supply types); with no charger node, a battery that is
+    discharging."""
+    chargers, discharging = [], False
+    for d in glob.glob(os.path.join(SYS, "class", "power_supply", "*")):
+        kind = _read(d, "type") or ""
+        if (kind in ("Mains", "Wireless") or kind.startswith("USB")) and _read(d, "online") is not None:
+            chargers.append(_read(d, "online") == "1")
+        elif kind == "Battery" and _read(d, "scope") != "Device" and _read(d, "status") == "Discharging":
+            discharging = True
+    return not any(chargers) if chargers else discharging
+
+
+def _bad(ids):
+    for pattern, name in KNOWN_BAD:
+        if all(p is None or p == (v or "").lower() for p, v in zip(pattern, ids)):
+            return name
+    return None
+
+
+def _iw_now(name):
+    """"on", "off" or None (no iw, or it couldn't say) and why."""
+    rc, out, err = C.run(["iw", "dev", name, "get", "power_save"])
+    m = re.search(r"Power save:\s*(on|off)", out or "")
+    if rc == 0 and m:
+        return m.group(1), None
+    return None, ((err or out).strip().splitlines() or [f"iw: exit {rc}"])[-1][:120]
+
+
+def radios(allowed=None, battery=None):
+    allowed = wifi_allowed() if allowed is None else allowed
+    battery = on_battery() if battery is None else battery
+    out = []
+    for n in sorted(glob.glob(os.path.join(SYS, "class", "net", "*"))):
+        if "DEVTYPE=wlan" not in (C.read_file(os.path.join(n, "uevent")) or "").split():
+            continue
+        name, dev = os.path.basename(n), os.path.join(n, "device")
+        ids = tuple(_read(dev, f) for f in ("vendor", "device", "subsystem_vendor", "subsystem_device"))
+        driver = next((ln.partition("=")[2] for ln in (C.read_file(os.path.join(dev, "uevent")) or "").splitlines()
+                       if ln.startswith("DRIVER=")), None)
+        bad = _bad(ids)
+        if bad:
+            want, why = "off", f"a {bad}: it can freeze with power save on, so it stays off"
+        elif not allowed:
+            want, why = "off", "switched off for battery in Settings › Power"
+        elif not battery:
+            want, why = "off", "on mains power"
+        else:
+            want, why = "on", "on battery"
+        now, unknown = _iw_now(name)
+        out.append({"name": name, "driver": driver, "pci": ":".join((i or "?").removeprefix("0x") for i in ids[:2]),
+                    "bad": bad, "want": want, "why": why, "now": now, "unknown": unknown})
+    return out
+
+
+def wifi_status():
+    allowed, battery = wifi_allowed(), on_battery()
+    return {"on_battery_allowed": allowed, "on_battery": battery, "file": wifi_conf(),
+            "radios": radios(allowed, battery)}
+
+
+def wifi_apply():
+    rs = radios()
+    if not rs:
+        return {"said": "No Wi-Fi card here: nothing to change"}
+    if not C.have("iw"):
+        raise Fail("iw isn't installed (bromigos-desktop depends on it)")
+    failed = []
+    for r in rs:
+        if r["now"] == r["want"]:
+            continue
+        rc, out, err = C.run(["iw", "dev", r["name"], "set", "power_save", r["want"]])
+        if rc != 0:
+            failed.append(f"{r['name']}: " + (((err or out).strip().splitlines() or [f"exit {rc}"])[-1]))
+    if failed:
+        raise Fail("Wi-Fi power save not changed: " + "; ".join(failed))
+    return {"said": "Wi-Fi power save: " + ", ".join(f"{r['name']} {r['want']} ({r['why']})" for r in rs)}
+
+
+def wifi(args):
+    if len(args) > 1:
+        raise Fail("bromigos power wifi [on|off|apply]")
+    what = args[0] if args else "status"
+    if what == "status":
+        return status()
+    if what == "apply":
+        said = wifi_apply()          # udev runs it as root: only Wi-Fi's part, not the whole status
+        return dict(wifi=wifi_status(), **said)
+    allowed = C.on_off(what)
+    text = ("# Wi-Fi power save on battery (bromigos power wifi on|off; Settings › Power). On mains power\n"
+            "# and on radios known to freeze it is off whatever this says.\n"
+            f"on_battery = {'yes' if allowed else 'no'}\n")
+    d = os.path.dirname(wifi_conf())
+    writable = os.access(d, os.W_OK) or (not os.path.exists(d) and os.access(os.path.dirname(d), os.W_OK))
+    if os.geteuid() == 0 or writable:
+        C.write_file(wifi_conf(), text, mode=0o644)
+        said = "Wi-Fi power save on battery: " + ("on" if allowed else "off")
+        try:
+            done = dict(said=said, note=wifi_apply()["said"], applied=True)
+        except Fail as e:
+            # saved, but a card kept what it had: the switch worked, the radio may still save power
+            done = dict(said=said, applied=False,
+                        warning=f"Saved, but not applied now ({e}); it applies at the next charger change "
+                                "or connection")
+        return dict(status(), **done)          # read after applying: the cards as they are now
+    # not root: the same command through pkexec (the session's polkit agent asks for the password)
+    rc, out, err = C.run(["pkexec", os.path.realpath(sys.argv[0]), "wifi", what, "--json"], timeout=180)
+    if rc in (126, 127):
+        raise Fail("not changed: the password prompt was dismissed or refused")
+    try:
+        import json
+        child = json.loads(out)
+    except ValueError:
+        raise Fail(f"pkexec: {(err or out).strip()[:160] or 'no answer'}")
+    if not child.get("ok", False):
+        raise Fail(child.get("error") or "not changed")
+    return dict(status(), said=child.get("said", "Done"), note=child.get("note"), applied=child.get("applied"),
+                warning=child.get("warning"))
+
+
 # ---------------------------------------------------------------- status
 def hibernation():
     cmdline = C.read_file(os.path.join(PROC, "cmdline")) or ""
@@ -198,7 +351,8 @@ def status(_args=None):
     if present:
         lid.update(lid_policy())
     return {"profiles": profiles(), "batteries": bats, "devices": devices, "ac": ac, "lid": lid,
-            "laptop": bool(bats) or present, "suspend": idle_suspend(), "hibernation": hibernation()}
+            "laptop": bool(bats) or present, "suspend": idle_suspend(), "hibernation": hibernation(),
+            "wifi": wifi_status()}
 
 
 # ---------------------------------------------------------------- changes
@@ -280,4 +434,4 @@ def suspend(_args):
 
 
 if __name__ == "__main__":
-    sys.exit(C.main({"status": status, "profile": profile, "lid": lid, "suspend": suspend}, USAGE))
+    sys.exit(C.main({"status": status, "profile": profile, "lid": lid, "wifi": wifi, "suspend": suspend}, USAGE))
