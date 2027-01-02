@@ -409,7 +409,25 @@ class Guards(unittest.TestCase):
         self.assertIn("legal", B.reserved({"card_title": "Sign the legal terms with the bank"}))
         self.assertIn("money", B.reserved({"text": "move the money to the new account"}))
         self.assertIsNone(B.reserved({"card_title": "Let the lab queue drive brodec", "card_labels": ["repo:homelab", "lab"]}))
-
+        # Plain engine words stopped three honest starts in two days: an interface's contract, and "use no credentials".
+        for text in ("Keep the client's contract as it is, and add contract tests.", "The API contract and its contracts folder", "Sign the request as the contract says it.",
+                     "Signed contract tests stay green.", "Renew the contract suite.", "A service contract test for the store", "Use no credentials.",
+                     "It needs no secrets.", "Leave secrets and passwords out of the notes.", "Read the notes, use no credentials.", "Write the test without a password.",
+                     "Commit, then run the secret scan.", "Commit, and the secret scanner stays green.", "Write it, then secret scanning runs.", "The log holds no secrets.",
+                     "Never print a secret.", "Do not commit credentials.", "It works without reading any credential.",
+                     "Read the API key from the environment."):
+            for field in ("card_title", "text", "why"):
+                self.assertIsNone(B.reserved({field: text}), text)
+        # A secret, a credential or a password stops by the word alone, whatever is done with it.
+        for text in ("Copy, without asking, the password.", "Get the secret from Vault.", "Load the secret into memory.", "Use the owner's credentials to log in.", "Email the password.",
+                     "Store the credentials beside the binary.", "Log the password once.", "Export the secrets.", "Hard-code the password.", "Use no credentials, then print the password.",
+                     "Without a password it fails, so read the secret.", "Do not wait and read the password.", "Read the password with no delay."):
+            self.assertIn("are reserved (", B.reserved({"text": text}) or "", text)
+        for text, said in (("Sign the customer contract.", "sign the customer contract"), ("Draft a contract with the vendor", "contract with the vendor"),
+                           ("Read the employment contracts", "employment contracts"), ("Negotiate a new contract", "negotiate a new contract"), ("Accept the contract.", "accept the contract"),
+                           ("Then terminate the contract.", "terminate the contract"), ("The supplier's contract ends in May", "supplier's contract"), ("Rotate the credentials", "credentials"),
+                           ("Pay it from the funds", "funds"), ("Send as the owner", "send as the owner")):
+            self.assertIn(f"reserved ({said})", B.reserved({"text": text}) or "", text)
     def test_cards_slugs_and_repositories(self):
         self.assertEqual(B.card_slug("BROMI-123"), "bromi-123")
         self.assertEqual(B.card_slug("plane:BROMI-5"), "bromi-5")
