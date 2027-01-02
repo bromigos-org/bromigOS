@@ -271,8 +271,9 @@ page tells you to keep private values in the
 ## About
 
 The bromigOS version and channel, the last update, this computer's hardware, and the
-packages with their versions and licences. **Copy system info** copies all of it, ready to
-paste into a bug report. (`bromigos about`)
+packages with their versions and licences. **Copy system info** copies all of it as plain
+lines, with the world you're in, ready to paste into a bug report or a chat with VECTOR.
+(`bromigos about`; the copied text is `bromigos about text`)
 
 **The manual** opens this manual. It's installed on your computer, so it matches your
 version of bromigOS and works without a network. <kbd>F1</kbd> opens it on the page

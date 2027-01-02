@@ -62,8 +62,9 @@ class AboutPage:
                 buttons=[("Open", self._welcome, "Opens the welcome tour, full screen")])
         ctx.row(g, "Version", f"bromigOS {d.get('version') or '?'}", key="version",
                 hint="The bromigos command's version (bromigos --version)",
-                buttons=[("Copy system info", self._copy, "Copies the version, the hardware and the packages as "
-                                                          "plain lines, for a bug report")],
+                buttons=[("Copy system info", self._copy, "Copies the version, the world in force, the kernel, the "
+                                                          "hardware and the packages as plain lines, for a bug "
+                                                          "report or a VECTOR help session")],
                 advanced={"runs": "bromigos about text"})
         ctx.row(g, "Channel", f"{d.get('channel') or 'none'}" + (f" · {d['server']}" if d.get("server") else ""),
                 key="channel", hint="The update channel this machine follows: switch it on Updates & recovery",
@@ -169,7 +170,8 @@ PAGE = Page(
     keywords=["version", "system info", "hardware", "specs", "licence", "license", "packages", "kernel"],
     entries=[
         Entry("welcome", "Welcome tour", ["first run", "walkthrough", "tour", "onboarding", "setup"], "bromigOS"),
-        Entry("version", "bromigOS version", ["version", "release", "copy system info"], "bromigOS"),
+        Entry("version", "bromigOS version", ["version", "release", "copy system info", "system report",
+                                                  "bug report"], "bromigOS"),
         Entry("channel", "Update channel", ["edge", "stable"], "bromigOS"),
         Entry("last-update", "Last update", ["updated", "pacman -Syu"], "bromigOS"),
         Entry("kernel", "Kernel and host name", ["linux version", "hostname"], "bromigOS"),

@@ -733,7 +733,11 @@ There's nothing to reset on this page.
   in a homelab have their own terms ([ASSETS.md](ASSETS.md)). Each package's licence
   comes from pacman.
 - Links to the manual and the source.
-- Copy system info copies the output of `bromigos about text`.
+- Copy system info copies the output of `bromigos about text`, to paste into a bug report
+  or a VECTOR help session. Its lines give the bromigOS version and channel, the world in
+  force, the kernel, the CPU, the memory, each GPU, the machine, the disk, the packages and
+  the last update. The world line names a world (`world mire`), the Wick as the den, or a
+  colour theme as one. It says `world ?` when `bromigos theme current` doesn't answer.
 
 ## The commands behind the pages
 

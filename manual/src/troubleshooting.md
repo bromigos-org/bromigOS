@@ -3,7 +3,8 @@
 Find your problem below. Each one says what to try, in order.
 
 If none of these help, open **Settings › About** and choose **Copy system info**. It copies
-your version, hardware and packages, ready to paste into a bug report.
+your version, the world you're in, your kernel, hardware and packages, ready to paste into a
+bug report.
 
 ## Something looks wrong after an update
 
