@@ -289,6 +289,13 @@ package() {
   # plugged in or pulled out and when a Wi-Fi card appears; docs/settings.md, "Power")
   install -Dm0644 udev/82-bromigos-wifi-power-save.rules \
     "$pkgdir/usr/lib/udev/rules.d/82-bromigos-wifi-power-save.rules"
+  # and again after NetworkManager brings a connection up (it sets the connection's own power
+  # save while it does). Its dispatcher starts on D-Bus only through its unit's alias, which
+  # `systemctl enable NetworkManager-dispatcher` would make: shipped here instead
+  install -Dm0755 NetworkManager/dispatcher.d/90-bromigos-wifi-power-save \
+    "$pkgdir/usr/lib/NetworkManager/dispatcher.d/90-bromigos-wifi-power-save"
+  install -d "$pkgdir/usr/lib/systemd/system"
+  ln -s NetworkManager-dispatcher.service "$pkgdir/usr/lib/systemd/system/dbus-org.freedesktop.nm-dispatcher.service"
   ln -s /usr/lib/bromigos/bin/bromigos-fleet-setup "$pkgdir/usr/bin/bromigos-fleet-setup"
   ln -s /usr/lib/bromigos/settings/bromigos-settings "$pkgdir/usr/bin/bromigos-settings"
   python -m compileall -q -o 0 -o 1 -s "$pkgdir" -p / "$lib/settings" >/dev/null

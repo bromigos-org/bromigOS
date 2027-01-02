@@ -188,6 +188,12 @@ class PowerPage:
                                           hint=f"{r['name']} ({r.get('driver') or 'driver unknown'}, {r['pci']}): "
                                                "whether it saves power now, and why",
                                           advanced={"runs": f"iw dev {r['name']} get power_save"}))
+            if r.get("now") is not None and r["now"] != r["want"]:
+                self.wifi_rows.append(ctx.note(
+                    self.wifi_group, f"{r['name']} is {'still saving power' if r['now'] == 'on' else 'not saving power'}"
+                    f" though it should be {r['want']}: bromigOS couldn't change it yet. It tries again when the "
+                    "charger is plugged in or pulled out, and when a connection comes up.", "warn",
+                    hint="iw refused the change, or nothing has applied it since (bromigos power wifi apply, as root)"))
             if r.get("bad"):
                 self.wifi_rows.append(ctx.note(self.wifi_group, f"This radio ({r['bad']}) can freeze with power "
                                                "save on, so bromigOS keeps it off, on battery too.", "note",
@@ -200,8 +206,13 @@ class PowerPage:
             return
         self.ctx.toast("Asking for your password (Wi-Fi power save is the machine's)…", timeout=3)
         self.ctx.change(CMD + ["wifi", "on" if on else "off", "--json"], lambda d: d.get("said"),
-                        undo=CMD + ["wifi", "on" if old else "off", "--json"], done=self.sync,
+                        undo=CMD + ["wifi", "on" if old else "off", "--json"], done=self._wifi_done,
                         failed=lambda *_: self.refresh())
+
+    def _wifi_done(self, d):
+        self.sync(d)
+        if d.get("warning"):
+            self.ctx.toast(d["warning"][:200], timeout=10)
 
     # ------------------------------------------------------------------ state
     def refresh(self):

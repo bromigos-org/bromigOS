@@ -1,9 +1,9 @@
 # bromigOS saves Wi-Fi power only on battery, never on mains power, and never on a radio
 # known to freeze with it (bromigos power wifi; Settings › Power, "Wi-Fi"; docs/settings.md).
-# When a charger (mains, or USB-C) is plugged in or pulled out, and when a Wi-Fi card
+# When a charger (mains, USB or USB-C, a charging pad) is plugged in or pulled out, and when a Wi-Fi card
 # appears (at boot, and when one is plugged in), bromigos-power sets each card's power save
 # with iw. Its switch for battery is /etc/bromigos/wifi-power-save.conf (bromigos power wifi off).
 #
 # To turn all of it off: sudo ln -s /dev/null /etc/udev/rules.d/82-bromigos-wifi-power-save.rules
-SUBSYSTEM=="power_supply", ACTION=="change", ATTR{type}=="Mains|USB", RUN+="/usr/lib/bromigos/bin/bromigos-power wifi apply"
+SUBSYSTEM=="power_supply", ACTION=="change", ATTR{type}=="Mains|USB*|Wireless", RUN+="/usr/lib/bromigos/bin/bromigos-power wifi apply"
 SUBSYSTEM=="net", ACTION=="add", ENV{DEVTYPE}=="wlan", RUN+="/usr/lib/bromigos/bin/bromigos-power wifi apply"

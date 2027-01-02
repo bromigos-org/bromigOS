@@ -328,8 +328,13 @@ PipeWire's cards (`pactl list cards`), and an Xbox controller's driver: `xpadneo
   battery" turns it off on battery too. That's the machine's setting, in
   `/etc/bromigos/wifi-power-save.conf` (`bromigos power wifi on|off`, through pkexec). A
   udev rule, `/usr/lib/udev/rules.d/82-bromigos-wifi-power-save.rules`, runs
-  `bromigos power wifi apply` as root when a charger is plugged in or pulled out and when
-  a Wi-Fi card appears. It sets each card with `iw dev CARD set power_save on|off`.
+  `bromigos power wifi apply` as root when a charger (mains, USB or USB-C/PD, a charging
+  pad) is plugged in or pulled out and when a Wi-Fi card appears. NetworkManager's
+  dispatcher runs it again when a connection comes up
+  (`/usr/lib/NetworkManager/dispatcher.d/90-bromigos-wifi-power-save`), since
+  NetworkManager sets power save while it connects. It sets each card with
+  `iw dev CARD set power_save on|off`. When a card couldn't be changed, the page says so
+  under it, and the switch says when it was saved but not applied.
 - Sleep links to the suspend timer on Idle & lock. It says whether hibernation is set up,
   and has Suspend now, which asks first.
 
