@@ -33,6 +33,10 @@ class AboutReportTest(CmdTest):
         self.theme("nord")
         self.assertEqual(self.report()["world"], "world nord (a colour theme, the den behind it)")
 
+    def test_a_name_the_cli_would_not_read_counts_as_the_default(self):
+        self.theme("../mire")                      # theme::valid_name refuses it
+        self.assertEqual(self.report()["world"], "world wick (the den)")
+
     def test_no_theme_answer_still_makes_the_report(self):
         with open(os.path.join(self.fx, "theme.json"), "w") as f:
             f.write("not json")                    # the stand-in fails, as a broken CLI would
