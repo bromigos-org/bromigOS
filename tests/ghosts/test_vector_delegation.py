@@ -509,7 +509,7 @@ class AsThePerson(unittest.TestCase):
             self.assertTrue(self.tools.call("act", {"tool": whole[0], "arguments": whole[1]})[0])
         self.assertFalse(self.tools.call("act", {"tool": "file_ticket", "describe": True})[0], "one a person has is described")
         self.assertEqual(self.store.sent, [])
-        self.assertEqual({"meetings", "meeting", "documents", "document", "files_report", "archive_plan", "ticket", "lab", "label_item", "set_priority",
+        self.assertEqual({"meetings", "meeting", "documents", "document", "files_report", "archive_plan", "ticket", "lab", "label_item", "set_priority", "decide_card",
                           "link_issue"},
                          set(self.T.SEAT_ONLY), "every tool on a seat's route: a new one is added here on purpose")
         source = (REPO / "lib" / "bromigos_mcp.py").read_text()
