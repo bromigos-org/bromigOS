@@ -124,6 +124,21 @@ class Candidate(unittest.TestCase):
         self.assertEqual(schedule.next_stable_run(FRIDAY_STABLE), FRIDAY_STABLE)
         self.assertEqual(schedule.next_stable_run(at("2026-12-25T18:31:00")), at("2027-01-01T18:30:00"))
 
+    def test_the_stable_run_is_at_half_past_ten_in_california_in_summer_too(self):
+        # the clocks change on Sunday 14 March and Sunday 7 November 2027
+        for now, run in (("2027-03-08T15:00:00", "2027-03-12T18:30:00"), ("2027-03-12T18:31:00", "2027-03-19T17:30:00"),
+                         ("2027-03-19T17:30:00", "2027-03-19T17:30:00"), ("2027-03-19T17:31:00", "2027-03-26T17:30:00"),
+                         ("2027-11-05T17:31:00", "2027-11-12T18:30:00"), ("2027-07-03T05:00:00", "2027-07-09T17:30:00")):
+            self.assertEqual(schedule.next_stable_run(at(now)), at(run), now)
+
+    def test_in_summer_no_candidate_is_held_that_friday_then_finds_too_young(self):
+        # out at 11:00 on a Wednesday in March: 47 and a half hours at Friday's 10:30
+        friday = at("2027-03-19T17:30:00")
+        for published, held in ((at("2027-03-17T18:00:00"), False), (at("2027-03-17T17:20:00"), True)):
+            rc = dict(tag="v0.2.0-rc1", stable=False, published=published)
+            self.assertEqual(bool(schedule.promotable_by(rc, at("2027-03-17T20:00:00"))), held)
+            self.assertEqual(schedule.stable_decision(friday, "workflow_dispatch", rc)[0], held)
+
 
 class Stable(unittest.TestCase):
     def rc(self, **kw):
