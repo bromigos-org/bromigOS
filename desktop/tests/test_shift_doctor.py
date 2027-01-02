@@ -85,6 +85,30 @@ class Reports(unittest.TestCase):
         self.assertEqual(doc["reports"][-1]["text"], "no stuck cards older than a day")
         self.assertNotIn("run", doc)
 
+    def test_json_tells_the_last_run_that_ended(self):
+        """What `bromigos doctor` reads: a run that goes on is left out, and so is a link that is none."""
+        def told(*runs):
+            with open(DOCTOR) as f:
+                demo = json.load(f)
+            row = next(s for s in demo["tenants"]["example-co"]["sessions"] if s["short_id"] == "GS-240")
+            evs = demo["tenants"]["example-co"]["events"][row["session_id"]]
+            for run in runs:
+                row["last_seq"] += 1
+                evs.append(dict(evs[-1], seq=row["last_seq"], event_id=f"evt_doctor{row['last_seq']:04}", type="schedule.changed",
+                                payload={"id": "shift-doctor", "last_run": run}))
+            with tempfile.NamedTemporaryFile("w", suffix=".json") as f:
+                json.dump(demo, f)
+                f.flush()
+                r = run_bin("doctor", "--json", env={"BROMIGOS_SHIFT_DEMO": f.name})
+            self.assertEqual(r.returncode, 0, r.stderr)
+            return json.loads(r.stdout)["last_run"]
+        self.assertIsNone(told())
+        ended = {"at": "2026-10-30T09:20:00Z", "result": "filed", "words": "a new digest", "digest_url": "https://git.example/shift/7"}
+        goes_on = {"at": "2026-10-30T10:20:00Z", "result": "running", "words": "running"}
+        self.assertEqual(told(ended, goes_on), dict(ended, findings=None))
+        self.assertEqual(told(dict(ended, findings=[{"id": "lanes:big"}, "x"]))["findings"], [{"id": "lanes:big"}])
+        self.assertIsNone(told(dict(ended, digest_url="javascript:x"))["digest_url"])
+
     def test_a_job_with_a_longer_title_is_not_the_doctor(self):
         """The fixture's "Shift doctor archive" (GS-241) is newer and listed first: only the
         session titled exactly "Shift doctor" (GS-240) is the doctor's."""

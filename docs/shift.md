@@ -763,7 +763,10 @@ is a different job. When two sessions have that title, the command names both an
 
 `--company` picks the company, else the one in `~/.config/bromigos/ghosts.toml`, else the
 first you belong to. When the company has no shift doctor session yet, it says so. `--json`
-prints `{"kind": "shift.doctor", "company", "job", "session", "reports"}`. Exit codes: 0 done,
+prints `{"kind": "shift.doctor", "company", "job", "session", "last_run", "reports"}`.
+`last_run` is the newest run that ended: `at`, `result`, `words`, `digest_url`, and `findings`
+in the form of [`bromigos doctor`](doctor.md#a-finding), which shows them. Each is `null` when
+the store doesn't hold it, and `last_run` is `null` when no report names a run. Exit codes: 0 done,
 2 bad input, 3 refused or bromigos-lab missing, 4 the store can't be read; a refused `--run` ends with the code `bromigos ghosts schedule run` gave.
 
 ### Settings

@@ -1,0 +1,336 @@
+"""`bromigos doctor` on a stand-in computer: each named failure and the healthy case, as text and as JSON; what
+--fix runs and doesn't; and that looking changes nothing."""
+import contextlib
+import io
+import json
+import os
+import sys
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[2] / "lib")]
+import bromigos_doctor as D  # noqa: E402
+from fake_computer import NOW, Computer  # noqa: E402
+
+FIELDS = {"id", "check", "source", "status", "what", "where", "since", "confidence", "detail", "fix", "safe_to_automate", "proof"}
+HOUR = 3600_000
+
+
+class Doctor(unittest.TestCase):
+    def setUp(self):
+        self.pc = Computer()
+        self.addCleanup(self.pc.close)
+        for quick in (mock.patch.object(D, "SETTLE_S", 0), mock.patch.object(D, "lab_names", lambda env: [])):
+            quick.start()
+            self.addCleanup(quick.stop)
+
+    def ask(self, *args):
+        """(exit status, what it printed)."""
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = D.main(list(args), env=self.pc.env())
+        return code, out.getvalue()
+
+    def doc(self, *args):
+        code, out = self.ask("--json", *args)
+        return code, json.loads(out)
+
+    def only(self, id, *args):
+        """The one finding that isn't ok, checked for its form, and said the same as text."""
+        code, doc = self.doc(*args)
+        rows = [f for f in doc["findings"] if f["status"] != "ok"]
+        self.assertEqual([f["id"] for f in rows], [id])
+        f = rows[0]
+        self.assertEqual(set(f), FIELDS)
+        self.assertTrue(f["fix"]["say"] and f["proof"]["look"], f)
+        self.assertEqual(code, 0 if f["status"] == "unknown" else 1)
+        _, text = self.ask(*args)
+        for words in (f["what"], f["where"], f["fix"]["say"], *f["fix"]["commands"], f["proof"]["look"]):
+            self.assertIn(words, text)
+        self.assertIn("Since: " + ("not known" if f["since"] is None else D.A.ago(NOW - f["since"])), text)
+        self.assertIn("Safe to automate: " + ("yes" if f["safe_to_automate"] else "no"), text)
+        return f
+
+
+class Healthy(Doctor):
+    def test_nothing_is_wrong(self):
+        code, doc = self.doc()
+        self.assertEqual((code, doc["summary"]), (0, {"fail": 0, "warn": 0, "unknown": 0, "ok": 9}), doc["findings"])
+        self.assertEqual({c["check"] for c in doc["checks"] if c["state"] == "ran"}, set(D.NAMES))
+        for f in doc["findings"]:
+            self.assertEqual(set(f), FIELDS)
+            self.assertEqual((f["fix"], f["proof"], f["safe_to_automate"]), (None, None, False))
+        code, text = self.ask()
+        self.assertEqual(code, 0)
+        self.assertTrue(text.endswith("Nothing to look at.\n"), text)
+        self.assertEqual(text.count("ok  "), 9)
+
+    def test_looking_changes_nothing(self):
+        self.pc.write("failed.user", "pipewire.service loaded failed failed Sound\n")
+        self.pc.write("show/pipewire.service", "LoadState=loaded\nActiveState=failed\nDescription=Sound\n")
+        before = self.pc.files()
+        self.ask()
+        self.assertEqual(self.pc.files(), before)
+        asked = [x for x in self.pc.log() if x.startswith("systemctl")]
+        self.assertTrue(asked)
+        self.assertEqual([x for x in asked if not {"show", "status", "list-units"} & set(x.split())], [])
+
+    def test_no_network_no_lab_and_no_account(self):
+        (self.pc.home / ".local/state/bromigos/sign-ins.json").unlink()
+        self.pc.rootfile("/proc/net/route", "Iface\n")
+        code, doc = self.doc()
+        self.assertEqual({f["id"]: f["status"] for f in doc["findings"] if f["status"] != "ok"},
+                         {"network.route": "warn", "network.names": "unknown", "sign-ins.all": "unknown"})
+        self.assertEqual([x for x in self.pc.log() if x.startswith("getent")], [])
+
+
+class EachFailure(Doctor):
+    def test_a_full_disk(self):
+        self.pc.disk_space(93)
+        f = self.only("disk./")
+        self.assertEqual((f["status"], f["where"], f["safe_to_automate"], f["since"]), ("warn", "/", False, None))
+        self.pc.run("system")                                # the alerts saw it first, and keep since when
+        self.pc.now += 2 * HOUR
+        self.assertEqual(self.doc("--only", "disk")[1]["findings"][0]["since"], NOW)
+        self.pc.disk_space(98)
+        self.assertEqual(self.doc("--only", "disk")[1]["findings"][0]["status"], "fail")
+
+    def test_a_failed_service(self):
+        self.pc.write("failed", "nginx.service loaded failed failed A web server\n")
+        self.pc.write("show/nginx.service", f"Description=A web server\nResult=exit-code\nInactiveEnterTimestamp=@{NOW // 1000 - 7200}\n")
+        f = self.only("services.system.nginx.service")
+        self.assertEqual((f["status"], f["where"], f["since"], f["safe_to_automate"]), ("fail", "nginx.service", NOW - 2 * HOUR, False))
+
+    def test_a_services_name_cant_steer_the_terminal(self):
+        self.pc.write("failed", "nginx.service loaded failed failed x\n")
+        self.pc.write("show/nginx.service", "Description=\x1b[2Jevil\nResult=exit-code\n")
+        self.assertNotIn("\x1b", self.ask()[1])
+
+    def test_an_update_that_stopped_half_way(self):
+        began = "[2026-10-30T10:00:00+0000] [ALPM] transaction started\n"
+        at = 1793354400000
+        for end, words in (("", "log stops in the middle"), ("[2026-10-30T10:00:09+0000] [ALPM] transaction failed\n", "it failed"),
+                           ("[2026-10-30T10:00:09+0000] [ALPM] transaction interrupted\n", "it was interrupted")):
+            self.pc.rootfile("/var/log/pacman.log", began + end)
+            f = self.only("updates.packages")
+            self.assertEqual((f["status"], f["since"]), ("fail", at))
+            self.assertIn(words, f["detail"])
+        self.pc.rootfile("/var/log/pacman.log", began + "[2026-10-30T10:01:00+0000] [ALPM] transaction completed\n")
+        self.assertEqual(self.ask()[0], 0)
+
+    def test_a_lock_left_behind_and_one_in_use(self):
+        lock = self.pc.rootfile("/var/lib/pacman/db.lck", "")
+        os.utime(lock, (NOW // 1000 - 3600,) * 2)
+        f = self.only("updates.lock")
+        self.assertEqual((f["confidence"], f["since"], f["safe_to_automate"]), ("likely", NOW - HOUR, False))
+        self.pc.rootfile("/proc/812/comm", "pacman\n")
+        self.assertEqual(self.only("updates.running")["status"], "unknown")
+
+    def test_steps_of_an_update(self):
+        for id in ("20261001000000-first", "20261002000000-second", "20261003000000-not-yet"):
+            self.pc.rootfile(f"/usr/share/bromigos/migrations/{id}.sh", "")
+        state = self.pc.home / ".local/state/bromigos/migrations"
+        state.mkdir(parents=True)
+        (state / "20261001000000-first").write_text("x")
+        (state / "log").write_text("== 20261003000000-not-yet 2026-10-30T10:00:00+00:00 Deferred (exit 75)\n")
+        self.assertEqual(self.only("updates.steps")["what"], "1 step of an update didn't run yet")
+        with open(state / "log", "a") as log:
+            log.write("== 20261002000000-second 2026-10-30T10:00:00+00:00 Failed (exit 3)\nboom\n")
+        f = self.only("updates.steps")
+        self.assertEqual((f["status"], f["what"], f["since"]), ("fail", "A step of the update failed: second", 1793354400000))
+
+    def test_a_restart_that_is_due(self):
+        self.pc.rootfile("/usr/lib/modules/7.2.12-arch1-1/vmlinuz", "")
+        os.remove(self.pc.root / "usr/lib/modules/7.2.11-arch1-1/vmlinuz")
+        self.assertEqual(self.only("updates.restart")["status"], "warn")
+
+    def test_packages_held_back(self):
+        self.pc.write("conf-IgnorePkg", "linux\nmesa\n")
+        self.pc.write("conf-IgnoreGroup", "gnome\n")
+        f = self.only("held.packages")
+        self.assertEqual(f["what"], "3 packages are held back from updates: linux, mesa, gnome (a group)")
+        self.assertEqual((f["where"], f["since"]), ("/etc/pacman.conf", None))
+
+    def test_names_that_arent_found(self):
+        self.pc.write("names", "")
+        f = self.only("network.names")
+        self.assertEqual((f["status"], f["confidence"]), ("fail", "likely"))
+        self.pc.write("names", "archlinux.org\n")             # one of the two is enough
+        self.assertEqual(self.ask()[0], 0)
+        self.pc.write("names", "")
+        self.pc.write("connectivity", "portal\n")
+        self.assertIn("sign in on a page", self.only("network.names")["what"])
+
+    def test_nobody_to_ask_for_names(self):
+        conf = self.pc.rootfile("/etc/resolv.conf", "# nothing\n")
+        self.assertIn("NetworkManager", self.only("network.resolver")["fix"]["commands"][0])
+        conf.unlink()
+        conf.symlink_to("../run/systemd/resolve/stub-resolv.conf")
+        self.assertIn("systemd-resolved", self.only("network.resolver")["fix"]["commands"][0])
+        self.pc.rootfile("/run/systemd/resolve/stub-resolv.conf", "nameserver 127.0.0.53\n")
+        self.assertEqual(self.ask()[0], 0)
+
+    def test_networking_turned_off(self):
+        self.pc.rootfile("/proc/net/route", "Iface\n")
+        self.pc.write("nm-state", "asleep\n")
+        f = self.doc("--only", "network")[1]["findings"][0]
+        self.assertEqual((f["what"], f["safe_to_automate"]), ("Networking is turned off", False))
+
+    def test_ipv6_alone_is_a_way_out(self):
+        self.pc.rootfile("/proc/net/route", "Iface\n")
+        zero = "0" * 32
+        self.pc.rootfile("/proc/net/ipv6_route", f"{zero} 00 {zero} 00 {zero} ffffffff 00000001 00000000 00200200       lo\n")
+        self.assertFalse(D.default_route(self.pc.env()))
+        self.pc.rootfile("/proc/net/ipv6_route", f"{zero} 00 {zero} 00 fe80{'0' * 27}1 00000064 00000001 00000000 00000003     eth0\n")
+        self.assertTrue(D.default_route(self.pc.env()))
+
+    def test_sound(self):
+        self.pc.unit("wireplumber.service", "failed")
+        self.assertTrue(self.only("sound.manager")["safe_to_automate"])
+        self.pc.unit("wireplumber.service")
+        self.pc.unit("pipewire.service", "failed", InactiveEnterTimestamp=f"@{NOW // 1000 - 60}")
+        self.assertEqual(self.only("sound.server")["since"], NOW - 60_000)
+        self.pc.unit("pipewire.service", "inactive")          # it starts when something plays
+        self.assertEqual(self.ask()[0], 0)
+        self.pc.unit("pipewire.socket", "inactive")
+        self.only("sound.server")
+
+    def test_sound_with_nowhere_to_play(self):
+        self.pc.write("sinks", "47\tauto_null\tPipeWire\ts16le 2ch 48000Hz\tIDLE\n")
+        self.assertEqual(self.only("sound.output")["confidence"], "likely")
+        self.pc.rootfile("/proc/asound/cards", "--- no soundcards ---\n")
+        self.assertFalse(self.only("sound.card")["safe_to_automate"])
+
+    def test_a_card_without_a_driver(self):
+        self.pc.card("0000:01:00.0", "0x10de", driver=None)
+        f = self.only("graphics.0000:01:00.0")
+        self.assertEqual((f["what"], f["where"]), ("An NVIDIA graphics card has no driver", "0000:01:00.0"))
+
+    def test_sign_ins_that_ran_out(self):
+        self.pc.sign_ins({"bromigos": {"default": {"state": "ended", "at": NOW / 1000 - 3600, "title": "Bromigos"}}})
+        f = self.only("sign-ins.bromigos.default")
+        self.assertEqual((f["since"], f["fix"]["commands"]), (NOW - HOUR, ["bromigos login"]))
+        self.pc.sign_ins({"gitlab": {"work": {"state": "ended", "at": None, "title": "GitLab"}}})
+        f = self.only("sign-ins.gitlab.work")
+        self.assertEqual((f["what"], f["since"], f["fix"]["commands"]),
+                         ("Your GitLab (work) sign-in ran out", None, ["bromigos account login gitlab --as work"]))
+
+    def test_tailscales_sign_in(self):
+        def says(state, ends=None):
+            self.pc.write("tailscale.json", {"BackendState": state, "AuthURL": "https://login.example/secret", "Self": {"KeyExpiry": ends}})
+        says("Running", "2027-03-01T00:00:00Z")
+        self.assertEqual(self.ask()[0], 0)
+        says("Running", "2026-11-02T00:00:00Z")
+        self.assertIn("runs out in 2 days", self.only("sign-ins.tailscale")["what"])
+        says("NeedsLogin", "2026-10-29T00:00:00Z")
+        self.assertIn("ran out", self.only("sign-ins.tailscale")["what"])
+        self.assertNotIn("login.example", self.ask("--json")[1])
+
+    def test_what_the_alerts_found_as_root(self):
+        self.pc.write("ups/rack", "battery.charge: 18\nbattery.runtime: 240\nups.status: OB LB\n")
+        self.pc.run("system")
+        f = self.only("alerts.power.ups:rack")
+        self.assertEqual((f["status"], f["since"], f["confidence"]), ("fail", NOW, "sure"))
+        self.pc.write("ups/list", "")
+        (self.pc.bin / "upsc").write_text("#!/bin/sh\nexit 9\n")
+        self.pc.run("system")                                 # the check can't look any more: its alert stands, less sure
+        self.assertEqual(self.doc("--only", "alerts")[1]["findings"][0]["confidence"], "likely")
+        self.pc.now += 3 * 24 * HOUR                          # and so is one that old
+        self.assertEqual(self.doc("--only", "alerts")[1]["findings"][0]["confidence"], "likely")
+
+
+class Unknown(Doctor):
+    def test_outside_a_session(self):
+        self.pc.write("no-session", "")
+        _, doc = self.doc()
+        self.assertEqual({f["id"] for f in doc["findings"] if f["status"] == "unknown"}, {"services.user", "sound.check"})
+
+    def test_a_check_that_breaks_hides_nothing(self):
+        def boom(look):
+            raise KeyError("x")
+        checks = [(i, n, boom if i == "disk" else fn) for i, n, fn in D.CHECKS]
+        with mock.patch.object(D, "CHECKS", checks):
+            _, doc = self.doc()
+        self.assertEqual(doc["summary"], {"fail": 0, "warn": 0, "unknown": 1, "ok": 8})
+        self.assertEqual(doc["findings"][0]["id"], "disk.check")
+
+    def test_what_isnt_here_isnt_listed(self):
+        self.pc.unit("pipewire.service", load="not-found")
+        (self.pc.root / "etc/pacman.conf").unlink()
+        _, doc = self.doc()
+        self.assertEqual({c["check"]: c["state"] for c in doc["checks"] if c["state"] != "ran"}, {"sound": "skipped", "held": "skipped"})
+        self.assertEqual(doc["summary"]["unknown"], 0)
+
+    def test_the_system_pass_never_ran(self):
+        (self.pc.root / "var/lib/bromigos/alerts/system.json").unlink()
+        self.assertEqual(self.only("alerts.system")["fix"]["commands"], ["sudo bromigos alerts check --system"])
+
+
+class Fix(Doctor):
+    def restarts(self):
+        return [x for x in self.pc.log() if "restart" in x.split()]
+
+    def test_it_runs_the_safe_one_and_says_it_helped(self):
+        self.pc.unit("pipewire.service", "failed")
+        code, doc = self.doc("--fix")
+        self.assertEqual(self.restarts(), [" ".join(D.SAFE["sound"])])
+        self.assertEqual((code, doc["fixed"][0]["ok"], doc["fixed"][0]["helped"]), (0, True, [True]))
+        self.assertEqual(doc["before"][0]["proof"]["helped"], True)
+        self.pc.unit("pipewire.service", "failed")
+        self.assertIn("The sound server isn't running: it helped", self.ask("--fix")[1])
+
+    def test_it_says_when_it_didnt_help(self):
+        for how in ("restart-fails", "restart-does-nothing"):
+            self.pc.unit("pipewire.service", "failed")
+            self.pc.write(how, "")
+            code, doc = self.doc("--fix")
+            self.assertEqual((code, doc["fixed"][0]["ok"], doc["fixed"][0]["helped"]), (1, how != "restart-fails", [False]))
+            self.assertEqual(next(f for f in doc["findings"] if f["id"] == "sound.server")["proof"]["helped"], False)
+            (self.pc.fake / how).unlink()
+
+    def test_it_doesnt_say_it_helped_when_it_cant_look(self):
+        self.pc.unit("pipewire.service", "failed")
+        real = D.run
+        def blind(env, only=None):
+            self.pc.write("no-session", "")
+            return real(env, only)
+        doc = real(self.pc.env())
+        with mock.patch.object(D, "run", blind):
+            self.assertEqual(D.fix(self.pc.env(), doc, sleep=lambda s: None)["fixed"][0]["helped"], [None])
+
+    def test_everything_else_is_left_to_the_person(self):
+        self.pc.disk_space(98)
+        self.pc.write("failed", "nginx.service loaded failed failed A web server\n")
+        self.pc.write("failed.user", "syncthing.service loaded failed failed Syncthing\n")
+        self.pc.rootfile("/var/lib/pacman/db.lck", "")
+        self.pc.write("conf-IgnorePkg", "linux\n")
+        self.pc.write("names", "")
+        before = self.pc.files()
+        code, text = self.ask("--fix")
+        self.assertEqual((code, self.restarts(), self.pc.files()), (1, [], before))
+        self.assertIn("Nothing found here has a fix that is safe to run by itself.", text)
+
+    def test_a_safe_repair_is_a_start_of_your_own_session_and_nothing_else(self):
+        for argv in D.SAFE.values():
+            self.assertEqual(argv[:3], ["systemctl", "--user", "restart"])
+            self.assertTrue(all(u.endswith(".service") for u in argv[3:]))
+
+
+class TheLabsNames(unittest.TestCase):
+    def test_the_labs_own_check_is_asked(self):
+        """bromigos-lab's check of the lab network's names, through this computer's stand-ins."""
+        sys.path.append(str(Path(__file__).resolve().parents[2] / "homelab/lib"))
+        self.addCleanup(sys.path.pop)
+        pc = Computer()
+        self.addCleanup(pc.close)
+        self.assertEqual(D.lab_names(pc.env()), [])                     # not on a lab network
+        pc.write("tailscale.json", {"BackendState": "Running", "Self": {"DNSName": "desk.example.ts.net.", "TailscaleIPs": ["100.64.0.2"]},
+                                    "Peer": {}, "MagicDNSSuffix": "example.ts.net"})
+        rows = D.lab_names(pc.env())
+        self.assertIn("network.names.self", [f["id"] for f in rows])
+        self.assertIn("bromigos lab network names --fix", rows[0]["fix"]["say"])
+
+
+if __name__ == "__main__":
+    unittest.main()

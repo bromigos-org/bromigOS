@@ -69,7 +69,7 @@ workflows, because a test fails when it doesn't.
 | `brodec-machine.yml:36` | `check` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
 | `brodec-machine.yml:82` | `publish` | `ubuntu-latest` | no: fixed in the workflow | unavailable |
 | `browser-tests.yml:37` | `unit` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
-| `core-python-tests.yml:77` | `unit` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
+| `core-python-tests.yml:79` | `unit` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
 | `core-tests.yml:55` | `cargo-test` | `ubuntu-latest` (`CI_RUNNER_PACKAGES` only when private) | when private | unavailable |
 | `desktop-tests.yml:46` | `unit` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |
 | `diagrams.yml:36` | `render` | the paid runner `CI_RUNNER` names, else `ubuntu-latest` | when private | unavailable |

@@ -1,0 +1,18 @@
+#!/usr/bin/env python3
+# bromigos:summary=Check this computer: disks, services, updates, network, sound, graphics and sign-ins, each problem with its fix
+# bromigos:args=[--fix] [--only CHECK] [--source computer|lab|ghost|fleet] [--company NAME] [--json]
+# bromigos:examples=bromigos doctor; bromigos doctor --fix; bromigos doctor --only sound; bromigos doctor --source lab; bromigos doctor --json
+"""`bromigos doctor` (docs/doctor.md): this computer's own checks, and the findings of the lab's doctor, ghost's and
+the shift doctor where they are set up. It needs no lab, company or account."""
+import os
+import sys
+
+here = os.path.dirname(os.path.realpath(__file__))
+for candidate in reversed((os.path.join(os.path.dirname(here), 'lib'), '/usr/lib/bromigos/lib')):
+    if os.path.isdir(candidate):
+        sys.path.insert(0, candidate)
+
+from bromigos_doctor import main  # noqa: E402
+
+if __name__ == '__main__':
+    sys.exit(main())

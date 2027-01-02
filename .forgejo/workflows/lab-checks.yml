@@ -936,7 +936,7 @@ jobs:
       run: eval "$SAY_MARK"
 
   core-python-tests-core-python-tests:
-    # for: ["bin/**", "lib/**", "migrations/**", "themes/**", "secureboot/**", "packaging/bromigos-core/**", "packaging/bromigos-secureboot/**", "tests/account/**", "tests/console/**", "tests/drift/**", "tests/keyring/**", "tests/mascot/**", "tests/qr/**", "tests/splash/**", "tests/storage/**", "tests/wake-on-lan/**", "tests/haskell-free/**", "packaging/shellcheck-bin/**", "packaging/pandoc-bin/**", "tests/git-defaults/**", "tools/ci/tmpguard.py", "tools/ci/skips-allowed.txt"]
+    # for: ["bin/**", "lib/**", "migrations/**", "themes/**", "secureboot/**", "packaging/bromigos-core/**", "packaging/bromigos-secureboot/**", "tests/account/**", "tests/console/**", "tests/doctor/**", "tests/drift/**", "tests/keyring/**", "tests/mascot/**", "tests/qr/**", "tests/splash/**", "tests/storage/**", "tests/wake-on-lan/**", "tests/haskell-free/**", "packaging/shellcheck-bin/**", "packaging/pandoc-bin/**", "tests/git-defaults/**", "tools/ci/tmpguard.py", "tools/ci/skips-allowed.txt"]
     name: Core Python tests
     needs: which
     strategy:
@@ -987,7 +987,7 @@ jobs:
         git log -1 --format="%H %s"
     - name: unittest (a skipped test fails, unless tools/ci/skips-allowed.txt says why)
       env:
-        FOLDERS: tests/account tests/console tests/drift tests/keyring tests/mascot tests/splash tests/storage tests/wake-on-lan tests/haskell-free tests/git-defaults
+        FOLDERS: tests/account tests/console tests/doctor tests/drift tests/keyring tests/mascot tests/splash tests/storage tests/wake-on-lan tests/haskell-free tests/git-defaults
       run: |
         # as makepkg runs check(): a normal user
         useradd -m builder
@@ -1010,7 +1010,7 @@ jobs:
       run: eval "$SAY_MARK"
 
   core-python-tests-qr-codes-in-every-theme:
-    # for: ["bin/**", "lib/**", "migrations/**", "themes/**", "secureboot/**", "packaging/bromigos-core/**", "packaging/bromigos-secureboot/**", "tests/account/**", "tests/console/**", "tests/drift/**", "tests/keyring/**", "tests/mascot/**", "tests/qr/**", "tests/splash/**", "tests/storage/**", "tests/wake-on-lan/**", "tests/haskell-free/**", "packaging/shellcheck-bin/**", "packaging/pandoc-bin/**", "tests/git-defaults/**", "tools/ci/tmpguard.py", "tools/ci/skips-allowed.txt"]
+    # for: ["bin/**", "lib/**", "migrations/**", "themes/**", "secureboot/**", "packaging/bromigos-core/**", "packaging/bromigos-secureboot/**", "tests/account/**", "tests/console/**", "tests/doctor/**", "tests/drift/**", "tests/keyring/**", "tests/mascot/**", "tests/qr/**", "tests/splash/**", "tests/storage/**", "tests/wake-on-lan/**", "tests/haskell-free/**", "packaging/shellcheck-bin/**", "packaging/pandoc-bin/**", "tests/git-defaults/**", "tools/ci/tmpguard.py", "tools/ci/skips-allowed.txt"]
     name: QR codes in every theme
     needs: which
     strategy:
@@ -1084,7 +1084,7 @@ jobs:
       run: eval "$SAY_MARK"
 
   core-python-tests-secure-boot:
-    # for: ["bin/**", "lib/**", "migrations/**", "themes/**", "secureboot/**", "packaging/bromigos-core/**", "packaging/bromigos-secureboot/**", "tests/account/**", "tests/console/**", "tests/drift/**", "tests/keyring/**", "tests/mascot/**", "tests/qr/**", "tests/splash/**", "tests/storage/**", "tests/wake-on-lan/**", "tests/haskell-free/**", "packaging/shellcheck-bin/**", "packaging/pandoc-bin/**", "tests/git-defaults/**", "tools/ci/tmpguard.py", "tools/ci/skips-allowed.txt"]
+    # for: ["bin/**", "lib/**", "migrations/**", "themes/**", "secureboot/**", "packaging/bromigos-core/**", "packaging/bromigos-secureboot/**", "tests/account/**", "tests/console/**", "tests/doctor/**", "tests/drift/**", "tests/keyring/**", "tests/mascot/**", "tests/qr/**", "tests/splash/**", "tests/storage/**", "tests/wake-on-lan/**", "tests/haskell-free/**", "packaging/shellcheck-bin/**", "packaging/pandoc-bin/**", "tests/git-defaults/**", "tools/ci/tmpguard.py", "tools/ci/skips-allowed.txt"]
     name: Secure Boot
     needs: which
     strategy:

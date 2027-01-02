@@ -274,6 +274,29 @@ class Rotation(unittest.TestCase):
         self.assertEqual(got["access_token"], winner)
         self.assertFalse(A.status("bromigos")["expired"])
 
+    def test_how_the_sign_in_stands_is_noted_without_a_token(self):
+        """What `bromigos doctor` reads, so it never opens the keyring."""
+        def noted():
+            with open(A.note_path()) as f:
+                return f.read()
+        self.assertEqual(json.loads(noted()), {"bromigos": {"default": {"state": "signed-in", "at": None, "title": "Bromigos"}}})
+        rec = A._load("bromigos", fresh=True)
+        os.remove(A.note_path())
+        A.status("bromigos")                          # a sign-in from before the note was kept
+        self.assertEqual(os.stat(A.note_path()).st_mode & 0o777, 0o600)
+        A._save("bromigos", dict(rec, refresh_failed={"at": 1793390400.0, "error": "invalid_grant"}))
+        self.assertEqual(json.loads(noted())["bromigos"]["default"], {"state": "ended", "at": 1793390400.0, "title": "Bromigos"})
+        for secret in ("acc-0", "ref-0", "tester"):
+            self.assertNotIn(secret, noted())
+        A.sign_out("bromigos")
+        self.assertEqual(json.loads(noted()), {})
+
+    def test_a_note_that_cant_be_written_stops_no_sign_in(self):
+        rec = A._load("bromigos", fresh=True)
+        with mock.patch.object(A, "note_path", lambda: "/dev/null/sign-ins.json"):
+            A._save("bromigos", rec)
+        self.assertTrue(A.status("bromigos")["signed_in"])
+
     def test_logout_revokes_the_refresh_token_at_the_issuer(self):
         A.sign_out("bromigos", revoke=True)
         self.assertEqual(self.acct.revoked, ["ref-0"])

@@ -1,0 +1,656 @@
+"""`bromigos doctor`: this computer's own checks in plain words, each with a fix (docs/doctor.md).
+
+  run(env, only)        look, and change nothing: the document `--json` prints
+  fix(env, doc)         try the fixes marked safe, look again, and say what helped
+  join(doc, others)     the other doctors' findings in the same list (bromigos_doctor_sources)
+  plain(doc, now_ms)    the same document as text
+
+It needs no lab, no company and no account. Where they are set up, the lab's doctor, ghost's and
+the shift doctor are asked too. What bromigOS already checks is asked, not worked
+out again: the disk, the services and a restart after an update are `bromigos alerts`' checks
+(bromigos_alerts_checks), and what its system pass found with root's rights (the drives, the
+backups, the UPS) is read from the file it wrote. The lab network's names are
+`bromigos lab network names`' check, where bromigos-lab is installed.
+
+A finding:
+
+    {"id": "sound.server", "check": "sound", "source": "computer" | "lab" | "ghost" | "fleet",
+     "status": "fail" | "warn" | "ok" | "unknown",
+     "what": "The sound server isn't running",
+     "where": "pipewire.service",
+     "since": 1793390400000 or None,        # ms; None: not known
+     "confidence": "sure" | "likely" | "unknown",
+     "detail": "...",
+     "fix": {"say": "...", "commands": ["..."]} or None,
+     "safe_to_automate": True | False,
+     "proof": {"look": "what shows that it helped", "helped": None | True | False}}
+
+`safe_to_automate` is True only for a finding whose repair is in SAFE below. --fix runs the
+commands SAFE names, never text from a finding, and never as root.
+"""
+import argparse
+import concurrent.futures as cf
+import json
+import os
+import re
+import sys
+import time
+
+import bromigos_alerts as A
+import bromigos_alerts_checks as C
+import bromigos_doctor_sources as S
+from bromigos_alerts import Failed, Skip
+
+SCHEMA = 1
+STATUSES = ("fail", "warn", "unknown", "ok")
+CONFIDENCE = ("sure", "likely", "unknown")
+DAY = 86400_000
+
+# The repairs --fix may run. Each only starts a part of your own session again: nothing is
+# deleted, no setting or file changes, and no password is asked.
+SAFE = {
+    "sound": ["systemctl", "--user", "restart", "pipewire.service", "wireplumber.service", "pipewire-pulse.service"],
+    "portal": ["systemctl", "--user", "restart", "xdg-desktop-portal.service"],
+}
+SAFE_UNITS = {"pipewire.service": "sound", "wireplumber.service": "sound", "pipewire-pulse.service": "sound",
+              "xdg-desktop-portal.service": "portal"}
+SETTLE_TRIES, SETTLE_S = 4, 1.0          # a service started again needs a moment before it's looked at
+
+LOOKUPS = ("pkgs.bromigos.org", "archlinux.org")
+PACKAGE_PROGRAMS = {"pacman", "pamac-daemon", "packagekitd"}
+VENDORS = {"0x10de": "NVIDIA", "0x1002": "AMD", "0x8086": "Intel"}
+
+
+def finding(id, status, what, where="this computer", since=None, confidence="sure", detail="", say="", commands=(),
+            action=None, look="", check=None):
+    if status not in STATUSES or confidence not in CONFIDENCE:
+        raise ValueError(f"finding {id}: {status}, {confidence}")
+    wrong = status != "ok"
+    return {"id": id, "check": check or id.split(".", 1)[0], "source": "computer", "status": status, "what": what,
+            "where": where, "since": since if wrong else None, "confidence": "unknown" if status == "unknown" else confidence,
+            "detail": detail, "fix": {"say": say, "commands": list(commands)} if wrong and say else None,
+            "safe_to_automate": wrong and action in SAFE,
+            "proof": {"look": look, "helped": None} if wrong and look else None, "action": action if wrong else None}
+
+
+def unknown(id, what, why, say="", commands=(), **more):
+    return finding(id, "unknown", what, detail=why, say=say or "Nothing to fix until it can be told.",
+                   commands=commands, look="this line says ok, or what is wrong", **more)
+
+
+# ------------------------------------------------------------------ what the alerts already know
+
+class Look:
+    """What a check gets: the environment, the alerts' checks, and what the alerts' passes wrote."""
+
+    def __init__(self, env):
+        self.env = env
+        self.merged = A.read_merged(env)
+        self.standing = {a["id"]: a for a in self.merged["alerts"] if isinstance(a.get("id"), str)}
+        self.role = A.role(env)
+        self.settings = A.settings(env)
+
+    def ctx(self, scope):
+        return A.Context(self.env, scope, self.settings, self.role, False, list(self.standing.values()))
+
+    def since(self, alert_id):
+        at = (self.standing.get(alert_id) or {}).get("since")
+        return at if isinstance(at, int) else None
+
+
+STATUS_OF = {"critical": "fail", "needs_you": "warn", "info": "warn"}
+
+
+# ------------------------------------------------------------------ the checks
+
+def disk(look):
+    found = []
+    for a in C.full(look.ctx("system")):
+        found.append(finding(f"disk.{a['subject']}", STATUS_OF[a["severity"]], a["title"], a["subject"], look.since(a["id"]),
+                             detail=a["detail"], commands=a["fix"]["commands"],
+                             say="See what takes the room, then choose what goes. Nothing is removed by looking.",
+                             look=f"{a['subject']} is under the limit again"))
+    return found or [finding("disk.space", "ok", "Every disk has room")]
+
+
+def services(look):
+    found = []
+    for scope in ("system", "user"):
+        whose = "the system's" if scope == "system" else "your own"
+        try:
+            failed = C.failed_units(look.ctx(scope))
+        except Failed as e:
+            found.append(unknown(f"services.{scope}", f"Whether {whose} services run can't be told", str(e)))
+            continue
+        for a in failed:
+            unit, user = a["subject"], scope == "user"
+            at = C._stamp_ms(C._show(look.env, unit, ["InactiveEnterTimestamp"], user).get("InactiveEnterTimestamp"))
+            action = SAFE_UNITS.get(unit) if user else None
+            found.append(finding(f"services.{scope}.{unit}", "fail", a["title"], unit, at or look.since(a["id"]),
+                                 detail=a["detail"], action=action,
+                                 say="Start it again." if action else "Read why it stopped, mend that, then start it again.",
+                                 commands=[" ".join(SAFE[action])] if action else a["fix"]["commands"],
+                                 look=f"{unit} runs"))
+    return found or [finding("services.all", "ok", "No service failed")]
+
+
+def log_time(line):
+    import datetime
+    m = re.match(r"\[([^\]]+)\]", line)
+    try:
+        return int(datetime.datetime.fromisoformat(m.group(1).replace("Z", "+00:00")).timestamp() * 1000) if m else None
+    except ValueError:
+        return None
+
+
+def unfinished(text):
+    """(when it began, how it ended) of the last package change in pacman.log when it didn't
+    finish; None when it did. The end is "" when the log just stops."""
+    began = None
+    for line in (text or "").splitlines():
+        if "[ALPM] transaction started" in line:
+            began = (log_time(line), "")
+        elif "[ALPM] transaction completed" in line:
+            began = None
+        elif began and (m := re.search(r"\[ALPM\] transaction (failed|interrupted)", line)):
+            began = (began[0], m.group(1))
+    return began
+
+
+def package_program(env):
+    """Whether a program that installs packages runs now."""
+    return any((env.read(f"/proc/{p}/comm") or "").strip() in PACKAGE_PROGRAMS for p in env.listdir("/proc") if p.isdigit())
+
+
+MIGRATION = re.compile(r"^\d{14}-[a-z0-9-]+$")
+
+
+def migrations(env):
+    """(the steps that failed, the ones never tried, when the first failed one failed): an update's steps for
+    your own settings (core's migrate.rs). One that said "not yet" is neither."""
+    folder = env.environ.get("BROMIGOS_SHARE_DIR")
+    names = os.listdir(os.path.join(folder, "migrations")) if folder and os.path.isdir(os.path.join(folder, "migrations")) \
+        else env.listdir("/usr/share/bromigos/migrations")
+    state = os.path.join(env.state_home, "bromigos/migrations")
+    todo = [i for i in sorted(n[:-3] for n in names if n.endswith(".sh")) if MIGRATION.match(i)
+            and not os.path.isfile(os.path.join(state, i))]
+    last = {}
+    try:
+        with open(os.path.join(state, "log"), errors="replace") as f:
+            for line in f:
+                if m := re.match(r"== (\S+) (\S+) (Done|Deferred|Failed) ", line):
+                    last[m.group(1)] = (m.group(3), log_time(f"[{m.group(2)}]"))
+    except OSError:
+        pass
+    failed = [i for i in todo if last.get(i, ("",))[0] == "Failed"]
+    return failed, [i for i in todo if i not in last], last[failed[0]][1] if failed else None
+
+
+def updates(look):
+    env, found = look.env, []
+    lock, running = "/var/lib/pacman/db.lck", package_program(env)
+    half = unfinished(env.read("/var/log/pacman.log"))
+    if running and (half or env.exists(lock)):
+        found.append(unknown("updates.running", "Packages are being installed right now",
+                             "Whether the update finishes can be told once it is through.",
+                             say="Let it finish, then look again.", commands=["bromigos doctor"]))
+    else:
+        if half:
+            found.append(finding("updates.packages", "fail", "The last package change didn't finish", "/var/log/pacman.log", half[0],
+                                 detail=(f"pacman says it {'was interrupted' if half[1] == 'interrupted' else 'failed'}." if half[1] else "pacman's log stops in the middle of it: the computer "
+                                         "may have gone off.") + " Some packages can be new and others old.",
+                                 say="Run the update again. It takes a snapshot first.", commands=["bromigos update"],
+                                 look="pacman's log says the next package change completed"))
+        if env.exists(lock):
+            try:
+                at = int(os.stat(env.path(lock)).st_mtime * 1000)
+            except OSError:
+                at = None
+            found.append(finding("updates.lock", "fail", "pacman's lock was left behind", lock, at, "likely",
+                                 detail="No program that installs packages seems to run, but the lock that one leaves while it works is "
+                                        "there. Until it goes, nothing can be installed or updated.",
+                                 say="Make sure no update is running. Then remove the lock and run the update.",
+                                 commands=["pgrep -a 'pacman|pamac|packagekitd'", f"sudo rm {lock}", "bromigos update"],
+                                 look="the lock is gone and an update runs"))
+    for a in C.restart(look.ctx("system")):
+        found.append(finding("updates.restart", "warn", a["title"], since=look.since(a["id"]), detail=a["detail"],
+                             say="Save your work and restart the computer.", commands=["systemctl reboot"],
+                             look="the new kernel and graphics driver are the ones that run"))
+    failed, never, at = migrations(env)
+    if failed:
+        found.append(finding("updates.steps", "fail", f"A step of the update failed: {failed[0].split('-', 1)[1].replace('-', ' ')}",
+                             os.path.join(env.state_home, "bromigos/migrations/log"), at,
+                             detail="An update brings your own settings forward in steps. This one failed, and the ones after it wait for it.",
+                             say="Run the update again. If the step fails again, its last lines in the log say why.",
+                             commands=["bromigos update"], look="the step is marked done"))
+    elif never:
+        found.append(finding("updates.steps", "warn", f"{len(never)} step{'s' if len(never) != 1 else ''} of an update didn't run yet",
+                             os.path.join(env.state_home, "bromigos/migrations"),
+                             detail="The packages are new, but your own settings weren't brought forward. It happens when "
+                                    "packages are updated with pacman alone.",
+                             say="Run the update. It does the steps that are left.", commands=["bromigos update"],
+                             look="no step is left"))
+    try:
+        for a in C.held(look.ctx("system")):
+            found.append(finding(f"updates.server.{a['subject'] or 'news'}", STATUS_OF[a["severity"]], a["title"], since=look.since(a["id"]),
+                                 detail=a["detail"], say=a["fix"].get("note") or "See where the update stands.",
+                                 commands=a["fix"]["commands"], look="`bromigos server status` says the update is through"))
+    except Skip:
+        pass                                    # only bromigOS Server updates by itself
+    return found or [finding("updates.all", "ok", "No update is half done")]
+
+
+def held(look):
+    env = look.env
+    if not env.exists("/etc/pacman.conf"):
+        raise Skip("no pacman here")
+    kept = {}
+    for key in ("IgnorePkg", "IgnoreGroup"):
+        rc, out, err = env.run(["pacman-conf", key], timeout=10)
+        if rc != 0:
+            raise Failed(f"pacman-conf: {err.strip() or 'no answer'}"[:200])
+        kept[key] = out.split()
+    names = kept["IgnorePkg"] + [f"{g} (a group)" for g in kept["IgnoreGroup"]]
+    if not names:
+        return [finding("held.all", "ok", "No package is held back")]
+    n = len(names)
+    return [finding("held.packages", "warn", f"{n} package{'s are' if n != 1 else ' is'} held back from updates: {', '.join(names[:5])}"
+                    + (" and more" if n > 5 else ""), "/etc/pacman.conf",
+                    detail="IgnorePkg or IgnoreGroup keeps them as they are. That is somebody's choice, and it can break "
+                           "programs that need the newer ones after a while.",
+                    say="If you no longer need it, take the names out of those lines. Then update.",
+                    commands=["pacman-conf IgnorePkg IgnoreGroup", "sudoedit /etc/pacman.conf", "bromigos update"],
+                    look="pacman holds nothing back")]
+
+
+def default_route(env):
+    """Whether this computer has a way out: True, False, or None when that can't be read."""
+    v4, v6 = env.read("/proc/net/route"), env.read("/proc/net/ipv6_route")
+    if v4 is None and v6 is None:
+        return None
+    rows4 = [r.split() for r in (v4 or "").splitlines()[1:]]
+    rows6 = [r.split() for r in (v6 or "").splitlines()]
+    return any(len(r) > 7 and r[0] != "lo" and r[1] == r[7] == "00000000" for r in rows4) or \
+        any(len(r) > 9 and r[9] != "lo" and r[0] == "0" * 32 and r[1] == "00" for r in rows6)
+
+
+def resolv_conf(env):
+    """(the text of /etc/resolv.conf or None, where it points or "")."""
+    try:
+        target = os.readlink(env.path("/etc/resolv.conf"))
+    except OSError:
+        return env.read("/etc/resolv.conf"), ""
+    target = os.path.normpath(os.path.join("/etc", target))
+    return env.read(target), target
+
+
+def lab_names(env):
+    """The lab network's names on this computer: bromigos-lab's own check, where it's installed."""
+    if not env.find("tailscale"):
+        return []
+    try:
+        from bromigos_homelab import labnames
+    except ImportError:
+        return []
+    import subprocess
+
+    def run(argv, timeout=10, **_):
+        rc, out, err = env.run(argv, timeout=timeout or 10)
+        if rc == 127:
+            raise FileNotFoundError(argv[0])
+        return subprocess.CompletedProcess(argv, rc, out, err)
+
+    def resolve(name):
+        rc, out, _ = env.run(["getent", "ahosts", name], timeout=8)
+        return sorted({line.split()[0] for line in out.splitlines() if line.split()}) if rc == 0 else []
+    return [finding(f"network.{f['id']}", f["status"], f["title"], "the lab's private network", detail=f["detail"], say=f["fix"],
+                    look="the same check says ok")
+            for f in labnames.check(env.root, run, resolve) if f["status"] in ("warn", "fail")]
+
+
+def network(look):
+    env = look.env
+    way = default_route(env)
+    if way is None:
+        return [unknown("network.route", "Whether this computer is online can't be told", "/proc/net/route can't be read")]
+    if not way:
+        rc, out, _ = env.run(["nmcli", "-t", "-f", "STATE", "general"], timeout=10)
+        off = rc == 0 and out.strip() == "asleep"
+        return [finding("network.route", "warn", "Networking is turned off" if off else "This computer isn't connected to a network",
+                        detail="Everything on this computer works without one, except updates and what is online.",
+                        say="Turn it on." if off else "Connect the cable, or join a Wi-Fi network.",
+                        commands=["nmcli networking on"] if off else ["bromigos net scan", "bromigos net"],
+                        look="this computer has a way out again"),
+                unknown("network.names", "Whether names are found can't be told", "That needs a network.")]
+    found = []
+    text, target = resolv_conf(env)
+    if not re.search(r"^\s*nameserver\s+\S", text or "", re.M):
+        stub = target.startswith("/run/systemd/resolve/")
+        found.append(finding("network.resolver", "fail", "This computer doesn't know whom to ask for names", "/etc/resolv.conf",
+                             detail=("It points at systemd-resolved, which left no answer there: it doesn't run." if stub else
+                                     "It names no name server.") + " Web pages and updates can't be found by name.",
+                             say="Start systemd-resolved." if stub else "Let NetworkManager write it again.",
+                             commands=["sudo systemctl enable --now systemd-resolved.service" if stub else
+                                       "sudo systemctl restart NetworkManager.service"],
+                             look="a name is found"))
+    else:
+        asked = [env.run(["getent", "ahosts", n], timeout=8) for n in LOOKUPS[:1]]
+        if asked[0][0] not in (0, 127):
+            asked.append(env.run(["getent", "ahosts", LOOKUPS[1]], timeout=8))
+        if asked[0][0] == 127:
+            found.append(unknown("network.names", "Whether names are found can't be told", "getent isn't installed"))
+        elif all(rc != 0 for rc, _, _ in asked):
+            _, state, _ = env.run(["nmcli", "-t", "-f", "CONNECTIVITY", "general"], timeout=10)
+            if state.strip() == "portal":
+                found.append(finding("network.names", "warn", "This network wants you to sign in on a page first",
+                                     detail="Hotels and cafés do that. Until then nothing online is reached.",
+                                     say="Open the page in your browser and sign in.",
+                                     commands=["bromigos open-url http://ping.archlinux.org"], look="a name is found"))
+            else:
+                found.append(finding("network.names", "fail", "Names aren't found", "/etc/resolv.conf", confidence="likely",
+                                     detail=f"The network is there, but {' and '.join(LOOKUPS)} weren't found. The name server may be "
+                                            "down, or the router has no way out.",
+                                     say="See which name server is asked. Restart the router, or choose another name server in "
+                                         "Settings › Network.", commands=["resolvectl status", "bromigos net"], look="a name is found"))
+    found += lab_names(env)
+    return found or [finding("network.all", "ok", "The network is there, and names are found")]
+
+
+def sound(look):
+    env = look.env
+    props = ["LoadState", "ActiveState", "InactiveEnterTimestamp"]
+    server = C._show(env, "pipewire.service", props, user=True)
+    if not server:
+        raise Failed("your session's services can't be asked (run it as yourself, in your session)")
+    if server.get("LoadState") != "loaded":
+        raise Skip("PipeWire isn't installed")
+    fix = {"say": "Start the sound server again. What plays now stops for a moment.", "commands": [" ".join(SAFE["sound"])],
+           "action": "sound"}
+    waits = C._show(env, "pipewire.socket", ["ActiveState"], user=True).get("ActiveState") == "active"
+    if server.get("ActiveState") != "active":
+        if waits and server.get("ActiveState") == "inactive":
+            return [finding("sound.server", "ok", "The sound server starts when something plays")]
+        return [finding("sound.server", "fail", "The sound server isn't running", "pipewire.service",
+                        C._stamp_ms(server.get("InactiveEnterTimestamp")) or None, detail="No program can play or record.",
+                        look="pipewire.service runs", **fix)]
+    manager = C._show(env, "wireplumber.service", props, user=True)
+    if manager.get("LoadState") == "loaded" and manager.get("ActiveState") != "active":
+        return [finding("sound.manager", "fail", "The part that connects your speakers isn't running", "wireplumber.service",
+                        C._stamp_ms(manager.get("InactiveEnterTimestamp")) or None,
+                        detail="The sound server runs, but nothing joins it to your speakers and microphone.",
+                        look="wireplumber.service runs", **fix)]
+    rc, out, err = env.run(["pactl", "list", "short", "sinks"], timeout=10)
+    if rc != 0:
+        raise Failed("pactl: " + (err.strip() or "no answer")[:200])
+    outputs = [x.split("\t")[1] for x in out.splitlines() if x.count("\t") >= 1]
+    if [o for o in outputs if o != "auto_null"]:
+        return [finding("sound.output", "ok", "Sound has somewhere to play")]
+    cards = env.read("/proc/asound/cards")
+    if cards is None or "no soundcards" in cards:
+        return [finding("sound.card", "fail", "No sound card is found", "/proc/asound/cards",
+                        detail="The kernel sees no sound card, so there is nothing to play on. It can be off in the computer's "
+                               "setup (UEFI), or its driver didn't load.",
+                        say="Connect speakers or a headset by USB or Bluetooth, or see what the kernel said about sound.",
+                        commands=["journalctl -k -b --grep 'snd|sof|audio' --no-pager"], look="a sound card is listed")]
+    return [finding("sound.output", "warn", "No speaker or headset is found", "PipeWire", confidence="likely",
+                    detail="There is a sound card, but nothing to play on. Nothing may be plugged in, or the sound server lost it.",
+                    look="an output is listed", **fix)]
+
+
+def graphics(look):
+    env, found, cards = look.env, [], 0
+    base = "/sys/bus/pci/devices"
+    for slot in env.listdir(base):
+        if not (env.read(f"{base}/{slot}/class") or "").startswith("0x03"):
+            continue
+        cards += 1
+        if os.path.lexists(env.path(f"{base}/{slot}/driver")):
+            continue
+        maker = VENDORS.get((env.read(f"{base}/{slot}/vendor") or "").strip(), "")
+        found.append(finding(f"graphics.{slot}", "fail", f"{'An ' + maker if maker in ('NVIDIA', 'AMD', 'Intel') else 'A'} graphics card has no driver",
+                             slot, detail="The card is there, but no driver runs it. The desktop is slow or uses another card, and games don't start.",
+                             say="See what this card needs, then set it up and restart.",
+                             commands=["bromigos hw setup --dry-run", "bromigos hw setup"], look="a driver runs the card"))
+    if not cards:
+        raise Skip("no graphics card here")
+    return found or [finding("graphics.driver", "ok", "Every graphics card has its driver")]
+
+
+def iso_ms(text):
+    at = log_time(f"[{text}]") if text else None
+    return at if at and at > 0 else None
+
+
+def sign_ins(look):
+    """Only what is written down without opening a sign-in: bromigOS's note of how each one stands
+    (bromigos_account), and what Tailscale says about its own."""
+    env, found, good = look.env, [], []
+    notes = A.read_json(os.path.join(env.state_home, "bromigos/sign-ins.json"))
+    for provider, rows in sorted(notes.items()) if isinstance(notes, dict) else ():
+        for name, row in sorted(rows.items()) if isinstance(rows, dict) else ():
+            if not isinstance(row, dict):
+                continue
+            title = f"{row.get('title') or provider}{'' if name == 'default' else f' ({name})'}"
+            if row.get("state") == "signed-in":
+                good.append(title)
+            elif row.get("state") == "ended":
+                at = row.get("at")
+                found.append(finding(f"sign-ins.{provider}.{name}", "warn", f"Your {title} sign-in ran out", "your login keyring",
+                                     int(at * 1000) if isinstance(at, (int, float)) else None,
+                                     detail="The service no longer takes it. What needs it stands still until you sign in again.",
+                                     say="Sign in again.", commands=["bromigos login"] if provider == "bromigos" and name == "default" else
+                                     [f"bromigos account login {provider}" + ("" if name == "default" else f" --as {name}")],
+                                     look="the service takes the new sign-in"))
+    rc, out, _ = env.run(["tailscale", "status", "--json", "--peers=false"], timeout=10)
+    if rc == 0:
+        try:
+            said = json.loads(out)
+            me = said.get("Self") or {}
+            state, ends = said.get("BackendState"), iso_ms(me.get("KeyExpiry"))
+        except (ValueError, AttributeError):
+            state, ends = None, None
+        left = ends - env.now_ms() if ends else None
+        if state == "NeedsLogin" or (left is not None and left <= 0):
+            found.append(finding("sign-ins.tailscale", "warn", "This computer's Tailscale sign-in ran out", "Tailscale",
+                                 ends if left is not None and left <= 0 else None,
+                                 detail="Your private network isn't reached until you sign in again.", say="Sign in again.",
+                                 commands=["sudo tailscale up"], look="Tailscale says it runs"))
+        elif state == "Running" and left is not None and left < 7 * DAY:
+            found.append(finding("sign-ins.tailscale", "warn", f"This computer's Tailscale sign-in runs out in {max(1, left // DAY)} "
+                                 f"day{'s' if left // DAY > 1 else ''}", "Tailscale", detail="After that your private network isn't reached.",
+                                 say="Sign in again before then.", commands=["sudo tailscale up --force-reauth"],
+                                 look="Tailscale names a later day"))
+        elif state == "Running":
+            good.append("Tailscale")
+    if found or good:
+        return found or [finding("sign-ins.all", "ok", f"No sign-in ran out, of those that say so: {', '.join(good)}")]
+    return [unknown("sign-ins.all", "Whether a sign-in ran out can't be told",
+                    "Nothing on this computer says so yet, and the doctor never opens one to see.",
+                    say="See your sign-ins yourself.", commands=["bromigos account list"])]
+
+
+COVERED = {"disk.full", "systemd.failed", "update.restart", "update.held"}
+
+
+def standing(look):
+    """What `bromigos alerts`' passes found and the checks above didn't look at: most of it needs root."""
+    found = []
+    looked = {c.get("check"): c.get("ran_at") for c in look.merged["checks"] if c.get("state") == "ran"}
+    for a in look.standing.values():
+        if a.get("check") in COVERED or a["severity"] == "info":
+            continue
+        fx = a.get("fix") or {}
+        seen = looked.get(a.get("check"))           # None: it couldn't look since, so what it found may be over
+        found.append(finding(f"alerts.{a['id']}", STATUS_OF[a["severity"]], a["title"], a.get("subject") or "this computer",
+                             a.get("since") if isinstance(a.get("since"), int) else None,
+                             "sure" if isinstance(seen, int) and look.env.now_ms() - seen < DAY else "likely", detail=a.get("detail") or "",
+                             say=fx.get("note") or "See what it read.", commands=fx.get("commands") or ["bromigos alerts"],
+                             look="the next pass of `bromigos alerts` no longer lists it"))
+    if look.merged.get("system_checked_at") is None:
+        found.append(unknown("alerts.system", "The drives, backups and UPS weren't checked yet",
+                             "bromigOS looks at them as root, two minutes after a start and then every 15 minutes.",
+                             say="Look now.", commands=["sudo bromigos alerts check --system"]))
+    return found or [finding("alerts.all", "ok", "The drives, backups and UPS need nothing")]
+
+
+CHECKS = [("disk", "disk space", disk), ("services", "services", services), ("updates", "updates", updates),
+          ("held", "packages held back", held), ("network", "network and names", network), ("sound", "sound", sound),
+          ("graphics", "graphics driver", graphics), ("sign-ins", "sign-ins", sign_ins), ("alerts", "drives and backups", standing)]
+NAMES = {id: name for id, name, _ in CHECKS}
+
+
+# ------------------------------------------------------------------ running them
+
+def _one(look, id, name, fn):
+    try:
+        return {"check": id, "state": "ran", "why": None}, fn(look)
+    except Skip as e:
+        return {"check": id, "state": "skipped", "why": str(e)}, []
+    except Failed as e:
+        why = str(e)
+    except Exception as e:  # a check's own fault never hides the others
+        why = f"the check broke: {type(e).__name__}: {e}"[:300]
+    return {"check": id, "state": "failed", "why": why}, [unknown(f"{id}.check", f"{name[0].upper()}{name[1:]}: can't be told", why)]
+
+
+ORDER = {s: i for i, s in enumerate(STATUSES)}
+
+
+def run(env, only=None):
+    look = Look(env)
+    todo = [c for c in CHECKS if not only or c[0] in only]
+    with cf.ThreadPoolExecutor(len(todo)) as pool:
+        got = list(pool.map(lambda c: _one(look, *c), todo))
+    findings = [f for _, rows in got for f in rows]
+    return document([row for row, _ in got], findings, env.now_ms())
+
+
+def document(checks, findings, now):
+    return {"schema": SCHEMA, "checked_at": now, "checks": checks,
+            "summary": {s: sum(f["status"] == s for f in findings) for s in STATUSES},
+            "findings": sorted(findings, key=lambda f: ORDER[f["status"]])}
+
+
+def fix(env, doc, sleep=time.sleep):
+    """Run the repairs SAFE names for what was found, look again, and say of each finding whether it
+    helped. Returns the new document, with `fixed`: what was run."""
+    wanted = [f for f in doc["findings"] if f["safe_to_automate"] and f["action"] in SAFE]
+    ran = []
+    for action in sorted({f["action"] for f in wanted}):
+        rc, _, err = env.run(SAFE[action], timeout=40)
+        ran.append({"command": " ".join(SAFE[action]), "ok": rc == 0, "said": err.strip()[:300],
+                    "for": [f["id"] for f in wanted if f["action"] == action]})
+    after = doc
+    for turn in range(SETTLE_TRIES if ran else 0):
+        sleep(SETTLE_S)
+        after = run(env, {c["check"] for c in doc["checks"]})
+        rows = {f["id"]: f for f in after["findings"]}
+        # gone, and its check could look: a check that can't tell proves nothing
+        told = {c["check"] for c in after["checks"] if c["state"] == "ran"}
+        blind = {f["check"] for f in after["findings"] if f["status"] == "unknown"}
+        for f in wanted:
+            still = rows.get(f["id"])
+            f["proof"]["helped"] = (still["status"] == "ok" if still and still["status"] != "unknown" else
+                                    True if not still and f["check"] in told - blind else None)
+        if all(f["proof"]["helped"] for f in wanted):
+            break
+    for f in wanted:
+        still = next((x for x in after["findings"] if x["id"] == f["id"] and x["proof"]), None)
+        if still:
+            still["proof"]["helped"] = f["proof"]["helped"]
+    return dict(after, fixed=[dict(r, helped=[f["proof"]["helped"] for f in wanted if f["id"] in r["for"]]) for r in ran],
+                before=wanted)
+
+
+def join(doc, others):
+    """One list: this computer's findings and the other doctors', worst first. The lab's doctor looks at
+    the lab network's names on this computer too: those are in here once."""
+    here = {f["id"] for f in doc["findings"]}
+    rows = [f for _, found in others for f in found if f["id"].replace("lab.names.", "network.names.", 1) not in here]
+    joined = document(doc["checks"], doc["findings"] + rows, doc["checked_at"])
+    return dict(doc, sources=[{"source": "computer", "state": "read", "why": None}] + [how for how, _ in others],
+                summary=joined["summary"], findings=joined["findings"])
+
+
+def public(doc):
+    """The document as --json prints it: without the name of the repair, which is this program's own."""
+    strip = lambda rows: [{k: v for k, v in f.items() if k != "action"} for f in rows]  # noqa: E731
+    return dict(doc, findings=strip(doc["findings"]), **({"before": strip(doc["before"])} if "before" in doc else {}))
+
+
+# ------------------------------------------------------------------ as text
+
+WORDS = {"fail": "PROBLEM", "warn": "LOOK", "unknown": "UNKNOWN", "ok": "ok"}
+SURE = {"sure": "sure", "likely": "likely, not sure", "unknown": "not known"}
+HELPED = {True: "it helped", False: "it didn't help", None: "whether it helped can't be told"}
+
+
+def clean(text):
+    """One line, without what could steer a terminal: a service's name is somebody else's text."""
+    return "".join(ch if ch.isprintable() else " " for ch in str(text)).strip()
+
+
+def plain(doc, now_ms):
+    out, pad = [], " " * 9
+    for r in doc.get("fixed", ()):
+        out.append(f"Ran: {r['command']}" + ("" if r["ok"] else f" (it failed: {clean(r['said']) or 'no reason given'})"))
+        for id, helped in zip(r["for"], r["helped"]):
+            what = next(f["what"] for f in doc["before"] if f["id"] == id)
+            out.append(f"     {clean(what)}: {HELPED[helped]}")
+    if "fixed" in doc:
+        out += [] if out else ["Nothing found here has a fix that is safe to run by itself."]
+        out.append("")
+    for f in doc["findings"]:
+        if f["status"] == "ok":
+            continue
+        whose = "" if f["source"] == "computer" else f"{S.NAMES[f['source']]}: "
+        out.append(f"{WORDS[f['status']]:<8} {whose[:1].upper()}{whose[1:]}{clean(f['what'])}")
+        since = A.ago(now_ms - f["since"]) if f["since"] else "not known"
+        out.append(f"{pad}Where: {clean(f['where'])}. Since: {since}. Confidence: {SURE[f['confidence']]}.")
+        if f["detail"]:
+            out.append(pad + clean(f["detail"]))
+        if f["fix"]:
+            out.append(f"{pad}Fix: {clean(f['fix']['say'])}")
+            out += [f"{pad}  $ {clean(c)}" for c in f["fix"]["commands"]]
+        out.append(f"{pad}Safe to automate: " + ("yes, `bromigos doctor --fix` does it." if f["safe_to_automate"] else "no, it's yours to do."))
+        if f["proof"]:
+            out.append(f"{pad}It helped when: {clean(f['proof']['look'])}.")
+        out.append("")
+    fine = [clean(f["what"]) for f in doc["findings"] if f["status"] == "ok" and f["source"] == "computer"]
+    for source, name in S.NAMES.items():
+        if n := sum(f["status"] == "ok" and f["source"] == source for f in doc["findings"]):
+            fine.append(f"{name[0].upper()}{name[1:]}: {n} thing{'s are' if n != 1 else ' is'} fine")
+    out += [f"{WORDS['ok']:<8} {x}" for x in fine]
+    s = doc["summary"]
+    wrong = s["fail"] + s["warn"]
+    out.append(f"{'Nothing' if not wrong else wrong} to look at" + (f", {s['unknown']} that can't be told" if s["unknown"] else "") + ".")
+    return "\n".join(out)
+
+
+def main(argv=None, env=None):
+    p = argparse.ArgumentParser(prog="bromigos doctor", description="Check this computer: each problem in plain words, with its fix.")
+    p.add_argument("--fix", action="store_true", help="run the fixes that are safe, then look again and say what helped")
+    p.add_argument("--only", action="append", choices=sorted(NAMES), help="one check of this computer's (again for more)")
+    p.add_argument("--source", action="append", choices=["computer", *S.SOURCES],
+                   help="whose findings: this computer's, the lab's, ghost's or the fleet's (again for more; all that are set up)")
+    p.add_argument("--company", help="whose shift doctor to ask (the one `bromigos shift` shows)")
+    p.add_argument("--json", action="store_true", help="the findings as one JSON document")
+    a = p.parse_args(argv)
+    if a.company and not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}", a.company):
+        p.error("--company takes a company's short name, such as example-co")
+    env = env or A.Env()
+    wanted = a.source or (["computer"] if a.only else ["computer", *S.SOURCES])
+    if (a.only or a.fix) and "computer" not in wanted:
+        p.error("--only and --fix are for this computer's own checks: add --source computer")
+    with cf.ThreadPoolExecutor(1) as pool:
+        others = pool.submit(S.read, env, [s for s in S.SOURCES if s in wanted], a.company)
+        doc = run(env, set(a.only or ())) if "computer" in wanted else document([], [], env.now_ms())
+        if a.fix:
+            doc = fix(env, doc)
+        doc = join(doc, others.result())
+    print(json.dumps(public(doc), indent=1, ensure_ascii=False) if a.json else plain(doc, env.now_ms()))
+    return 1 if doc["summary"]["fail"] or doc["summary"]["warn"] else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
