@@ -35,6 +35,7 @@ ARGS = {
     "tell_lead": {**C, "text": TEXT}, "propose_ticket": {**C, "title": TEXT, "why": TEXT, "done_when": TEXT},
     "decide_proposal": {**C, "ref": "EXA-7", "choice": "accept", "reason": TEXT},
     "close_card": {**C, "ref": "EXA-8", "outcome": "done", "reason": TEXT}, "label_item": {**C, "ref": "EXA-8", "label": "docs", "reason": TEXT},
+    "decide_card": {**C, "decisions": [{"ref": "EXA-8", "choice": "close", "why": TEXT + ", and no more"}]},
     "set_priority": {**C, "ref": "EXA-8", "priority": "high", "reason": TEXT},
     "link_issue": {**C, "ref": "EXA-8", "issue": "example-co/widgets#34", "reason": TEXT},
     "file_ticket": {**C, "title": TEXT, "why": TEXT, "done_when": TEXT},
