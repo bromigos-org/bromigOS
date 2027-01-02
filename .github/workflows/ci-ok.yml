@@ -1,0 +1,42 @@
+# One check for the merge queue and reviewers: every workflow this change should have started did start, finished and
+# passed (tools/ci/ci_ok.py; docs/ci-ok.md). The others are filtered by path, so one that GitHub never started, or that
+# is switched off, would otherwise look like one that wasn't needed. No `paths` here, ever: it must run every time.
+name: ci-ok
+
+on:
+  pull_request:
+  # merge-queue/**: the merge queue tests each queued pull request merged onto main with the
+  # ones ahead of it; merge_group: GitHub's own, if it is turned on.
+  push:
+    branches: ["merge-queue/**"]
+  merge_group:
+
+permissions:
+  contents: read
+  actions: read
+
+# A newer push makes the older wait pointless.
+concurrency:
+  group: ci-ok-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ok:
+    name: CI ok
+    # GitHub's own runner, always: it only waits, and must not hold a runner the others need.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 110
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: its tests
+        run: python3 -m unittest -v tools/ci/test_ci_ok.py
+      - name: every workflow this change starts ran and passed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # The commit the other runs are filed under, and the branch their filters read.
+          CI_OK_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          CI_OK_BRANCH: ${{ github.base_ref || github.ref_name }}
+        run: python3 tools/ci/ci_ok.py
