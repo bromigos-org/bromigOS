@@ -564,6 +564,14 @@ class StoreHandler(BaseHTTPRequestHandler):
             if st.role != "owner" and not st.seat:
                 return self.send_json(403, {"schema": 1, "error": {"code": "forbidden", "message": "a choice is the owners'"}})
             return self.send_json(202, {"schema": 1, "status": "queued", "choice_id": "chc_2", "choice": body.get("choice")})
+        if rest == ["cards", "decide"]:
+            if not st.seat:
+                return self.send_json(403, {"schema": 1, "error": {"code": "forbidden", "message": "deciding a stopped ticket this way is VECTOR's seat's"}})
+            if body.get("ticket") == "EXA-9":
+                return self.send_json(403, {"schema": 1, "error": {"code": "forbidden", "message": "this item waits for the founders: they decide it"},
+                                            "say": "This item waits for the founders: they decide it."})
+            return self.send_json(202, {"schema": 1, "status": "duplicate" if dup else "queued", "choice_id": "chc_4", "session_id": "ses_decide0001", "at": "2027-01-02T10:00:00Z",
+                                        **({"state": "done", "line": "Split: the rest is filed as a ticket of its own."} if dup else {})})
         if len(rest) == 3 and rest[0] == "cards" and rest[2] == "close":
             if st.role != "owner" and not st.seat:
                 return self.send_json(403, {"schema": 1, "error": {"code": "forbidden", "message": "closing a card is the owners' and VECTOR's"}})

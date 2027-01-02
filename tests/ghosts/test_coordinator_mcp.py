@@ -551,6 +551,58 @@ class WriteTools(Base):
             with self.assertRaises(jsonschema.ValidationError):
                 jsonschema.validate({k: v for k, v in args.items() if k != "reason"}, schema)
 
+    def test_decide_card_says_what_becomes_of_each_stopped_ticket(self):
+        self.store_state.seat = True
+        why = "Half of it is done,\nand the rest is another thing."
+        args = {"company": "example-co", "decisions": [
+            {"ref": "plane:exa-8", "choice": "split", "why": why, "text": "The parser takes an empty line.", "rest": "Write the release note", "files": ["app/a.py"]},
+            {"ref": "GS-12", "choice": "leave", "why": why}, {"ref": "EXA-9", "choice": "close", "why": why, "text": "", "files": []}]}
+        failed, got = self.call("decide_card", args)
+        self.assertFalse(failed, got)
+        self.assertEqual([(r["ref"], r["choice"], r["state"]) for r in got["results"]], [("EXA-8", "split", "queued"), ("GS-12", "leave", "queued"), ("EXA-9", "close", "refused")])
+        self.assertEqual(got["results"][2]["says"], "This item waits for the founders: they decide it.", "the store's own words, beside those it took")
+        self.assertTrue(got["next"].startswith("2 of 3 wait for the next planning round."))
+        first = self.posted("/cards/decide")[0]
+        self.assertRegex(first.pop("key"), "^[0-9a-f]{32}$")
+        self.assertEqual(first, {"schema": 1, "ticket": "EXA-8", "choice": "split", "why": "Half of it is done, and the rest is another thing.",
+                                 "text": "The parser takes an empty line.", "rest": "Write the release note", "files": ["app/a.py"], "device": first["device"]})
+        again = self.call("decide_card", args)[1]["results"]
+        self.assertEqual([(r["state"], r["says"]) for r in again[:2]], [("done", "Split: the rest is filed as a ticket of its own.")] * 2, "the same call says what came of it")
+        self.assertNotIn("parser", json.dumps(self.audit()), "never the words")
+        failed, got = self.call("decide_card", {"company": "example-co", "decisions": args["decisions"][2:]})
+        self.assertTrue(failed, "one decision alone: its refusal is the call's")
+        self.assertIn("they decide it", got["error"])
+        if jsonschema:
+            jsonschema.validate(args, T.TOOLS["decide_card"][2])
+
+    def test_a_slip_in_one_decision_sends_none(self):
+        self.store_state.seat = True
+        good, why = {"ref": "EXA-8", "choice": "close", "why": "Nobody needs it any more."}, "Nobody needs it any more."
+        for bad, words in (({**good, "choice": "drop"}, "`choice` must be one of"), ({**good, "why": "No."}, "`why` must be text of 20 to 300"), ({"ref": "EXA-7", "choice": "close"}, "needs `why`"),
+                           ({**good, "text": "x"}, "`close` takes no `text`"), ({"ref": "EXA-7", "choice": "reword", "why": why}, "`reword` needs `text`"),
+                           ({"ref": "EXA-7", "choice": "open", "why": why}, "`open` needs `files`"), ({**good, "reason": "x"}, "has no field reason"), ("EXA-7", "isn't an object"),
+                           ({**good, "ref": "exa-8"}, "is decided twice")):
+            failed, got = self.call("decide_card", {"company": "example-co", "decisions": [good, bad]})
+            self.assertTrue(failed, bad)
+            self.assertIn(words, got["error"])
+        self.assertEqual(self.posted("/cards/decide"), [])
+
+    def test_what_was_taken_is_said_when_the_store_goes_away(self):
+        self.store_state.seat = True
+        sent, real = [], T.Tools._send
+
+        def send(tools, path, body, headers=None):
+            sent.append(body["ticket"])
+            if len(sent) > 1:
+                raise G.Problem("the store doesn't answer")
+            return real(tools, path, body, headers)
+        with unittest.mock.patch.object(T.Tools, "_send", send):
+            failed, got = self.call("decide_card", {"company": "example-co", "decisions": [
+                {"ref": f"EXA-{n}", "choice": "close", "why": "Nobody needs it any more."} for n in (6, 7, 8)]})
+        self.assertFalse(failed, got)
+        self.assertEqual([r["state"] for r in got["results"]], ["queued", "not_sent", "not_sent"])
+        self.assertEqual(sent, ["EXA-6", "EXA-7"], "nothing more is tried")
+
     # -- the seat's tracker writes (agents docs/sessions.md, "The seat's tracker writes"; BROMI-1958) ------
 
     def test_label_item_puts_a_label_on_through_the_broker_keyed_and_audited(self):
@@ -672,7 +724,7 @@ class WriteTools(Base):
         self.assertEqual(first["key"], self.posted("/direction")[0]["key"])
         self.assertEqual(self.audit()[0]["named"]["key"], "coord-2026-12-09-1")
         hints = {n: T.TOOLS[n][3]["idempotentHint"] for n in T.WRITES}
-        self.assertEqual(sorted(n for n, h in hints.items() if h), ["answer_request", "ask_start", "close_card", "decide_proposal", "label_item", "link_issue",
+        self.assertEqual(sorted(n for n, h in hints.items() if h), ["answer_request", "ask_start", "close_card", "decide_card", "decide_proposal", "label_item", "link_issue",
                                                                    "order_session", "put_first", "queue_pr", "set_priority", "stop_builder"])
 
     def test_a_job_run_now_is_a_task_followed_to_its_outcome(self):
@@ -912,7 +964,7 @@ class ArgumentsThatDontFit(Base):
         "usage": "plan limits", "doctor": "shift doctor findings", "rounds": "planning rounds", "meetings": "calls this week", "meeting": "call transcript",
         "documents": "drive files", "document": "text of a document", "builders": "builder state", "files_report": "company files numbers", "lab": "pod logs",
         "archive_plan": "archive old files", "route_ask": "route an ask", "task": "job progress", "tell_lead": "message the lead", "propose_ticket": "propose a ticket",
-        "decide_proposal": "accept a proposal", "close_card": "close a card", "label_item": "label a ticket", "set_priority": "set the priority",
+        "decide_proposal": "accept a proposal", "close_card": "close a card", "decide_card": "decide a stopped ticket", "label_item": "label a ticket", "set_priority": "set the priority",
         "link_issue": "link a github issue", "file_ticket": "create a new ticket", "answer_request": "answer a question", "note_session": "send a session a note",
         "order_session": "pause a session", "ask_start": "start a ticket", "put_first": "put a ticket first", "save_page": "write a page",
         "comment_page": "comment on a page", "start_builder": "start a builder", "steer_builder": "message a builder", "stop_builder": "stop a builder",

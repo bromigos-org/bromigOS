@@ -88,6 +88,8 @@ by the store under the seat's own account:
     decide_proposal  POST /v1/t/{c}/intake/{ref}/decide        accept (promote) or decline a proposal
     close_card       POST /v1/t/{c}/cards/{ref}/close           close a ghost's ticket (GS-12) or a tracker item
                                                                (PROJ-5) as done or not planned, with a reason
+    decide_card      POST /v1/t/{c}/cards/decide               say what becomes of stopped tickets, one request each: the
+                                                               company's next planning round carries each out, or says why not
     label_item       POST /v1/t/{c}/seat/tracker  label         put a tracker item's label (found, never made) on it
     set_priority     POST /v1/t/{c}/seat/tracker  priority      set a tracker item's priority, never over a person's
     link_issue       POST /v1/t/{c}/seat/tracker  link          link a GitHub issue or pull request to a tracker item
@@ -193,6 +195,19 @@ ITEM_REF = re.compile(r"[A-Za-z][A-Za-z0-9]{0,11}-[0-9]{1,9}")
 ITEM = {"type": "string", "pattern": "^((plane|linear):)?[A-Za-z][A-Za-z0-9]{0,11}-[0-9]{1,9}$",
         "description": "A tracker item: PROJ-5 (or plane:PROJ-5, linear:ENG-3)."}
 REASON = {"type": "string", "maxLength": 300, "description": "Why, in one line (at most 300 characters): the item's comment says it."}
+# What becomes of a stopped ticket, and what each choice takes beside its reason (t_decide_card).
+STOPPED = {"reword": ("text", "files"), "split": ("text", "rest", "files"), "open": ("files",), "close": (), "leave": ()}
+MAX_DECISIONS = 20                                          # in one call: each is a request of its own, and each is answered by itself
+DECISIONS = {"type": "array", "minItems": 1, "maxItems": MAX_DECISIONS,
+             "description": "The stopped tickets, one entry each. At most 20 in a call.",
+             "items": {"type": "object", "additionalProperties": False, "required": ["ref", "choice", "why"], "properties": {
+                 "ref": {"type": "string", "maxLength": 120, "description": "The ticket: PROJ-5, GS-12, ses_… or org/repo#34."},
+                 "choice": {"type": "string", "enum": list(STOPPED)},
+                 "why": {"type": "string", "minLength": 20, "maxLength": 300, "description": "Why, in one or two sentences: the ticket carries it."},
+                 "text": {"type": "string", "maxLength": 400, "description": "reword, split: the new \"Done when\", one thing that can be checked."},
+                 "rest": {"type": "string", "maxLength": 120, "description": "split: the title of the ticket the rest becomes (8 to 120 characters)."},
+                 "files": {"type": "array", "maxItems": 3, "items": {"type": "string", "maxLength": 255},
+                           "description": "open: the one file it waits for, first. reword, split: files it offers that the new words need."}}}}
 LABEL = {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9 ._:/-]{0,49}$", "description": "A label's name, as the tracker has it."}
 PRIORITIES = ("urgent", "high", "medium", "low", "none")
 # A GitHub issue or pull request link_issue links: its address, or org/repo#34.
@@ -511,6 +526,15 @@ WRITES = {
                    _obj(["company", "ref", "outcome", "reason"], company=SLUG, ref=CARD,
                         outcome={"type": "string", "enum": ["done", "not_planned"]},
                         reason={"type": "string", "minLength": 1, "maxLength": 300}, key=KEY), SETTLES),
+    "decide_card": ("Decide stopped tickets", "Say what becomes of tickets whose work stopped, up to 20 at once: `reword` (`text`: a \"Done "
+                    "when\" that can be met), `split` (the same, and `rest`: the title of the ticket the rest becomes), `open` (`files`: the "
+                    "one file it is held for), `close` (not needed) or `leave` (nothing changes, the reason is kept), each with `why`. The "
+                    "company's next planning round carries each out as the lead's own move, through the same checks, and starts the work "
+                    "again; `results` says per ticket what was taken, and the same call again on the same day what came of it. Refused "
+                    "with the reason: what only a founder decides (money, legal, secrets, sending as a person, a ticket they wrote or hold), a file only a person "
+                    "opens, a ticket that is running, closed or not stopped, and a second decision within a day. VECTOR's seat's alone. "
+                    "`why_waiting` shows which tickets stopped, and why.",
+                    _obj(["company", "decisions"], company=SLUG, decisions=DECISIONS, key=KEY), SETTLES),
     "label_item": ("Label a tracker item", "Put a label on an item of the company's tracker (Plane or Linear), by its ref "
                    "(PROJ-5), with a comment that says VECTOR did it and why. The label must exist in the tracker (found, "
                    "never made). Never a label that starts or holds work (a ready label, queued, needs-owner, for:lead, "
@@ -640,7 +664,7 @@ READS = ("flow", "search", "seat", "runs", "run", "change", "related", "did_it_h
 
 # What only VECTOR's seat may do in the store (`/seat/read`, `/seat/tracker`): never served over a person's
 # delegation. `file_ticket` is the seat's route too, and goes through the lead instead (t_file_ticket).
-SEAT_ONLY = ("label_item", "set_priority", "link_issue", *SEAT_READS)
+SEAT_ONLY = ("decide_card", "label_item", "set_priority", "link_issue", *SEAT_READS)
 # The asks of a company's builder host. Served over a person's delegation too since the owner's decision of 17 December:
 # the store takes a delegation's ask as the owner's own only with `evidence` from a device the bridge verified, and
 # refuses it otherwise (docs/builders.md, "Whose builders these are").
@@ -669,7 +693,8 @@ ASKED_AS = {
     "meetings": "calls calendar", "meeting": "call notes transcript", "documents": "drive files", "document": "drive file text", "builders": "builder card active work state",
     "files_report": "company files index numbers", "lab": "pod logs cluster application deploy events kubernetes", "archive_plan": "archive old stale files",
     "route_ask": "route owner ask fleet builder", "task": "job progress status", "tell_lead": "message lead post", "propose_ticket": "suggest ticket",
-    "decide_proposal": "accept decline proposal", "close_card": "close ticket done", "label_item": "tag label ticket", "set_priority": "priority urgent ticket",
+    "decide_proposal": "accept decline proposal", "close_card": "close ticket done",
+    "decide_card": "stopped stuck blocked ticket reword split narrow decision", "label_item": "tag label ticket", "set_priority": "priority urgent ticket",
     "link_issue": "link github issue ticket", "file_ticket": "new create ticket", "answer_request": "answer question", "note_session": "message ghost session",
     "order_session": "stop pause resume ghost session", "ask_start": "start ticket fleet", "put_first": "priority next line", "save_page": "write create dossier report",
     "comment_page": "comment reply dossier", "start_builder": "new builder", "steer_builder": "message builder", "stop_builder": "cancel end builder",
@@ -817,6 +842,8 @@ OUTPUTS = {
     "decide_proposal": _out(["company", "ref", "by"], company=_S, ref=_S, status=_SN, choice_id=_SN, by=_S),
     "close_card": _out(["company", "ref", "by"], company=_S, ref=_S, outcome=_S, status=_SN, choice_id=_SN, session_id=_SN, by=_S),
     "label_item": _out(["company", "ref", "result", "by"], company=_S, ref=_S, label=_S, tracker=_SN, project=_SN, result=_S, by=_S),
+    "decide_card": _out(["company", "results", "by"], company=_S, results=_rows(ref=_S, choice=_S, state=_S, says=_S, choice_id=_S, session_id=_S), choice_id=_S,
+                        session_id=_S, next=_S, key=_S, by=_S),
     "set_priority": _out(["company", "ref", "priority", "result", "by"], company=_S, ref=_S, priority=_S, tracker=_SN, project=_SN, result=_S, by=_S),
     "link_issue": _out(["company", "ref", "linked", "result", "by"], company=_S, ref=_S, linked=_S, tracker=_SN, project=_SN, result=_S, by=_S),
     "file_ticket": _out(["company", "result", "by"], company=_S, ref=_SN, url=_SN, title=_S, tracker=_SN, project=_SN, result=_S,
@@ -935,6 +962,7 @@ NOT_YET = {
     "file_ticket": ("nothing was filed", "Today `propose_ticket` asks the company's lead to file it, or a person files it in the tracker."),
     "decide_proposal": ("nothing was decided", "Today an owner decides it on its card."),
     "close_card": ("nothing was closed", "Today an owner closes it on its card, or a person in the tracker."),
+    "decide_card": ("nothing was decided", "Today the company's lead moves a stopped ticket by itself, and a person decides it on its card."),
     "label_item": ("nothing was labelled", "Today a person labels it in the tracker."),
     "set_priority": ("nothing was changed", "Today a person sets it in the tracker."),
     "link_issue": ("nothing was linked", "Today a person links it in the tracker."),
@@ -3023,6 +3051,78 @@ class Tools:
                 "device": self._device()}
         got = self._owners("closing a card", lambda: self._send(f"/v1/t/{G.q(slug)}/cards/{G.q(card)}/close", body))
         return {"company": slug, "ref": card, "outcome": outcome, **{k: v for k, v in got.items() if k != "schema"}, "key": body["key"]}
+
+    def t_decide_card(self, company, decisions, key=None):
+        """What becomes of stopped tickets. Every entry is read before the first is sent, so a slip in one sends none. Then
+        one request each: a ticket the store refuses stands beside those it took. A single decision refused is the call's own refusal."""
+        slug, asked = _slug(company), []
+        for n, entry in enumerate(decisions, 1):
+            asked.append(self._decision(entry, f"decision {n}" if len(decisions) > 1 else "this decision"))
+        named = [body["ticket"] for body in asked]
+        twice = sorted({ref for ref in named if named.count(ref) > 1})
+        if twice:
+            raise Refused(f"{', '.join(twice)} is decided twice in this call, so nothing was sent: once per ticket")
+        day, results, stopped = time.strftime("%Y-%m-%d", time.gmtime(self.clock())), [], None
+        for entry, body in zip(decisions, asked):
+            ref, k = body["ticket"], self._key("decide_card", [], f"{key}#{body['ticket']}" if key else json.dumps([day, slug, body], sort_keys=True))
+            row = {"ref": ref, "choice": body["choice"]}
+            if stopped:
+                results.append({**row, "state": "not_sent", "says": stopped})
+                continue
+            try:
+                got = self._refusing(f"the decision on {ref}", lambda: self._send(f"/v1/t/{G.q(slug)}/cards/decide", {"schema": 1, "key": k, **body, "device": self._device()}))
+            except StoreRefused as e:
+                if len(asked) == 1 or _not_served(e.problem):
+                    raise
+                results.append({**row, "state": "refused", "says": G.clean(G.store_reason(e.problem.body), 300) or f"The store refused it ({e.problem.status}) and gave no reason."})
+                continue
+            except G.Problem:
+                if not results:
+                    raise
+                # Those before it are kept, and their answer must not be lost with this one.
+                stopped = "The store stopped answering. Send the same call again: what it has already is not decided twice."
+                results.append({**row, "state": "not_sent", "says": stopped})
+                continue
+            state = got.get("state") if got.get("state") in ("queued", "done", "refused") else "queued"
+            results.append({**row, "state": state, "says": G.clean(got.get("line"), 300) or "Taken: the company's next planning round carries it out, or says why not.",
+                            **{f: got[f] for f in ("choice_id", "session_id") if isinstance(got.get(f), str)}})
+        waits = sum(row["state"] == "queued" for row in results)
+        return {"company": slug, "results": results, **({f: results[0][f] for f in ("choice_id", "session_id") if f in results[0]} if len(results) == 1 else {}),
+                "next": (f"{waits} of {len(results)} wait for the next planning round. The same call again after it says what came of each." if waits
+                         else "Nothing waits. To decide a refused one anew, change its words."), **({"key": key} if key else {})}
+
+    @staticmethod
+    def _decision(entry, where):
+        """One decision as the store takes it, or what is wrong with it. Its words are never said back."""
+        fields = DECISIONS["items"]["properties"]
+        if not isinstance(entry, dict):
+            raise Refused(f"{where} isn't an object, so nothing was sent: {{ref, choice, why}} and what the choice takes")
+        entry = {k: v for k, v in entry.items() if v is not None and v != "" and v != []}
+        unknown = sorted(G.clean(k, 40) for k in entry if k not in fields)
+        if unknown:
+            raise Refused(f"{where} has no field {', '.join(unknown)}, so nothing was sent. It takes {', '.join(fields)}")
+        out = {}
+        for name, schema in fields.items():
+            if name not in entry:
+                if name in DECISIONS["items"]["required"]:
+                    raise Refused(f"{where} needs `{name}`, so nothing was sent")
+                continue
+            value = entry[name]
+            if isinstance(value, str):
+                value = " ".join(value.split())
+            value, wrong = shaped(schema, value)
+            if wrong:
+                raise Refused(f"{where}: `{name}` must be {wrong}. Nothing was sent")
+            out[name] = value
+        takes = STOPPED[out["choice"]]
+        for name in ("text", "rest", "files"):
+            if name in out and name not in takes:
+                raise Refused(f"{where}: `{out['choice']}` takes no `{name}`. Nothing was sent")
+            if name in takes and name not in out and (name != "files" or out["choice"] == "open"):
+                raise Refused(f"{where}: `{out['choice']}` needs `{name}`. Nothing was sent")
+        ref = out.pop("ref")
+        bare = ref.split(":", 1)[1] if ref.lower().startswith(("plane:", "linear:")) else ref
+        return {"ticket": bare.upper() if ITEM_REF.fullmatch(bare) else bare, **out}
 
     def _seat_write(self, company, what, body):
         """One write to the company's tracker through its broker (agents docs/sessions.md, "The seat's
