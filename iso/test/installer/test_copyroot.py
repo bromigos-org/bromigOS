@@ -4,7 +4,9 @@ files sorted out, the store pruned, the package files the image lacks kept), and
 a stand-in new system (archinstall's files and the new system's mounts left alone, the medium's
 own taken away, root's account and the kernels as a fresh system's). Nothing here runs as root:
 the tools that must (pacman-key, systemd-machine-id-setup) are stood in."""
+import contextlib
 import importlib
+import io
 import json
 import os
 import shutil
@@ -14,6 +16,7 @@ import tarfile
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 LIB = Path(__file__).resolve().parents[2] / "profile/airootfs/usr/local/lib/bromigos-iso"
 sys.path.insert(0, str(LIB))
@@ -133,6 +136,65 @@ class Prep(unittest.TestCase):
         os.remove(self.root / copyroot.COPY_DIR / "manifest.json")
         copyroot._live.clear()
         self.assertFalse(copyroot.offline_has("bash", store, str(self.root)))
+
+
+class Fonts(unittest.TestCase):
+    """fontconfig's list of the image's fonts, made anew at the end of the build."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = r = Path(self.tmp.name)
+        for name, files in (("ttf-dejavu", ["usr/share/fonts/TTF/DejaVuSans.ttf"]),
+                            ("ttf-geist-mono", ["usr/share/fonts/TTF/GeistMono-Bold.ttf", "usr/share/fonts/TTF/GeistMono-Thin.ttf"]),
+                            ("xorg-fonts", ["usr/share/fonts/misc/a.pcf.gz"]), ("bash", ["usr/bin/bash"])):
+            pkg_db(r, name, "1-1", ["usr/share/fonts/", *files])
+            for f in files:
+                put(r, f)
+        self.ran = []
+
+    def fontconfig(self, stored, folders):
+        """A stand-in: fc-list prints the stored list, and `fc-cache -rs` makes it what the folders have."""
+        lists = [stored]
+
+        def run(args, **kw):
+            self.assertTrue(kw.get("check"), args)
+            self.assertNotIn("env", kw, "both run with the build's own date")
+            self.ran.append(args[0])
+            if args[0] == "fc-cache":
+                self.assertEqual(args[1:], ["-rs"], "without -r an unchanged-looking folder keeps its old list")
+                lists.append(folders)
+            return subprocess.CompletedProcess(args, 0, "".join(f"/usr/share/fonts/TTF/{n}\n" for n in lists[-1]), "")
+        return run
+
+    def said(self, run):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            copyroot.fonts(str(self.root), run)
+        return out.getvalue()
+
+    def test_fonts_that_came_after_the_first_listing_are_added(self):
+        said = self.said(self.fontconfig(["DejaVuSans.ttf"], ["DejaVuSans.ttf", "GeistMono-Bold.ttf"]))
+        self.assertEqual(self.ran, ["fc-list", "fc-cache", "fc-list"])
+        self.assertIn("it lacked ttf-geist-mono", said)
+        self.assertNotIn("dejavu", said)
+
+    def test_it_says_when_it_was_not_needed(self):
+        every = ["DejaVuSans.ttf", "GeistMono-Bold.ttf"]
+        self.assertIn("complete already", self.said(self.fontconfig(every, every)))
+
+    def test_a_package_whose_fonts_stay_missing_stops_the_build(self):
+        with self.assertRaises(SystemExit) as e:
+            self.said(self.fontconfig(["DejaVuSans.ttf"], ["DejaVuSans.ttf"]))
+        self.assertIn("ttf-geist-mono (2 files)", str(e.exception))
+        self.assertNotIn("xorg-fonts", str(e.exception))
+
+    def test_the_build_runs_it(self):
+        ran = []
+        with mock.patch.object(copyroot, "fonts", lambda: ran.append("fonts")), \
+                mock.patch.object(copyroot, "prep_finish", lambda: ran.append("finish")):
+            copyroot.main(["prep-finish"])
+        self.assertEqual(ran, ["fonts", "finish"])
 
 
 class Firmware(unittest.TestCase):
