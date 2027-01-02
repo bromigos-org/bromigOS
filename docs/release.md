@@ -43,7 +43,9 @@ main is on edge; a `vX.Y.Z-rcN` tag publishes the rc channel; a `vX.Y.Z` tag the
 ## The schedule
 
 Releases go out by themselves (`.github/workflows/release-schedule.yml`, decided by
-`tools/release/schedule.py`):
+`tools/release/schedule.py`). GitHub's own clock doesn't start the workflow: it has no `cron`
+trigger. The lab's timer starts it at the times below, as a run with **what** `rc` or `stable`
+and dry run off, the same run you can start by hand (below):
 
 - **A release candidate every weekday morning** (Monday to Thursday at 7:00 Pacific
   standard time, 8:00 in summer; Friday at 13:00, after the stable step), when something
@@ -105,6 +107,18 @@ Run it by hand from Actions, **release-schedule**, with **what** (`rc` or `stabl
 run by default, it decides the same way, starts release-prepare or release-promote as their
 own dry runs (release-prepare without PRs), and posts nothing. With dry run off it is the
 scheduled run, on any day.
+
+**A second start does nothing twice.** A timer may fire twice, or someone may start a run
+beside it. The workflow lets one run go at a time, so a second start waits for the first. Then it
+finds what the first started and skips, saying why on the release schedule issue like any skip:
+
+- after a candidate run: release-prepare is still running ("a release is running now"), or its
+  release PR is open ("the release PR #… is still open"), or the candidate is out and nothing has
+  merged since. No second release PR, no second tag.
+- after a stable run: release-promote is still running, or the candidate is stable already
+  ("… is stable already"). No second promotion.
+
+`tools/release/test_schedule_twice.py` runs the decision twice in a row and checks this.
 
 The lab's shift doctor watches the schedule too: when no release has come out for three
 weekdays while merges wait, it files a ticket that says why, from this issue.
