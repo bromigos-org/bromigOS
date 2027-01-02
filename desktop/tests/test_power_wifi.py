@@ -104,10 +104,57 @@ class WifiPowerSave(CmdTest):
         self.assertFalse(d["wifi"]["on_battery_allowed"])
         self.assertEqual(self.state("iw")["devices"]["wlan0"]["power_save"], "off")
         self.assertIn("Settings", self.wlan0(d)["why"])
+        self.assertEqual(self.wlan0(d)["now"], "off")           # the answer shows the card after the change
+        self.assertTrue(d["applied"])
         d = self.cmd("power", "wifi", "on")
         self.assertTrue(d["wifi"]["on_battery_allowed"])
         self.assertEqual(self.state("iw")["devices"]["wlan0"]["power_save"], "on")
+        self.assertEqual(self.wlan0(d)["now"], "on")
+        self.assertTrue(d["applied"])
         self.assertEqual(self.calls("pkexec"), [])
+
+    def pkexec_that_authorises(self):
+        """A pkexec whose password prompt was answered: it runs the command and hands back its
+        output and exit status, as pkexec(1) does. Root may write the read-only /etc; the stand-in
+        lets the command do so by making the temp /etc writable while it runs. It keeps the
+        environment (the real one sets a minimal one), so the command sees this test's temp /etc,
+        /sys and the stand-in iw."""
+        d = os.path.join(self.tmp, "pkexec-bin")
+        os.makedirs(d)
+        with open(os.path.join(d, "pkexec"), "w") as f:
+            f.write("#!/bin/sh\n"
+                    f"chmod u+w '{self.etc}'\n"
+                    '"$@"; rc=$?\n'
+                    f"chmod u-w '{self.etc}'\n"
+                    "exit $rc\n")
+        os.chmod(os.path.join(d, "pkexec"), 0o755)
+        self.env["PATH"] = d + ":" + self.env["PATH"]
+
+    def test_the_switch_through_pkexec_passes_on_what_iw_refused(self):
+        self.pkexec_that_authorises()
+        self.iw(devices={"wlan0": {"power_save": "on"}})      # iw refuses the change (see fixtures/bin/iw)
+        os.chmod(self.etc, 0o555)
+        try:
+            d = self.cmd("power", "wifi", "off")
+        finally:
+            os.chmod(self.etc, 0o755)
+        with open(os.path.join(self.etc, "bromigos", "wifi-power-save.conf")) as f:
+            self.assertIn("on_battery = no", f.read())
+        self.assertFalse(d["applied"])
+        self.assertIn("Operation not permitted", d["warning"])
+        self.assertIn("wlan0", d["warning"])
+
+    def test_the_switch_through_pkexec_shows_the_card_changed(self):
+        self.pkexec_that_authorises()
+        self.iw(root=True, devices={"wlan0": {"power_save": "on"}})
+        os.chmod(self.etc, 0o555)
+        try:
+            d = self.cmd("power", "wifi", "off")
+        finally:
+            os.chmod(self.etc, 0o755)
+        self.assertTrue(d["applied"])
+        self.assertNotIn("warning", {k for k, v in d.items() if v})
+        self.assertEqual(self.wlan0(d)["now"], "off")
 
     def test_the_switch_elsewhere_asks_through_pkexec(self):
         os.chmod(self.etc, 0o555)

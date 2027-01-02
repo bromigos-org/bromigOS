@@ -303,12 +303,13 @@ def wifi(args):
         C.write_file(wifi_conf(), text, mode=0o644)
         said = "Wi-Fi power save on battery: " + ("on" if allowed else "off")
         try:
-            return dict(status(), said=said, note=wifi_apply()["said"], applied=True)
+            done = dict(said=said, note=wifi_apply()["said"], applied=True)
         except Fail as e:
             # saved, but a card kept what it had: the switch worked, the radio may still save power
-            return dict(status(), said=said, applied=False,
+            done = dict(said=said, applied=False,
                         warning=f"Saved, but not applied now ({e}); it applies at the next charger change "
                                 "or connection")
+        return dict(status(), **done)          # read after applying: the cards as they are now
     # not root: the same command through pkexec (the session's polkit agent asks for the password)
     rc, out, err = C.run(["pkexec", os.path.realpath(sys.argv[0]), "wifi", what, "--json"], timeout=180)
     if rc in (126, 127):
@@ -320,7 +321,8 @@ def wifi(args):
         raise Fail(f"pkexec: {(err or out).strip()[:160] or 'no answer'}")
     if not child.get("ok", False):
         raise Fail(child.get("error") or "not changed")
-    return dict(status(), said=child.get("said", "Done"), note=child.get("note"))
+    return dict(status(), said=child.get("said", "Done"), note=child.get("note"), applied=child.get("applied"),
+                warning=child.get("warning"))
 
 
 # ---------------------------------------------------------------- status
@@ -423,8 +425,7 @@ def lid(args):
         raise Fail(f"pkexec: {(err or out).strip()[:160] or 'no answer'}")
     if not child.get("ok", False):
         raise Fail(child.get("error") or "not changed")
-    return dict(status(), said=child.get("said", "Done"), note=child.get("note"), applied=child.get("applied"),
-                warning=child.get("warning"))
+    return dict(status(), said=child.get("said", "Done"), note=child.get("note"))
 
 
 def suspend(_args):
