@@ -39,8 +39,9 @@ HOLD_HOURS = 48                 # a candidate is out this long before it may bec
 # From the morning's run to a published candidate (notes, the pull request's checks, the landing, the packages): one cut
 # later than this before Friday's 48 hours begin would be too young on Friday, and would replace the one that isn't.
 CUT_HOURS = 12
-# Friday's stable run, in UTC (release-schedule.yml: 30 18 * * 5): 10:30 PST, 11:30 PDT
-STABLE_WEEKDAY, STABLE_HOUR, STABLE_MINUTE = 4, 18, 30
+# Friday's stable run: 10:30 in California, summer and winter. GitHub's own cron counts in UTC
+# (release-schedule.yml: 30 18 * * 5), so in summer it comes an hour later; the hold counts to the earlier one.
+STABLE_WEEKDAY, STABLE_HOUR, STABLE_MINUTE = 4, 10, 30
 STATUS_LABEL = "release-schedule"
 BLOCKER_LABEL = "release-blocker"
 STATUS_TITLE = "Release schedule: what goes out next, and why not"
@@ -70,10 +71,21 @@ def say_time(moment):
 
 
 def next_stable_run(now):
-    """The next Friday stable run at or after `now`."""
-    days = (STABLE_WEEKDAY - now.weekday()) % 7
-    at = (now + datetime.timedelta(days=days)).replace(hour=STABLE_HOUR, minute=STABLE_MINUTE, second=0, microsecond=0)
-    return at if at >= now else at + datetime.timedelta(days=7)
+    """The next Friday stable run at or after `now`, in UTC."""
+    here = pacific(now)
+    day = (here + datetime.timedelta(days=(STABLE_WEEKDAY - here.weekday()) % 7)).date()
+    at = stable_run_on(day)
+    return at if at >= now else stable_run_on(day + datetime.timedelta(days=7))
+
+
+def stable_run_on(day):
+    """The stable run's moment on that day in California, in UTC."""
+    wall = datetime.datetime(day.year, day.month, day.day, STABLE_HOUR, STABLE_MINUTE)
+    try:
+        from zoneinfo import ZoneInfo
+        return wall.replace(tzinfo=ZoneInfo(release.TZ)).astimezone(datetime.timezone.utc)
+    except Exception:  # no tz database: as `pacific`
+        return (wall + datetime.timedelta(hours=8)).replace(tzinfo=datetime.timezone.utc)
 
 
 def hours(delta):

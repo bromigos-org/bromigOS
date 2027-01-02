@@ -53,7 +53,7 @@ Releases go out by themselves (`.github/workflows/release-schedule.yml`, decided
   coming version (`v0.1.10-rc2` after `-rc1`; `v0.2.0-rc2` after a `v0.2.0-rc1` started by
   hand; `v0.1.11-rc1` once 0.1.10 is stable). A run with dry run off goes from main only. The release PR lands through the merge
   line like any other pull request, and release.yml tags and publishes it as before.
-- **Stable on Friday mornings** (10:30 Pacific standard time, 11:30 in summer): the newest
+- **Stable on Friday mornings** (10:30 Pacific; GitHub's own clock counts in UTC and comes at 11:30 in summer): the newest
   candidate is promoted with release-promote once it has been out 48 hours (since its
   GitHub Release), and
   - it wasn't withdrawn (its GitHub Release's title doesn't say "withdrawn");
