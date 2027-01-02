@@ -58,7 +58,7 @@ answering, with a message to update bromigOS.
 | `GET /v1/me` | every command without a company | `tenants[].slug` |
 | `GET /v1/t/{tenant}/sessions?limit=&cursor=` | `ghosts list` (and `ghosts` against a store with no Command Center) | `sessions[]`: `short_id`, `session_id`, `title`, `kind`, `snapshot.phrase`, `snapshot.lane`, `ghost.id`, `updated_at`. `next` is the cursor for the next page, or null |
 | `GET /v1/t/{tenant}/resolve?ref=` | `show`, `watch` | `session_id`. `404` means no such session |
-| `GET /v1/t/{tenant}/sessions/{id}` | `show`, `watch` | the session, with `work`, `attempts`, `provider_refs` and `capabilities`, either inside `session` or beside it. `last_seq` and `closed_at` end a watch |
+| `GET /v1/t/{tenant}/sessions/{id}` | `show`, `watch` | the session, with `work`, `attempts`, `provider_refs` and `capabilities`, either inside `session` or beside it. `last_seq` and `closed_at` end a watch. `parent_session_id` names the session it came from and `children` the sessions that came from it (below) |
 | `GET /v1/t/{tenant}/sessions/{id}/events?after=&limit=200` | `show`, `watch` | `events[]` in `seq` order; `next` null on the last page |
 | `GET /v1/t/{tenant}/sessions/{id}/stream` | `watch` | Server-sent events: `id: <seq>`, `event: <type>`, `data: <event JSON>`. Comment lines are the heartbeat |
 
@@ -109,6 +109,35 @@ These keys appear in order, followed by any others the store sends.
 | `screen` | Screen |
 | `steer` (or `control`) | Stop (queue, steer and stop) |
 | `message` | Message |
+
+### Linked sessions
+
+A session can come from another one: taking the wheel of a ghost's session opens a child
+of it. The session detail names the parent in `parent_session_id` (a session id, or null)
+and the children in `children`: a list of session ids, or of objects with `session_id`,
+inside `session` or beside it. `show` prints them under "Linked sessions", after the goal:
+the parent as "Came from", then the children as "Went to", in the store's order. Each
+shows the session's short name, title, kind, ghost and state, then the
+`bromigos ghosts show GS-n` command that opens it (with `--company` when the account is in
+more than one company), and its `bromigos-shift:/c/{company}/s/GS-n` link: a click on it
+(or `xdg-open`, or `bromigos shift open` with it) opens that session's page in BRODEC
+([One route for every entry point](shift.md#one-route-for-every-entry-point)).
+
+- Each linked session is read with one more `GET /v1/t/{tenant}/sessions/{id}`, so its name
+  is the store's current one. At most 10 children are read; "and N more" counts the rest.
+- A linked session that answers `400`, `403` or `404` is printed as "a session you can't
+  open", and one the store didn't answer for and kept nothing of as "a session the store
+  didn't send". Neither prints its id.
+- An entry in `children` that isn't a session id is left out, and so are repeats, the
+  session itself and its parent. A session that names itself as its parent has no parent.
+- A session with no parent and no children has no "Linked sessions".
+
+`show --json` adds it as `linked`: `{parent, children, more}`. `parent` is a row
+`{session_id, short_id, title, kind, ghost, phrase, closed_at, link}`, `{"hidden": true}`
+(can't open), `{"unread": true}` (the store didn't send it), or null. `children` is a list
+of the same, and `more` the number of children not read.
+`lib/bromigos_ghosts.py` `linked()` reads them and `link_lines()` prints them.
+`tests/ghosts/test_linked_sessions.py` checks the pages and the cases above.
 
 ### Events
 
@@ -1106,7 +1135,7 @@ Every `--json` output is an object with `"schema": 1` and a `kind`:
 | `feedback --json` | `ghosts.feedback` | `company`, `target`, `status`, `feedback_id`, `at` |
 | `direct --json` | `ghosts.direction` | `company`, `status`, `direction_id`, `at` |
 | `schedule add --json --yes` | `ghosts.schedule_action` | `company`, `action`, `job`, `sent`, `status`, `direction_id`, `at` |
-| `show REF --json` | `ghosts.show` | `company`, `session` (the store's record with `work`, `attempts`, `provider_refs`, `capabilities`), `events`, and the three stale fields |
+| `show REF --json` | `ghosts.show` | `company`, `session` (the store's record with `work`, `attempts`, `provider_refs`, `capabilities`), `events`, `linked` ([Linked sessions](#linked-sessions)), and the three stale fields |
 | `show brodec:<job> --json` (from brodecd) | `ghosts.local_job` | `job` |
 | `watch REF --json` | `ghosts.event` | one object a line: `company`, `session_id`, `event` |
 | `local --json` | `ghosts.local` | `brodec` `{state, words, jobs}`, `claude` `{sessions, more}`, `uploaded: false` |

@@ -695,11 +695,67 @@ def detail(store, slug, sid):
     """The session with its work, attempts, provider refs and capabilities, flattened."""
     d = store.get(f"/v1/t/{q(slug)}/sessions/{q(sid)}")
     s = dict(d.get("session") if isinstance(d.get("session"), dict) else d)
-    for key in ("work", "attempts", "provider_refs", "capabilities", "edges"):
+    for key in ("work", "attempts", "provider_refs", "capabilities", "edges", "children"):
         if key not in s or s.get(key) is None:
             s[key] = d.get(key)
     s.pop("schema", None)
     return s
+
+
+def _link_row(s):
+    """What a linked session's line needs, from its session detail."""
+    w = s.get("work") if isinstance(s.get("work"), dict) else {}
+    snap = s.get("snapshot") if isinstance(s.get("snapshot"), dict) else {}
+    sid = s.get("session_id")
+    return {"session_id": sid if isinstance(sid, str) and _SES.fullmatch(sid) else None,
+            "short_id": s.get("short_id") if isinstance(s.get("short_id"), str) and _GS.fullmatch(s.get("short_id")) else None,
+            "title": s.get("title") or w.get("title"), "kind": s.get("kind"), "ghost": s.get("ghost"),
+            "phrase": snap.get("phrase") or snap.get("lane"), "closed_at": s.get("closed_at")}
+
+
+MAX_CHILDREN = 10                   # a page reads at most this many child sessions
+
+
+def _linked_row(store, slug, sid):
+    """One linked session read once more from the store: its row with the `bromigos-shift:`
+    link that opens its page in BRODEC, {"hidden": True} when this account can't open it,
+    or {"unread": True} when the store didn't answer for it."""
+    try:
+        row = _link_row(detail(store, slug, sid))
+    except (Denied, Bad):                           # 404 or 403: gone, or not this account's to see;
+        return {"hidden": True}                     # 400: an id the store doesn't take
+    except Unreachable:                             # the store went quiet and kept nothing for it
+        return {"unread": True}
+    ref = row["short_id"] or row["session_id"]
+    row["link"] = f"bromigos-shift:/c/{slug}/s/{ref}" if ref and isinstance(slug, str) and _SLUG.fullmatch(slug) else None
+    return row
+
+
+def _child_ids(s):
+    """The session ids the detail's `children` names, in its order, each once: an id, or an
+    object with `session_id`. Anything else, the session itself and its parent are left out."""
+    out = []
+    kids = s.get("children")
+    for k in kids if isinstance(kids, list) else []:
+        cid = k.get("session_id") if isinstance(k, dict) else k
+        if isinstance(cid, str) and _SES.fullmatch(cid) and cid not in out \
+                and cid not in (s.get("session_id"), s.get("parent_session_id")):
+            out.append(cid)
+    return out
+
+
+def linked(store, slug, s):
+    """The sessions linked to this one, ready for a page: {"parent": row or None, "children":
+    [row, ...], "more": n}. The store names the parent in the detail's `parent_session_id` and
+    the sessions that came from this one in `children`; each is read once more from the store
+    (see `_linked_row`), at most MAX_CHILDREN children, and `more` counts the rest."""
+    pid = s.get("parent_session_id")
+    parent = None
+    if isinstance(pid, str) and _SES.fullmatch(pid) and pid != s.get("session_id"):
+        parent = _linked_row(store, slug, pid)
+    kids = _child_ids(s)
+    return {"parent": parent, "children": [_linked_row(store, slug, c) for c in kids[:MAX_CHILDREN]],
+            "more": max(0, len(kids) - MAX_CHILDREN)}
 
 
 def events_after(store, slug, sid, after, pages=EVENT_PAGES):
@@ -886,7 +942,49 @@ def render_list(blocks, t):
     return "\n".join(out).rstrip()
 
 
-def render_show(slug, s, events, t):
+def _link_entry(label, slug, row, company_flag):
+    """One linked session's lines under its label. One this account can't open is said in
+    words, never by id."""
+    lead = f"  {label:<12}"
+    pad = " " * len(lead)
+    if row.get("hidden"):
+        return [lead + "a session you can't open"]
+    if row.get("unread"):
+        return [lead + "a session the store didn't send"]
+    out = []
+    ref = row.get("short_id") or row.get("session_id")
+    title = clean(row.get("title"), 120) or "Unnamed session"
+    bits = [KINDS.get(row.get("kind"), clean(row.get("kind"), 30)),
+            W.ghost_name(row.get("ghost"), row.get("kind")),
+            "closed" if moment(row.get("closed_at")) else clean(row.get("phrase"), 40)]
+    head = f"{row.get('short_id')}  " if row.get("short_id") else ""
+    out.extend(wrap(title, " " * (len(lead) + len(head)), first=lead + head))
+    tail = " · ".join(b for b in bits if b)
+    if tail:
+        out.extend(wrap(tail, pad))
+    if ref:
+        out.append(pad + f"bromigos ghosts show {ref}" + (f" --company {slug}" if company_flag else ""))
+    if row.get("link"):                             # a click opens it in BRODEC (docs/shift.md)
+        out.append(pad + row["link"])
+    return out
+
+
+def link_lines(slug, links, company_flag=False):
+    """The "Linked sessions" section: the session this one came from ("Came from") and the
+    sessions that came from it ("Went to"), each with the command that opens it."""
+    if not isinstance(links, dict):
+        return []
+    out = []
+    if links.get("parent"):
+        out += _link_entry("Came from", slug, links["parent"], company_flag)
+    for i, row in enumerate(links.get("children") or []):
+        out += _link_entry("Went to" if i == 0 else "", slug, row, company_flag)
+    if links.get("more"):
+        out.append(" " * 14 + f"and {links['more']} more")
+    return ["", "Linked sessions"] + out if out else []
+
+
+def render_show(slug, s, events, t, links=None, company_flag=False):
     """`bromigos ghosts show REF`: what the session is, where it lives, and what happened."""
     out = []
     sid = short_of(s)
@@ -913,6 +1011,8 @@ def render_show(slug, s, events, t):
     work = s.get("work") if isinstance(s.get("work"), dict) else {}
     if work.get("goal_quote"):
         out += wrap(f"“{clean(work.get('goal_quote'), 500)}”", "      ", first="Goal: ")
+
+    out += link_lines(slug, links, company_flag)
 
     refs = [r for r in s.get("provider_refs") or [] if isinstance(r, dict)]
     if refs:
