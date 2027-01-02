@@ -1152,69 +1152,49 @@ a missing picture fails the run. The renderer checks the whole selection before 
 the pictures. In a reused folder, take only the `rendered gui-STEP.png` lines from a
 successful run as the list of new pictures. Other files stay in place.
 
-**Compare the two installer styles.** Run this example twice, once from the root of
-each checkout: `9b2bbf72^` (just before the rounded Ghost UI) and `main`. It prints
-the revision and a fresh folder for each set. Compare these eight pictures per set.
-Leave out the extra variants that the `done` and `server-role` prefixes draw.
+**Compare the Welcome page.** Run this example from the root of each checkout:
+`9b2bbf72^` (just before the rounded Ghost UI) and `main`. Use the same Geist and
+Geist Mono fonts for both. It prints the path to each picture, named by edition
+and revision. Look at the selected step, the Time zone row and the Continue button.
+On `main` the desktop rounds their corners. Server keeps its square look.
 
-| Step | Desktop (`probe-windows-uefi.json`) | Server (`probe-server.json`) |
-|---|---|---|
-| Welcome | `gui-welcome.png` | `gui-welcome.png` with Server selected |
-| Settings | `gui-keyboard.png` | `gui-server-role.png` |
-| Progress | `gui-install.png` | `gui-server-install.png` |
-| Finish | `gui-done.png` | `gui-server-done.png` |
-
-Use the same Geist and Geist Mono fonts in both checkouts. The example sets dark mode
-and 96 DPI. For the emblem on Welcome, use the Plymouth theme from `bromigos-settings`.
-Without its ring and flame, the installer draws a circle.
-
-Welcome comes **before** the edition choice. The Server disk sample alone won't select
-Server. For that picture only, a temporary copy of the script runs the installer with
-a sample Server boot option. It changes neither the boot menu nor the checkout.
+Welcome comes before the edition choice. A temporary copy of the renderer supplies
+the boot option that selects each edition, without changing the checkout or the boot
+menu. All four pictures use the same recorded disks (`probe-windows-uefi.json`),
+dark mode and 96 DPI. The emblem comes from the same files as the boot splash.
 
 ```bash
 (
 set -eu
 unset DISPLAY WAYLAND_DISPLAY
 inst=iso/test/installer
-rev=$(git rev-parse --short HEAD)
+rev=$(git rev-parse --short=8 HEAD)
 pics=$(mktemp -d "${TMPDIR:-/tmp}/installer-$rev.XXXXXXXX")
-echo "Pictures: $pics"
 export XDG_CONFIG_HOME="$pics/config" ADW_DEBUG_COLOR_SCHEME=prefer-dark
 mkdir -p "$XDG_CONFIG_HOME/gtk-4.0"
 printf '[Settings]\ngtk-xft-dpi=98304\n' >"$XDG_CONFIG_HOME/gtk-4.0/settings.ini"
-for step in welcome keyboard install 'done'; do
-    BROMIGOS_INSTALLER_RENDER_ONLY=$step "$inst/render-gui.sh" "$pics/desktop" --size 1600x1000
-done
-probe=$inst/fixtures/probe-server.json
-for step in server-role server-install server-done; do
-    BROMIGOS_INSTALLER_RENDER_ONLY=$step "$inst/render-gui.sh" "$pics/server" --size 1600x1000 --probe "$probe"
-done
 sed -e 's|^here=.*|here=iso/test/installer|' -e 's|python3 -m bromigos_installer.gui|python3 -|' \
     "$inst/render-gui.sh" >"$pics/welcome.sh"
-BROMIGOS_INSTALLER_RENDER_ONLY=welcome bash "$pics/welcome.sh" "$pics/server" \
-    --size 1600x1000 --probe "$probe" <<'PY'
+for edition in desktop server; do
+    EDITION=$edition BROMIGOS_INSTALLER_RENDER_ONLY=welcome \
+        bash "$pics/welcome.sh" "$pics" --size 1600x1000 <<'PY'
+import os
 from unittest.mock import patch
 from bromigos_installer import common, gui
-with patch.object(common, "cmdline", autospec=True, return_value=["bromigos.edition=server"]):
-    assert common.defaults()["edition"] == "server"
+gui.ART = "themes/wick/emblem/lock"
+edition = os.environ["EDITION"]
+with patch.object(common, "cmdline", autospec=True, return_value=["bromigos.edition=" + edition]):
+    assert common.boot_edition() == edition
     raise SystemExit(gui.main())
 PY
-for image in "$pics"/desktop/gui-{welcome,keyboard,install,done}.png \
-             "$pics"/server/gui-{welcome,server-role,server-install,server-done}.png; do
-    [[ -s $image ]] || { echo "Missing picture: $image" >&2; exit 1; }
+    mv "$pics/gui-welcome.png" "$pics/welcome-$edition-$rev.png"
+    echo "$pics/welcome-$edition-$rev.png"
 done
 )
 ```
 
 Check the Server Welcome step list for **Role** and **Keys**. On the medium, the
 Server boot entry opens the text installer, not this graphical preview.
-
-Compare the selected step, the settings rows and **Restart now**. On `main` the desktop
-uses rounded corners and sentence case for page headings. Server keeps square
-controls and upper-case headings. In the Server role diagram, `main` puts the full
-labels below the icons. Compare the progress rings at 41% on the desktop and 57% on
-Server. The desktop's 52% is for the copy step alone.
 
 `iso/test.sh` boots a medium in QEMU, headless. It saves screenshots through QEMU's
 monitor into `~/.cache/bromigos-isotest/shots/` and never opens a window. The VM has
