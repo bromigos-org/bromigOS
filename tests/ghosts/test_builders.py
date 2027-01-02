@@ -446,6 +446,10 @@ class Guards(unittest.TestCase):
                 B.load_config(env)
             B.write_config({"org": "example-co", "boards": "~/boards"}, env)
             self.assertEqual(B.load_config(env)["boards"], os.path.expanduser("~/boards"))
+            self.assertEqual(B.load_config(env)["place"], "computer")
+            B.write_config({"org": "example-co", "place": "cloud"}, env)
+            with self.assertRaisesRegex(B.BuilderError, "computer or lab"):
+                B.load_config(env)
 
 
 class OnlyTheOwners(Base):
@@ -2766,6 +2770,41 @@ class LongPoll(Base):
         # and an ask that comes is carried out at the next pass
         asked = [p for m, p, *_ in self.st.requests if p.endswith("/builders/asks")]
         self.assertEqual(len(asked), 2)
+
+    def test_a_host_says_its_place_and_the_computers_says_nothing(self):
+        """A store from before the places knows the computer's alone, and refuses a word it doesn't know."""
+        for place, said in (("computer", {"wait": "0"}), ("lab", {"wait": "0", "place": "lab"})):
+            self.st.requests.clear()
+            self.cfg["place"] = place
+            self.host().asks("example-co", wait=0)
+            self.assertEqual([q for _m, p, q, *_ in self.st.requests if p.endswith("/builders/asks")], [said])
+
+
+class ThePlace(Base):
+    def test_the_labs_builders_are_told_what_is_there(self):
+        rec = {"card": "EXA-7", "repo": "agents", "worktree": "/w", "branch": "builder/exa-7", "base": "main"}
+        here, lab = (B.brief({"company": "example-co", "text": "Do it"}, rec, {"org": "example-co", "place": place}) for place in ("computer", "lab"))
+        for words in ("VAULT_CONFIG_PATH", "kubectl", "this computer's screen", "every 2 minutes"):
+            self.assertIn(words, here)
+            self.assertNotIn(words, lab)
+        self.assertIn("holds no secret and no sign-in", lab)
+        for words in ("never push", "Never merge", "area of your own", "Done when:", "(IaC)"):
+            self.assertIn(words, lab)
+        self.assertEqual(len(B.LAB_RULES), len(B.RULES) - 2, "each rule has its place in the lab, or is left out by name")
+
+    def test_a_start_names_it_only_when_told_to(self):
+        for more, sent in (({}, {}), ({"place": "lab", "why": "The first one there"}, {"place": "lab", "why": "The first one there"})):
+            self.st.requests.clear()
+            failed, got = self.call("start_builder", {"company": "example-co", "card": "EXA-7", **more})
+            [body] = [b for m, p, _q, _t, b in self.st.requests if m == "POST" and p.endswith("/builders")]
+            self.assertEqual({k: body[k] for k in ("place", "why") if k in body}, sent, got)
+        self.assertTrue(self.call("start_builder", {"company": "example-co", "card": "EXA-7", "place": "cloud", "why": "x"})[0])
+
+    def test_the_list_says_of_both_hosts_whether_they_ask(self):
+        lab, computer = {"state": "silent", "say": "Its machine is down"}, {"state": "asking", "last_asked_at": "2027-01-01T08:00:00Z"}
+        said = T.Tools._host_says({"host": lab, "hosts": {"lab": lab, "computer": computer}})
+        self.assertEqual(said, {"host": lab, "hosts": {"lab": lab, "computer": computer}})
+        self.assertEqual(T.Tools._host_says({"host": computer, "hosts": {"computer": computer}}), {"host": computer}, "one place: said once")
 
 
 class BacksOff(Base):

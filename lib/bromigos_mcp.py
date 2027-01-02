@@ -614,9 +614,11 @@ WRITES = {
                       "builders' rules: it commits, the host pushes as the builders' own GitHub identity and opens the pull "
                       "request, nothing merges by hand. It shows on the card, in the sessions list, in BRODEC and in `flow`. "
                       "Never for a founders' card (needs-owner, owners-only, a founder question open, or reserved words), and one "
-                      "builder per card: a refusal says which. `text` is what to do, in your words. " + EVIDENCE_SAYS,
+                      "builder per card: a refusal says which. `text` is what to do, in your words. The company says where its builders work; "
+                      "`place` names the other one (`computer`: its owner's, `lab`: the lab's machine), and then `why` is needed. "
+                      "The answer's `say` tells when that place's host isn't there to start it. " + EVIDENCE_SAYS,
                       _obj(["company", "card"], company=SLUG, card=CARD_ANY, kind={"type": "string", "enum": ["engine", "lab"]},
-                           text=TEXT, why=REASON, key=KEY, evidence=EVIDENCE, owner_proof=OWNER_PROOF), WRITE),
+                           place={"type": "string", "enum": ["computer", "lab"]}, text=TEXT, why=REASON, key=KEY, evidence=EVIDENCE, owner_proof=OWNER_PROOF), WRITE),
     "steer_builder": ("Steer a builder", "Send a running builder's session a message: what to change or look at next. It reaches "
                       "the session between its steps. " + EVIDENCE_SAYS,
                       _obj(["company", "builder", "text"], company=SLUG, builder=BUILDER, text=TEXT, key=KEY, evidence=EVIDENCE,
@@ -3448,7 +3450,7 @@ class Tools:
     # ------------------------------------------------------------------ builders (docs/builders.md)
 
     def _builder_row(self, row):
-        keep = ("builder_id", "card", "card_title", "card_url", "kind", "repo", "state", "line", "host", "runner", "ghost_session",
+        keep = ("builder_id", "card", "card_title", "card_url", "kind", "repo", "state", "line", "place", "host", "runner", "ghost_session",
                 "branch", "pr", "pr_url", "session_id", "short_id", "by", "by_words", "asked_by", "whose", "asked_at", "started_at", "updated_at",
                 "ended_at", "asks")
         return {k: row.get(k) for k in keep if k in row}
@@ -3468,8 +3470,10 @@ class Tools:
     @staticmethod
     def _host_says(doc):
         """Whether the builder host still asks for work, as the store says it (a store from before it says nothing)."""
-        host = doc.get("host")
-        return {"host": {k: host[k] for k in ("state", "last_asked_at", "silent_since", "say") if host.get(k)}} if isinstance(host, dict) else {}
+        one = lambda host: {k: host[k] for k in ("state", "last_asked_at", "silent_since", "say") if host.get(k)}  # noqa: E731
+        host, hosts = doc.get("host"), doc.get("hosts")
+        return {**({"host": one(host)} if isinstance(host, dict) else {}),
+                **({"hosts": {str(p): one(h) for p, h in hosts.items() if isinstance(h, dict)}} if isinstance(hosts, dict) and len(hosts) > 1 else {})}
 
     def _builder_ask(self, company, what, body, evidence=None, owner_proof=_ABSENT):
         """One ask of the company's builder host, through the store (POST /v1/t/{c}/builders): its refusal in its words.
@@ -3482,10 +3486,12 @@ class Tools:
                                                              headers=headers, **({"timeout": START_TIMEOUT_S} if body["op"] == "start" else {})))
         return slug, got
 
-    def t_start_builder(self, company, card, kind=None, text=None, why=None, key=None, evidence=None, owner_proof=_ABSENT):
-        body = {"key": self._ask_key("start_builder", [_slug(company), card, kind, text], key, owner_proof), "op": "start", "card": card}
+    def t_start_builder(self, company, card, kind=None, text=None, why=None, key=None, evidence=None, owner_proof=_ABSENT, place=None):
+        body = {"key": self._ask_key("start_builder", [_slug(company), card, kind, text, *([place] if place else [])], key, owner_proof), "op": "start", "card": card}
         if kind:
             body["kind"] = kind
+        if place:
+            body["place"] = place
         if text:
             body["text"] = text
         if why:
@@ -3493,7 +3499,7 @@ class Tools:
         slug, got = self._builder_ask(company, "starting a builder", body, evidence, owner_proof)
         return {"company": slug, "card": card, "status": got.get("status") or "queued", "ask_id": got.get("ask_id"),
                 "builder_id": got.get("builder_id"), "say": got.get("say"), "key": body["key"],
-                **({"by_words": got["by_words"]} if isinstance(got.get("by_words"), str) else {})}
+                **({"place": got["place"]} if isinstance(got.get("place"), str) else {}), **({"by_words": got["by_words"]} if isinstance(got.get("by_words"), str) else {})}
 
     def t_steer_builder(self, company, builder, text, key=None, evidence=None, owner_proof=_ABSENT):
         body = {"key": self._ask_key("steer_builder", [_slug(company), builder, text], key, owner_proof), "op": "steer", "builder": builder, "text": text}

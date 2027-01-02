@@ -195,6 +195,7 @@ writes `~/.config/bromigos/builders.toml` and `builders.env` (the Vault config a
 | `root` | `~/.local/share/bromigos/builders` | the clones (`repos/`) and worktrees (`worktrees/`) |
 | `repos.engine`, `repos.lab` | | the repository for a card with no `repo:<name>` label |
 | `max_running` | 3 | builders at once |
+| `place` | `computer` | where this host is: `computer`, or `lab` for the lab's machine for builders. The store gives each place's host its own asks alone |
 | `ghost`, `job` | `ghost`, `builder` | the ghost command, and ghost's job a builder runs as |
 | `vault_config` | | `VAULT_CONFIG_PATH` for the builders' narrow Vault token. Installing again without `--vault-config` keeps it |
 | `companies` | (required) | the companies to take asks for (`--company`, once for each) |
