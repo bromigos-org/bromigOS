@@ -4,15 +4,15 @@
 # bromigos:examples=bromigos about; bromigos about text; bromigos about --json
 """bromigos-about (`bromigos about`): what Settings › About shows, read from the machine.
 
-  bromigos about [status]   the version and channel, bromigOS's packages and the main
-                            components', the kernel, the hardware (CPU, memory, GPUs, the
+  bromigos about [status]   the version and channel, the world in force, bromigOS's
+                            packages and the main components', the kernel, the hardware (CPU, memory, GPUs, the
                             machine, the root disk), the licences, the last full update,
                             where the manual is
   bromigos about text       the same as plain lines, to paste into a bug report
   bromigos about last-update  only when the last full update was (quick)
 
 The packages and their licences come from pacman; the GPUs and the machine from
-`bromigos hw`; the last update from pacman's log ($BROMIGOS_PACMAN_LOG for tests).
+`bromigos hw`; the world from `bromigos theme current`; the last update from pacman's log ($BROMIGOS_PACMAN_LOG for tests).
 """
 import os
 import re
@@ -138,6 +138,29 @@ def hardware():
                         "laptop": m.get("laptop"), "virt": m.get("virt")}}
 
 
+def world():
+    """The theme in force (`bromigos theme current`) and what kind it is: a world (its own
+    live scene, live/world.toml), the den (the Wick) or a colour theme (the den behind it),
+    as the theme switcher's cards say (lib/bromigos_themecards.py, kind_of). None when the
+    command doesn't answer."""
+    cur = C.bromigos("theme", "current", "--json", timeout=10) or {}
+    name = cur.get("name")
+    if not name:
+        return None
+    if cur.get("dir") and os.path.exists(os.path.join(cur["dir"], "live", "world.toml")):
+        kind = "world"
+    else:
+        kind = "den" if name == "wick" else "colour"
+    return {"name": name, "kind": kind}
+
+
+def _world_line(w):
+    if not w:
+        return "world ?"
+    return {"world": f"world {w['name']}", "den": f"world {w['name']} (the den)"}.get(
+        w["kind"], f"world {w['name']} (a colour theme, the den behind it)")
+
+
 def licences(pkgs):
     here = os.path.dirname(os.path.realpath(__file__))
     files = [p for p in ("/usr/share/licenses/bromigos-core/LICENSE-MIT", "/usr/share/licenses/bromigos-core/LICENSE-APACHE",
@@ -155,7 +178,7 @@ def status(_args=None):
     pkgs = packages()
     u = os.uname()
     return {"version": version, "channel": ch.get("channel"), "server": ch.get("server"), "host": u.nodename,
-            "kernel": u.release, "arch": u.machine, "packages": pkgs, "hardware": hardware(),
+            "kernel": u.release, "arch": u.machine, "world": world(), "packages": pkgs, "hardware": hardware(),
             "licences": licences(pkgs), "last_update": last_update(),
             "links": {"manual": C.manual_url(base), "manual_online": C.manual_online(base),
                       "manual_installed": C.manual_dir() is not None,
@@ -169,7 +192,7 @@ def _gib(b):
 def text(_args=None):
     d = status()
     h = d["hardware"]
-    lines = [f"bromigOS {d['version'] or '?'} ({d['channel'] or 'no channel'})", f"kernel {d['kernel']} {d['arch']}",
+    lines = [f"bromigOS {d['version'] or '?'} ({d['channel'] or 'no channel'})", _world_line(d["world"]), f"kernel {d['kernel']} {d['arch']}",
              f"CPU {h['cpu']['model'] or '?'} ({h['cpu']['threads']} threads)", f"memory {_gib(h['memory'])}"]
     for g in h["gpus"]:
         lines.append(f"GPU {g['name']} ({g['driver']})")
